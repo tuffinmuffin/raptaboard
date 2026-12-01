@@ -1,0 +1,10 @@
+# Windows: build Microsoft's C runtime into the programs (static, /MT) rather
+# than loading VCRUNTIME140.dll, which only computers with the Visual C++
+# Redistributable have: without it raptaboard wouldn't start ("vcruntime140.dll
+# missing"). The Universal C Runtime (api-ms-win-crt-*) is part of Windows 10
+# and 11. C code built by the `cc` crate (ring) follows this setting too.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

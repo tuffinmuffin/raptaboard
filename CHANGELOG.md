@@ -4,6 +4,8 @@ What changes in each raptaboard release. Newest first.
 
 ## 0.5.1 (not released yet)
 
+- **Starts on every Windows computer:** raptaboard no longer needs Microsoft's Visual C++
+  runtime (`vcruntime140.dll`), so it starts on computers that don't have it installed.
 - **Smaller downloads:** raptaboard itself is about a quarter smaller on Windows (32 MB, from 43),
   and smaller on macOS and Linux too.
 
