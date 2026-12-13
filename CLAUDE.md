@@ -151,7 +151,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   (native only); its `Cargo.lock` pins the same versions as this one's.
 - `crates/deck`: `raptaboard-deck`, Stream Deck support (`docs/streamdeck.md`), so far only the spike: `find` (decks
   plugged in), `Grid` (a model's keys), and `examples/probe.rs`, which times key pictures and shows presses on a
-  real deck (`cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first). Uses
+  real deck (`cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first), and
+  `examples/watch.rs`, which follows the deck being unplugged and plugged back in (`rescan` looks again). Uses
   `elgato-streamdeck` over `hidapi` (Linux builds need `libudev-dev`). Not used by the app yet.
   In the app, `deck/` so far: `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
