@@ -22,10 +22,10 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use image::{DynamicImage, Rgb, RgbImage};
+use image::{Rgb, RgbImage};
 use nt4::{ServerEvent, Value};
 use raptaboard::nt::{ConnectionStatus, NtConnection};
-use raptaboard_deck::DeviceStateUpdate;
+use raptaboard_deck::{Press, Usb};
 
 /// Keys with a topic each (an XL's 32 is the most).
 const KEYS: u8 = 32;
@@ -124,26 +124,23 @@ fn auto_presses(nt: &mut NtConnection) -> Vec<Stamp> {
 /// Writes the deck's presses and releases for `listen_s` seconds after the
 /// first press, lighting each key while it's held.
 fn deck_presses(nt: &mut NtConnection, listen_s: u64) -> Vec<Stamp> {
-    let (hid, found) = raptaboard_deck::find().expect("USB");
-    let Some(first) = found.first() else {
+    let mut usb = raptaboard_deck::hid::HidUsb::new().expect("USB");
+    let Some(first) = usb.scan().into_iter().next() else {
         eprintln!("No Stream Deck found (or use --auto).");
         std::process::exit(1);
     };
-    let deck = raptaboard_deck::StreamDeck::connect(&hid, first.kind, &first.serial)
+    let mut deck = usb
+        .open(&first)
         .expect("open the deck (is Elgato's app running?)");
-    // `get_reader` wants an Arc; the deck stays on this thread.
-    #[allow(clippy::arc_with_non_send_sync)]
-    let deck = std::sync::Arc::new(deck);
     let px = raptaboard_deck::Grid::of(first.kind).key_pixels;
-    let key_image = |rgb: [u8; 3]| DynamicImage::ImageRgb8(RgbImage::from_pixel(px, px, Rgb(rgb)));
+    let key_image = |rgb: [u8; 3]| RgbImage::from_pixel(px, px, Rgb(rgb));
     let idle = [20, 40, 90];
     for key in 0..first.kind.key_count() {
-        deck.set_button_image(key, key_image(idle)).expect("image");
+        deck.set_key(key, &key_image(idle)).expect("image");
     }
     deck.flush().expect("flush");
     println!("press any key to start (waiting up to 2 minutes); then {listen_s} s of presses");
 
-    let reader = deck.get_reader();
     let mut writes = Vec::new();
     let waiting_since = Instant::now();
     let mut started: Option<Instant> = None;
@@ -156,14 +153,13 @@ fn deck_presses(nt: &mut NtConnection, listen_s: u64) -> Vec<Stamp> {
             Some(at) if at.elapsed() > Duration::from_secs(listen_s) => break,
             _ => {}
         }
-        let updates = reader
-            .read(Some(Duration::from_millis(100)))
+        let presses = deck
+            .read(Duration::from_millis(100))
             .expect("read the deck");
-        for update in updates {
-            let (key, down) = match update {
-                DeviceStateUpdate::ButtonDown(key) => (key, true),
-                DeviceStateUpdate::ButtonUp(key) => (key, false),
-                _ => continue,
+        for press in presses {
+            let (key, down) = match press {
+                Press::Down(key) => (key, true),
+                Press::Up(key) => (key, false),
             };
             if started.is_none() {
                 println!("started: {listen_s} s");
@@ -174,12 +170,11 @@ fn deck_presses(nt: &mut NtConnection, listen_s: u64) -> Vec<Stamp> {
                 println!("write failed: {e}");
             }
             let color = if down { [255, 255, 255] } else { idle };
-            deck.set_button_image(key, key_image(color)).expect("image");
+            deck.set_key(key, &key_image(color)).expect("image");
             deck.flush().expect("flush");
         }
     }
-    deck.clear_all_button_images().ok();
-    deck.flush().ok();
+    deck.clear().ok();
     println!("{} presses and releases written", writes.len());
     writes
 }

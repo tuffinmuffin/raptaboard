@@ -41,8 +41,9 @@ impl Raster {
     }
 
     /// Takes a frame's new, changed and freed textures (its
-    /// [`egui::FullOutput::textures_delta`]).
-    pub fn apply(&mut self, delta: &TexturesDelta) {
+    /// [`egui::FullOutput::textures_delta`]), leaving `delta` empty, as
+    /// egui's own renderers do.
+    pub fn apply(&mut self, delta: &mut TexturesDelta) {
         for (id, change) in delta
             .set
             .iter()
@@ -86,6 +87,7 @@ impl Raster {
         for id in &delta.free {
             self.textures.remove(id);
         }
+        delta.clear();
     }
 
     /// Draws a frame's triangles (from [`egui::Context::tessellate`]) over a
@@ -233,8 +235,7 @@ mod tests {
         };
         let mut output = ctx.run_ui(input, |ui| paint(ui.painter()));
         let mut raster = Raster::new();
-        raster.apply(&output.textures_delta);
-        output.textures_delta.clear();
+        raster.apply(&mut output.textures_delta);
         let primitives = ctx.tessellate(std::mem::take(&mut output.shapes), 1.0);
         raster.draw(&primitives, 1.0, size, Color32::BLACK)
     }
@@ -298,5 +299,121 @@ mod tests {
         });
         let lit = picture.pixels.iter().filter(|c| c.r() > 128).count();
         assert!(lit > 20, "{lit} pixels lit");
+    }
+
+    /// A user texture: `size` pixels of `color`.
+    fn texture(raster: &mut Raster, id: u64, size: [usize; 2], color: Color32, nearest: bool) {
+        let options = if nearest {
+            egui::TextureOptions::NEAREST
+        } else {
+            egui::TextureOptions::LINEAR
+        };
+        let mut delta = TexturesDelta::default();
+        delta.set.insert(
+            TextureId::User(id),
+            [egui::epaint::ImageDelta::full(
+                ColorImage::filled(size, color),
+                options,
+            )]
+            .into(),
+        );
+        raster.apply(&mut delta);
+    }
+
+    /// Draws texture `id` over the whole of a `size` picture.
+    fn draw_texture(raster: &Raster, id: u64, size: usize) -> ColorImage {
+        let mut mesh = egui::Mesh::with_texture(TextureId::User(id));
+        let rect = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(size as f32, size as f32));
+        mesh.add_rect_with_uv(
+            rect,
+            egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        let primitives = [ClippedPrimitive {
+            clip_rect: rect,
+            primitive: Primitive::Mesh(mesh),
+        }];
+        raster.draw(&primitives, 1.0, [size, size], Color32::BLACK)
+    }
+
+    #[test]
+    fn part_of_a_texture_can_be_replaced() {
+        let mut raster = Raster::new();
+        texture(&mut raster, 1, [4, 4], Color32::RED, true);
+        // The right half turns blue, as egui sends new letters for the font
+        // atlas.
+        let mut delta = TexturesDelta::default();
+        delta.set.insert(
+            TextureId::User(1),
+            [egui::epaint::ImageDelta::partial(
+                [2, 0],
+                ColorImage::filled([4, 4], Color32::BLUE), // too big: clipped
+                egui::TextureOptions::NEAREST,
+            )]
+            .into(),
+        );
+        raster.apply(&mut delta);
+        let picture = draw_texture(&raster, 1, 8);
+        assert_eq!(picture.pixels[4 * 8 + 1], Color32::RED, "left half");
+        assert_eq!(picture.pixels[4 * 8 + 6], Color32::BLUE, "right half");
+    }
+
+    #[test]
+    fn a_freed_texture_draws_as_plain_color() {
+        let mut raster = Raster::new();
+        texture(&mut raster, 2, [2, 2], Color32::RED, false);
+        let mut delta = TexturesDelta::default();
+        delta.free.insert(TextureId::User(2));
+        // A change to a texture that isn't there is ignored.
+        delta.set.insert(
+            TextureId::User(3),
+            [egui::epaint::ImageDelta::partial(
+                [0, 0],
+                ColorImage::filled([1, 1], Color32::BLUE),
+                egui::TextureOptions::LINEAR,
+            )]
+            .into(),
+        );
+        raster.apply(&mut delta);
+        // With no texture, the mesh's own color (white) is drawn.
+        assert_eq!(draw_texture(&raster, 2, 4).pixels[5], Color32::WHITE);
+    }
+
+    #[test]
+    fn nearest_sampling_keeps_pixels_sharp() {
+        let mut raster = Raster::new();
+        // A 2 × 1 texture, black then white, stretched over 8 pixels.
+        let mut delta = TexturesDelta::default();
+        let mut image = ColorImage::filled([2, 1], Color32::BLACK);
+        image.pixels[1] = Color32::WHITE;
+        delta.set.insert(
+            TextureId::User(4),
+            [egui::epaint::ImageDelta::full(
+                image,
+                egui::TextureOptions::NEAREST,
+            )]
+            .into(),
+        );
+        raster.apply(&mut delta);
+        let picture = draw_texture(&raster, 4, 8);
+        // No grey in between: each half is one texture pixel.
+        assert_eq!(picture.pixels[3], Color32::BLACK);
+        assert_eq!(picture.pixels[4], Color32::WHITE);
+    }
+
+    #[test]
+    fn a_flat_triangle_draws_nothing() {
+        let raster = Raster::new();
+        let mut mesh = egui::Mesh::default();
+        for x in [0.0, 5.0, 10.0] {
+            mesh.colored_vertex(Pos2::new(x, x), Color32::RED);
+        }
+        mesh.add_triangle(0, 1, 2);
+        let primitives = [ClippedPrimitive {
+            clip_rect: egui::Rect::EVERYTHING,
+            primitive: Primitive::Mesh(mesh),
+        }];
+        let picture = raster.draw(&primitives, 1.0, [10, 10], Color32::BLACK);
+        assert!(picture.pixels.iter().all(|p| *p == Color32::BLACK));
     }
 }
