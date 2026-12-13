@@ -10,6 +10,7 @@ mod chassis;
 mod choosers;
 mod clips;
 mod content;
+mod deck_keys;
 mod deck_tabs;
 mod enums;
 mod field;

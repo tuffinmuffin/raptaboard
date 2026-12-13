@@ -15,5 +15,9 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "bmp"]
 # Spotting Elgato's Stream Deck app, which drives the deck too.
 sysinfo = { version = "0.40.4", default-features = false, features = ["system"] }
 
+[features]
+# The pretend deck in `fake`, for the app's tests.
+fake = []
+
 [lints]
 workspace = true

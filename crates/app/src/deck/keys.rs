@@ -1,0 +1,281 @@
+//! Drawing a Deck tab for the deck's keys (`docs/streamdeck.md` B1, B3,
+//! "Rendering"): the tab's widgets are drawn with egui on a context of the
+//! deck's own, laid out as on screen (one grid cell a key) and scaled to the
+//! keys' pixels, then made into pixels on the CPU with [`Raster`], ready for
+//! [`raptaboard_deck::Deck::show`].
+//!
+//! Written by Claude.
+
+use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
+use image::RgbImage;
+use nt4::Value;
+use raptaboard_deck::Grid;
+use raptaboard_layout::{Rect as LayoutRect, Tab, WidgetContainer};
+
+use super::model::DeckModel;
+use super::raster::Raster;
+use crate::grid::{self, Item};
+use crate::widgets::shared::{card, text_style};
+use crate::widgets::{Frame, Place, group, list_layout};
+
+/// The room left around each widget on a key, in grid pixels, as on screen
+/// (`ui::style::CELL_GAP`).
+const KEY_GAP: f32 = 4.0;
+
+/// Draws Deck tabs as pictures of the whole deck. It keeps its own egui
+/// context (fonts, textures, widgets' state) from one picture to the next.
+pub struct KeyRenderer {
+    ctx: egui::Context,
+    raster: Raster,
+    /// Frames drawn so far: the first only loads egui's fonts.
+    frames: u64,
+    /// When the last picture's widgets asked to be drawn again (an
+    /// animation), from when it was drawn.
+    redraw: Option<std::time::Duration>,
+}
+
+impl Default for KeyRenderer {
+    fn default() -> Self {
+        KeyRenderer::new()
+    }
+}
+
+impl KeyRenderer {
+    /// A renderer with dark visuals on black, as the deck is.
+    pub fn new() -> KeyRenderer {
+        let ctx = egui::Context::default();
+        let mut visuals = egui::Visuals::dark();
+        visuals.panel_fill = Color32::BLACK;
+        ctx.set_visuals(visuals);
+        KeyRenderer {
+            ctx,
+            raster: Raster::new(),
+            frames: 0,
+            redraw: None,
+        }
+    }
+
+    /// The widgets on `tab` that are on keys of both the tab's model and the
+    /// deck `keys`: not parked, and not past a smaller deck's keys.
+    pub fn on_keys(tab: &Tab, keys: Grid, cell: f64) -> Vec<(Item, LayoutRect)> {
+        let model = DeckModel::of_tab(tab).unwrap_or(DeckModel::of(""));
+        let deck = DeckModel {
+            columns: keys.columns,
+            rows: keys.rows,
+            ..model
+        };
+        grid::items(&tab.grid_layout)
+            .into_iter()
+            .filter(|(_, r)| model.holds(*r, cell) && deck.holds(*r, cell))
+            .collect()
+    }
+
+    /// `tab` drawn for a deck with `keys`, its grid `cell` pixels a key, as
+    /// a picture of the whole deck ([`Grid::picture_size`]). Widgets draw
+    /// from `frame` and `value_of`, as on screen; `seconds` is the time for
+    /// animations. What widgets send is ignored: presses come from keys.
+    pub fn draw(
+        &mut self,
+        tab: &Tab,
+        keys: Grid,
+        cell: f64,
+        frame: &Frame<'_>,
+        value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
+        seconds: f64,
+    ) -> RgbImage {
+        let (width, height) = keys.picture_size();
+        let ppp = keys.key_pixels as f32 / cell as f32;
+        let points = Vec2::new(width as f32, height as f32) / ppp;
+        let mut input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, points)),
+            time: Some(seconds),
+            ..Default::default()
+        };
+        input
+            .viewports
+            .entry(egui::ViewportId::ROOT)
+            .or_default()
+            .native_pixels_per_point = Some(ppp);
+        if self.frames == 0 {
+            // egui takes fonts only after its first frame.
+            let mut first = self.ctx.run_ui(input.clone(), |_| {});
+            self.raster.apply(&mut first.textures_delta);
+            text_style::install_fonts(&self.ctx);
+        }
+        self.frames += 1;
+        let shown = KeyRenderer::on_keys(tab, keys, cell);
+        let place = Place {
+            locked: true,
+            ..Default::default()
+        };
+        let mut out = self.ctx.run_ui(input, |ui| {
+            ui.painter().rect_filled(ui.max_rect(), 0.0, Color32::BLACK);
+            for (item, r) in &shown {
+                let rect = Rect::from_min_size(
+                    Pos2::new(r.x as f32, r.y as f32),
+                    Vec2::new(r.width as f32, r.height as f32),
+                )
+                .shrink(KEY_GAP);
+                let grid = &tab.grid_layout;
+                match *item {
+                    Item::Widget(i) => {
+                        let Some(w) = grid.containers.get(i) else {
+                            continue;
+                        };
+                        let value = value_of(w);
+                        let live = frame.live(value.as_ref(), place);
+                        let mut child = ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(rect)
+                                .scope_id(egui::Id::unique(("deck_key", i))),
+                        );
+                        child.set_clip_rect(rect);
+                        let _ = card::show(&mut child, rect, w, &live);
+                    }
+                    Item::List(i) => {
+                        let Some(l) = grid.layouts.get(i) else {
+                            continue;
+                        };
+                        let (painter, visuals) = (ui.painter(), ui.visuals());
+                        if group::is_group(l) {
+                            group::draw(painter, visuals, rect, l, value_of);
+                        } else {
+                            list_layout::draw(painter, visuals, rect, l, value_of);
+                        }
+                    }
+                }
+            }
+        });
+        self.raster.apply(&mut out.textures_delta);
+        self.redraw = out
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map(|v| v.repaint_delay)
+            .filter(|d| *d < std::time::Duration::MAX);
+        let ppp = out.pixels_per_point;
+        let primitives = self.ctx.tessellate(std::mem::take(&mut out.shapes), ppp);
+        let picture = self.raster.draw(
+            &primitives,
+            ppp,
+            [width as usize, height as usize],
+            Color32::BLACK,
+        );
+        RgbImage::from_fn(width, height, |x, y| {
+            // Opaque on black, so premultiplied is the color itself.
+            let c = picture.pixels[(y * width + x) as usize];
+            image::Rgb([c.r(), c.g(), c.b()])
+        })
+    }
+
+    /// Whether egui wants to draw again soon (an animation), and when.
+    pub fn wants_redraw(&self) -> Option<std::time::Duration> {
+        self.redraw
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Tests written by Claude.
+    use super::*;
+    use crate::traces::Traces;
+    use crate::widgets::builtin::boolean_box::DEFAULT_TRUE_COLOR;
+    use raptaboard_deck::Kind;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    const CELL: f64 = 128.0;
+
+    fn boolean(topic: &str, column: f64, row: f64) -> WidgetContainer {
+        let mut properties = serde_json::Map::new();
+        properties.insert("topic".into(), topic.into());
+        WidgetContainer {
+            title: topic.into(),
+            rect: LayoutRect {
+                x: column * CELL,
+                y: row * CELL,
+                width: CELL,
+                height: CELL,
+            },
+            widget_type: "Boolean Box".into(),
+            properties,
+            extra: Default::default(),
+        }
+    }
+
+    /// The deck's picture of `tab` with every widget's value true.
+    fn draw(renderer: &mut KeyRenderer, tab: &Tab, keys: Grid) -> RgbImage {
+        let traces = Traces::default();
+        let others = HashMap::new();
+        let effects = RefCell::new(Vec::new());
+        let frame = Frame {
+            traces: &traces,
+            now_us: 0,
+            others: &others,
+            connected: true,
+            effects: &effects,
+            structs: None,
+        };
+        renderer.draw(
+            tab,
+            keys,
+            CELL,
+            &frame,
+            &|_| Some(Value::Boolean(true)),
+            0.0,
+        )
+    }
+
+    /// How many of key (`column`, `row`)'s pixels are the Boolean Box's
+    /// true color, of 72 × 72.
+    fn green_in(picture: &RgbImage, column: u32, row: u32) -> usize {
+        let c = DEFAULT_TRUE_COLOR;
+        let mut n = 0;
+        for y in row * 72..(row + 1) * 72 {
+            for x in column * 72..(column + 1) * 72 {
+                let p = picture.get_pixel(x, y).0;
+                n += usize::from(p == [c.r(), c.g(), c.b()]);
+            }
+        }
+        n
+    }
+
+    #[test]
+    fn widgets_are_drawn_on_their_keys_at_the_decks_size() {
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        tab.grid_layout.containers = vec![
+            boolean("/a", 0.0, 0.0),
+            boolean("/b", 4.0, 2.0),
+            boolean("/parked", 5.0, 0.0),
+        ];
+        let mut renderer = KeyRenderer::new();
+        let picture = draw(&mut renderer, &tab, Grid::of(Kind::Mk2));
+        assert_eq!(picture.dimensions(), (360, 216));
+        // Most of each key a widget is on is its fill; the gap is black.
+        assert!(
+            green_in(&picture, 0, 0) > 2500,
+            "{}",
+            green_in(&picture, 0, 0)
+        );
+        assert!(green_in(&picture, 4, 2) > 2500);
+        assert_eq!(green_in(&picture, 1, 0), 0, "an empty key");
+        assert_eq!(*picture.get_pixel(0, 0), image::Rgb([0, 0, 0]), "the gap");
+    }
+
+    #[test]
+    fn parked_widgets_and_those_past_a_smaller_deck_are_left_out() {
+        let mut tab = Tab::new_deck("Deck", "xl");
+        tab.grid_layout.containers = vec![
+            boolean("/on", 1.0, 1.0),
+            boolean("/past a mini", 2.0, 2.0),
+            boolean("/parked", 8.0, 0.0),
+        ];
+        let mini = Grid::of(Kind::Mini);
+        let shown: Vec<_> = KeyRenderer::on_keys(&tab, mini, CELL)
+            .into_iter()
+            .map(|(item, _)| item)
+            .collect();
+        assert_eq!(shown, [Item::Widget(0)]);
+        let picture = draw(&mut KeyRenderer::new(), &tab, mini);
+        assert_eq!(picture.dimensions(), (240, 160), "a Mini's 80 px keys");
+    }
+}

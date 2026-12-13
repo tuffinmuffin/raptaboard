@@ -156,14 +156,18 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `device.rs`'s `Usb` and `Device` traits: `hid.rs` is the real one (`HidUsb`, over `elgato-streamdeck` and `hidapi`;
   Linux builds need `libudev-dev`; Elgato's app found with `sysinfo` and `is_elgato_app`), and `thread.rs`'s tests use a
   fake, so the thread is tested in CI without a deck (`Timing` made short there). `lib.rs` has `Grid` (a model's keys)
-  and `tiles` (the deck's picture cut into keys). `hid::tests::a_real_deck_takes_pictures_and_reads` is ignored: run it
+  and `tiles` (the deck's picture cut into keys); `fake.rs` is the pretend deck (feature `fake`), for the thread's
+  tests and the app's. `hid::tests::a_real_deck_takes_pictures_and_reads` is ignored: run it
   with a deck plugged in. Examples for a real deck: `probe` (times key pictures, shows presses) and `watch` (the deck
   thread's events while unplugging), `cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first.
   In the app, `deck/` so far: `deck/model.rs` (Deck tabs' models, `DeckModel`/`MODELS`, and `keep_on_deck`,
   which keeps edits on the keys or in the parking area past them (`parking`, `PARK_KEYS`; widgets parked
   there are off the deck); a Deck tab is a `Tab` with a `"deck": {"model": …}` object, `Tab::new_deck`,
   `deck_model`; `TabAction::NewDeck`/`SetDeckModel`; the grid view sizes `room` to the deck and draws its keys,
-  `ui/tests/deck_tabs.rs`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
+  `ui/tests/deck_tabs.rs`), `deck/keys.rs` (`KeyRenderer`: a Deck tab drawn for the keys on an egui context of its
+  own, scaled to the keys' pixels, on the CPU), `ui/deck_out.rs` (the deck thread, `start_deck` from `main.rs`; the
+  layout's first Deck tab drawn for it each frame, at most 30 a second, sent when changed, its topics subscribed;
+  `ui/tests/deck_keys.rs` runs it on the fake deck), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
   on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
   (`cargo run -p raptaboard --release --example deck_render`; needs a GPU). `examples/deck_press.rs` times key
@@ -369,7 +373,11 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   layout turns on the window border by state (cyan with no robot, none while disabled) and the red flash after a
   disable (its `"robot_state"` object). "Writing in a list" holds the toggles and a slider as List
   Layout children. Its Groups tab has two Groups (the book's Group pictures): "Drive panel" (6 by 5
-  tab cells, 4 rows: 5 columns that fill it exactly; keep that fit if editing) and "Module CAN (no grid lines)". Its last tab, Overview, is the
+  tab cells, 4 rows: 5 columns that fill it exactly; keep that fit if editing) and "Module CAN (no grid lines)". Its Deck tabs, before Overview, are for trying
+  the Stream Deck by hand (`docs/streamdeck.md`): "Deck: driver" (MK.2: the toggle and its echo, enum toggles,
+  battery, match time, "Never published" for a key with no data, and two widgets parked past the keys), "Deck: XL
+  gauges" (XL: widgets covering several keys, a graph, a mechanism and a gyro) and "Deck: mini" (Mini: one widget
+  parked and one past even the parking area, as a model change leaves it); keep them when editing. Its last tab, Overview, is the
   README's and the book introduction's picture (`tabs/overview.png`, taken with the sim in teleop): the Field, a
   Group, a Graph, an X/Y Graph and FMSInfo; keep it last, so the widget pictures still come from the other tabs.
 - `wit/dashboard.wit`: plugin ABI (0.3: widgets and tab plugins, shapes including `pixels`, regions, input,

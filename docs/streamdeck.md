@@ -315,8 +315,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     instead. Not checked: Elgato's app isn't installed on the Mac.
   - The app was left installed in the VM (quit), for testing F3 later.
 - `StreamDeck` is not `Sync`: a single thread must own it (F1).
-- `hidapi` needs `libudev-dev` to build on Linux (added to CI). It goes into `release.yml` when
-  the app first depends on `raptaboard-deck`.
+- `hidapi` needs `libudev-dev` to build on Linux: in CI, and in `release.yml` since the app
+  depends on `raptaboard-deck` (2b).
 
 ## Progress
 
@@ -333,7 +333,22 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Tests: the models, clamping and `keep_on_deck`, the tab actions, the layout format, and UI tests
     for the menus, a model change, parking and a tree drop.
   - Coverage: `model.rs` 99.7%, `tabs.rs` 98.9%, `grid_view.rs` 95%.
-  - Next, 2b: the active Deck tab drawn off screen and sent to the deck.
+- **Keys on the deck (B1, B3, F1–F3), done 2026-12-13 (2b):** `deck/keys.rs` (`KeyRenderer`: a
+  Deck tab drawn on an egui context of its own, one grid cell a key, scaled to the keys' pixels,
+  rasterized on the CPU, black behind) and `ui/deck_out.rs` (the deck thread started with the
+  window; the active Deck tab, the layout's first until A3's choice, drawn at most 30 times a
+  second and sent only when its picture changed; its widgets' topics subscribed and graphs
+  recorded while another tab is open; Elgato's app running said in the status line).
+  - Parked widgets, and widgets past a smaller deck's keys, aren't drawn or subscribed.
+  - Widgets' tones and other effects on the deck are dropped (the screen's copies make them).
+  - The pretend deck moved to `raptaboard-deck`'s `fake` module (feature `fake`) for the app's
+    tests: `ui/tests/deck_keys.rs` runs the window with it plugged in.
+  - Coverage: `deck/keys.rs` 92%, `ui/deck_out.rs` 83% (`start_deck` needs real USB).
+  - Not yet: presses (C), the top bar's choice (A3, A4), the on-screen deck (A6), brightness in
+    settings (F5), the udev rule (F4) and `raptaboard-cli deck` (F6). The deck is drawn only when
+    the window draws, so a minimized window may leave it behind; to check on the hardware.
+  - Sample Deck tabs for manual testing are in `layouts/robot2027_sim.json` ("Deck: driver",
+    "Deck: XL gauges", "Deck: mini"; see CLAUDE.md).
 
 ## Phases
 
