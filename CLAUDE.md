@@ -149,6 +149,10 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   summary, redraw), the tab mark, sounds, published values and log lines. Its `dark_theme`/`light_theme` are checked
   against the app's (`plugins/convert.rs`); `measure_text` is an estimate. The `plugins/` workspace dev-depends on it
   (native only); its `Cargo.lock` pins the same versions as this one's.
+- `crates/deck`: `raptaboard-deck`, Stream Deck support (`docs/streamdeck.md`), so far only the spike: `find` (decks
+  plugged in), `Grid` (a model's keys), and `examples/probe.rs`, which times key pictures and shows presses on a
+  real deck (`cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first). Uses
+  `elgato-streamdeck` over `hidapi` (Linux builds need `libudev-dev`). Not used by the app yet.
 - Plugin sandbox (`raptaboard plugin dev <folder>`, `cli::PluginCommand`): `sandbox.rs` (no egui) runs an `nt4::Server`
   of its own on 127.0.0.1 (a free port) serving the topic or table the plugin's widget is bound to (`/Sandbox/value`,
   or `/Sandbox/<type>` with its `.type`), with the plugin's sample values (`[sandbox]` in `plugin.toml`,

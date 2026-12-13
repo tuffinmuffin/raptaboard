@@ -1,0 +1,17 @@
+[package]
+name = "raptaboard-deck"
+description = "Elgato Stream Deck support for raptaboard: finding decks, key images and key presses"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+elgato-streamdeck = { version = "0.14.0", default-features = false }
+hidapi = "2.6"
+image = { version = "0.25", default-features = false, features = ["jpeg", "bmp"] }
+
+[lints]
+workspace = true
