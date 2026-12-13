@@ -16,6 +16,7 @@ use nt4::Value;
 use raptaboard_layout::{GridLayout, Rect as LayoutRect, Tab, WidgetContainer};
 
 use crate::binding::{self, WidgetValues, WriteTarget};
+use crate::deck::model::{self as deck_model, DeckModel};
 use crate::edit::EditAction;
 use crate::grid::{self, Item};
 use crate::traces::SeriesKey;
@@ -223,7 +224,12 @@ impl DashboardApp {
         // always be a bar's width wider and scroll a little), and as far as
         // the widgets reach.
         let mut content = seen.max(self.tab().map_or(Vec2::ZERO, |t| extent(&t.grid_layout)));
-        if dragging {
+        if let Some(deck) = self.deck_model() {
+            // A Deck tab's grid is the deck's keys: it doesn't grow past
+            // them while dragging (widgets left off it still show).
+            let (w, h) = deck.size(f64::from(cell));
+            content = content.max(Vec2::new(w as f32, h as f32));
+        } else if dragging {
             content = content.max(offset + seen + Vec2::splat(cell));
         }
         let mut scroll = egui::ScrollArea::both()
@@ -331,19 +337,28 @@ impl DashboardApp {
         let (response, painter) = ui.allocate_painter(content, Sense::click());
         let area = response.rect;
         let visible = ui.clip_rect().intersect(area);
+        let cell = f64::from(self.layout.grid_size());
+        let deck = self.deck_model();
         let view = GridView {
             area,
             visible,
-            cell: f64::from(self.layout.grid_size()),
-            room: (
-                f64::from(visible.max.x - area.min.x),
-                f64::from(visible.max.y - area.min.y),
+            cell,
+            // A Deck tab's widgets go on its keys; others anywhere on screen.
+            room: deck.map_or(
+                (
+                    f64::from(visible.max.x - area.min.x),
+                    f64::from(visible.max.y - area.min.y),
+                ),
+                |d| d.size(cell),
             ),
         };
         self.grid.area = area;
         let mut requests = Requests::default();
         self.empty_grid_input(&response, view, &mut requests);
-        draw_lines(&painter, ui.visuals(), view);
+        match deck {
+            Some(deck) => draw_keys(&painter, ui.visuals(), view, deck),
+            None => draw_lines(&painter, ui.visuals(), view),
+        }
         if self.tab().is_none() {
             return;
         }
@@ -367,6 +382,9 @@ impl DashboardApp {
                 egui::Order::Foreground,
                 egui::Id::unique("grid_drag_preview"),
             ));
+            if let Some(deck) = deck {
+                self.mark_off_deck(ui, &top, view, deck);
+            }
             self.drag_preview(&top, ui.visuals(), view, &value_of);
             self.child_drag_preview(ui, &top, view, &value_of, &mut requests);
         }
@@ -435,6 +453,43 @@ impl DashboardApp {
     /// The open tab, if there is one.
     pub(super) fn tab(&self) -> Option<&Tab> {
         self.layout.tabs.get(self.current_tab)
+    }
+
+    /// The open tab's deck model, if it's a Deck tab.
+    pub(super) fn deck_model(&self) -> Option<DeckModel> {
+        self.tab().and_then(DeckModel::of_tab)
+    }
+
+    /// Dims the widgets on a Deck tab that aren't on the deck's keys (left
+    /// there when the tab's model changed to a smaller deck) and says so.
+    fn mark_off_deck(
+        &self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        view: GridView,
+        deck: DeckModel,
+    ) {
+        let Some(tab) = self.tab() else { return };
+        let visuals = ui.visuals();
+        for (item, r) in grid::items(&tab.grid_layout) {
+            if deck.holds(r, view.cell) {
+                continue;
+            }
+            let rect = view.to_screen(&r).shrink(CELL_GAP);
+            // Named for screen readers (and tests), as painted text isn't.
+            ui.interact(rect, ui.scope_id().with(("off_deck", item)), Sense::hover())
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, OFF_DECK)
+                });
+            painter.rect_filled(rect, 4.0, visuals.extreme_bg_color.gamma_multiply(0.7));
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                OFF_DECK,
+                egui::FontId::proportional(13.0),
+                visuals.warn_fg_color,
+            );
+        }
     }
 
     /// Clicks on empty grid: a click drops the selection, and (unlocked) a
@@ -985,6 +1040,7 @@ impl DashboardApp {
 
     /// Make the changes the grid's input asked for this frame.
     fn apply(&mut self, ui: &egui::Ui, view: GridView, requests: Requests) {
+        let before = self.tab().map(|t| grid::items(&t.grid_layout));
         let Requests {
             new_list,
             pack,
@@ -1160,6 +1216,12 @@ impl DashboardApp {
         if let Some(widget) = find_in_tree {
             self.find_in_tree(&widget);
         }
+        // On a Deck tab, what was just dropped or added stays on the keys.
+        if let (Some(deck), Some(before)) = (self.deck_model(), before)
+            && let Some(tab) = self.layout.tabs.get_mut(self.current_tab)
+        {
+            deck_model::keep_on_deck(&mut tab.grid_layout, &before, deck, view.cell);
+        }
         if let Some((item, action)) = menu_action {
             self.selected = Some(item);
             self.run_edit_action(ui.ctx(), action);
@@ -1250,6 +1312,51 @@ fn extent(grid: &raptaboard_layout::GridLayout) -> Vec2 {
     grid::items(grid).iter().fold(Vec2::ZERO, |most, (_, r)| {
         most.max(Vec2::new((r.x + r.width) as f32, (r.y + r.height) as f32))
     })
+}
+
+/// What a widget off a Deck tab's keys says.
+pub(super) const OFF_DECK: &str = "Not on the deck";
+
+/// A Deck tab's keys: a rounded outline for each, and the grid past them
+/// shaded, so it's clear which cells are on the deck.
+fn draw_keys(painter: &egui::Painter, visuals: &egui::Visuals, view: GridView, deck: DeckModel) {
+    let (w, h) = deck.size(view.cell);
+    let keys = view.to_screen(&LayoutRect {
+        x: 0.0,
+        y: 0.0,
+        width: w,
+        height: h,
+    });
+    let shade = visuals.extreme_bg_color.gamma_multiply(0.5);
+    let outside = [
+        Rect::from_min_max(Pos2::new(keys.max.x, view.area.min.y), view.area.max),
+        Rect::from_min_max(
+            Pos2::new(view.area.min.x, keys.max.y),
+            Pos2::new(keys.max.x, view.area.max.y),
+        ),
+    ];
+    for r in outside {
+        if r.is_positive() {
+            painter.rect_filled(r.intersect(view.visible), 0.0, shade);
+        }
+    }
+    let line = Stroke::new(
+        GRID_LINE_WIDTH,
+        visuals
+            .weak_text_color()
+            .gamma_multiply(GRID_LINE_STRENGTH * 2.0),
+    );
+    for row in 0..deck.rows {
+        for column in 0..deck.columns {
+            let key = view.to_screen(&LayoutRect {
+                x: f64::from(column) * view.cell,
+                y: f64::from(row) * view.cell,
+                width: view.cell,
+                height: view.cell,
+            });
+            painter.rect_stroke(key.shrink(CELL_GAP), 8.0, line, egui::StrokeKind::Inside);
+        }
+    }
 }
 
 /// The grid lines, one every cell across and down the grid's area.

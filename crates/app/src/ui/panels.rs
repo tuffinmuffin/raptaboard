@@ -1,5 +1,6 @@
 //! The settings bar (connection status, lock, the gear, file) and the tab bar.
 
+use crate::deck::model::{DeckModel, MODELS};
 use std::collections::HashMap;
 
 use eframe::egui::{self, Color32, Sense};
@@ -34,6 +35,9 @@ pub(super) fn status_label(ui: &mut egui::Ui, status: &ConnectionStatus, no_team
     ui.label(egui::RichText::new("●").color(color));
     ui.label(text);
 }
+
+/// Before a Deck tab's name in the tab bar.
+pub(super) const DECK_MARK: &str = "⊞";
 
 impl DashboardApp {
     /// The robot's address from the Driver Station on this computer, once
@@ -257,11 +261,15 @@ impl DashboardApp {
                 }
                 let marked = has_picked[i] && self.current_tab != i;
                 let alert = alert_marks[i];
+                let deck = self.layout.tabs.get(i).and_then(DeckModel::of_tab);
                 let mut text = if marked {
                     format!("{name} ●")
                 } else {
                     name.clone()
                 };
+                if deck.is_some() {
+                    text = format!("{DECK_MARK} {text}");
+                }
                 // Room after the name for the alert's sign.
                 if alert.is_some() {
                     text.push_str("     ");
@@ -272,6 +280,9 @@ impl DashboardApp {
                 }
                 if let Some(level) = alert {
                     hint = format!("{hint}\nHas an active {}", level.name(1));
+                }
+                if let Some(deck) = deck {
+                    hint = format!("{hint}\nDeck tab: {}", deck.name);
                 }
                 let tab = ui
                     .selectable_label(self.current_tab == i, egui::RichText::new(text))
@@ -313,6 +324,16 @@ impl DashboardApp {
                         self.current_tab = i;
                         action = Some(TabAction::MoveRight);
                     }
+                    if let Some(deck) = deck {
+                        ui.menu_button("Deck model", |ui| {
+                            for model in MODELS {
+                                if ui.radio(deck.id == model.id, model.name).clicked() {
+                                    action = Some(TabAction::SetDeckModel(i, model.id.to_owned()));
+                                    ui.close();
+                                }
+                            }
+                        });
+                    }
                     if ui
                         .add_enabled(count > 1, egui::Button::new("Close"))
                         .clicked()
@@ -348,8 +369,26 @@ impl DashboardApp {
                     }
                 }
             }
-            if !self.locked && ui.small_button("+").on_hover_text("New tab").clicked() {
-                action = Some(TabAction::New);
+            if !self.locked {
+                let plus = ui
+                    .small_button("+")
+                    .on_hover_text("New tab (right-click for a Deck tab)");
+                if plus.clicked() {
+                    action = Some(TabAction::New);
+                }
+                plus.context_menu(|ui| {
+                    if ui.button("New tab").clicked() {
+                        action = Some(TabAction::New);
+                    }
+                    ui.menu_button("New Deck tab", |ui| {
+                        for model in MODELS {
+                            if ui.button(model.name).clicked() {
+                                action = Some(TabAction::NewDeck(model.id.to_owned()));
+                                ui.close();
+                            }
+                        }
+                    });
+                });
             }
         });
         action

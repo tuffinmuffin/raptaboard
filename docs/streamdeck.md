@@ -35,7 +35,12 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
 
 - **A1** A new tab kind, **Deck tab**. Its grid is the key grid of a deck model chosen in the tab's
   settings (default: the connected deck's model, else 5×3). Changing the model keeps the widgets
-  that still fit and flags the rest.
+  that still fit and flags the rest. Built so far (2a): right-clicking the tab bar's "+" offers
+  "New Deck tab ▸" with the models; a Deck tab's right-click menu has "Deck model ▸"; Deck tabs are
+  marked ⊞ in the tab bar. Their grid is the keys, outlined, with the rest shaded: drags, drops and
+  new widgets stay on them (`deck::model::keep_on_deck` puts back anything an edit leaves off), and a
+  widget left off by a model change stays where it was, dimmed and labelled "Not on the deck",
+  until it's dragged back.
 - **A2** Widgets are placed, moved and resized as on other tabs, snapped to whole keys. A widget
   may cover several keys (a 2×2 gauge). Its picture is drawn once at the combined size and cut up
   into key images. The gaps between keys are not drawn, so the picture reads straight across them.
@@ -53,9 +58,11 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     WPILib Java/C++/Python example.
   - Later: give normal tabs the same mechanism (Elastic's `/Elastic/SelectedTab`), which raptaboard
     does not support yet.
-- **A5** Deck tabs are stored in the layout file with the other tabs: `"kind": "deck"` and the model
-  in the tab's properties. Keys use the same container records as other widgets, placed on the key
-  grid.
+- **A5** Deck tabs are stored in the layout file with the other tabs, marked by a `"deck"` object
+  holding the model: `{"name": "Driver deck", "deck": {"model": "mk2"}, "grid_layout": …}` (models:
+  `mk2` 5×3, `mini` 3×2, `xl` 8×4, `neo` 4×2; an unknown one opens as `mk2`). Elastic ignores the
+  object and opens the tab as a normal one. Keys use the same container records as other widgets,
+  placed on the key grid, one grid cell a key.
 - **A6** **On-screen deck:** a Deck tab is drawn as the deck, with a dark body and rounded keys in
   the hardware's arrangement. It works with no hardware attached: clicking a key presses it (mouse
   down and up map to key down and up, so momentary keys work). It doubles as the editor and as a

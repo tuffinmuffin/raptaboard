@@ -12,6 +12,10 @@ use raptaboard_layout::{ElasticLayout, Tab};
 /// Name for tabs added with [`TabAction::New`] (made unique with a number).
 pub const NEW_TAB_NAME: &str = "New Tab";
 
+/// Name for Deck tabs added with [`TabAction::NewDeck`] (made unique with a
+/// number).
+pub const NEW_DECK_TAB_NAME: &str = "Deck";
+
 /// Something to do to the layout's tabs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TabAction {
@@ -35,6 +39,12 @@ pub enum TabAction {
     },
     /// Add an empty tab after the open one and show it.
     New,
+    /// Add an empty Deck tab for a Stream Deck model (its id, like `"mk2"`)
+    /// after the open one and show it.
+    NewDeck(String),
+    /// Make tab `i` a Deck tab for this model, or change its model. Widgets
+    /// that no longer fit stay where they are, shown as off the deck.
+    SetDeckModel(usize, String),
     /// Close tab `i`. The last tab can't be closed.
     Close(usize),
     /// Rename tab `i`. Blank names are ignored.
@@ -100,6 +110,17 @@ pub fn apply(layout: &mut ElasticLayout, current: usize, action: TabAction) -> u
             let name = layout.unused_tab_name(NEW_TAB_NAME);
             layout.tabs.insert(current + 1, Tab::new(name));
             current + 1
+        }
+        TabAction::NewDeck(model) => {
+            let name = layout.unused_tab_name(NEW_DECK_TAB_NAME);
+            layout.tabs.insert(current + 1, Tab::new_deck(name, &model));
+            current + 1
+        }
+        TabAction::SetDeckModel(i, model) => {
+            if let Some(tab) = layout.tabs.get_mut(i) {
+                tab.set_deck_model(&model);
+            }
+            current
         }
         TabAction::Close(i) if i < count && count > 1 => {
             layout.tabs.remove(i);
@@ -323,5 +344,30 @@ mod tests {
         ] {
             assert!(action.edits_layout(), "{action:?}");
         }
+    }
+
+    #[test]
+    fn a_new_deck_tab_comes_after_the_open_one() {
+        // Written by Claude.
+        let mut l = ElasticLayout::default();
+        assert_eq!(apply(&mut l, 0, TabAction::NewDeck("xl".into())), 1);
+        assert_eq!(l.tabs[1].name, NEW_DECK_TAB_NAME);
+        assert_eq!(l.tabs[1].deck_model(), Some("xl"));
+        assert_eq!(apply(&mut l, 1, TabAction::NewDeck("mk2".into())), 2);
+        assert_eq!(l.tabs[2].name, "Deck 2");
+        assert!(TabAction::NewDeck("mk2".into()).edits_layout());
+    }
+
+    #[test]
+    fn a_tabs_deck_model_can_change() {
+        // Written by Claude.
+        let mut l = ElasticLayout::default();
+        assert_eq!(
+            apply(&mut l, 1, TabAction::SetDeckModel(0, "mini".into())),
+            1
+        );
+        assert_eq!(l.tabs[0].deck_model(), Some("mini"));
+        // A tab that isn't there: nothing happens.
+        assert_eq!(apply(&mut l, 1, TabAction::SetDeckModel(9, "xl".into())), 1);
     }
 }
