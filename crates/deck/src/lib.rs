@@ -27,11 +27,22 @@ pub struct Found {
 /// opening the deck here.
 pub fn find() -> Result<(HidApi, Vec<Found>), StreamDeckError> {
     let hid = elgato_streamdeck::new_hidapi().map_err(StreamDeckError::HidError)?;
-    let found = elgato_streamdeck::list_devices(&hid)
+    let found = listed(&hid);
+    Ok((hid, found))
+}
+
+/// The decks plugged in now, looking again: for noticing a deck plugged in
+/// after [`find`].
+pub fn rescan(hid: &mut HidApi) -> Result<Vec<Found>, StreamDeckError> {
+    elgato_streamdeck::refresh_device_list(hid).map_err(StreamDeckError::HidError)?;
+    Ok(listed(hid))
+}
+
+fn listed(hid: &HidApi) -> Vec<Found> {
+    elgato_streamdeck::list_devices(hid)
         .into_iter()
         .map(|(kind, serial)| Found { kind, serial })
-        .collect();
-    Ok((hid, found))
+        .collect()
 }
 
 /// A deck model's key grid: columns, rows and key size in pixels.

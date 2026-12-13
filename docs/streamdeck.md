@@ -266,7 +266,18 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - nt4 skips writing a value equal to the topic's current one (`keep_duplicates` off). That's
     right for one key on its own topic, but keys sharing one topic must not count on each press
     arriving. Radio groups (C2) are fine, since each key writes a different value.
-- To do: step 4 (hot-plug, Elgato's app holding the deck, Windows).
+- Step 4, unplugging on macOS, measured with `cargo run -p raptaboard-deck --release --example
+  watch` (`crates/deck/examples/watch.rs`):
+  - Unplugging shows up at once as a read error (`hid_read_timeout: error waiting for more
+    data`). The watch also checks USB's device list each second, in case a platform doesn't
+    report an error.
+  - Plugging back in: found on the next look (every 0.5 s), opened in about 11 ms, and every key
+    lit in about 7 ms. Keys work straight after.
+  - Over two unplug and replug cycles, nothing crashed or stalled.
+  - F2 holds: the deck thread looks twice a second while no deck is open, and treats a read
+    error as unplugged.
+- To do: step 4 on Windows, and with Elgato's app holding the deck. Both go in the Windows 11 VM
+  (Elgato's app isn't installed on the Mac).
 - `StreamDeck` is not `Sync`: a single thread must own it (F1).
 - `hidapi` needs `libudev-dev` to build on Linux (added to CI). It goes into `release.yml` when
   the app first depends on `raptaboard-deck`.
