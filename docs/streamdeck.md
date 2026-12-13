@@ -339,6 +339,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   window; the active Deck tab, the layout's first until A3's choice, drawn at most 30 times a
   second and sent only when its picture changed; its widgets' topics subscribed and graphs
   recorded while another tab is open; Elgato's app running said in the status line).
+  - Tried on a real MK.2 on macOS with the sim (2026-12-13, by the user): "Deck: driver" draws
+    correctly on the keys.
   - Parked widgets, and widgets past a smaller deck's keys, aren't drawn or subscribed.
   - Widgets' tones and other effects on the deck are dropped (the screen's copies make them).
   - The pretend deck moved to `raptaboard-deck`'s `fake` module (feature `fake`) for the app's
