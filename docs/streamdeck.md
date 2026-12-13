@@ -35,7 +35,16 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
 
 - **A1** A new tab kind, **Deck tab**. Its grid is the key grid of a deck model chosen in the tab's
   settings (default: the connected deck's model, else 5×3). Changing the model keeps the widgets
-  that still fit and flags the rest.
+  that still fit and flags the rest. Built so far (2a): right-clicking the tab bar's "+" offers
+  "New Deck tab ▸" with the models; a Deck tab's right-click menu has "Deck model ▸"; Deck tabs are
+  marked ⊞ in the tab bar. Their grid is the keys, outlined, and a **parking area** two keys wide past
+  them to the right and below, shaded. A widget dragged or dropped into the parking area is
+  **parked**: dimmed and labelled "Parked: not on the deck", never shown on the deck or pressed, and
+  its topics aren't subscribed for the deck. That keeps widgets for later while setting up or
+  reconfiguring a deck. Drags stop at the parking area's edge (`deck::model::keep_on_deck` puts back
+  anything an edit leaves past it); widgets added without a place (Add to grid, Duplicate) go on a
+  free key. A widget left past the parking area by a model change stays where it was, marked the
+  same, until it's dragged back.
 - **A2** Widgets are placed, moved and resized as on other tabs, snapped to whole keys. A widget
   may cover several keys (a 2×2 gauge). Its picture is drawn once at the combined size and cut up
   into key images. The gaps between keys are not drawn, so the picture reads straight across them.
@@ -53,13 +62,19 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     WPILib Java/C++/Python example.
   - Later: give normal tabs the same mechanism (Elastic's `/Elastic/SelectedTab`), which raptaboard
     does not support yet.
-- **A5** Deck tabs are stored in the layout file with the other tabs: `"kind": "deck"` and the model
-  in the tab's properties. Keys use the same container records as other widgets, placed on the key
-  grid.
+- **A5** Deck tabs are stored in the layout file with the other tabs, marked by a `"deck"` object
+  holding the model: `{"name": "Driver deck", "deck": {"model": "mk2"}, "grid_layout": …}` (models:
+  `mk2` 5×3, `mini` 3×2, `xl` 8×4, `neo` 4×2; an unknown one opens as `mk2`). Elastic ignores the
+  object and opens the tab as a normal one. Keys use the same container records as other widgets,
+  placed on the key grid, one grid cell a key.
 - **A6** **On-screen deck:** a Deck tab is drawn as the deck, with a dark body and rounded keys in
   the hardware's arrangement. It works with no hardware attached: clicking a key presses it (mouse
   down and up map to key down and up, so momentary keys work). It doubles as the editor and as a
   simulated deck for sim testing. It must look the same as the hardware.
+  - Todo: the keys area is drawn on the app's grid background for now (2a). Draw it black instead,
+    as the deck's body and key faces are, with the keys' pictures on black. Widgets and colors then
+    look on screen as they will on the deck, light themes included. The parking area keeps the
+    app's background, so parked widgets still stand apart.
 - **A7** Later (out of scope): several physical decks, each pointed at a Deck tab by serial number,
   with one dropdown per deck.
 
@@ -313,6 +328,12 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Coverage: `lib.rs` 100%, `thread.rs` 97%. `hid.rs`, the real USB, is only partly covered in
     CI (opening USB and scanning); the rest needs a deck, through an ignored test and the examples.
   - F6 (`raptaboard-cli deck`) comes with the app wiring.
+- **Deck tabs (A1, A2, A5), done 2026-12-13:** `crates/app/src/deck/model.rs`, the tab bar's menus
+  and the grid view (A1 above has what's built, the parking area included).
+  - Tests: the models, clamping and `keep_on_deck`, the tab actions, the layout format, and UI tests
+    for the menus, a model change, parking and a tree drop.
+  - Coverage: `model.rs` 99.7%, `tabs.rs` 98.9%, `grid_view.rs` 95%.
+  - Next, 2b: the active Deck tab drawn off screen and sent to the deck.
 
 ## Phases
 

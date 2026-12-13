@@ -159,7 +159,11 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   and `tiles` (the deck's picture cut into keys). `hid::tests::a_real_deck_takes_pictures_and_reads` is ignored: run it
   with a deck plugged in. Examples for a real deck: `probe` (times key pictures, shows presses) and `watch` (the deck
   thread's events while unplugging), `cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first.
-  In the app, `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
+  In the app, `deck/` so far: `deck/model.rs` (Deck tabs' models, `DeckModel`/`MODELS`, and `keep_on_deck`,
+  which keeps edits on the keys or in the parking area past them (`parking`, `PARK_KEYS`; widgets parked
+  there are off the deck); a Deck tab is a `Tab` with a `"deck": {"model": …}` object, `Tab::new_deck`,
+  `deck_model`; `TabAction::NewDeck`/`SetDeckModel`; the grid view sizes `room` to the deck and draws its keys,
+  `ui/tests/deck_tabs.rs`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
   on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
   (`cargo run -p raptaboard --release --example deck_render`; needs a GPU). `examples/deck_press.rs` times key
