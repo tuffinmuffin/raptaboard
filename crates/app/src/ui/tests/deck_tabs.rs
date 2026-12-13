@@ -107,8 +107,8 @@ fn a_deck_tabs_menu_changes_its_model() {
     harness.get_by_label(DeckModel::of("mini").name).click();
     settle(&mut harness);
     assert_eq!(harness.state().layout.tabs[0].deck_model(), Some("mini"));
-    // The widget at column 4 is off a Mini's 3 columns: it stays put,
-    // marked as not on the deck.
+    // The widget at column 4 is off a Mini's 3 columns, in its parking
+    // area: it stays put, marked as not on the deck.
     assert_eq!(rect_of(&harness, 0), keys(4.0, 0.0, 1.0));
     assert!(harness.query_by_label(OFF_DECK).is_some());
     // It still drags back onto the keys.
@@ -120,33 +120,48 @@ fn a_deck_tabs_menu_changes_its_model() {
 }
 
 #[test]
-fn a_widget_dragged_past_the_deck_stays_on_its_keys() {
+fn a_widget_dragged_off_the_keys_parks_until_dragged_back() {
     let robot = Robot::start();
     let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(0.0, 0.0, 1.0))]);
+    let mk2 = DeckModel::of("mk2");
     assert!(harness.query_by_label(OFF_DECK).is_none());
-    // Far right and down, well past the MK.2's 5 by 3 keys.
-    let from = at(&harness, 64.0, 64.0);
-    let to = at(&harness, 1300.0, 900.0);
+    // Into the parking area, just right of the keys: parked there, marked.
+    let (from, to) = (at(&harness, 64.0, 64.0), at(&harness, 5.5 * 128.0, 64.0));
+    drag_from(&mut harness, from, to);
+    assert_eq!(rect_of(&harness, 0), keys(5.0, 0.0, 1.0));
+    assert!(harness.query_by_label(OFF_DECK).is_some());
+    // Far past the parking area: it stops at its edge, still parked.
+    let (from, to) = (
+        at(&harness, 5.5 * 128.0, 64.0),
+        at(&harness, 1500.0, 1100.0),
+    );
     drag_from(&mut harness, from, to);
     let r = rect_of(&harness, 0);
-    assert!(DeckModel::of("mk2").holds(r, 128.0), "{r:?}");
-    assert_ne!(r, keys(0.0, 0.0, 1.0), "it moved");
+    assert!(mk2.parking().holds(r, 128.0), "{r:?}");
+    assert!(!mk2.holds(r, 128.0), "{r:?}");
+    // Back onto a key: on the deck again.
+    let from = at(&harness, r.x as f32 + 64.0, r.y as f32 + 64.0);
+    let to = at(&harness, 1.5 * 128.0, 64.0);
+    drag_from(&mut harness, from, to);
+    assert_eq!(rect_of(&harness, 0), keys(1.0, 0.0, 1.0));
     assert!(harness.query_by_label(OFF_DECK).is_none());
 }
 
 #[test]
-fn a_topic_dropped_past_the_deck_lands_on_a_free_key() {
+fn a_topic_dropped_in_the_parking_area_parks() {
     let robot = Robot::start();
     let mut harness = deck_harness(&robot, "mini", &[("/Test/number", keys(0.0, 0.0, 1.0))]);
     open(&mut harness, "Test  (");
-    let to = at(&harness, 1200.0, 700.0);
+    let to = at(&harness, 3.5 * 128.0, 2.5 * 128.0);
     drag_row(&mut harness, "count", 0, to);
     let app = harness.state();
     let grid = &app.layout.tabs[0].grid_layout;
     assert_eq!(grid.containers.len(), 2, "it was added");
     let r = grid.containers[1].rect;
-    assert!(DeckModel::of("mini").holds(r, 128.0), "{r:?}");
-    assert!(!r.overlaps(&grid.containers[0].rect));
+    let mini = DeckModel::of("mini");
+    assert!(mini.parking().holds(r, 128.0), "{r:?}");
+    assert!(!mini.holds(r, 128.0), "{r:?}");
+    assert!(harness.query_by_label(OFF_DECK).is_some());
 }
 
 #[test]
@@ -154,6 +169,6 @@ fn a_deck_tabs_grid_is_its_keys() {
     let robot = Robot::start();
     let harness = deck_harness(&robot, "mk2", &[]);
     let app = harness.state();
-    // New widgets and drags stay within the deck's keys.
+    // Widgets added for the user (Add to grid, Duplicate) go on its keys.
     assert_eq!(app.grid.room, (640.0, 384.0));
 }

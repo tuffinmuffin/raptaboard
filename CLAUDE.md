@@ -155,7 +155,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `examples/watch.rs`, which follows the deck being unplugged and plugged back in (`rescan` looks again). Uses
   `elgato-streamdeck` over `hidapi` (Linux builds need `libudev-dev`). Not used by the app yet.
   In the app, `deck/` so far: `deck/model.rs` (Deck tabs' models, `DeckModel`/`MODELS`, and `keep_on_deck`,
-  which keeps edits on the keys; a Deck tab is a `Tab` with a `"deck": {"model": …}` object, `Tab::new_deck`,
+  which keeps edits on the keys or in the parking area past them (`parking`, `PARK_KEYS`; widgets parked
+  there are off the deck); a Deck tab is a `Tab` with a `"deck": {"model": …}` object, `Tab::new_deck`,
   `deck_model`; `TabAction::NewDeck`/`SetDeckModel`; the grid view sizes `room` to the deck and draws its keys,
   `ui/tests/deck_tabs.rs`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets

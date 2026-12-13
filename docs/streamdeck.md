@@ -37,10 +37,14 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   settings (default: the connected deck's model, else 5×3). Changing the model keeps the widgets
   that still fit and flags the rest. Built so far (2a): right-clicking the tab bar's "+" offers
   "New Deck tab ▸" with the models; a Deck tab's right-click menu has "Deck model ▸"; Deck tabs are
-  marked ⊞ in the tab bar. Their grid is the keys, outlined, with the rest shaded: drags, drops and
-  new widgets stay on them (`deck::model::keep_on_deck` puts back anything an edit leaves off), and a
-  widget left off by a model change stays where it was, dimmed and labelled "Not on the deck",
-  until it's dragged back.
+  marked ⊞ in the tab bar. Their grid is the keys, outlined, and a **parking area** two keys wide past
+  them to the right and below, shaded. A widget dragged or dropped into the parking area is
+  **parked**: dimmed and labelled "Parked: not on the deck", never shown on the deck or pressed, and
+  its topics aren't subscribed for the deck. That keeps widgets for later while setting up or
+  reconfiguring a deck. Drags stop at the parking area's edge (`deck::model::keep_on_deck` puts back
+  anything an edit leaves past it); widgets added without a place (Add to grid, Duplicate) go on a
+  free key. A widget left past the parking area by a model change stays where it was, marked the
+  same, until it's dragged back.
 - **A2** Widgets are placed, moved and resized as on other tabs, snapped to whole keys. A widget
   may cover several keys (a 2×2 gauge). Its picture is drawn once at the combined size and cut up
   into key images. The gaps between keys are not drawn, so the picture reads straight across them.

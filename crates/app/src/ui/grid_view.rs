@@ -227,7 +227,7 @@ impl DashboardApp {
         if let Some(deck) = self.deck_model() {
             // A Deck tab's grid is the deck's keys: it doesn't grow past
             // them while dragging (widgets left off it still show).
-            let (w, h) = deck.size(f64::from(cell));
+            let (w, h) = deck.parking().size(f64::from(cell));
             content = content.max(Vec2::new(w as f32, h as f32));
         } else if dragging {
             content = content.max(offset + seen + Vec2::splat(cell));
@@ -343,13 +343,14 @@ impl DashboardApp {
             area,
             visible,
             cell,
-            // A Deck tab's widgets go on its keys; others anywhere on screen.
+            // A Deck tab's widgets go on its keys or in its parking area;
+            // others anywhere on screen.
             room: deck.map_or(
                 (
                     f64::from(visible.max.x - area.min.x),
                     f64::from(visible.max.y - area.min.y),
                 ),
-                |d| d.size(cell),
+                |d| d.parking().size(cell),
             ),
         };
         self.grid.area = area;
@@ -362,7 +363,9 @@ impl DashboardApp {
         if self.tab().is_none() {
             return;
         }
-        self.grid.room = view.room;
+        // New widgets placed for the user (Add to grid, Duplicate) go on a
+        // Deck tab's keys, not in its parking area.
+        self.grid.room = deck.map_or(view.room, |d| d.size(cell));
         if !self.locked {
             self.item_input(ui, view, &mut requests);
         }
@@ -460,8 +463,9 @@ impl DashboardApp {
         self.tab().and_then(DeckModel::of_tab)
     }
 
-    /// Dims the widgets on a Deck tab that aren't on the deck's keys (left
-    /// there when the tab's model changed to a smaller deck) and says so.
+    /// Dims the widgets on a Deck tab that aren't on the deck's keys (parked,
+    /// or left off when the tab's model changed to a smaller deck) and says
+    /// so: they aren't shown on the deck or pressed.
     fn mark_off_deck(
         &self,
         ui: &egui::Ui,
@@ -1315,36 +1319,48 @@ fn extent(grid: &raptaboard_layout::GridLayout) -> Vec2 {
 }
 
 /// What a widget off a Deck tab's keys says.
-pub(super) const OFF_DECK: &str = "Not on the deck";
+pub(super) const OFF_DECK: &str = "Parked: not on the deck";
 
-/// A Deck tab's keys: a rounded outline for each, and the grid past them
-/// shaded, so it's clear which cells are on the deck.
+/// The note in a Deck tab's parking area.
+const PARKING_NOTE: &str = "Parking: widgets here are off the deck";
+
+/// A Deck tab's keys, a rounded outline for each, and its parking area
+/// past them shaded and outlined, so it's clear which cells are on the deck.
 fn draw_keys(painter: &egui::Painter, visuals: &egui::Visuals, view: GridView, deck: DeckModel) {
-    let (w, h) = deck.size(view.cell);
-    let keys = view.to_screen(&LayoutRect {
-        x: 0.0,
-        y: 0.0,
-        width: w,
-        height: h,
-    });
+    let screen = |(w, h): (f64, f64)| {
+        view.to_screen(&LayoutRect {
+            x: 0.0,
+            y: 0.0,
+            width: w,
+            height: h,
+        })
+    };
+    let keys = screen(deck.size(view.cell));
+    let area = screen(deck.parking().size(view.cell));
     let shade = visuals.extreme_bg_color.gamma_multiply(0.5);
-    let outside = [
-        Rect::from_min_max(Pos2::new(keys.max.x, view.area.min.y), view.area.max),
+    let parking = [
+        Rect::from_min_max(Pos2::new(keys.max.x, area.min.y), area.max),
         Rect::from_min_max(
-            Pos2::new(view.area.min.x, keys.max.y),
-            Pos2::new(keys.max.x, view.area.max.y),
+            Pos2::new(area.min.x, keys.max.y),
+            Pos2::new(keys.max.x, area.max.y),
         ),
     ];
-    for r in outside {
-        if r.is_positive() {
-            painter.rect_filled(r.intersect(view.visible), 0.0, shade);
-        }
+    for r in parking {
+        painter.rect_filled(r.intersect(view.visible), 0.0, shade);
     }
     let line = Stroke::new(
         GRID_LINE_WIDTH,
         visuals
             .weak_text_color()
             .gamma_multiply(GRID_LINE_STRENGTH * 2.0),
+    );
+    painter.rect_stroke(area, 0.0, line, egui::StrokeKind::Inside);
+    painter.text(
+        Pos2::new(area.min.x + 8.0, area.max.y - 8.0),
+        egui::Align2::LEFT_BOTTOM,
+        PARKING_NOTE,
+        egui::FontId::proportional(12.0),
+        visuals.weak_text_color(),
     );
     for row in 0..deck.rows {
         for column in 0..deck.columns {

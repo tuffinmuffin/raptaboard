@@ -21,6 +21,10 @@ pub struct DeckModel {
     pub rows: u8,
 }
 
+/// How many keys' worth of parking area a Deck tab's grid has past the
+/// deck, to the right and below ([`DeckModel::parking`]).
+pub const PARK_KEYS: u8 = 2;
+
 /// The models Deck tabs can be for (`docs/streamdeck.md` F1: no Plus or
 /// Pedal yet). The first is the default.
 pub const MODELS: [DeckModel; 4] = [
@@ -82,6 +86,24 @@ impl DeckModel {
         (f64::from(self.columns) * cell, f64::from(self.rows) * cell)
     }
 
+    /// The deck's keys and the parking area past them ([`PARK_KEYS`] keys
+    /// to the right and below), as a model of that size: where a Deck tab's
+    /// widgets can be dragged. Widgets parked off the keys aren't shown on
+    /// the deck or pressed, so a layout can keep them for later.
+    ///
+    /// ```
+    /// use raptaboard::deck::model::DeckModel;
+    /// let area = DeckModel::of("mk2").parking();
+    /// assert_eq!((area.columns, area.rows), (7, 5));
+    /// ```
+    pub fn parking(&self) -> DeckModel {
+        DeckModel {
+            columns: self.columns + PARK_KEYS,
+            rows: self.rows + PARK_KEYS,
+            ..*self
+        }
+    }
+
     /// Whether `rect` (grid pixels) lies wholly on the deck's keys.
     pub fn holds(&self, rect: Rect, cell: f64) -> bool {
         let (width, height) = self.size(cell);
@@ -117,33 +139,39 @@ impl DeckModel {
     }
 }
 
-/// Keeps what an edit just moved, resized or added on the deck's keys:
+/// Keeps what an edit just moved, resized or added within a Deck tab's
+/// grid, the deck's keys and its parking area ([`DeckModel::parking`]):
 /// anything whose place differs from `before` (the grid's items before the
-/// edit, [`grid::items`]) and now lies off the deck is moved onto it
+/// edit, [`grid::items`]) and now lies past that area is moved to its edge
 /// ([`DeckModel::clamp`]). If that spot is taken, a moved item goes back
-/// where it was, and a new one goes to the nearest free spot on the deck.
-/// Items the edit didn't touch stay put, even off the deck (after the tab's
-/// model changed), to be shown as off it. Returns how many items it moved.
+/// where it was, and a new one goes to the nearest free key (or, with the
+/// deck full, a free spot in the parking area). Items the edit didn't touch
+/// stay put, even past the area (after the tab's model changed). Returns
+/// how many items it moved.
 pub fn keep_on_deck(
     grid: &mut GridLayout,
     before: &[(Item, Rect)],
     model: DeckModel,
     cell: f64,
 ) -> usize {
+    let area = model.parking();
     let mut moved = 0;
     for (item, rect) in grid::items(grid) {
         let was = before.iter().find(|(i, _)| *i == item).map(|(_, r)| *r);
-        if was == Some(rect) || model.holds(rect, cell) {
+        if was == Some(rect) || area.holds(rect, cell) {
             continue;
         }
-        let clamped = model.clamp(rect, cell);
+        let clamped = area.clamp(rect, cell);
+        let free_in = |m: DeckModel| {
+            grid::free_spot_near(grid, m.clamp(rect, cell), cell, m.size(cell))
+                .filter(|r| m.holds(*r, cell))
+        };
         let to = if grid::fits(grid, item, clamped) {
             Some(clamped)
-        } else if let Some(was) = was.filter(|r| model.holds(*r, cell)) {
+        } else if let Some(was) = was.filter(|r| area.holds(*r, cell)) {
             Some(was)
         } else {
-            grid::free_spot_near(grid, clamped, cell, model.size(cell))
-                .filter(|r| model.holds(*r, cell))
+            free_in(model).or_else(|| free_in(area))
         };
         if let Some(to) = to {
             item.set_rect(grid, to);
@@ -260,44 +288,67 @@ mod tests {
     }
 
     #[test]
-    fn a_widget_moved_off_the_deck_comes_back_onto_it() {
+    fn a_widget_moved_into_the_parking_area_stays_there() {
         let mk2 = DeckModel::of("mk2");
         let mut g = grid_of(&[rect(0.0, 0.0, 128.0, 128.0)]);
         let before = grid::items(&g);
-        g.containers[0].rect = rect(896.0, 0.0, 128.0, 128.0); // dragged right, off the deck
+        g.containers[0].rect = rect(640.0, 0.0, 128.0, 128.0); // just past the keys
+        assert_eq!(keep_on_deck(&mut g, &before, mk2, CELL), 0);
+        assert_eq!(g.containers[0].rect.x, 640.0);
+        assert!(!mk2.holds(g.containers[0].rect, CELL), "parked");
+    }
+
+    #[test]
+    fn a_widget_moved_past_the_parking_area_comes_back_to_its_edge() {
+        let mk2 = DeckModel::of("mk2");
+        let mut g = grid_of(&[rect(0.0, 0.0, 128.0, 128.0)]);
+        let before = grid::items(&g);
+        g.containers[0].rect = rect(1280.0, 0.0, 128.0, 128.0);
         assert_eq!(keep_on_deck(&mut g, &before, mk2, CELL), 1);
-        assert_eq!(g.containers[0].rect, rect(512.0, 0.0, 128.0, 128.0));
+        assert_eq!(g.containers[0].rect, rect(768.0, 0.0, 128.0, 128.0));
     }
 
     #[test]
     fn a_moved_widget_whose_clamped_spot_is_taken_goes_back() {
         let mk2 = DeckModel::of("mk2");
-        let mut g = grid_of(&[rect(0.0, 0.0, 128.0, 128.0), rect(512.0, 0.0, 128.0, 128.0)]);
+        let mut g = grid_of(&[rect(0.0, 0.0, 128.0, 128.0), rect(768.0, 0.0, 128.0, 128.0)]);
         let before = grid::items(&g);
-        g.containers[0].rect = rect(768.0, 0.0, 128.0, 128.0);
+        g.containers[0].rect = rect(1024.0, 0.0, 128.0, 128.0);
         keep_on_deck(&mut g, &before, mk2, CELL);
         assert_eq!(g.containers[0].rect, rect(0.0, 0.0, 128.0, 128.0));
     }
 
     #[test]
-    fn a_new_widget_off_the_deck_goes_to_a_free_key() {
+    fn a_new_widget_past_the_area_with_its_spot_taken_goes_to_a_free_key() {
         let mk2 = DeckModel::of("mk2");
-        let mut g = grid_of(&[rect(512.0, 0.0, 128.0, 128.0)]);
+        let mut g = grid_of(&[rect(768.0, 0.0, 128.0, 128.0)]);
         let before = grid::items(&g);
         g.containers.push(widget(rect(1024.0, 0.0, 128.0, 128.0)));
         assert_eq!(keep_on_deck(&mut g, &before, mk2, CELL), 1);
         let placed = g.containers[1].rect;
         assert!(mk2.holds(placed, CELL), "{placed:?}");
-        assert_ne!(placed, g.containers[0].rect);
+    }
+
+    #[test]
+    fn with_the_deck_full_a_new_widget_parks() {
+        let mini = DeckModel::of("mini");
+        let mut g = grid_of(&[rect(0.0, 0.0, 384.0, 256.0), rect(640.0, 0.0, 128.0, 128.0)]);
+        let before = grid::items(&g);
+        g.containers.push(widget(rect(900.0, 0.0, 128.0, 128.0)));
+        assert_eq!(keep_on_deck(&mut g, &before, mini, CELL), 1);
+        let placed = g.containers[2].rect;
+        assert!(mini.parking().holds(placed, CELL), "{placed:?}");
+        assert!(!placed.overlaps(&g.containers[1].rect));
     }
 
     #[test]
     fn widgets_the_edit_didnt_touch_stay_off_the_deck() {
-        // The tab became a Mini: the widget at column 4 is off it now.
+        // The tab became a Mini: the widget at column 7 is past even its
+        // parking area now.
         let mini = DeckModel::of("mini");
-        let mut g = grid_of(&[rect(512.0, 0.0, 128.0, 128.0)]);
+        let mut g = grid_of(&[rect(896.0, 0.0, 128.0, 128.0)]);
         let before = grid::items(&g);
         assert_eq!(keep_on_deck(&mut g, &before, mini, CELL), 0);
-        assert_eq!(g.containers[0].rect.x, 512.0);
+        assert_eq!(g.containers[0].rect.x, 896.0);
     }
 }
