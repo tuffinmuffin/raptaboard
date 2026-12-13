@@ -318,6 +318,23 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 - `hidapi` needs `libudev-dev` to build on Linux (added to CI). It goes into `release.yml` when
   the app first depends on `raptaboard-deck`.
 
+## Progress
+
+- **Deck thread (F1–F3, F5), done 2026-12-13:** `crates/deck/src/thread.rs`.
+  - Behind traits, so its tests use a fake deck: plugging in, unplugging by read error and by USB's
+    list, a picture asked for before a deck appears, sending only changed keys, presses in order,
+    failures while sending, brightness, Elgato's app starting, quitting and already running,
+    clearing on stop.
+  - Coverage: `lib.rs` 100%, `thread.rs` 97%. `hid.rs`, the real USB, is only partly covered in
+    CI (opening USB and scanning); the rest needs a deck, through an ignored test and the examples.
+  - F6 (`raptaboard-cli deck`) comes with the app wiring.
+- **Deck tabs (A1, A2, A5), done 2026-12-13:** `crates/app/src/deck/model.rs`, the tab bar's menus
+  and the grid view (A1 above has what's built, the parking area included).
+  - Tests: the models, clamping and `keep_on_deck`, the tab actions, the layout format, and UI tests
+    for the menus, a model change, parking and a tree drop.
+  - Coverage: `model.rs` 99.7%, `tabs.rs` 98.9%, `grid_view.rs` 95%.
+  - Next, 2b: the active Deck tab drawn off screen and sent to the deck.
+
 ## Phases
 
 1. **Spike** (above).

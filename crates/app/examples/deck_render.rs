@@ -172,14 +172,14 @@ fn main() {
     let mut cpu = Raster::new();
     // egui takes fonts only after its first frame.
     let mut first = ctx.run_ui(egui::RawInput::default(), |_| {});
-    cpu.apply(&first.textures_delta);
+    cpu.apply(&mut first.textures_delta.clone());
     gpu.handle_delta(&mut first.textures_delta);
     widgets::shared::text_style::install_fonts(&ctx);
 
     // Warm up: fonts arrive on the second frame.
     for i in 0..3 {
         let mut out = frame(&ctx, &keys, i);
-        cpu.apply(&out.textures_delta);
+        cpu.apply(&mut out.textures_delta.clone());
         gpu.handle_delta(&mut out.textures_delta);
         let _ = gpu.render(&ctx, &out);
     }
@@ -195,7 +195,7 @@ fn main() {
         egui_time += start.elapsed();
 
         let start = Instant::now();
-        cpu.apply(&out.textures_delta);
+        cpu.apply(&mut out.textures_delta.clone());
         let primitives = ctx.tessellate(out.shapes.clone(), 1.0);
         tess_time += start.elapsed();
         let start = Instant::now();
@@ -238,18 +238,19 @@ fn main() {
 /// If a deck is plugged in, shows the deck there for 10 s with values
 /// changing, drawn on the CPU, and prints the whole pipeline's time.
 fn send_to_deck(ctx: &egui::Context, keys: &[Key], cpu: &mut Raster, size: [usize; 2]) {
-    let Ok((hid, found)) = raptaboard_deck::find() else {
+    use raptaboard_deck::Usb;
+    let Ok(mut usb) = raptaboard_deck::hid::HidUsb::new() else {
         println!("no USB; not sending");
         return;
     };
-    let Some(first) = found.first() else {
+    let Some(first) = usb.scan().into_iter().next() else {
         println!("no Stream Deck plugged in; not sending");
         return;
     };
-    let deck = match raptaboard_deck::StreamDeck::connect(&hid, first.kind, &first.serial) {
+    let mut deck = match usb.open(&first) {
         Ok(deck) => deck,
         Err(e) => {
-            println!("couldn't open the deck ({e}); is Elgato's app running?");
+            println!("couldn't open the deck ({}); is Elgato's app running?", e.0);
             return;
         }
     };
@@ -266,8 +267,7 @@ fn send_to_deck(ctx: &egui::Context, keys: &[Key], cpu: &mut Raster, size: [usiz
     let mut i = 0;
     while start.elapsed() < Duration::from_secs(10) {
         let mut out = frame(ctx, keys, i);
-        cpu.apply(&out.textures_delta);
-        out.textures_delta.clear();
+        cpu.apply(&mut out.textures_delta);
         let primitives = ctx.tessellate(std::mem::take(&mut out.shapes), 1.0);
         let picture = to_rgba(&cpu.draw(&primitives, 1.0, size, Color32::BLACK));
         for (key, before) in previous.iter_mut().enumerate() {
@@ -278,9 +278,9 @@ fn send_to_deck(ctx: &egui::Context, keys: &[Key], cpu: &mut Raster, size: [usiz
                 continue;
             }
             *before = tile.as_raw().clone();
-            deck.set_button_image(
+            deck.set_key(
                 key as u8,
-                image::DynamicImage::ImageRgba8(tile).into_rgb8().into(),
+                &image::DynamicImage::ImageRgba8(tile).into_rgb8(),
             )
             .expect("set image");
             sent_keys += 1;
