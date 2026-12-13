@@ -3815,6 +3815,7 @@ dependencies = [
  "elgato-streamdeck",
  "hidapi",
  "image",
+ "sysinfo",
 ]
 
 [[package]]

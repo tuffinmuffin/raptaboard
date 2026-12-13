@@ -149,12 +149,17 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   summary, redraw), the tab mark, sounds, published values and log lines. Its `dark_theme`/`light_theme` are checked
   against the app's (`plugins/convert.rs`); `measure_text` is an estimate. The `plugins/` workspace dev-depends on it
   (native only); its `Cargo.lock` pins the same versions as this one's.
-- `crates/deck`: `raptaboard-deck`, Stream Deck support (`docs/streamdeck.md`), so far only the spike: `find` (decks
-  plugged in), `Grid` (a model's keys), and `examples/probe.rs`, which times key pictures and shows presses on a
-  real deck (`cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first), and
-  `examples/watch.rs`, which follows the deck being unplugged and plugged back in (`rescan` looks again). Uses
-  `elgato-streamdeck` over `hidapi` (Linux builds need `libudev-dev`). Not used by the app yet.
-  In the app, `deck/` so far: `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
+- `crates/deck`: `raptaboard-deck`, Stream Deck support (`docs/streamdeck.md`; built on the `streamdeck-support` branch,
+  PRs go there). `thread.rs` is the deck thread (`Deck`: `start`, `show` the whole deck's picture, `events`, `status`,
+  `set_brightness`; it finds the deck twice a second, notices unplugs by read error or USB's list, sends only keys
+  that changed, clears the keys when dropped, and leaves the deck alone while Elgato's app runs). USB is behind
+  `device.rs`'s `Usb` and `Device` traits: `hid.rs` is the real one (`HidUsb`, over `elgato-streamdeck` and `hidapi`;
+  Linux builds need `libudev-dev`; Elgato's app found with `sysinfo` and `is_elgato_app`), and `thread.rs`'s tests use a
+  fake, so the thread is tested in CI without a deck (`Timing` made short there). `lib.rs` has `Grid` (a model's keys)
+  and `tiles` (the deck's picture cut into keys). `hid::tests::a_real_deck_takes_pictures_and_reads` is ignored: run it
+  with a deck plugged in. Examples for a real deck: `probe` (times key pictures, shows presses) and `watch` (the deck
+  thread's events while unplugging), `cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first.
+  In the app, `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
   on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
   (`cargo run -p raptaboard --release --example deck_render`; needs a GPU). `examples/deck_press.rs` times key
