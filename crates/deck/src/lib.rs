@@ -8,7 +8,7 @@
 //! later.
 
 pub use elgato_streamdeck::info::Kind;
-pub use elgato_streamdeck::{StreamDeck, StreamDeckError};
+pub use elgato_streamdeck::{DeviceStateUpdate, StreamDeck, StreamDeckError};
 /// The USB connection [`find`] returns, for [`StreamDeck::connect`].
 pub use hidapi::HidApi;
 

@@ -156,7 +156,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   In the app, `deck/` so far: `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
   on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
-  (`cargo run -p raptaboard --release --example deck_render`; needs a GPU).
+  (`cargo run -p raptaboard --release --example deck_render`; needs a GPU). `examples/deck_press.rs` times key
+  presses reaching an in-process NT server through `NtConnection::write` (`-- --auto` needs no deck).
 - Plugin sandbox (`raptaboard plugin dev <folder>`, `cli::PluginCommand`): `sandbox.rs` (no egui) runs an `nt4::Server`
   of its own on 127.0.0.1 (a free port) serving the topic or table the plugin's widget is bound to (`/Sandbox/value`,
   or `/Sandbox/<type>` with its `.type`), with the plugin's sample values (`[sandbox]` in `plugin.toml`,
@@ -232,7 +233,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   and changed with `History::set_everywhere` so undo leaves them alone), `nt.rs` the live connection (`NtConnection`: a 1-thread tokio runtime that owns the `nt4::Client`
   and restarts it when the address changes; the UI only makes non-blocking calls; `write` sends a
   widget's value to an announced topic in that topic's type, or returns a `WriteError` saying why
-  not), `sound.rs` the sounds (`Sound`: a failed write's tone, and the Alerts widget's `Tone`s; its own
+  not; every value is sent (`send_all`) and flushed at once, not on nt4's 0.1 s period, so quick presses arrive
+  in about a millisecond and none are lost), `sound.rs` the sounds (`Sound`: a failed write's tone, and the Alerts widget's `Tone`s; its own
   thread, `rodio`; `Sound::silent` in tests), `types/` the robot data types raptaboard reads, apart
   from the widgets that draw them: no egui and no widget setting keys here, just topics in and typed
   data and rules out (`types/alerts.rs` WPILib's alert groups and `AlertWatch`, which spots new errors
