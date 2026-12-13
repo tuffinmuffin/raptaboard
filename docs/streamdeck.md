@@ -71,6 +71,10 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   the hardware's arrangement. It works with no hardware attached: clicking a key presses it (mouse
   down and up map to key down and up, so momentary keys work). It doubles as the editor and as a
   simulated deck for sim testing. It must look the same as the hardware.
+  - Todo: the keys area is drawn on the app's grid background for now (2a). Draw it black instead,
+    as the deck's body and key faces are, with the keys' pictures on black. Widgets and colors then
+    look on screen as they will on the deck, light themes included. The parking area keeps the
+    app's background, so parked widgets still stand apart.
 - **A7** Later (out of scope): several physical decks, each pointed at a Deck tab by serial number,
   with one dropdown per deck.
 
