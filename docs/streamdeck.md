@@ -219,8 +219,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   axes, which the crate handles.
 - Nothing extra was needed on macOS: no driver and no permission prompt, with Elgato's app not
   running.
-- Step 3 (offscreen egui), measured with `cargo test -p raptaboard --release --lib deck_render_spike
-  -- --ignored --nocapture` (`crates/app/src/deck/spike.rs`):
+- Step 3 (offscreen egui), measured with `cargo run -p raptaboard --release --example deck_render`
+  (`crates/app/examples/deck_render.rs`):
   - The test deck has 11 real widgets drawn with their own `draw` code on a 360×216 px deck:
     Boolean Boxes, Text Displays, Match Time, a Number Bar, a 2-key Voltage View and a 2×2 Radial
     Gauge. Values change every frame.

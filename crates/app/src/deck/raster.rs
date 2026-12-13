@@ -240,6 +240,39 @@ mod tests {
     }
 
     #[test]
+    fn a_boolean_box_on_a_key_shows_its_color() {
+        use crate::widgets::builtin::boolean_box::{DEFAULT_FALSE_COLOR, DEFAULT_TRUE_COLOR};
+        let widget = |title: &str| raptaboard_layout::WidgetContainer {
+            title: title.into(),
+            rect: raptaboard_layout::Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 72.0,
+                height: 72.0,
+            },
+            widget_type: "Boolean Box".into(),
+            properties: Default::default(),
+            extra: Default::default(),
+        };
+        let boolean_box = crate::widgets::find("Boolean Box").expect("built in");
+        // Two keys side by side, as on a deck: true, then false.
+        let picture = rasterize([144, 72], |p| {
+            let visuals = egui::Visuals::dark();
+            for (i, on) in [true, false].into_iter().enumerate() {
+                let rect = egui::Rect::from_min_size(
+                    Pos2::new(72.0 * i as f32, 0.0),
+                    egui::vec2(72.0, 72.0),
+                );
+                let value = nt4::Value::Boolean(on);
+                boolean_box.draw(p, &visuals, rect, &widget("Intake"), Some(&value));
+            }
+        });
+        // The middle of each key's body, below the title.
+        assert_eq!(picture.pixels[48 * 144 + 36], DEFAULT_TRUE_COLOR);
+        assert_eq!(picture.pixels[48 * 144 + 108], DEFAULT_FALSE_COLOR);
+    }
+
+    #[test]
     fn a_filled_rectangle_covers_its_pixels() {
         let picture = rasterize([20, 20], |p| {
             p.rect_filled(

@@ -1,13 +1,14 @@
-//! The Stream Deck renderer spike (`docs/streamdeck.md` "Spike", step 3):
-//! real widgets drawn for a whole 5 × 3 deck by egui, made into pixels on
-//! the GPU (wgpu, as egui_kittest does) and on the CPU ([`super::raster`]),
-//! timed, saved as PNGs, and sent to a deck if one is plugged in.
+//! Draws real widgets for a whole 5 × 3 Stream Deck, makes them into pixels
+//! on the CPU (`raptaboard::deck::raster`, the renderer keys use) and on the
+//! GPU (wgpu, as egui_kittest does) to compare, times both, saves PNGs, and
+//! shows them on a deck for 10 s if one is plugged in (`docs/streamdeck.md`
+//! "Spike", step 3). Needs a GPU.
 //!
 //! ```sh
-//! cargo test -p raptaboard --release --lib deck_render_spike -- --ignored --nocapture
+//! cargo run -p raptaboard --release --example deck_render
 //! ```
 //!
-//! Pictures go to `target/deck-spike/` (or `RAPTABOARD_DECK_OUT`).
+//! Pictures go to `target/deck-render/` (or `RAPTABOARD_DECK_OUT`).
 //!
 //! Written by Claude.
 
@@ -20,8 +21,8 @@ use nt4::Value;
 use raptaboard_layout::{Rect as LayoutRect, WidgetContainer};
 use serde_json::{Map, json};
 
-use super::raster::Raster;
-use crate::widgets;
+use raptaboard::deck::raster::Raster;
+use raptaboard::widgets;
 
 /// Key size, pixels (the MK.2's).
 const KEY: f32 = 72.0;
@@ -128,7 +129,7 @@ fn out_dir() -> PathBuf {
     let dir = std::env::var_os("RAPTABOARD_DECK_OUT")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/deck-spike")
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/deck-render")
         });
     std::fs::create_dir_all(&dir).expect("make the output folder");
     dir
@@ -161,9 +162,7 @@ fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
 
-#[test]
-#[ignore = "the Stream Deck renderer spike: needs a GPU; sends to a deck if one is plugged in"]
-fn deck_render_spike() {
+fn main() {
     let keys = deck();
     let ctx = egui::Context::default();
     ctx.set_visuals(egui::Visuals::dark());
@@ -175,7 +174,7 @@ fn deck_render_spike() {
     let mut first = ctx.run_ui(egui::RawInput::default(), |_| {});
     cpu.apply(&first.textures_delta);
     gpu.handle_delta(&mut first.textures_delta);
-    crate::widgets::shared::text_style::install_fonts(&ctx);
+    widgets::shared::text_style::install_fonts(&ctx);
 
     // Warm up: fonts arrive on the second frame.
     for i in 0..3 {
