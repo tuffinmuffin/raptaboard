@@ -22,7 +22,7 @@ Elastic layouts is a convenience, not a requirement.
 | Elastic's role | the starting point, not the limit: add features beyond it; keep Elastic's names where robot code depends on them (`.type`, `/Elastic/` topics) | 2026-11-18 |
 | Repo | `tuffinmuffin/raptaboard` | 2026-11-14 |
 
-Open: should the robot serve plugins from port 5800 along with layouts? Stream Deck hooks are a later interest.
+Open: should the robot serve plugins from port 5800 along with layouts? Stream Deck support: see [streamdeck.md](streamdeck.md).
 
 ## Part 1: what Elastic does (source: main at 7c548c1, 2027.0.0-alpha10)
 

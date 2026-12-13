@@ -1,0 +1,216 @@
+# Stream Deck support: spec
+
+raptaboard drives an Elgato Stream Deck directly over USB, without Elgato's software. Deck tabs lay
+widgets out on the deck's keys. Keys show NetworkTables values with color and icons, and pressing a
+key writes values back. Status: requirements, 2026-12-13. Nothing has been built yet.
+
+## Decisions
+
+| Decision | Choice | Date |
+| --- | --- | --- |
+| How we talk to the deck | `elgato-streamdeck` crate (MPL-2.0, hidapi): the driver behind OpenDeck. Elgato publishes the HID protocol | 2026-12-12 |
+| Elgato SDK plugin | rejected: TypeScript/Node, Windows and macOS only, and its configuration lives in Elgato's app, not the layout | 2026-12-12 |
+| Models in v1 | Original/V2/Mk2 (5×3), Mini (3×2), XL (8×4), Neo (4×2 keys only). Plus (knobs, touch strip) and Pedal deferred: no hardware to test on | 2026-12-13 |
+| Number of decks | one physical deck. A layout can hold many Deck tabs, and one is active at a time | 2026-12-13 |
+| Pages | none. Deck tabs take their place ("switch deck tab" action) | 2026-12-13 |
+| Robot can change the active Deck tab | yes, through an NT topic, with an operator lock | 2026-12-13 |
+| Built-in icons | grow the hand-drawn CC0 set in its current style. General icons come from a free, permissive pack. No paid pack: their licenses forbid redistribution | 2026-12-13 |
+| Test hardware | Stream Deck MK.2 (USB 0fd9:0080, 15 keys at 72×72, JPEG) | 2026-12-13 |
+
+## Prior art
+
+| Project | What it does | Lesson |
+| --- | --- | --- |
+| [Tinkerneering, 2023](https://www.tinkerneering.com/2023/10/27/frc-steamdeck.html) | scoring-grid node picker written to NT. Key types: push/toggle, radio, boolean light, text/value, dial/bar, enum → image/color/text, +/- step | the Python prototype was noticeably laggy. Elgato plugins were "finnicky" and the author gave up on them |
+| [StreamDeck2027 (3476)](https://github.com/karlolson5/StreamDeck2027) | XL, NT4, robot or sim target | a simulated deck window stands in for the hardware. One deck only |
+| [streamdeckcontroller](https://github.com/dylanrattai/streamdeckcontroller) | each key in a grid writes a target position | target-picker grids are the most common use |
+| [FRC-Deck](https://github.com/Snarr/FRC-Deck) | Elgato SDK plugin over WebSockets | the route we rejected |
+
+Common uses: picking a target or position, mode toggles (field/robot relative, auto/manual), value
+steppers (drive sensitivity), status lights, and enum values shown as image or color.
+
+## Requirements
+
+### A. Deck tabs
+
+- **A1** A new tab kind, **Deck tab**. Its grid is the key grid of a deck model chosen in the tab's
+  settings (default: the connected deck's model, else 5×3). Changing the model keeps the widgets
+  that still fit and flags the rest.
+- **A2** Widgets are placed, moved and resized as on other tabs, snapped to whole keys. A widget
+  may cover several keys (a 2×2 gauge). Its picture is drawn once at the combined size and cut up
+  into key images. The gaps between keys are not drawn, so the picture reads straight across them.
+- **A3** **Active Deck tab:** the top bar has a `Deck: [tab ▾]` dropdown, shown when the layout has
+  a Deck tab or a deck is connected. It chooses which Deck tab the hardware shows. Any tab can be
+  viewed on screen while another one is active on the deck.
+- **A4** **Robot selection:** raptaboard publishes the active Deck tab's name on a string topic
+  (default `/raptaboard/Deck/SelectedTab`, which can be changed in layout settings).
+  - Writing a tab name or its index (0-based, counting only Deck tabs) selects that tab. The
+    dropdown and a "switch deck tab" key write the topic too. The latest write wins.
+  - An unknown name or index changes nothing, and the dropdown shows a warning naming the value.
+  - A **Follow robot** checkbox beside the dropdown, on by default, can be turned off to lock the
+    choice during a match. Then the topic only reports the operator's choice.
+  - The robot-side code is a single `publish` or `set` of a string. Document it in the book with a
+    WPILib Java/C++/Python example.
+  - Later: give normal tabs the same mechanism (Elastic's `/Elastic/SelectedTab`), which raptaboard
+    does not support yet.
+- **A5** Deck tabs are stored in the layout file with the other tabs: `"kind": "deck"` and the model
+  in the tab's properties. Keys use the same container records as other widgets, placed on the key
+  grid.
+- **A6** **On-screen deck:** a Deck tab is drawn as the deck, with a dark body and rounded keys in
+  the hardware's arrangement. It works with no hardware attached: clicking a key presses it (mouse
+  down and up map to key down and up, so momentary keys work). It doubles as the editor and as a
+  simulated deck for sim testing. It must look the same as the hardware.
+- **A7** Later (out of scope): several physical decks, each pointed at a Deck tab by serial number,
+  with one dropdown per deck.
+
+### B. What keys show
+
+- **B1** Any widget can sit on a Deck tab: built in or from a plugin. Section "Rendering" covers how.
+- **B2** New widgets made for keys (72–96 px), usable on normal tabs too:
+  - **Key Label:** fixed text, optional icon.
+  - **Key Value:** title plus a large value with a format (decimals, unit, a map from value to text).
+  - **Icon by value:** maps a value (boolean, enum string, number range) to an icon and a tint.
+  - **State light:** a filled key whose color follows rules (D1).
+- **B3** A key is redrawn and sent only when its picture changes. All keys share a limit of
+  30 frames a second (to be checked by measurement, see "Spike"). Static keys cost nothing.
+- **B4** A key whose topic hasn't been published shows the widget's own "no data" state, the same
+  as on a normal tab.
+
+### C. Press actions
+
+- **C1** A widget on a Deck tab can have one press action, set in its settings dialog. The action
+  can write to the widget's own topic or to **any other topic**, chosen from the tree or typed in.
+- **C2** Action kinds:
+
+  | Action | On press | Notes |
+  | --- | --- | --- |
+  | Toggle | write `!current` | boolean |
+  | Set | write a fixed value | any type, including string |
+  | Cycle | write the value after the current one in a list | e.g. sensitivity `[1, 0.5, 0.25]`. If the current value isn't in the list, write the first. Wraps, or ping-pongs if set to. Doubles compare within 1e-9 relative |
+  | Step | write `current ± step`, clamped to min..max | number |
+  | Momentary | write `true` on key down and `false` on key up | "hold to intake" |
+  | Radio | write this key's value to a topic shared by its group | the key lights when the topic equals its value. For target grids |
+  | Switch deck tab | make a named Deck tab active | writes the A4 topic |
+
+- **C3** Values are written with the topic's NT type. If the topic doesn't exist, it's published
+  with the type set in the action (`NtConnection::write_or_publish`).
+- **C4** **Keys show what the robot reports.** After a press, the key keeps showing the NT value
+  until the robot's value changes. If the written value doesn't come back within 500 ms (a robot
+  that overwrites it, or a topic another client publishes), the key flashes a thin outline once so
+  the operator knows the press didn't take.
+- **C5** **Dropped connection:**
+  - While NT is disconnected, every key on the deck is dimmed and shows a small "no robot" mark,
+    and presses are ignored and never queued.
+  - When the connection drops, writes the robot hasn't confirmed yet are thrown away, never
+    replayed. After reconnecting, each key shows the robot's value as it now is.
+  - **Momentary:** after reconnecting, if the key is no longer held and the robot still reports
+    `true`, raptaboard writes `false` once. If the value is anything else (a reboot, robot code
+    reset it), raptaboard leaves it alone.
+  - Check whether nt4-rs keeps unsent writes across a reconnect. If it does, clear them when the
+    connection drops.
+- **C6** Later: a separate long-press action (held > 500 ms).
+
+### D. Colored borders (conditional style)
+
+- **D1** A widget can have a **border rule list**: rules checked in order, each a condition and a
+  color. The first one that matches wins, and there's a default color (none = no border).
+  Conditions: `true`, `false`, `== value`, `!= value`, number in `[a, b)`, string equals.
+- **D2** The rules read **the widget's own value** or **any other topic** (picked in the rule
+  editor). Example: the sensitivity key's border is green at 1, yellow at 0.5, and red whenever
+  `/Drive/FieldRelative` is false.
+- **D3** Border width is in key pixels (default 6 at 72 px, scaled for other models). A rule may
+  blink (2 Hz) to get attention.
+- **D4** The rule list is part of the common widget settings, so normal tabs get it too. The same
+  engine later drives background color and icon tint (B2 already uses it).
+
+### E. Icon library
+
+- **E1** The hand-drawn CC0 set (`images/`) grows in the same style with about 20 FRC icons:
+  intake, shooter, arm, elevator, climber, wrist; game piece in, game piece out; vision locked,
+  vision lost; field relative, robot relative; auto, manual; speed 1/2/3; red alliance, blue
+  alliance; and a "no robot" mark.
+- **E2** General icons: bundle [Tabler Icons](https://tabler.io/icons) (MIT, about 5,900 SVG). Its
+  even stroke reads well at 72 px. Bundle the whole pack or a curated subset, depending on binary
+  size (check against the 0.5.1 size work). Record its source and license in `images/README.md`
+  and the credits screen.
+- **E3** Icon picker: search by name, preview, tint. SVGs are tinted by replacing `currentColor`
+  (Tabler icons use it).
+- **E4** Built-in names stay stable (layouts save file names). Pack icons are namespaced, for
+  example `tabler/arrow-up.svg`, so they can't collide with user images.
+
+### F. Device handling
+
+- **F1** A deck thread owns the USB device. The UI thread sends it key images (already encoded)
+  and receives key-down and key-up events. The USB work stays off the egui frame.
+- **F2** Plugging in and unplugging: the deck is picked up within 2 s of being connected, and
+  losing it is shown in the top bar. raptaboard must never crash or stall when the deck goes away
+  (unplug it during a press to test).
+- **F3** If Elgato's Stream Deck app holds the deck, raptaboard can't open it. Detect this and tell
+  the user to quit Elgato's app.
+- **F4** Linux: ship a udev rule (`40-streamdeck.rules`, vendor 0fd9) in `install.sh`. Windows and
+  macOS need no driver. macOS might ask for Input Monitoring permission: check on the test
+  machine.
+- **F5** Deck brightness in settings. On exit, clear the keys (or show the raptaboard logo).
+- **F6** Debug: `raptaboard-cli deck` lists connected decks (model, serial number, firmware).
+
+### G. Doom on the deck (Easter egg)
+
+- **G1** General feature: **a tab plugin can be shown on the deck.** Its picture (shapes, or
+  `pixels` frames) is drawn at the deck's full size and cut into keys, the same way as a
+  multi-key widget (A2).
+  - 5×3 at 72 px gives 360×216, close to Doom's 320×200.
+  - The XL gives 768×384.
+- **G2** Input comes from the keyboard, mouse or gamepad, as it does now. A key press reaches the
+  plugin as `pointer-down` and `pointer-up` at that key's center, so a plugin can lay out
+  on-deck controls if it wants (for example the XL's bottom row as fire, use and turn).
+- **G3** It's hidden: Doom takes over the deck after a key sequence on the deck (to be picked) and
+  gives it back when that tab closes. The no-pack Doom tab stays as it is.
+- **G4** A frame rate of 10–20 fps is fine. Measure what the MK.2 allows with all 15 keys changing
+  every frame.
+
+## Rendering
+
+The open question is how widgets get from egui to key images. The two ways:
+
+1. **Offscreen egui (preferred):** run an egui pass for the active Deck tab at the deck's pixel
+   size, using the same widget `show` code as on screen, then rasterize the result and cut it into
+   key images.
+   - Rasterize with **wgpu**: render to a texture and read it back, the way `egui_kittest` makes
+     the book's screenshots (already a dev dependency), or
+   - on the **CPU**: draw egui's triangle meshes with tiny-skia (resvg brings it in already).
+   - This gives B1 and plugin widgets with no code per widget, and the on-screen deck (A6) is the
+     same picture. Plugins get custom keys for free, since their shapes already go through
+     `draw::shapes`.
+2. **Separate key renderers** with resvg and tiny-skia. Simpler for B2's fixed widgets, but every
+   other widget would need its own key version, and plugins get nothing.
+
+Pick in the spike. Either way, keys are encoded to JPEG (or BMP for the Mini) on the deck thread.
+
+## Spike (first, before building the rest)
+
+On the MK.2:
+
+1. Open the deck, read key events, and send a solid color to one key. Time from press to an NT
+   write echoing back on a local sim server.
+2. The time to send one key and all 15 keys (a full frame, for B3 and G4).
+3. Offscreen egui: one Boolean Box drawn at 72×72 on a key, by both rasterizing routes. Compare
+   cost and how well text reads.
+4. Check hot-plug and Elgato-app detection on macOS. Check Windows in the Windows 11 VM via USB
+   passthrough.
+
+Write the numbers here, then choose the renderer.
+
+## Phases
+
+1. **Spike** (above).
+2. **v1:** A1–A6, B1–B4, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
+   robot-side code for A4).
+3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), blink (D3), rules for
+   background and tint on all widgets (D4).
+4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
+
+## Not in scope
+
+Plus knobs and touch strip, Pedal, several decks at once, Elgato's software or plugin SDK, and
+Robot enable/disable or E-stop from the deck. Driver Station keeps those, and the Team Station
+E-stop is the one that counts on the field.
