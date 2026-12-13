@@ -145,8 +145,9 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
 - **F2** Plugging in and unplugging: the deck is picked up within 2 s of being connected, and
   losing it is shown in the top bar. raptaboard must never crash or stall when the deck goes away
   (unplug it during a press to test).
-- **F3** If Elgato's Stream Deck app holds the deck, raptaboard can't open it. Detect this and tell
-  the user to quit Elgato's app.
+- **F3** Elgato's Stream Deck app and raptaboard must not drive the deck at the same time. On
+  Windows both can open it (see Spike results), so look for Elgato's process rather than waiting
+  for opening to fail. While it runs, leave the deck alone and tell the user to quit Elgato's app.
 - **F4** Linux: ship a udev rule (`40-streamdeck.rules`, vendor 0fd9) in `install.sh`. Windows and
   macOS need no driver. macOS might ask for Input Monitoring permission: check on the test
   machine.
@@ -276,8 +277,28 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Over two unplug and replug cycles, nothing crashed or stalled.
   - F2 holds: the deck thread looks twice a second while no deck is open, and treats a read
     error as unplugged.
-- To do: step 4 on Windows, and with Elgato's app holding the deck. Both go in the Windows 11 VM
-  (Elgato's app isn't installed on the Mac).
+- Step 4 on Windows (2026-12-13, the Windows 11 ARM64 VM, with the deck passed through by
+  Parallels):
+  - The crate builds natively on ARM64 Windows with Visual Studio 2022 in 13 s. No driver was
+    needed.
+  - All 15 plain keys: 21.7 ms (46 frames/s), the same as on the Mac. All 15 busy keys:
+    99–104 ms (10 frames/s), 3.5 times the Mac's, and one busy key 6.5 ms. That's most likely
+    the VM's USB passthrough. Check on a real Windows PC before trusting it; Doom (G4) cares.
+  - Unplugging is a read error at once (`GetOverlappedResult: (0x0000048F) The device is not
+    connected.`). Replugging: found within 0.5 s, opened in 29 ms, lit in 21 ms, and keys work.
+- **Elgato's app (Stream Deck 8.0, installed with winget) does not lock the deck on Windows.**
+  - With `StreamDeck.exe` running, the probe opened the deck and drew on it with no error,
+    because Windows lets several programs open the same HID device. Both programs then draw on
+    the keys, and both probably get the presses, so an operator's press could also fire
+    Elgato's actions.
+  - So F3 can't rely on opening failing. Instead, raptaboard checks for Elgato's process when it
+    opens the deck and every few seconds after (`StreamDeck.exe` on Windows, `Stream Deck` on
+    macOS). If it's running, raptaboard leaves the deck alone and shows "Quit Elgato's Stream
+    Deck app to use the deck here".
+  - The installer adds a `streamdeck-mcp` process and probably starts the app with Windows.
+  - On macOS hidapi opens devices exclusively by default, so there opening would probably fail
+    instead. Not checked: Elgato's app isn't installed on the Mac.
+  - The app was left installed in the VM (quit), for testing F3 later.
 - `StreamDeck` is not `Sync`: a single thread must own it (F1).
 - `hidapi` needs `libudev-dev` to build on Linux (added to CI). It goes into `release.yml` when
   the app first depends on `raptaboard-deck`.
