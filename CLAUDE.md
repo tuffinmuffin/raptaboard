@@ -153,6 +153,10 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   plugged in), `Grid` (a model's keys), and `examples/probe.rs`, which times key pictures and shows presses on a
   real deck (`cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first). Uses
   `elgato-streamdeck` over `hidapi` (Linux builds need `libudev-dev`). Not used by the app yet.
+  In the app, `deck/` so far: `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
+  keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
+  on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
+  (`cargo run -p raptaboard --release --example deck_render`; needs a GPU).
 - Plugin sandbox (`raptaboard plugin dev <folder>`, `cli::PluginCommand`): `sandbox.rs` (no egui) runs an `nt4::Server`
   of its own on 127.0.0.1 (a free port) serving the topic or table the plugin's widget is bound to (`/Sandbox/value`,
   or `/Sandbox/<type>` with its `.type`), with the plugin's sample values (`[sandbox]` in `plugin.toml`,
