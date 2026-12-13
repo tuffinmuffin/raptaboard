@@ -246,8 +246,27 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     fonts and theme.
 - Widgets that span keys are cut at the gaps between keys, so the picture skips the bezel. That
   looks fine for a gauge. A future option could leave the gaps out.
-- To do: step 1's NT echo time against the sim, and step 4 (hot-plug, Elgato's app holding the
-  deck, Windows).
+- Step 1 (a press reaching NT), measured with `cargo run -p raptaboard --release --example
+  deck_press` (`crates/app/examples/deck_press.rs`):
+  - Each key writes its own topic through the dashboard's `NtConnection::write`. An in-process
+    NT server stands in for the robot and logs every value it gets, in order. `--auto` writes
+    press-and-release pairs held 1–50 ms, with no deck.
+  - **Found a bug, and fixed it for every widget.** `write` published with nt4's defaults:
+    - values were sent only on the 0.1 s period, so presses took about 100 ms;
+    - only the newest value each period was sent, so a quick press and release could be lost;
+    - with `--auto`, only 61 of 240 values arrived.
+
+    Now each publisher sends every value (`send_all`), and `write` flushes at once.
+    `nt::tests::quick_writes_all_reach_the_server_at_once` keeps it that way.
+  - After the fix: `--auto` delivered 240 of 240, averaging 0.9 ms, slowest 5.8 ms (nt4's 5 ms
+    minimum gap between sends). On the real deck, 309 of 309 presses and releases arrived in
+    order: 1.5 ms average, 7.5 ms slowest, with several keys held at once.
+  - Press to robot, all told: up to 10 ms for the deck's report, about 2 ms to the server, and up
+    to one robot loop (20 ms) before robot code reads it.
+  - nt4 skips writing a value equal to the topic's current one (`keep_duplicates` off). That's
+    right for one key on its own topic, but keys sharing one topic must not count on each press
+    arriving. Radio groups (C2) are fine, since each key writes a different value.
+- To do: step 4 (hot-plug, Elgato's app holding the deck, Windows).
 - `StreamDeck` is not `Sync`: a single thread must own it (F1).
 - `hidapi` needs `libudev-dev` to build on Linux (added to CI). It goes into `release.yml` when
   the app first depends on `raptaboard-deck`.
