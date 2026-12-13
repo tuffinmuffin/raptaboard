@@ -184,7 +184,7 @@ The open question is how widgets get from egui to key images. The two ways:
 2. **Separate key renderers** with resvg and tiny-skia. Simpler for B2's fixed widgets, but every
    other widget would need its own key version, and plugins get nothing.
 
-Pick in the spike. Either way, keys are encoded to JPEG (or BMP for the Mini) on the deck thread.
+Picked in the spike: the CPU route (see Results). Keys are encoded to JPEG (or BMP for the Mini) on the deck thread.
 
 ## Spike (first, before building the rest)
 
@@ -219,8 +219,35 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   axes, which the crate handles.
 - Nothing extra was needed on macOS: no driver and no permission prompt, with Elgato's app not
   running.
-- To do: step 1's NT echo time against the sim, step 3 (offscreen egui), and step 4 (hot-plug,
-  Elgato's app holding the deck, Windows).
+- Step 3 (offscreen egui), measured with `cargo test -p raptaboard --release --lib deck_render_spike
+  -- --ignored --nocapture` (`crates/app/src/deck/spike.rs`):
+  - The test deck has 11 real widgets drawn with their own `draw` code on a 360×216 px deck:
+    Boolean Boxes, Text Displays, Match Time, a Number Bar, a 2-key Voltage View and a 2×2 Radial
+    Gauge. Values change every frame.
+  - It uses an egui `Context` of its own, apart from the window's.
+
+  | Per frame | Time |
+  | --- | --- |
+  | egui frame (widgets draw) | 0.03 ms |
+  | tessellate | 0.02 ms |
+  | CPU raster (`deck/raster.rs`, ours, about 200 lines) | 2.6 ms |
+  | GPU render + read back (wgpu, as egui_kittest does) | 1.0 ms |
+
+  - The two pictures match: an average difference of 0.13 per channel (out of 255), and a
+    largest difference of 100 at a few edge pixels.
+  - Sending only the keys that changed, the real deck ran at 118 frames/s, about 5 keys a frame.
+    Widgets made for 128 px cells are readable at 72 px, including the card titles.
+- **Renderer chosen: the CPU route (2026-12-13).**
+  - It can run on the deck thread, so the UI thread never waits for the GPU to hand back pixels.
+  - It needs no GPU, so deck rendering is tested in CI.
+  - It works the same where the GPU is software, as in VMs.
+  - At 30 frames/s, 2.6 ms is under 8% of one core, and less when few keys change.
+  - The deck gets its own egui `Context` (its own font atlas), kept in step with the window's
+    fonts and theme.
+- Widgets that span keys are cut at the gaps between keys, so the picture skips the bezel. That
+  looks fine for a gauge. A future option could leave the gaps out.
+- To do: step 1's NT echo time against the sim, and step 4 (hot-plug, Elgato's app holding the
+  deck, Windows).
 - `StreamDeck` is not `Sync`: a single thread must own it (F1).
 - `hidapi` needs `libudev-dev` to build on Linux (added to CI). It goes into `release.yml` when
   the app first depends on `raptaboard-deck`.

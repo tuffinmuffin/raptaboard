@@ -3790,6 +3790,7 @@ dependencies = [
  "embed-resource",
  "image",
  "nt4",
+ "raptaboard-deck",
  "raptaboard-layout",
  "raptaboard-plugin-host",
  "raptaboard-plugin-test",
