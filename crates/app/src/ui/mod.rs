@@ -2,6 +2,7 @@
 
 mod alert_history_panel;
 mod content_window;
+mod deck_out;
 mod dialogs;
 mod drag;
 mod grid_view;
@@ -150,6 +151,8 @@ pub struct DashboardApp {
     packs: content_window::ContentWindows,
     /// The plugin sandbox and its panel, in `raptaboard plugin dev`.
     sandbox: Option<sandbox_panel::SandboxView>,
+    /// The Stream Deck, and what's drawn for it.
+    deck_out: deck_out::DeckOut,
 }
 
 impl DashboardApp {
@@ -212,6 +215,7 @@ impl DashboardApp {
             ),
             packs: Default::default(),
             sandbox: None,
+            deck_out: Default::default(),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -712,6 +716,7 @@ impl DashboardApp {
             }
         }
         let next_value = self.sampler.finish_frame(now);
+        self.show_on_deck(&ctx, &values);
         let closing = ctx.input(|i| i.viewport().close_requested());
         let now = self.current_settings(settings::window_of(&ctx));
         if let Err(e) = self.settings.update(now, closing) {

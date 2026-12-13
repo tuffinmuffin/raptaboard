@@ -147,6 +147,17 @@ impl DashboardApp {
             }
             add(props::period_s(&w), wanted);
         }
+        // The Deck tab on the deck, if it's not the open tab.
+        if self.deck_tab() != Some(self.current_tab) {
+            for w in self.deck_widgets() {
+                let Some(topic) = w.topic() else { continue };
+                let mut wanted = vec![topic.to_owned()];
+                if let Some(ty) = widgets::find(&w.widget_type) {
+                    wanted.extend(ty.extra_topics(&w.properties, server));
+                }
+                add(props::period_s(&w), wanted);
+            }
+        }
         for (i, other) in self.layout.tabs.iter().enumerate() {
             if i == self.current_tab {
                 continue;
@@ -183,7 +194,19 @@ impl DashboardApp {
             .layouts
             .iter()
             .flat_map(|l| l.children.iter().map(move |w| group::with_shared(l, w)));
-        for w in grid.containers.iter().map(Cow::Borrowed).chain(children) {
+        // And those of the Deck tab on the deck, if it's not the open tab.
+        let deck = if self.deck_tab() == Some(self.current_tab) {
+            Vec::new()
+        } else {
+            self.deck_widgets()
+        };
+        for w in grid
+            .containers
+            .iter()
+            .map(Cow::Borrowed)
+            .chain(children)
+            .chain(deck)
+        {
             let Some(ty) = widgets::find(&w.widget_type) else {
                 continue;
             };

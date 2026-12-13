@@ -398,125 +398,8 @@ mod tests {
     use super::*;
     use crate::Kind;
     use crate::device::Gone;
+    use crate::fake::{Fake, FakeUsb, SERIAL, Shared};
     use image::Rgb;
-    use std::collections::VecDeque;
-
-    /// What the fake deck and fake USB share with the test.
-    #[derive(Default)]
-    struct Fake {
-        plugged: bool,
-        elgato: bool,
-        /// Presses the deck will report.
-        presses: VecDeque<Press>,
-        /// What each key shows (after a flush).
-        shown: Vec<Option<RgbImage>>,
-        /// Pictures set and not yet flushed.
-        pending: Vec<(u8, RgbImage)>,
-        /// Every key set, in order, across the whole test.
-        set_log: Vec<u8>,
-        brightness: Option<u8>,
-        opened: usize,
-        cleared: usize,
-        /// Opening fails while this is set.
-        refuse_open: bool,
-        /// A read fails (as a real one does when unplugged) while set.
-        fail_reads: bool,
-        /// Setting a key's picture or the brightness fails while set.
-        fail_writes: bool,
-    }
-
-    type Shared = Arc<Mutex<Fake>>;
-
-    struct FakeUsb(Shared);
-    struct FakeDevice(Shared);
-
-    const SERIAL: &str = "FAKE01";
-
-    impl Usb for FakeUsb {
-        fn scan(&mut self) -> Vec<Found> {
-            if self.0.lock().unwrap().plugged {
-                vec![Found {
-                    kind: Kind::Mk2,
-                    serial: SERIAL.into(),
-                }]
-            } else {
-                Vec::new()
-            }
-        }
-
-        fn open(&mut self, _: &Found) -> Result<Box<dyn Device>, Gone> {
-            let mut fake = self.0.lock().unwrap();
-            if fake.refuse_open || !fake.plugged {
-                return Err(Gone("can't open".into()));
-            }
-            fake.opened += 1;
-            fake.shown = vec![None; 15];
-            Ok(Box::new(FakeDevice(Arc::clone(&self.0))))
-        }
-
-        fn elgato_running(&mut self) -> bool {
-            self.0.lock().unwrap().elgato
-        }
-    }
-
-    impl FakeDevice {
-        fn check(&self) -> Result<std::sync::MutexGuard<'_, Fake>, Gone> {
-            let fake = self.0.lock().unwrap();
-            if fake.plugged && !fake.fail_reads {
-                Ok(fake)
-            } else {
-                Err(Gone("unplugged".into()))
-            }
-        }
-    }
-
-    impl Device for FakeDevice {
-        fn set_key(&mut self, key: u8, picture: &RgbImage) -> Result<(), Gone> {
-            let mut fake = self.check()?;
-            if fake.fail_writes {
-                return Err(Gone("write failed".into()));
-            }
-            fake.pending.push((key, picture.clone()));
-            fake.set_log.push(key);
-            Ok(())
-        }
-
-        fn flush(&mut self) -> Result<(), Gone> {
-            let mut fake = self.check()?;
-            for (key, picture) in std::mem::take(&mut fake.pending) {
-                fake.shown[key as usize] = Some(picture);
-            }
-            Ok(())
-        }
-
-        fn read(&mut self, timeout: Duration) -> Result<Vec<Press>, Gone> {
-            let presses: Vec<Press> = self.check()?.presses.drain(..).collect();
-            if presses.is_empty() {
-                std::thread::sleep(timeout);
-            }
-            Ok(presses)
-        }
-
-        fn set_brightness(&mut self, percent: u8) -> Result<(), Gone> {
-            let mut fake = self.check()?;
-            if fake.fail_writes {
-                return Err(Gone("write failed".into()));
-            }
-            fake.brightness = Some(percent);
-            Ok(())
-        }
-
-        fn clear(&mut self) -> Result<(), Gone> {
-            let mut fake = self.check()?;
-            fake.cleared += 1;
-            fake.shown = vec![None; 15];
-            Ok(())
-        }
-
-        fn firmware(&mut self) -> String {
-            "1.00.000".into()
-        }
-    }
 
     /// Short times, so a test takes milliseconds.
     const FAST: Timing = Timing {
@@ -527,16 +410,8 @@ mod tests {
     };
 
     fn start(plugged: bool) -> (Deck, Shared) {
-        let fake: Shared = Arc::new(Mutex::new(Fake {
-            plugged,
-            ..Default::default()
-        }));
-        let usb = Arc::clone(&fake);
-        let deck = Deck::start_with(
-            move || Ok(Box::new(FakeUsb(usb)) as Box<dyn Usb>),
-            FAST,
-            || {},
-        );
+        let fake = Fake::shared(plugged);
+        let deck = Deck::start_with(FakeUsb::opener(&fake), FAST, || {});
         (deck, fake)
     }
 
@@ -738,12 +613,7 @@ mod tests {
             elgato: true,
             ..Default::default()
         }));
-        let usb = Arc::clone(&fake);
-        let deck = Deck::start_with(
-            move || Ok(Box::new(FakeUsb(usb)) as Box<dyn Usb>),
-            FAST,
-            || {},
-        );
+        let deck = Deck::start_with(FakeUsb::opener(&fake), FAST, || {});
         wait_for(&deck, DeckEvent::ElgatoRunning(true));
         std::thread::sleep(Duration::from_millis(30));
         assert_eq!(fake.lock().unwrap().opened, 0);
@@ -790,12 +660,9 @@ mod tests {
             plugged: true,
             ..Default::default()
         }));
-        let usb = Arc::clone(&fake);
-        let deck = Deck::start_with(
-            move || Ok(Box::new(FakeUsb(usb)) as Box<dyn Usb>),
-            FAST,
-            move || *count.lock().unwrap() += 1,
-        );
+        let deck = Deck::start_with(FakeUsb::opener(&fake), FAST, move || {
+            *count.lock().unwrap() += 1
+        });
         wait_for(&deck, connected());
         fake.lock().unwrap().presses.push_back(Press::Down(0));
         wait_for(&deck, DeckEvent::Press(Press::Down(0)));

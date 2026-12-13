@@ -5,9 +5,11 @@
 //! [`Deck`] runs the deck thread, which owns the deck: the app hands it the
 //! whole deck's picture and gets presses back. The USB side is behind the
 //! [`Usb`] and [`Device`] traits; [`hid::HidUsb`] is the real one (which the
-//! examples use to try a real deck), and the thread's tests use a fake.
+//! examples use to try a real deck), and tests use [`fake`] (here, and in the app with the `fake` feature).
 
 pub mod device;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 pub mod hid;
 mod thread;
 
