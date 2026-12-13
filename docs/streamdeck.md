@@ -200,6 +200,31 @@ On the MK.2:
 
 Write the numbers here, then choose the renderer.
 
+### Results so far (2026-12-13, macOS, Stream Deck MK.2 firmware 1.02.000)
+
+Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/deck/examples/probe.rs`):
+
+| What | Plain color | Busy picture (checker + gradient) |
+| --- | --- | --- |
+| JPEG encode, one 72 px key | 0.03 ms, 772 bytes | 0.17 ms, 4.1 KB |
+| One key, encode + send | 0.4 ms | 3.6 ms |
+| All 15 keys, encode + send | 22.8 ms = 44 frames/s | 28.9 ms = 35 frames/s |
+
+- Steps 1 and 2 are done. A full frame runs above B3's 30 frames/s limit, and Doom (G4) can
+  get about 35 frames/s.
+- Presses: key down and key up both arrive. Several keys held at once each report on their own.
+  Reports come every 10 ms, so a press waits at most 10 ms before raptaboard sees it. Changing a
+  key's picture after a press took 0.4–0.8 ms.
+- Keys count from 0 at the top left, along each row. The MK.2's pictures are mirrored on both
+  axes, which the crate handles.
+- Nothing extra was needed on macOS: no driver and no permission prompt, with Elgato's app not
+  running.
+- To do: step 1's NT echo time against the sim, step 3 (offscreen egui), and step 4 (hot-plug,
+  Elgato's app holding the deck, Windows).
+- `StreamDeck` is not `Sync`: a single thread must own it (F1).
+- `hidapi` needs `libudev-dev` to build on Linux (added to CI). It goes into `release.yml` when
+  the app first depends on `raptaboard-deck`.
+
 ## Phases
 
 1. **Spike** (above).
