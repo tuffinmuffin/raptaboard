@@ -94,6 +94,13 @@ pub struct DashboardApp {
     tree: TreeView,
     /// When locked, widgets and tabs can't be moved, resized or edited.
     locked: bool,
+    /// Whether a settings dialog's "Preview" is on, on normal tabs:
+    /// while one is open, the grid is drawn as it looks locked (titles in
+    /// their place, no resize handles or pins). Off at first; kept for the run.
+    preview_locked: bool,
+    /// The same on Deck tabs, on at first: there the keys show the locked
+    /// look, so the grid matches them.
+    preview_locked_deck: bool,
     /// What's being dragged on the grid, and where it was.
     grid: GridState,
     /// Saves settings changed in the app to the settings file.
@@ -178,6 +185,8 @@ impl DashboardApp {
                 ..TreeView::default()
             },
             locked: options.locked,
+            preview_locked: false,
+            preview_locked_deck: true,
             grid: GridState::default(),
             // A stand-in with nowhere to save, replaced below once the
             // starting settings are known.

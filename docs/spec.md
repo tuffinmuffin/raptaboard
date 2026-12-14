@@ -152,7 +152,8 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `font_color` | `shared/text_style.rs` | Text Display, Struct values | ARGB color; beats a color-by-value background's black or white | the theme's |
 | `font_bold`, `font_italic` | `shared/text_style.rs` | Text Display, Boolean Box text, Struct values | true or false | false |
 | `title_font_family`, `title_color`, `title_bold`, `title_italic` | `shared/text_style.rs` | all, List Layouts too | as the value text's | Sans, the theme's color, plain |
-| `title_font_size` | `shared/text_style.rs` | all, List Layouts too | points, 8–20 (the title strip's height) | 14 |
+| `title_font_size` | `shared/text_style.rs` | all, List Layouts too | points, 8–48; at most 20 in the top bar (its height), larger inside the card (`title_place`) | 14 |
+| `title_place` | `shared/card.rs` | all card widgets | where the title goes: absent for the top bar, `"inside_top"`, `"inside_bottom"` (small text over the body, which gets the whole card) or `"hidden"`; while the layout is unlocked the bar stays, to drag by | the top bar |
 | `decimal_places` | `shared/format.rs` | Text Display (double, float) | fixed places, 0–10 | up to 4, trailing zeros cut |
 | `int_format` | `shared/format.rs` | Text Display (int, enum numbers) | `decimal`, `hex` (`0x1A`), `binary` (`0b11010`) | `decimal` |
 | `int_digits` | `shared/format.rs` | Text Display (int, enum numbers) | at least this many digits, zero-padded, 1–64 | no padding |

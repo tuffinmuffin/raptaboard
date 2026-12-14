@@ -99,6 +99,24 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   - It's saved as a widget setting (a key in spec.md's table), and Elastic ignores it.
   - Checked on the deck at 72 px with the sample layout's one-key widgets (3D Pose, Gyro, Battery,
     Enum Toggle).
+  - Done 2026-12-13: `title_place` (`widgets/shared/card.rs`), "Title place" in every widget's settings.
+    While the layout is unlocked a card keeps its top bar, so it can still be dragged by it; the
+    chosen place shows once locked, and always on the keys.
+  - Titles up to 48 pt inside the card (the bar stays at most 20 pt), as 20 pt reads small on a key.
+    "Preview" in the settings dialog draws the grid as the keys (or the locked layout) show it while the dialog is
+    open (titles in their place, no resize handles or pins), to see a change without locking. It
+    starts on for Deck tabs (their keys show the locked look) and off for others.
+  - One shared setting, no per-widget code: the card draws the title, and the deck draws widgets with
+    the same `show`. A widget that wants a different picture on a key gets an optional
+    `WidgetType` hook (drawing for a key, the normal `show` by default), added with the first widget
+    that needs it (B2's key widgets, C7's enums).
+- **B6** Later (asked for 2026-12-13): a **splash on the deck**. raptaboard's logo, or a short
+  animation across all the keys, shown when the deck is found, before the Deck tab is drawn on it
+  (while the window starts, the layout loads and the first values arrive). It can also be picked
+  as the deck's tab (A3's choice), to show it at any time.
+  - Drawn by the deck code from the icon (`media/icon/`), not from a layout, so it needs no
+    widgets. Sized for each model's key grid.
+  - Short (about a second) and never in the way: a press, or the Deck tab being ready, ends it.
 
 ### C. Press actions
 
@@ -399,13 +417,15 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Not yet: Radio and Switch deck tab (C2, with A3/A4), the missed-press outline (C4), clicking
     keys on the on-screen deck (A6), and lists' and groups' children on keys (presses act on single
     widgets).
+- **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
+  editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 
 ## Phases
 
 1. **Spike** (above).
 2. **v1:** A1–A6, B1–B5, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
    robot-side code for A4).
-3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), blink (D3), rules for
+3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the splash (B6), blink (D3), rules for
    background and tint on all widgets (D4).
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
 

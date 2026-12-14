@@ -1725,7 +1725,8 @@
             "properties": {
               "topic": "/DashTest/Toggle",
               "period": 0.06,
-              "data_type": "boolean"
+              "data_type": "boolean",
+              "title_place": "hidden"
             }
           },
           {
@@ -1756,7 +1757,10 @@
               "period": 0.06,
               "data_type": "boolean",
               "true_color": 4283215696,
-              "false_color": 4294198070
+              "false_color": 4294198070,
+              "title_place": "inside_top",
+              "title_font_size": 34.0,
+              "title_color": 4294967295
             }
           },
           {
@@ -1792,7 +1796,8 @@
               "period": 0.06,
               "data_type": "string",
               "enum_source": "topic",
-              "options_topic": "/DashTest/IntakeModeOptions"
+              "options_topic": "/DashTest/IntakeModeOptions",
+              "title_place": "inside_top"
             }
           },
           {
@@ -1845,7 +1850,8 @@
             "properties": {
               "topic": "/DashTest/BatteryVoltage",
               "period": 0.06,
-              "data_type": "double"
+              "data_type": "double",
+              "title_place": "hidden"
             }
           },
           {
@@ -1919,7 +1925,8 @@
                 ],
                 "schema_name": "Pose2d",
                 "type": "struct:Pose2d"
-              }
+              },
+              "title_place": "inside_bottom"
             }
           },
           {

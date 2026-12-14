@@ -49,6 +49,9 @@ pub fn has_custom_settings(widget: &WidgetContainer) -> bool {
 /// assert!(!has_custom_settings(&w));
 /// assert_eq!(w.title, "Wave");
 /// assert_eq!(w.period(), Some(0.06));
+/// w.properties.insert("title_place".into(), "hidden".into());
+/// reset_settings(&mut w);
+/// assert!(!has_custom_settings(&w));
 /// ```
 pub fn reset_settings(widget: &mut WidgetContainer) {
     let props = &mut widget.properties;
@@ -58,6 +61,7 @@ pub fn reset_settings(widget: &mut WidgetContainer) {
     for key in crate::widgets::shared::text_style::TITLE_KEYS {
         props.remove(key);
     }
+    props.remove(crate::widgets::shared::card::TITLE_PLACE);
     props.remove(crate::widgets::group::USE_SHARED);
     if let Some(ty) = find(&widget.widget_type) {
         for key in ty.setting_keys() {
@@ -113,6 +117,7 @@ pub fn show(
                 &mut widget.properties,
                 text_color,
             );
+            title_place_row(ui, &mut widget.properties);
 
             ui.label("Shows");
             ui.vertical(|ui| {
@@ -233,6 +238,43 @@ pub fn show(
     if ty.is_none() {
         ui.weak("This widget type has no other settings yet.");
     }
+}
+
+/// The "Title place" row: the bar on top, inside the card, or hidden
+/// ([`TitlePlace`](crate::widgets::shared::card::TitlePlace)).
+fn title_place_row(ui: &mut egui::Ui, props: &mut serde_json::Map<String, Json>) {
+    use crate::widgets::shared::card::{TITLE_PLACE, TitlePlace};
+    let name = ui.label("Title place").id;
+    let now = TitlePlace::of(props);
+    let mut picked = now;
+    let label = |p: TitlePlace| {
+        TitlePlace::ALL
+            .iter()
+            .find(|(q, _, _)| *q == p)
+            .map_or("", |(_, _, l)| *l)
+    };
+    egui::ComboBox::from_id_salt("title_place")
+        .selected_text(label(picked))
+        .show_ui(ui, |ui| {
+            for (place, _, text) in TitlePlace::ALL {
+                ui.selectable_value(&mut picked, place, text);
+            }
+        })
+        .response
+        .labelled_by(name)
+        .on_hover_text(
+            "Inside or hidden, the widget gets the whole card: for small widgets, such as \
+             Stream Deck keys. Shown when the layout is locked and on the deck; unlocked, the \
+             bar stays, to move the widget by.",
+        );
+    if picked != now {
+        let saved = TitlePlace::ALL
+            .iter()
+            .find(|(p, _, _)| *p == picked)
+            .and_then(|(_, key, _)| *key);
+        set_property(props, TITLE_PLACE, saved.map(Json::from));
+    }
+    ui.end_row();
 }
 
 #[cfg(test)]
