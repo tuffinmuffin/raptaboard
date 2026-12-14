@@ -2257,6 +2257,129 @@
       }
     },
     {
+      "name": "Deck: radio",
+      "deck": {
+        "model": "neo"
+      },
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Low",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/ArmLevel",
+              "period": 0.06,
+              "data_type": "int",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "radio",
+                "value": 0
+              }
+            }
+          },
+          {
+            "title": "Mid",
+            "x": 128.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/ArmLevel",
+              "period": 0.06,
+              "data_type": "int",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "radio",
+                "value": 1
+              }
+            }
+          },
+          {
+            "title": "High",
+            "x": 256.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/ArmLevel",
+              "period": 0.06,
+              "data_type": "int",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "radio",
+                "value": 2
+              }
+            }
+          },
+          {
+            "title": "Arm level",
+            "x": 384.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Enum Toggle",
+            "properties": {
+              "topic": "/DashTest/ArmLevel",
+              "period": 0.06,
+              "data_type": "int",
+              "enum_values": [
+                "Low",
+                "Mid",
+                "High"
+              ]
+            }
+          },
+          {
+            "title": "Sine = 0 (misses)",
+            "x": 0.0,
+            "y": 128.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Sine",
+              "period": 0.06,
+              "data_type": "double",
+              "deck_action": {
+                "kind": "set",
+                "value": 0,
+                "topic": "/DashTest/Sine"
+              }
+            }
+          },
+          {
+            "title": "→ Driver",
+            "x": 128.0,
+            "y": 128.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Seconds",
+              "period": 0.06,
+              "data_type": "double",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "switch_tab",
+                "tab": "Deck: driver"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "Overview",
       "grid_layout": {
         "layouts": [

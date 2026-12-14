@@ -487,3 +487,79 @@ fn a_switch_tab_key_shows_another_deck_tab_even_with_no_robot() {
     }
     assert_eq!(app.deck_tab(), Some(2));
 }
+
+/// How many of key `key`'s pixels on the deck are `color`.
+fn key_pixels(fake: &Shared, key: usize, color: egui::Color32) -> usize {
+    let fake = fake.lock().unwrap();
+    let Some(Some(picture)) = fake.shown.get(key) else {
+        return 0;
+    };
+    picture.pixels().filter(|p| p.0 == rgb(color)).count()
+}
+
+#[test]
+fn radio_keys_light_the_one_chosen_and_a_press_that_doesnt_take_is_outlined() {
+    use crate::deck::keys::{LIT, MISSED};
+    let robot = Robot::start();
+    let level = |n: f64, value: i64| {
+        with_action(
+            widget("Text Display", "/Test/level", "int", key_rect(n)),
+            json!({"kind": "radio", "value": value}),
+        )
+    };
+    let (mut app, fake) = app_with_keys(&robot, vec![level(0.0, 1), level(1.0, 2), level(2.0, 3)]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/level");
+    // Level 0 to start: none lit.
+    assert_eq!(key_pixels(&fake, 0, LIT), 0);
+    press(&fake, Press::Down(1));
+    press(&fake, Press::Up(1));
+    run_until(&ctx, &mut app, &robot, |_| {
+        robot.seen_level.get() == Some(2) && key_pixels(&fake, 1, LIT) > 300
+    });
+    assert_eq!(key_pixels(&fake, 0, LIT), 0);
+    assert_eq!(key_pixels(&fake, 2, LIT), 0);
+    // Taken: no outline once it's checked.
+    std::thread::sleep(super::super::deck_out::CONFIRM_WITHIN);
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert!(app.deck_out.missed.is_empty());
+    // Robot code puts it back at once: the press didn't take.
+    press(&fake, Press::Down(2));
+    run_until(&ctx, &mut app, &robot, |_| {
+        robot.seen_level.get() == Some(3)
+    });
+    robot.level.set(2);
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_pixels(&fake, 2, MISSED) > 100
+    });
+    assert!(key_pixels(&fake, 1, LIT) > 300, "still level 2");
+    // The outline shows once, then goes.
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_pixels(&fake, 2, MISSED) == 0
+    });
+    assert!(app.deck_out.missed.is_empty());
+}
+
+#[test]
+fn writes_waiting_to_be_checked_are_dropped_with_the_connection() {
+    let robot = Robot::start();
+    let key = with_action(
+        widget("Text Display", "/Test/level", "int", key_rect(0.0)),
+        json!({"kind": "radio", "value": 4}),
+    );
+    let (mut app, fake) = app_with_keys(&robot, vec![key]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/level");
+    press(&fake, Press::Down(0));
+    run_until(&ctx, &mut app, &robot, |app| {
+        !app.deck_out.pending.is_empty()
+    });
+    app.address.port = 1;
+    run_until(&ctx, &mut app, &robot, |app| !connected(app));
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert!(app.deck_out.pending.is_empty());
+}

@@ -34,6 +34,49 @@ const DECK_FRAME: Duration = Duration::from_millis(33);
 /// quickly, so a second press soon after the first reads the first's value.
 pub(super) const ACTION_PERIOD_S: f64 = 0.02;
 
+/// How long after a press the topic must still hold what the key wrote
+/// (C4): longer, and the key flashes its missed-press outline.
+pub(super) const CONFIRM_WITHIN: Duration = Duration::from_millis(500);
+
+/// How long the missed-press outline shows.
+pub(super) const MISSED_FLASH: Duration = Duration::from_millis(400);
+
+/// A key's write waiting to be checked (C4).
+#[derive(Debug, Clone)]
+pub(super) struct Written {
+    /// The Deck tab and the widget's index on it.
+    tab: usize,
+    widget: usize,
+    /// What was written where, and when.
+    topic: String,
+    value: Value,
+    at: Instant,
+}
+
+/// The writes in `pending` that are due (written [`CONFIRM_WITHIN`] before
+/// `now`), taken out of it, and of those the ones that didn't take: their
+/// topic doesn't hold what was written any more (robot code or another
+/// client replaced it). The server doesn't send a client's own writes back,
+/// so a write that took leaves the topic as it was written.
+pub(super) fn missed_writes(
+    pending: &mut Vec<Written>,
+    values: &HashMap<&str, &Value>,
+    now: Instant,
+) -> Vec<(usize, usize)> {
+    let (due, waiting): (Vec<Written>, Vec<Written>) = std::mem::take(pending)
+        .into_iter()
+        .partition(|w| now >= w.at + CONFIRM_WITHIN);
+    *pending = waiting;
+    due.into_iter()
+        .filter(|w| {
+            !values
+                .get(w.topic.as_str())
+                .is_some_and(|v| crate::deck::action::same(&w.value, v))
+        })
+        .map(|w| (w.tab, w.widget))
+        .collect()
+}
+
 /// What the app keeps for the deck.
 #[derive(Default)]
 pub(super) struct DeckOut {
@@ -64,6 +107,12 @@ pub(super) struct DeckOut {
     to_release: HashSet<String>,
     /// Whether NetworkTables was connected last frame.
     was_connected: bool,
+    /// Presses' writes to check, a write to a topic replacing the one
+    /// before (C4).
+    pub(super) pending: Vec<Written>,
+    /// Keys whose press didn't take, by Deck tab and widget index, and when
+    /// their outline started.
+    pub(super) missed: HashMap<(usize, usize), Instant>,
     /// The Deck tab choice's topic: what was published and seen on it.
     pub(super) select: super::deck_select::Selection,
     /// While a deck is connected, the longest wait between two looks at
@@ -179,12 +228,23 @@ impl DashboardApp {
     }
 
     /// The topics the deck's press actions write, so a press knows the
-    /// value now (a cycle's place, a toggle's), at [`ACTION_PERIOD_S`].
+    /// value now (a cycle's place, a toggle's), at [`ACTION_PERIOD_S`]; and
+    /// the open Deck tab's, so its lit keys show on screen with no deck.
     pub(super) fn deck_action_topics(&self) -> Vec<String> {
-        self.deck_widgets()
+        let open = self
+            .tab()
+            .filter(|t| t.deck_model().is_some())
+            .map_or(&[][..], |t| &t.grid_layout.containers[..]);
+        let mut topics: Vec<String> = self
+            .deck_widgets()
             .iter()
+            .map(|w| w.as_ref())
+            .chain(open)
             .filter_map(|w| Some(KeyAction::of(w)?.target(w)?.to_owned()))
-            .collect()
+            .collect();
+        topics.sort();
+        topics.dedup();
+        topics
     }
 
     /// A key went down or came up: writes what its widget's press action
@@ -195,10 +255,12 @@ impl DashboardApp {
         let (topic, value, ty) = match press {
             Press::Up(_) if !connected => return,
             Press::Up(key) => {
-                // A momentary key writes `false` to what it set `true`.
+                // A momentary key writes `false` to what it set `true`
+                // (not checked: the `true` was).
                 let Some(topic) = self.deck_out.held.remove(&key) else {
                     return;
                 };
+                self.deck_out.pending.retain(|w| w.topic != topic);
                 (topic, Value::Boolean(false), None)
             }
             Press::Down(key) => {
@@ -235,7 +297,20 @@ impl DashboardApp {
                     self.deck_out.held.insert(key, topic.clone());
                     self.deck_out.momentary.insert(topic.clone());
                 }
-                (topic, value, action.publish_as())
+                let ty = action.publish_as();
+                if self.write_from_deck(&topic, value.clone(), ty) {
+                    let tab = self.deck_tab().unwrap_or_default();
+                    let pending = &mut self.deck_out.pending;
+                    pending.retain(|w| w.topic != topic);
+                    pending.push(Written {
+                        tab,
+                        widget: index,
+                        topic,
+                        value,
+                        at: Instant::now(),
+                    });
+                }
+                return;
             }
         };
         self.write_from_deck(&topic, value, ty);
@@ -243,24 +318,54 @@ impl DashboardApp {
 
     /// Writes `value` to `topic` (publishing it as `ty` if nobody has, when
     /// given), or says why it can't in the status line with the alert tone.
-    fn write_from_deck(&mut self, topic: &str, value: Value, ty: Option<nt4::NtType>) {
+    /// Whether it was sent.
+    fn write_from_deck(&mut self, topic: &str, value: Value, ty: Option<nt4::NtType>) -> bool {
         let released = value == Value::Boolean(false);
         let result = match ty {
             Some(ty) => self.nt.write_or_publish(topic, value, ty),
             None => self.nt.write(topic, value),
         };
         match result {
-            Ok(()) if released => {
-                self.deck_out.momentary.remove(topic);
+            Ok(()) => {
+                if released {
+                    self.deck_out.momentary.remove(topic);
+                }
+                true
             }
-            Ok(()) => {}
             Err(why) => {
                 self.status = format!("Stream Deck: {why}");
                 if self.alert_sound {
                     self.sound.play();
                 }
+                false
             }
         }
+    }
+
+    /// Checks presses' writes that are due (C4), starting the outline of
+    /// any that didn't take, and ends outlines that have shown long enough.
+    /// Writes not checked when the connection drops are dropped (C5).
+    fn check_presses(&mut self, values: &HashMap<&str, &Value>, now: Instant) {
+        if !self.nt_connected() {
+            self.deck_out.pending.clear();
+        }
+        for key in missed_writes(&mut self.deck_out.pending, values, now) {
+            self.deck_out.missed.insert(key, now);
+        }
+        self.deck_out
+            .missed
+            .retain(|_, at| now < *at + MISSED_FLASH);
+    }
+
+    /// The keys flashing their missed-press outline on Deck tab `tab`, by
+    /// widget index.
+    pub(super) fn missed_keys(&self, tab: usize) -> Vec<usize> {
+        self.deck_out
+            .missed
+            .keys()
+            .filter(|(t, _)| *t == tab)
+            .map(|(_, w)| *w)
+            .collect()
     }
 
     pub(super) fn nt_connected(&self) -> bool {
@@ -292,7 +397,7 @@ impl DashboardApp {
         for topic in known {
             self.deck_out.to_release.remove(&topic);
             if values.get(topic.as_str()) == Some(&&Value::Boolean(true)) {
-                self.write_from_deck(&topic, Value::Boolean(false), None);
+                let _ = self.write_from_deck(&topic, Value::Boolean(false), None);
             } else {
                 // A reboot, or robot code reset it: left alone.
                 self.deck_out.momentary.remove(&topic);
@@ -331,6 +436,7 @@ impl DashboardApp {
         };
         let events = deck.events();
         self.release_after_reconnect(values);
+        self.check_presses(values, Instant::now());
         for event in events {
             match event {
                 DeckEvent::Connected(found) => {
@@ -370,6 +476,7 @@ impl DashboardApp {
         self.deck_out.drawn_at = Some(now);
         let started = *self.deck_out.started.get_or_insert(now);
         let cell = f64::from(self.layout.grid_size());
+        let missed = self.missed_keys(tab);
         let sampler = RefCell::new(std::mem::take(&mut self.deck_out.sampler));
         // Widgets' tones and other effects come from the screen's copies.
         let effects = RefCell::new(Vec::new());
@@ -387,6 +494,7 @@ impl DashboardApp {
                 structs: self.nt.structs(),
             };
             let renderer = self.deck_out.renderer.get_or_insert_with(KeyRenderer::new);
+            renderer.missed = missed;
             renderer.draw(
                 &self.layout.tabs[tab],
                 keys,
@@ -411,7 +519,16 @@ impl DashboardApp {
             .as_ref()
             .and_then(KeyRenderer::wants_redraw);
         let idle = Duration::from_millis(u64::from(self.deck_out.refresh_ms));
-        let wait = [next_value, redraw]
+        // And when a press is due its check, or an outline its end.
+        let checks = self
+            .deck_out
+            .pending
+            .iter()
+            .map(|w| w.at + CONFIRM_WITHIN)
+            .chain(self.deck_out.missed.values().map(|at| *at + MISSED_FLASH))
+            .min()
+            .map(|at| at.saturating_duration_since(now));
+        let wait = [next_value, redraw, checks]
             .into_iter()
             .flatten()
             .fold(idle, Duration::min);
@@ -491,6 +608,37 @@ mod tests {
             ),
         ];
         tab
+    }
+
+    #[test]
+    fn writes_are_checked_once_due_and_missed_if_the_topic_changed() {
+        let start = Instant::now();
+        let written = |widget, topic: &str, value, after_ms| Written {
+            tab: 1,
+            widget,
+            topic: topic.into(),
+            value,
+            at: start + Duration::from_millis(after_ms),
+        };
+        let mut pending = vec![
+            written(0, "/kept", Value::Boolean(true), 0),
+            written(1, "/replaced", Value::Double(2.0), 0),
+            written(2, "/gone", Value::Double(2.0), 0),
+            written(3, "/later", Value::Boolean(true), 300),
+        ];
+        let (yes, one, no) = (Value::Boolean(true), Value::Int(1), Value::Boolean(false));
+        let values = HashMap::from([("/kept", &yes), ("/replaced", &one), ("/later", &no)]);
+        // Not yet due: nothing.
+        let early = start + Duration::from_millis(100);
+        assert!(missed_writes(&mut pending, &values, early).is_empty());
+        assert_eq!(pending.len(), 4);
+        // Due: the replaced and the gone ones missed; the later one waits.
+        let due = start + CONFIRM_WITHIN;
+        assert_eq!(missed_writes(&mut pending, &values, due), [(1, 1), (1, 2)]);
+        assert_eq!(pending.len(), 1);
+        let after = start + CONFIRM_WITHIN + Duration::from_millis(300);
+        assert_eq!(missed_writes(&mut pending, &values, after), [(1, 3)]);
+        assert!(pending.is_empty());
     }
 
     #[test]

@@ -117,10 +117,11 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   - Drawn by the deck code from the icon (`media/icon/`), not from a layout, so it needs no
     widgets. Sized for each model's key grid.
   - Short (about a second) and never in the way: a press, or the Deck tab being ready, ends it.
-- **B7** To do (asked for 2026-12-14): **which tab is on the deck, at a glance**. Deck tabs get a
-  small Stream Deck icon in the tab bar, green on the one the deck is showing (A3's choice) and
-  plain on the others, so the driver sees which tab is on the keys without opening the `Deck:`
-  dropdown. No icon on normal tabs. Its hover text says "On the Stream Deck" or "A Deck tab".
+- **B7** (asked for 2026-12-14; done in 2d): **which tab is on the deck, at a glance**. Deck tabs'
+  mark in the tab bar (⊞) is green on the one the deck is showing (A3's choice) and plain on the
+  others, so the driver sees which tab is on the keys without opening the `Deck:` dropdown. No mark
+  on normal tabs. Its hover text adds "On the Stream Deck". Green whether or not a deck is plugged
+  in: it's the tab chosen for the deck.
 
 ### C. Press actions
 
@@ -144,6 +145,12 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   until the robot's value changes. If the written value doesn't come back within 500 ms (a robot
   that overwrites it, or a topic another client publishes), the key flashes a thin outline once so
   the operator knows the press didn't take.
+  - As built (2d): the server never sends a client's own write back, and nt4 shows it locally at
+    once, so "came back" can't be seen directly. Instead, 500 ms after the press the topic must
+    still hold what the key wrote; if robot code or another client replaced it by then, the key
+    flashes an amber outline for 0.4 s, on the deck and on screen. A later press to the same
+    topic replaces the check; a momentary key's release isn't checked (its press was); checks
+    waiting when the connection drops are dropped (C5).
 - **C5** **Dropped connection:**
   - While NT is disconnected, every key on the deck is dimmed and shows a small "no robot" mark,
     and presses are ignored and never queued.
@@ -449,6 +456,23 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     `ui/tests/deck_tabs.rs` (the dropdown, Follow robot, renaming, the key's settings, the topic setting, the warning).
   - Coverage: `deck/choice.rs` 99%, `ui/deck_select.rs` 98%.
   - Not yet: Radio (C2), the missed-press outline (C4), A6's on-screen deck.
+- **Radio keys, missed presses and the deck's tab marked (C2's Radio, C4, B7), done 2026-12-14
+  (2d):** `deck/action.rs` (`Kind::Radio`, saved `{"kind": "radio", "value": …}`: a press writes
+  its value, `KeyAction::lit` while the topic holds it), `deck/keys.rs` (`is_lit`, `draw_lit`: a
+  green frame on the key; `draw_missed`: the amber outline, `KeyRenderer::missed`),
+  `ui/deck_out.rs` (`Written`, `missed_writes`, `check_presses`: C4 as above), the screen's Deck tab
+  drawing the same marks (`grid_view.rs` `mark_deck_keys`; the open Deck tab's action topics are
+  subscribed for it, so lit keys show with no deck), and the tab bar (`panels.rs`
+  `deck_tab_label`).
+  - A Radio group is simply the keys writing to the same topic: no group setting.
+  - Sample layout: "Deck: radio" (a Neo): Low, Mid and High on `/DashTest/ArmLevel`, its Enum
+    Toggle, "Sine = 0 (misses)" (a Set the sim overwrites at once: the outline), and "→ Driver".
+  - Tests: `deck::action` (Radio), `deck::keys` (lit and outlined pixels), `ui/deck_out.rs`
+    (`missed_writes`), `ui/tests/deck_keys.rs` (Radio keys lit on the pretend deck, a press robot
+    code puts back outlined then cleared, checks dropped with the connection) and
+    `ui/tests/deck_tabs.rs` (the Radio setting, the green mark).
+  - Not yet: A6's on-screen deck (black keys area, clicking keys), lists' and groups' children on
+    keys.
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 

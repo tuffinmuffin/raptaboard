@@ -168,7 +168,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   own, scaled to the keys' pixels, on the CPU), `ui/deck_out.rs` (the deck thread, `start_deck` from `main.rs`; the
   active Deck tab drawn for it each frame, at most 30 a second, sent when changed, its topics subscribed;
   `ui/tests/deck_keys.rs` runs it on the fake deck, presses included), `deck/action.rs` (keys' press actions,
-  `KeyAction`, saved as a widget's `deck_action`; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings
+  `KeyAction`, saved as a widget's `deck_action`; Radio keys lit by `deck/keys.rs` `is_lit`, and a press whose
+  value is replaced within 500 ms outlined, `ui/deck_out.rs` `check_presses`, on the deck and the screen; the
+  tab bar's ⊞ green on the deck's tab; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings
   dialog's "Deck key" rows on Deck tabs), `widgets/shared/card.rs`'s `title_place` (B5: the title's bar, inside or hidden, shown once locked; `card::set_editing` from the grid view keeps the bar while unlocked, unless the settings dialog's "Preview" is on: `DashboardApp::looks_locked`), `deck/choice.rs` (which Deck tab the deck shows: `DeckChoice`, the layout's top-level `"stream_deck"` object, and a
   robot's request by name or number on `/raptaboard/Deck/SelectedTab`) with `ui/deck_select.rs` (the top bar's
   `Deck:` dropdown and "Follow robot", publishing the choice and reading the robot's, `sync_deck_selection` from
@@ -384,8 +386,10 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   on `Fleet[0]` and a Gyro, battery, match time, "Never published" for a key with no data, and two widgets parked
   past the keys), "Deck: XL
   gauges" (XL: widgets covering several keys, a graph, a mechanism and a gyro, and
-  "Setpoint +10", a step) and "Deck: mini" (Mini: "→ Driver", one widget
-  parked and one past even the parking area, as a model change leaves it); keep them when editing. Its last tab, Overview, is the
+  "Setpoint +10", a step), "Deck: mini" (Mini: "→ Driver", one widget
+  parked and one past even the parking area, as a model change leaves it) and "Deck: radio" (Neo: Radio keys
+  Low/Mid/High on `/DashTest/ArmLevel`, and "Sine = 0 (misses)", a press the sim overwrites, for the missed-press
+  outline); keep them when editing. Its last tab, Overview, is the
   README's and the book introduction's picture (`tabs/overview.png`, taken with the sim in teleop): the Field, a
   Group, a Graph, an X/Y Graph and FMSInfo; keep it last, so the widget pictures still come from the other tabs.
 - `wit/dashboard.wit`: plugin ABI (0.3: widgets and tab plugins, shapes including `pixels`, regions, input,

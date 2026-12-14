@@ -16,6 +16,7 @@ use nt4::Value;
 use raptaboard_layout::{GridLayout, Rect as LayoutRect, Tab, WidgetContainer};
 
 use crate::binding::{self, WidgetValues, WriteTarget};
+use crate::deck::keys;
 use crate::deck::model::{self as deck_model, DeckModel};
 use crate::edit::EditAction;
 use crate::grid::{self, Item};
@@ -398,6 +399,7 @@ impl DashboardApp {
             // dialogs (the drag preview's layer is in front of dialogs).
             if let Some(deck) = deck {
                 self.mark_off_deck(ui, &top, view, deck);
+                self.mark_deck_keys(&top, view, deck, values);
             }
             // Over everything on the grid, groups' layers too.
             let top = painter.clone().with_layer_id(egui::LayerId::new(
@@ -509,6 +511,38 @@ impl DashboardApp {
                 egui::FontId::proportional(13.0),
                 visuals.warn_fg_color,
             );
+        }
+    }
+
+    /// A Deck tab's keys as the deck shows them: lit Radio keys' green
+    /// frames, and the outline of a key whose press didn't take (C2, C4).
+    fn mark_deck_keys(
+        &self,
+        painter: &egui::Painter,
+        view: GridView,
+        deck: DeckModel,
+        values: &HashMap<&str, &Value>,
+    ) {
+        let Some(tab) = self.tab() else { return };
+        let missed = if self.deck_tab() == Some(self.current_tab) {
+            self.missed_keys(self.current_tab)
+        } else {
+            Vec::new()
+        };
+        for (item, r) in grid::items(&tab.grid_layout) {
+            let grid::Item::Widget(i) = item else {
+                continue;
+            };
+            if !deck.holds(r, view.cell) {
+                continue;
+            }
+            let rect = view.to_screen(&r).shrink(CELL_GAP);
+            if keys::is_lit(&tab.grid_layout.containers[i], values) {
+                keys::draw_lit(painter, rect, 1.0);
+            }
+            if missed.contains(&i) {
+                keys::draw_missed(painter, rect, 1.0);
+            }
         }
     }
 

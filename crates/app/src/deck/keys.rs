@@ -12,6 +12,9 @@ use nt4::Value;
 use raptaboard_deck::Grid;
 use raptaboard_layout::{Rect as LayoutRect, Tab, WidgetContainer};
 
+use std::collections::HashMap;
+
+use super::action::KeyAction;
 use super::model::DeckModel;
 use super::raster::Raster;
 use crate::grid::{self, Item};
@@ -28,6 +31,65 @@ pub const NO_ROBOT: &str = "no robot";
 /// How dark keys are made while NetworkTables isn't connected, 0 to 255.
 const NO_ROBOT_DIM: u8 = 170;
 
+/// A lit key's frame (a Radio key whose topic holds its value, C2): green.
+pub const LIT: Color32 = Color32::from_rgb(60, 210, 100);
+
+/// How wide a lit key's frame is, in grid pixels (a key is 128).
+const LIT_WIDTH: f32 = 8.0;
+
+/// The outline flashed on a key whose press didn't take (C4): amber.
+pub const MISSED: Color32 = Color32::from_rgb(255, 170, 0);
+
+/// How wide the missed-press outline is, in grid pixels.
+const MISSED_WIDTH: f32 = 5.0;
+
+/// Whether `widget`'s key is lit: its press action is a Radio whose topic
+/// holds its value in `values` (the topics' newest values, by name).
+///
+/// ```
+/// use std::collections::HashMap;
+/// use nt4::Value;
+/// use raptaboard::deck::keys::is_lit;
+/// let w: raptaboard_layout::WidgetContainer = serde_json::from_value(serde_json::json!({
+///     "title": "Level 2", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+///     "type": "Text Display", "properties": {"topic": "/Scoring/Level",
+///         "deck_action": {"kind": "radio", "value": 2}}
+/// })).unwrap();
+/// let level = Value::Int(2);
+/// let values = HashMap::from([("/Scoring/Level", &level)]);
+/// assert!(is_lit(&w, &values));
+/// ```
+pub fn is_lit(widget: &WidgetContainer, values: &HashMap<&str, &Value>) -> bool {
+    KeyAction::of(widget).is_some_and(|a| {
+        a.target(widget)
+            .is_some_and(|t| a.lit(values.get(t).copied()))
+    })
+}
+
+/// Draws a lit key's green frame just inside `rect` (a widget's card),
+/// `scale` screen points a grid pixel.
+pub fn draw_lit(painter: &egui::Painter, rect: Rect, scale: f32) {
+    let width = LIT_WIDTH * scale;
+    painter.rect_stroke(
+        rect.shrink(width / 2.0),
+        4.0 * scale,
+        egui::Stroke::new(width, LIT),
+        egui::StrokeKind::Middle,
+    );
+}
+
+/// Draws the missed-press outline just inside `rect` (a widget's card),
+/// `scale` screen points a grid pixel.
+pub fn draw_missed(painter: &egui::Painter, rect: Rect, scale: f32) {
+    let width = MISSED_WIDTH * scale;
+    painter.rect_stroke(
+        rect.shrink(width / 2.0),
+        4.0 * scale,
+        egui::Stroke::new(width, MISSED),
+        egui::StrokeKind::Middle,
+    );
+}
+
 /// Draws Deck tabs as pictures of the whole deck. It keeps its own egui
 /// context (fonts, textures, widgets' state) from one picture to the next.
 pub struct KeyRenderer {
@@ -38,6 +100,9 @@ pub struct KeyRenderer {
     /// When the last picture's widgets asked to be drawn again (an
     /// animation), from when it was drawn.
     redraw: Option<std::time::Duration>,
+    /// The widgets (by index on the tab) whose last press didn't take,
+    /// outlined in the next pictures (C4); set by the caller.
+    pub missed: Vec<usize>,
 }
 
 impl Default for KeyRenderer {
@@ -58,6 +123,7 @@ impl KeyRenderer {
             raster: Raster::new(),
             frames: 0,
             redraw: None,
+            missed: Vec::new(),
         }
     }
 
@@ -137,6 +203,12 @@ impl KeyRenderer {
                         );
                         child.set_clip_rect(rect);
                         let _ = card::show(&mut child, rect, w, &live);
+                        if is_lit(w, frame.others) {
+                            draw_lit(ui.painter(), rect, 1.0);
+                        }
+                        if self.missed.contains(&i) {
+                            draw_missed(ui.painter(), rect, 1.0);
+                        }
                     }
                     Item::List(i) => {
                         let Some(l) = grid.layouts.get(i) else {
@@ -311,6 +383,57 @@ mod tests {
         assert_eq!(shown, [Item::Widget(0)]);
         let picture = draw(&mut KeyRenderer::new(), &tab, mini);
         assert_eq!(picture.dimensions(), (240, 160), "a Mini's 80 px keys");
+    }
+
+    /// How many of key (`column`, `row`)'s pixels are `color`.
+    fn count_in(picture: &RgbImage, column: u32, row: u32, color: Color32) -> usize {
+        let mut n = 0;
+        for y in row * 72..(row + 1) * 72 {
+            for x in column * 72..(column + 1) * 72 {
+                let p = picture.get_pixel(x, y).0;
+                n += usize::from(p == [color.r(), color.g(), color.b()]);
+            }
+        }
+        n
+    }
+
+    #[test]
+    fn a_radio_key_is_lit_while_its_topic_holds_its_value_and_a_missed_press_outlined() {
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        let radio = |column: f64, value: i64| {
+            let mut w = boolean("/Level", column, 0.0);
+            w.widget_type = "Text Display".into();
+            w.properties.insert(
+                crate::deck::action::DECK_ACTION.into(),
+                serde_json::json!({"kind": "radio", "value": value}),
+            );
+            w
+        };
+        tab.grid_layout.containers = vec![radio(0.0, 1), radio(1.0, 2), radio(2.0, 3)];
+        let level = Value::Int(2);
+        let others = HashMap::from([("/Level", &level)]);
+        let traces = Traces::default();
+        let effects = RefCell::new(Vec::new());
+        let frame = Frame {
+            traces: &traces,
+            now_us: 0,
+            others: &others,
+            connected: true,
+            effects: &effects,
+            structs: None,
+        };
+        let mut renderer = KeyRenderer::new();
+        renderer.missed = vec![2];
+        let picture = renderer.draw(&tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, 0.0);
+        let lit = |column| count_in(&picture, column, 0, LIT);
+        let missed = |column| count_in(&picture, column, 0, MISSED);
+        // Level 2 is lit: a frame round the key, about 4 px wide on 72.
+        assert!(lit(1) > 600, "{}", lit(1));
+        assert_eq!(lit(0), 0);
+        assert_eq!(lit(2), 0);
+        // Level 3's press didn't take: a thin outline.
+        assert!(missed(2) > 150, "{}", missed(2));
+        assert_eq!(missed(1), 0);
     }
 
     #[test]
