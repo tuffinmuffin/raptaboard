@@ -194,6 +194,8 @@ impl DashboardApp {
     /// to the grid and are refused if they would cover another widget.
     pub(super) fn grid(&mut self, ui: &mut egui::Ui, values: &HashMap<&str, &Value>, now: Instant) {
         self.cancel_drag_on_escape(ui.ctx());
+        // Unlocked, cards keep their title bar to drag widgets by.
+        card::set_editing(ui.ctx(), !self.locked);
         let tab = self.current_tab;
         let shown = ui.available_size();
         let mut offset = self.grid.scroll.get(&tab).copied().unwrap_or_default();

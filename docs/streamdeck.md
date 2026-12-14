@@ -99,6 +99,13 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   - It's saved as a widget setting (a key in spec.md's table), and Elastic ignores it.
   - Checked on the deck at 72 px with the sample layout's one-key widgets (3D Pose, Gyro, Battery,
     Enum Toggle).
+  - Done 2026-12-13: `title_place` (`widgets/shared/card.rs`), "Title place" in every widget's settings.
+    While the layout is unlocked a card keeps its top bar, so it can still be dragged by it; the
+    chosen place shows once locked, and always on the keys.
+  - One shared setting, no per-widget code: the card draws the title, and the deck draws widgets with
+    the same `show`. A widget that wants a different picture on a key gets an optional
+    `WidgetType` hook (drawing for a key, the normal `show` by default), added with the first widget
+    that needs it (B2's key widgets, C7's enums).
 
 ### C. Press actions
 
@@ -399,6 +406,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Not yet: Radio and Switch deck tab (C2, with A3/A4), the missed-press outline (C4), clicking
     keys on the on-screen deck (A6), and lists' and groups' children on keys (presses act on single
     widgets).
+- **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
+  editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 
 ## Phases
 

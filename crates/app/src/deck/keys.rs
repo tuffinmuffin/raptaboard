@@ -323,4 +323,18 @@ mod tests {
         // But not black: it's still there, dimmed.
         assert_ne!(*picture.get_pixel(36, 20), image::Rgb([0, 0, 0]));
     }
+
+    #[test]
+    fn a_hidden_title_gives_the_key_to_the_widget() {
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        tab.grid_layout.containers = vec![boolean("/a", 0.0, 0.0), boolean("/b", 1.0, 0.0)];
+        tab.grid_layout.containers[1].properties.insert(
+            crate::widgets::shared::card::TITLE_PLACE.into(),
+            "hidden".into(),
+        );
+        let picture = draw(&mut KeyRenderer::new(), &tab, Grid::of(Kind::Mk2));
+        let (bar, hidden) = (green_in(&picture, 0, 0), green_in(&picture, 1, 0));
+        // The bar is 24 of the card's 128 points.
+        assert!(hidden > bar + 72 * 8, "bar {bar}, hidden {hidden}");
+    }
 }
