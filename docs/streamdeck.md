@@ -352,6 +352,25 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Sample Deck tabs for manual testing are in `layouts/robot2027_sim.json` ("Deck: driver",
     "Deck: XL gauges", "Deck: mini"; see CLAUDE.md).
 
+- **Key presses (C1–C3, C5), done 2026-12-13:** `deck/action.rs` (`KeyAction`: Toggle, Set, Cycle
+  with wrap or ping-pong, Step and Momentary, on the widget's own topic or another, saved as
+  `deck_action`), presses in `ui/deck_out.rs`, and the "Deck key" rows of a Deck tab widget's
+  settings (`ui/deck_settings.rs`).
+  - A Toggle Switch or Toggle Button with no action toggles its topic; "Nothing" turns that off.
+  - A topic that doesn't exist is published only if the action names a type (C3); otherwise the
+    status line says why and the alert tone plays.
+  - The topics keys write are subscribed every 20 ms, so a quick second press reads the first's
+    value.
+  - C5: with no connection every key is dimmed and marked "no robot", and presses are ignored,
+    never queued. After reconnecting, a momentary topic left `true` whose key isn't held is set
+    `false` once its value arrives, only if it's still `true`. A momentary key held when the deck
+    is unplugged is let go. Presses while disconnected never reach nt4 (`NtConnection::write`
+    refuses them); whether nt4 replays a write queued at the moment the link drops is still to
+    check.
+  - Not yet: Radio and Switch deck tab (C2, with A3/A4), the missed-press outline (C4), clicking
+    keys on the on-screen deck (A6), and lists' and groups' children on keys (presses act on single
+    widgets).
+
 ## Phases
 
 1. **Spike** (above).

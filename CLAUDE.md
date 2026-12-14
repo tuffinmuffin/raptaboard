@@ -167,7 +167,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `ui/tests/deck_tabs.rs`), `deck/keys.rs` (`KeyRenderer`: a Deck tab drawn for the keys on an egui context of its
   own, scaled to the keys' pixels, on the CPU), `ui/deck_out.rs` (the deck thread, `start_deck` from `main.rs`; the
   layout's first Deck tab drawn for it each frame, at most 30 a second, sent when changed, its topics subscribed;
-  `ui/tests/deck_keys.rs` runs it on the fake deck), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
+  `ui/tests/deck_keys.rs` runs it on the fake deck, presses included), `deck/action.rs` (keys' press actions,
+  `KeyAction`, saved as a widget's `deck_action`; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings
+  dialog's "Deck key" rows on Deck tabs), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
   on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
   (`cargo run -p raptaboard --release --example deck_render`; needs a GPU). `examples/deck_press.rs` times key
@@ -374,9 +376,11 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   disable (its `"robot_state"` object). "Writing in a list" holds the toggles and a slider as List
   Layout children. Its Groups tab has two Groups (the book's Group pictures): "Drive panel" (6 by 5
   tab cells, 4 rows: 5 columns that fill it exactly; keep that fit if editing) and "Module CAN (no grid lines)". Its Deck tabs, before Overview, are for trying
-  the Stream Deck by hand (`docs/streamdeck.md`): "Deck: driver" (MK.2: the toggle and its echo, enum toggles,
-  battery, match time, "Never published" for a key with no data, and two widgets parked past the keys), "Deck: XL
-  gauges" (XL: widgets covering several keys, a graph, a mechanism and a gyro) and "Deck: mini" (Mini: one widget
+  the Stream Deck by hand (`docs/streamdeck.md`): "Deck: driver" (MK.2: the toggle (a press toggles it) and its echo,
+  "Hold: toggle" (momentary on the same topic), enum toggles, "Setpoint 0/50/100" (a cycle), battery, match time,
+  "Never published" for a key with no data, and two widgets parked past the keys), "Deck: XL
+  gauges" (XL: widgets covering several keys, a graph, a mechanism and a gyro, and
+  "Setpoint +10", a step) and "Deck: mini" (Mini: one widget
   parked and one past even the parking area, as a model change leaves it); keep them when editing. Its last tab, Overview, is the
   README's and the book introduction's picture (`tabs/overview.png`, taken with the sim in teleop): the Field, a
   Group, a Graph, an X/Y Graph and FMSInfo; keep it last, so the widget pictures still come from the other tabs.

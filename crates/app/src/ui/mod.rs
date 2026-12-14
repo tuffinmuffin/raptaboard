@@ -3,6 +3,7 @@
 mod alert_history_panel;
 mod content_window;
 mod deck_out;
+mod deck_settings;
 mod dialogs;
 mod drag;
 mod grid_view;

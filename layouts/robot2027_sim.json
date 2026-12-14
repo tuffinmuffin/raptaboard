@@ -1763,7 +1763,7 @@
             }
           },
           {
-            "title": "Intake",
+            "title": "Hold: toggle",
             "x": 512.0,
             "y": 0.0,
             "width": 128.0,
@@ -1776,7 +1776,11 @@
               "true_image": "motor-on.svg",
               "false_image": "motor-off.svg",
               "true_color": 0,
-              "false_color": 0
+              "false_color": 0,
+              "deck_action": {
+                "kind": "momentary",
+                "topic": "/DashTest/Toggle"
+              }
             }
           },
           {
@@ -1813,16 +1817,25 @@
             }
           },
           {
-            "title": "Seconds",
+            "title": "Setpoint 0/50/100",
             "x": 512.0,
             "y": 128.0,
             "width": 128.0,
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/DashTest/Seconds",
+              "topic": "/DashTest/SetpointEcho",
               "period": 0.06,
-              "data_type": "int"
+              "data_type": "double",
+              "deck_action": {
+                "kind": "cycle",
+                "topic": "/DashTest/Setpoint",
+                "values": [
+                  0,
+                  50,
+                  100
+                ]
+              }
             }
           },
           {
@@ -2045,6 +2058,26 @@
               "data_type": "boolean",
               "true_color": 4283215696,
               "false_color": 4294198070
+            }
+          },
+          {
+            "title": "Setpoint +10",
+            "x": 896.0,
+            "y": 256.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/SetpointEcho",
+              "period": 0.06,
+              "data_type": "double",
+              "deck_action": {
+                "kind": "step",
+                "topic": "/DashTest/Setpoint",
+                "by": 10,
+                "min": 0,
+                "max": 100
+              }
             }
           }
         ]
