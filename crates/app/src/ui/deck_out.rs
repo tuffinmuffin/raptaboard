@@ -34,11 +34,6 @@ const DECK_FRAME: Duration = Duration::from_millis(33);
 /// quickly, so a second press soon after the first reads the first's value.
 pub(super) const ACTION_PERIOD_S: f64 = 0.02;
 
-/// While a deck is connected, the longest wait between two looks at its
-/// values, as the screen's idle redraw: with the window hidden nothing else
-/// asks for one when a value changes.
-const DECK_IDLE: Duration = Duration::from_millis(250);
-
 /// What the app keeps for the deck.
 #[derive(Default)]
 pub(super) struct DeckOut {
@@ -69,6 +64,21 @@ pub(super) struct DeckOut {
     to_release: HashSet<String>,
     /// Whether NetworkTables was connected last frame.
     was_connected: bool,
+    /// While a deck is connected, the longest wait between two looks at
+    /// its values, in milliseconds (the `deck_refresh_ms` setting): with
+    /// the window hidden nothing else asks for one when a value changes.
+    pub(super) refresh_ms: u32,
+}
+
+impl DeckOut {
+    /// Nothing connected yet, looking at the deck's values at least every
+    /// `ms` milliseconds once one is.
+    pub(super) fn refreshing_every(ms: u32) -> DeckOut {
+        DeckOut {
+            refresh_ms: ms,
+            ..DeckOut::default()
+        }
+    }
 }
 
 /// The topics to set back to `false` after reconnecting (C5): every topic a
@@ -393,10 +403,11 @@ impl DashboardApp {
             .renderer
             .as_ref()
             .and_then(KeyRenderer::wants_redraw);
+        let idle = Duration::from_millis(u64::from(self.deck_out.refresh_ms));
         let wait = [next_value, redraw]
             .into_iter()
             .flatten()
-            .fold(DECK_IDLE, Duration::min);
+            .fold(idle, Duration::min);
         ctx.request_repaint_after(wait.max(DECK_FRAME));
     }
 }

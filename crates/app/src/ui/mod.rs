@@ -216,7 +216,7 @@ impl DashboardApp {
             ),
             packs: Default::default(),
             sandbox: None,
-            deck_out: Default::default(),
+            deck_out: deck_out::DeckOut::refreshing_every(options.deck_refresh_ms),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -262,6 +262,7 @@ impl DashboardApp {
             content_sources: Some(self.content_sources.clone()),
             content_check_minutes: Some(self.content_check_minutes),
             content_prereleases: Some(self.content_prereleases),
+            deck_refresh_ms: Some(self.deck_out.refresh_ms),
             tab: self
                 .layout
                 .tabs

@@ -379,7 +379,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - The deck works with the window hidden (minimized or behind others): its presses, values and
     pictures run from eframe's `App::logic` (`DashboardApp::deck_tick`), which runs before each frame
     and, with the window hidden, whenever a repaint is asked for: the deck thread asks on each
-    press, and the deck at least every 250 ms while connected. Hidden, `deck_tick` records the
+    press, and the deck at least every `deck_refresh_ms` while connected (a setting, 250 ms by
+    default, 33 to 1000; ⚙ Settings → Stream Deck → "Refresh at least every"). Hidden, `deck_tick` records the
     deck's graphs too.
   - Not yet: Radio and Switch deck tab (C2, with A3/A4), the missed-press outline (C4), clicking
     keys on the on-screen deck (A6), and lists' and groups' children on keys (presses act on single
