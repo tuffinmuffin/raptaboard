@@ -234,13 +234,17 @@ fn a_deck_tab_widgets_settings_set_its_key_press() {
     settle(&mut harness);
     let action = KeyAction::of(&harness.state().layout.tabs[0].grid_layout.containers[0]).unwrap();
     assert_eq!(action.topic.as_deref(), Some("/Test/other"));
-    // Or picked from the server's.
+    // Or picked from the server's, sorted by name: the first is shown
+    // without scrolling.
+    let mut topics = harness.state().topic_list();
+    topics.sort();
+    let (first, ty) = topics.first().cloned().expect("the server's topics");
     harness.get_by_label("Pick a topic").click();
     settle(&mut harness);
-    harness.get_by_label("/Test/count  (int)").click();
+    harness.get_by_label(&format!("{first}  ({ty})")).click();
     settle(&mut harness);
     let action = KeyAction::of(&harness.state().layout.tabs[0].grid_layout.containers[0]).unwrap();
-    assert_eq!(action.topic.as_deref(), Some("/Test/count"));
+    assert_eq!(action.topic, Some(first));
     // A step shows its three numbers.
     harness.get_by_label("Key press").click();
     settle(&mut harness);

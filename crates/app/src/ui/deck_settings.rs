@@ -100,8 +100,10 @@ fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]
         let mut picked = false;
         ui.menu_button("Pick a topic", |ui| {
             ui.set_max_height(300.0);
+            let mut sorted: Vec<&(String, String)> = topics.iter().collect();
+            sorted.sort();
             egui::ScrollArea::vertical().show(ui, |ui| {
-                for (name, ty) in topics {
+                for (name, ty) in sorted {
                     if ui.button(format!("{name}  ({ty})")).clicked() {
                         topic = name.clone();
                         picked = true;
