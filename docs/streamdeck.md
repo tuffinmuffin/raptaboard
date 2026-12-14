@@ -356,8 +356,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     tests: `ui/tests/deck_keys.rs` runs the window with it plugged in.
   - Coverage: `deck/keys.rs` 92%, `ui/deck_out.rs` 83% (`start_deck` needs real USB).
   - Not yet: presses (C), the top bar's choice (A3, A4), the on-screen deck (A6), brightness in
-    settings (F5), the udev rule (F4) and `raptaboard-cli deck` (F6). The deck is drawn only when
-    the window draws, so a minimized window may leave it behind; to check on the hardware.
+    settings (F5), the udev rule (F4) and `raptaboard-cli deck` (F6). Found on the hardware: the deck
+    stopped while the window was hidden (it was drawn from the window's frame); fixed in C part 1.
   - Sample Deck tabs for manual testing are in `layouts/robot2027_sim.json` ("Deck: driver",
     "Deck: XL gauges", "Deck: mini"; see CLAUDE.md).
 
@@ -376,6 +376,11 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     is unplugged is let go. Presses while disconnected never reach nt4 (`NtConnection::write`
     refuses them); whether nt4 replays a write queued at the moment the link drops is still to
     check.
+  - The deck works with the window hidden (minimized or behind others): its presses, values and
+    pictures run from eframe's `App::logic` (`DashboardApp::deck_tick`), which runs before each frame
+    and, with the window hidden, whenever a repaint is asked for: the deck thread asks on each
+    press, and the deck at least every 250 ms while connected. Hidden, `deck_tick` records the
+    deck's graphs too.
   - Not yet: Radio and Switch deck tab (C2, with A3/A4), the missed-press outline (C4), clicking
     keys on the on-screen deck (A6), and lists' and groups' children on keys (presses act on single
     widgets).

@@ -34,6 +34,11 @@ const DECK_FRAME: Duration = Duration::from_millis(33);
 /// quickly, so a second press soon after the first reads the first's value.
 pub(super) const ACTION_PERIOD_S: f64 = 0.02;
 
+/// While a deck is connected, the longest wait between two looks at its
+/// values, as the screen's idle redraw: with the window hidden nothing else
+/// asks for one when a value changes.
+const DECK_IDLE: Duration = Duration::from_millis(250);
+
 /// What the app keeps for the deck.
 #[derive(Default)]
 pub(super) struct DeckOut {
@@ -279,6 +284,27 @@ impl DashboardApp {
         }
     }
 
+    /// The deck's work for one frame, from [`eframe::App::logic`]: before
+    /// each frame, and while the window is hidden (eframe draws nothing
+    /// then). Hidden, the graphs the deck shows are recorded here too, as
+    /// the frame isn't doing it.
+    pub(super) fn deck_tick(&mut self, ctx: &egui::Context) {
+        if self.deck_out.deck.is_none() {
+            return;
+        }
+        let topics = self.nt.topics();
+        let hidden = ctx.input(|i| i.viewport().visible()) == Some(false);
+        if hidden {
+            self.nt.update_structs(&topics);
+            self.record_traces(&topics);
+        }
+        let values: HashMap<&str, &Value> = topics
+            .iter()
+            .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))
+            .collect();
+        self.show_on_deck(ctx, &values);
+    }
+
     /// Once a frame: takes the deck's news, and draws the active Deck tab
     /// for its keys (at most [`DECK_FRAME`] apart), sending the picture if
     /// it changed. `values` are the topics' newest values.
@@ -360,15 +386,18 @@ impl DashboardApp {
             deck.show(picture.clone());
             self.deck_out.sent = Some(picture);
         }
-        // Drawn again when a widget is due a value or animates.
+        // Drawn again when a widget is due a value or animates, and at
+        // least every DECK_IDLE for values that change.
         let redraw = self
             .deck_out
             .renderer
             .as_ref()
             .and_then(KeyRenderer::wants_redraw);
-        if let Some(wait) = [next_value, redraw].into_iter().flatten().min() {
-            ctx.request_repaint_after(wait.max(DECK_FRAME));
-        }
+        let wait = [next_value, redraw]
+            .into_iter()
+            .flatten()
+            .fold(DECK_IDLE, Duration::min);
+        ctx.request_repaint_after(wait.max(DECK_FRAME));
     }
 }
 

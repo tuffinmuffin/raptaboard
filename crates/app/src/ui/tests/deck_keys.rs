@@ -322,3 +322,45 @@ fn reconnecting_lets_go_of_momentary_keys_released_while_away() {
     let out = released_while_away(&momentary, &held);
     assert_eq!(out, HashSet::from(["/a".to_owned()]), "/b is still held");
 }
+
+#[test]
+fn the_deck_keeps_working_with_the_window_hidden() {
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_keys(
+        &robot,
+        vec![
+            widget("Toggle Button", "/Test/enabled", "boolean", key_rect(0.0)),
+            widget("Boolean Box", "/Test/enabled", "boolean", key_rect(1.0)),
+        ],
+    );
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/enabled");
+    // Minimized: eframe runs only the app's logic from now on.
+    let mut hidden = RawInput::default();
+    hidden
+        .viewports
+        .entry(egui::ViewportId::ROOT)
+        .or_default()
+        .minimized = Some(true);
+    let _ = ctx.run_ui(hidden, |_| {});
+    assert_eq!(ctx.input(|i| i.viewport().visible()), Some(false));
+    let tick_until = |app: &mut DashboardApp, done: &dyn Fn() -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(Instant::now() < deadline, "timed out");
+            app.deck_tick(&ctx);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let key1 = |fake: &Shared| {
+        let fake = fake.lock().unwrap();
+        fake.shown.get(1)?.as_ref().map(|k| k.get_pixel(36, 40).0)
+    };
+    // A press still reaches the server, and the key next to it follows.
+    press(&fake, Press::Down(0));
+    tick_until(&mut app, &|| robot.seen_enabled.get() == Some(true));
+    tick_until(&mut app, &|| key1(&fake) == Some(rgb(DEFAULT_TRUE_COLOR)));
+    // And a change from the robot shows.
+    robot.enabled.set(false);
+    tick_until(&mut app, &|| key1(&fake) == Some(rgb(DEFAULT_FALSE_COLOR)));
+}

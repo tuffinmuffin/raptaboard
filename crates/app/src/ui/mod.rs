@@ -601,6 +601,14 @@ impl eframe::App for DashboardApp {
         taps::hold_after_taps(&mut self.taps, ctx, raw_input);
     }
 
+    /// Before each frame, and while the window is hidden (minimized, or
+    /// behind others) whenever a repaint is asked for: the Stream Deck's
+    /// presses and pictures, so it keeps working with the window out of
+    /// sight.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.deck_tick(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
     }
@@ -717,7 +725,6 @@ impl DashboardApp {
             }
         }
         let next_value = self.sampler.finish_frame(now);
-        self.show_on_deck(&ctx, &values);
         let closing = ctx.input(|i| i.viewport().close_requested());
         let now = self.current_settings(settings::window_of(&ctx));
         if let Err(e) = self.settings.update(now, closing) {
