@@ -325,7 +325,11 @@ impl DashboardApp {
             field.as_ref(),
             &topics,
             WidgetIn::Grid { deck },
-            &mut self.preview_locked,
+            if deck {
+                &mut self.preview_locked_deck
+            } else {
+                &mut self.preview_locked
+            },
         );
         match close {
             Some(true) => self.editing = None,
@@ -354,6 +358,11 @@ impl DashboardApp {
             return;
         };
         let (tab, index, child) = (*tab, *index, child.as_ref().map(|(c, _)| *c));
+        let deck = self
+            .layout
+            .tabs
+            .get(tab)
+            .is_some_and(|t| t.deck_model().is_some());
         let Some(list) = self
             .layout
             .tabs
@@ -401,7 +410,11 @@ impl DashboardApp {
                 field.as_ref(),
                 &topics,
                 WidgetIn::Layout(shared.as_ref()),
-                &mut self.preview_locked,
+                if deck {
+                    &mut self.preview_locked_deck
+                } else {
+                    &mut self.preview_locked
+                },
             ) {
                 Some(true) => self.close_child(),
                 Some(false) => {

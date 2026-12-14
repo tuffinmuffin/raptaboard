@@ -297,14 +297,32 @@ fn preview_locked_draws_the_grid_locked_while_a_dialog_is_open() {
         original,
     });
     settle(&mut harness);
+    // On a Deck tab it starts on, as the keys look locked.
+    assert!(harness.state().looks_locked());
+    assert!(!harness.state().locked, "only the look changes");
+    harness.get_by_label("Preview locked").click();
+    settle(&mut harness);
     assert!(!harness.state().looks_locked());
     harness.get_by_label("Preview locked").click();
     settle(&mut harness);
-    assert!(harness.state().looks_locked());
-    assert!(!harness.state().locked, "only the look changes");
     harness.get_by_label("Done").click();
     settle(&mut harness);
     // Closed, the grid is drawn unlocked again; the choice is kept.
     assert!(!harness.state().looks_locked());
-    assert!(harness.state().preview_locked);
+    assert!(harness.state().preview_locked_deck);
+
+    // On a normal tab it starts off.
+    harness.state_mut().layout.tabs[0].extra.clear();
+    let app = harness.state_mut();
+    let original = app.layout.tabs[0].grid_layout.containers[0].clone();
+    app.editing = Some(Editing::Widget {
+        tab: 0,
+        index: 0,
+        original,
+    });
+    settle(&mut harness);
+    assert!(!harness.state().looks_locked());
+    harness.get_by_label("Preview locked").click();
+    settle(&mut harness);
+    assert!(harness.state().looks_locked());
 }

@@ -104,7 +104,8 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     chosen place shows once locked, and always on the keys.
   - Titles up to 48 pt inside the card (the bar stays at most 20 pt), as 20 pt reads small on a key.
     "Preview locked" in the settings dialog draws the grid as it looks locked while the dialog is
-    open (titles in their place, no resize handles or pins), to see a change without locking.
+    open (titles in their place, no resize handles or pins), to see a change without locking. It
+    starts on for Deck tabs (their keys show the locked look) and off for others.
   - One shared setting, no per-widget code: the card draws the title, and the deck draws widgets with
     the same `show`. A widget that wants a different picture on a key gets an optional
     `WidgetType` hook (drawing for a key, the normal `show` by default), added with the first widget

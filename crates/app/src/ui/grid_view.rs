@@ -192,7 +192,13 @@ impl DashboardApp {
     /// Whether the grid is drawn as locked: it is, or a settings dialog is
     /// open with "Preview locked" on. Only the look: input follows the lock.
     pub(super) fn looks_locked(&self) -> bool {
-        self.locked || (self.preview_locked && self.editing.is_some())
+        let deck = self.tab().is_some_and(|t| t.deck_model().is_some());
+        let preview = if deck {
+            self.preview_locked_deck
+        } else {
+            self.preview_locked
+        };
+        self.locked || (preview && self.editing.is_some())
     }
 
     /// The open tab's grid: lines, widgets, and (when unlocked) dragging to
