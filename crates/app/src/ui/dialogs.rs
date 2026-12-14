@@ -95,8 +95,9 @@ pub(super) enum WidgetIn<'a> {
     /// On the grid: it can be pinned in place. On a Deck tab its key can
     /// have a press action.
     Grid {
-        /// Whether the tab is a Deck tab.
-        deck: bool,
+        /// On a Deck tab, the layout's Deck tabs' names (for a key that
+        /// switches between them); `None` on a normal tab.
+        deck_tabs: Option<&'a [String]>,
     },
     /// In a List Layout or Group; with the layout's shared settings, if it
     /// has any: a checkbox to use them, a note, and the rows they grey out.
@@ -157,9 +158,9 @@ pub(super) fn widget_window(
         }
         widget_settings::show(ui, widget, nt_type, field, topics);
         props::set_controlled(ui.ctx(), &[]);
-        if let WidgetIn::Grid { deck } = within {
+        if let WidgetIn::Grid { deck_tabs } = within {
             pin_checkbox(ui, &mut widget.properties);
-            if deck {
+            if let Some(deck_tabs) = deck_tabs {
                 ui.add_space(4.0);
                 ui.separator();
                 super::deck_settings::deck_key_rows(
@@ -167,6 +168,7 @@ pub(super) fn widget_window(
                     &mut widget.properties,
                     &widget.widget_type,
                     topics,
+                    deck_tabs,
                 );
             }
         }
@@ -321,6 +323,10 @@ impl DashboardApp {
             .tabs
             .get(tab)
             .is_some_and(|t| t.deck_model().is_some());
+        let deck_tabs: Vec<String> = crate::deck::choice::deck_tabs(&self.layout)
+            .into_iter()
+            .map(|i| self.layout.tabs[i].name.clone())
+            .collect();
         let Some(widget) = self
             .layout
             .tabs
@@ -336,7 +342,9 @@ impl DashboardApp {
             nt_type.as_deref(),
             field.as_ref(),
             &topics,
-            WidgetIn::Grid { deck },
+            WidgetIn::Grid {
+                deck_tabs: deck.then_some(deck_tabs.as_slice()),
+            },
             Preview {
                 on: if deck {
                     &mut self.preview_locked_deck

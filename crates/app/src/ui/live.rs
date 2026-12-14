@@ -149,6 +149,11 @@ impl DashboardApp {
         }
         // The topics the deck's keys write to, to know their values.
         add(super::deck_out::ACTION_PERIOD_S, self.deck_action_topics());
+        // The Deck tab choice's topic, for the robot's writes (A4).
+        add(
+            super::deck_out::ACTION_PERIOD_S,
+            self.deck_selection_topic().into_iter().collect(),
+        );
         // The Deck tab on the deck, if it's not the open tab.
         if self.deck_tab() != Some(self.current_tab) {
             for w in self.deck_widgets() {

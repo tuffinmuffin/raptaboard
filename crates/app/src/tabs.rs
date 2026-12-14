@@ -137,7 +137,9 @@ pub fn apply(layout: &mut ElasticLayout, current: usize, action: TabAction) -> u
             if let Some(tab) = layout.tabs.get_mut(i)
                 && !name.is_empty()
             {
-                tab.name = name.to_owned();
+                let old = std::mem::replace(&mut tab.name, name.to_owned());
+                // The deck keeps showing a Deck tab that's renamed.
+                crate::deck::choice::follow_rename(layout, &old, name);
             }
             current
         }

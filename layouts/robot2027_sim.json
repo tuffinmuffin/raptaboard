@@ -1940,6 +1940,25 @@
               "topic": "/DashTest/Gyro",
               "period": 0.06
             }
+          },
+          {
+            "title": "→ XL",
+            "x": 256.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Seconds",
+              "period": 0.06,
+              "data_type": "double",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "switch_tab",
+                "tab": "Deck: XL gauges"
+              }
+            }
           }
         ]
       },
@@ -2131,7 +2150,7 @@
             "title": "Toggle (button)",
             "x": 0.0,
             "y": 0.0,
-            "width": 256.0,
+            "width": 128.0,
             "height": 128.0,
             "type": "Toggle Button",
             "properties": {
@@ -2210,6 +2229,25 @@
               "topic": "/DashTest/Sine",
               "period": 0.06,
               "data_type": "double"
+            }
+          },
+          {
+            "title": "→ Driver",
+            "x": 128.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Seconds",
+              "period": 0.06,
+              "data_type": "double",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "switch_tab",
+                "tab": "Deck: driver"
+              }
             }
           }
         ]

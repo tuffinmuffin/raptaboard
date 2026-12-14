@@ -364,3 +364,126 @@ fn the_deck_keeps_working_with_the_window_hidden() {
     robot.enabled.set(false);
     tick_until(&mut app, &|| key1(&fake) == Some(rgb(DEFAULT_FALSE_COLOR)));
 }
+
+/// The app as [`app_with_keys`], plus a second Deck tab, "Pit deck", with
+/// a Boolean Box on `/Test/flag`.
+fn app_with_two_decks(robot: &Robot, widgets: Vec<WidgetContainer>) -> (DashboardApp, Shared) {
+    let (mut app, fake) = app_with_keys(robot, widgets);
+    let mut pit = Tab::new_deck("Pit deck", "mk2");
+    pit.grid_layout.containers = vec![widget(
+        "Boolean Box",
+        "/Test/flag",
+        "boolean",
+        key_rect(0.0),
+    )];
+    app.layout.tabs.push(pit);
+    (app, fake)
+}
+
+/// What the server has on the Deck tab choice's topic.
+fn chosen_on_server(seen: &nt4::Subscriber<String>) -> Option<String> {
+    seen.get()
+}
+
+#[test]
+fn the_deck_tab_chosen_is_shown_and_published() {
+    use crate::deck::choice::{DEFAULT_TOPIC, DeckChoice};
+    let robot = Robot::start();
+    let seen = robot
+        ._server
+        .subscribe::<String>(DEFAULT_TOPIC, Default::default());
+    let (mut app, fake) = app_with_two_decks(&robot, Vec::new());
+    let ctx = egui::Context::default();
+    // The first Deck tab to start with, published by name.
+    run_until(&ctx, &mut app, &robot, |_| {
+        chosen_on_server(&seen).as_deref() == Some("Driver deck")
+    });
+    assert_eq!(app.deck_tab(), Some(1));
+    app.history = History::new(&app.layout);
+    app.select_deck_tab(2);
+    run_until(&ctx, &mut app, &robot, |_| {
+        chosen_on_server(&seen).as_deref() == Some("Pit deck")
+            && key_color(&fake) == Some(rgb(DEFAULT_TRUE_COLOR))
+    });
+    // Kept in the layout as a setting: undo doesn't change it back.
+    assert_eq!(
+        DeckChoice::of(&app.layout).active_tab.as_deref(),
+        Some("Pit deck")
+    );
+    assert!(!app.history.can_undo());
+    // A name that isn't a Deck tab is refused with a message.
+    app.select_deck_tab_named("Main");
+    assert!(app.status.contains("no Deck tab named"), "{}", app.status);
+    assert_eq!(app.deck_tab(), Some(2));
+}
+
+#[test]
+fn the_robot_chooses_the_deck_tab_unless_not_followed() {
+    use crate::deck::choice::{DEFAULT_TOPIC, DeckChoice};
+    let robot = Robot::start();
+    let seen = robot
+        ._server
+        .subscribe::<String>(DEFAULT_TOPIC, Default::default());
+    let (mut app, _fake) = app_with_two_decks(&robot, Vec::new());
+    let ctx = egui::Context::default();
+    run_until(&ctx, &mut app, &robot, |_| {
+        chosen_on_server(&seen).as_deref() == Some("Driver deck")
+    });
+    let from_robot = robot._server.publish::<String>(DEFAULT_TOPIC);
+    // By name, and by number counting only Deck tabs.
+    from_robot.set("Pit deck".into());
+    run_until(&ctx, &mut app, &robot, |app| app.deck_tab() == Some(2));
+    from_robot.set("0".into());
+    run_until(&ctx, &mut app, &robot, |app| app.deck_tab() == Some(1));
+    run_until(&ctx, &mut app, &robot, |_| {
+        chosen_on_server(&seen).as_deref() == Some("Driver deck")
+    });
+    // Unknown: nothing changes, a warning names it, and the topic says
+    // what's shown again.
+    from_robot.set("Auto deck".into());
+    run_until(&ctx, &mut app, &robot, |app| {
+        app.deck_out.select.unknown.as_deref() == Some("Auto deck")
+    });
+    run_until(&ctx, &mut app, &robot, |_| {
+        chosen_on_server(&seen).as_deref() == Some("Driver deck")
+    });
+    assert_eq!(app.deck_tab(), Some(1));
+    // Not following: the robot's write is answered with the choice here.
+    let mut choice = DeckChoice::of(&app.layout);
+    choice.follow_robot = Some(false);
+    choice.write_to(&mut app.layout);
+    // Wait for the dashboard to have read the robot's write (on the server
+    // the answer can replace it before a check would see it).
+    from_robot.set("Pit deck".into());
+    run_until(&ctx, &mut app, &robot, |app| {
+        app.deck_out.select.seen == Some(nt4::Value::String("Pit deck".into()))
+    });
+    run_until(&ctx, &mut app, &robot, |_| {
+        chosen_on_server(&seen).as_deref() == Some("Driver deck")
+    });
+    assert_eq!(app.deck_tab(), Some(1));
+    // A good choice clears the warning.
+    app.select_deck_tab(2);
+    assert_eq!(app.deck_out.select.unknown, None);
+}
+
+#[test]
+fn a_switch_tab_key_shows_another_deck_tab_even_with_no_robot() {
+    let robot = Robot::start();
+    let key = with_action(
+        widget("Text Display", "/Test/number", "double", key_rect(1.0)),
+        json!({"kind": "switch_tab", "tab": "Pit deck"}),
+    );
+    let (mut app, fake) = app_with_two_decks(&robot, vec![key]);
+    // Nowhere to connect.
+    app.address.port = 1;
+    let ctx = egui::Context::default();
+    run_until(&ctx, &mut app, &robot, |_| key_color(&fake).is_some());
+    press(&fake, Press::Down(1));
+    run_until(&ctx, &mut app, &robot, |app| app.deck_tab() == Some(2));
+    press(&fake, Press::Up(1));
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert_eq!(app.deck_tab(), Some(2));
+}

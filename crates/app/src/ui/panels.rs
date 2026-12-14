@@ -113,6 +113,7 @@ impl DashboardApp {
             ui.separator();
             let no_team = self.address.mode == AddressMode::TeamNumber && self.address.team == 0;
             status_label(ui, &self.nt.status(), no_team);
+            self.deck_choice_bar(ui);
         });
         ui.horizontal(|ui| {
             let ctx = ui.ctx().clone();
