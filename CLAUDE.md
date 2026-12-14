@@ -169,7 +169,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   layout's first Deck tab drawn for it each frame, at most 30 a second, sent when changed, its topics subscribed;
   `ui/tests/deck_keys.rs` runs it on the fake deck, presses included), `deck/action.rs` (keys' press actions,
   `KeyAction`, saved as a widget's `deck_action`; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings
-  dialog's "Deck key" rows on Deck tabs), `widgets/shared/card.rs`'s `title_place` (B5: the title's bar, inside or hidden, shown once locked; `card::set_editing` from the grid view keeps the bar while unlocked, unless the settings dialog's "Preview locked" is on: `DashboardApp::looks_locked`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
+  dialog's "Deck key" rows on Deck tabs), `widgets/shared/card.rs`'s `title_place` (B5: the title's bar, inside or hidden, shown once locked; `card::set_editing` from the grid view keeps the bar while unlocked, unless the settings dialog's "Preview" is on: `DashboardApp::looks_locked`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
   on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
   (`cargo run -p raptaboard --release --example deck_render`; needs a GPU). `examples/deck_press.rs` times key

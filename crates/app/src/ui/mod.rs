@@ -94,7 +94,7 @@ pub struct DashboardApp {
     tree: TreeView,
     /// When locked, widgets and tabs can't be moved, resized or edited.
     locked: bool,
-    /// Whether a settings dialog's "Preview locked" is on, on normal tabs:
+    /// Whether a settings dialog's "Preview" is on, on normal tabs:
     /// while one is open, the grid is drawn as it looks locked (titles in
     /// their place, no resize handles or pins). Off at first; kept for the run.
     preview_locked: bool,

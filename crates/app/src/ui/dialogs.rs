@@ -81,6 +81,15 @@ pub(super) fn show_settings(
         });
 }
 
+/// The settings dialog's "Preview" checkbox: while it's on, the grid is
+/// drawn as the deck (or the locked layout) shows it.
+pub(super) struct Preview<'a> {
+    /// The checkbox's value.
+    pub on: &'a mut bool,
+    /// Whether the widget is on a Deck tab, for the checkbox's hint.
+    pub deck: bool,
+}
+
 /// Where a widget whose settings are open is.
 pub(super) enum WidgetIn<'a> {
     /// On the grid: it can be pinned in place. On a Deck tab its key can
@@ -108,7 +117,7 @@ pub(super) struct Shared {
 /// note above the settings (in a group). Returns `Some(true)` for Done, `Some(false)` for
 /// Cancel or Esc, `None` while it stays open. Changes are made to `widget`
 /// as they happen; on Cancel the caller puts the original back.
-/// `preview_locked` is the "Preview locked" checkbox's value.
+/// `preview` is the "Preview" checkbox.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn widget_window(
     ctx: &egui::Context,
@@ -118,7 +127,7 @@ pub(super) fn widget_window(
     field: Option<&FieldInfo>,
     topics: &[(String, String)],
     within: WidgetIn<'_>,
-    preview_locked: &mut bool,
+    preview: Preview<'_>,
 ) -> Option<bool> {
     let mut close = None;
     show_settings(ctx, "widget_settings", heading, |ui| {
@@ -185,11 +194,14 @@ pub(super) fn widget_window(
             }
             ui.separator();
             if ui
-                .checkbox(preview_locked, "Preview locked")
-                .on_hover_text(
-                    "Show the tab as it looks locked while this dialog is open: titles in \
-                     their chosen place, no resize handles or pins",
-                )
+                .checkbox(preview.on, "Preview")
+                .on_hover_text(if preview.deck {
+                    "Show the widgets as the Stream Deck's keys draw them while this dialog \
+                     is open, titles in their chosen place"
+                } else {
+                    "Show the widgets as they look when the layout is locked while this \
+                     dialog is open, titles in their chosen place"
+                })
                 .changed()
             {
                 ui.ctx().request_repaint();
@@ -325,10 +337,13 @@ impl DashboardApp {
             field.as_ref(),
             &topics,
             WidgetIn::Grid { deck },
-            if deck {
-                &mut self.preview_locked_deck
-            } else {
-                &mut self.preview_locked
+            Preview {
+                on: if deck {
+                    &mut self.preview_locked_deck
+                } else {
+                    &mut self.preview_locked
+                },
+                deck,
             },
         );
         match close {
@@ -410,10 +425,13 @@ impl DashboardApp {
                 field.as_ref(),
                 &topics,
                 WidgetIn::Layout(shared.as_ref()),
-                if deck {
-                    &mut self.preview_locked_deck
-                } else {
-                    &mut self.preview_locked
+                Preview {
+                    on: if deck {
+                        &mut self.preview_locked_deck
+                    } else {
+                        &mut self.preview_locked
+                    },
+                    deck,
                 },
             ) {
                 Some(true) => self.close_child(),

@@ -300,10 +300,10 @@ fn preview_locked_draws_the_grid_locked_while_a_dialog_is_open() {
     // On a Deck tab it starts on, as the keys look locked.
     assert!(harness.state().looks_locked());
     assert!(!harness.state().locked, "only the look changes");
-    harness.get_by_label("Preview locked").click();
+    harness.get_by_label("Preview").click();
     settle(&mut harness);
     assert!(!harness.state().looks_locked());
-    harness.get_by_label("Preview locked").click();
+    harness.get_by_label("Preview").click();
     settle(&mut harness);
     harness.get_by_label("Done").click();
     settle(&mut harness);
@@ -322,7 +322,7 @@ fn preview_locked_draws_the_grid_locked_while_a_dialog_is_open() {
     });
     settle(&mut harness);
     assert!(!harness.state().looks_locked());
-    harness.get_by_label("Preview locked").click();
+    harness.get_by_label("Preview").click();
     settle(&mut harness);
     assert!(harness.state().looks_locked());
 }

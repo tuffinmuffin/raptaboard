@@ -190,7 +190,7 @@ fn reset_button(ui: &mut egui::Ui, widget: Option<&WidgetContainer>, reset: &mut
 
 impl DashboardApp {
     /// Whether the grid is drawn as locked: it is, or a settings dialog is
-    /// open with "Preview locked" on. Only the look: input follows the lock.
+    /// open with "Preview" on. Only the look: input follows the lock.
     pub(super) fn looks_locked(&self) -> bool {
         let deck = self.tab().is_some_and(|t| t.deck_model().is_some());
         let preview = if deck {

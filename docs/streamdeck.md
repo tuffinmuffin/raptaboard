@@ -103,7 +103,7 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     While the layout is unlocked a card keeps its top bar, so it can still be dragged by it; the
     chosen place shows once locked, and always on the keys.
   - Titles up to 48 pt inside the card (the bar stays at most 20 pt), as 20 pt reads small on a key.
-    "Preview locked" in the settings dialog draws the grid as it looks locked while the dialog is
+    "Preview" in the settings dialog draws the grid as the keys (or the locked layout) show it while the dialog is
     open (titles in their place, no resize handles or pins), to see a change without locking. It
     starts on for Deck tabs (their keys show the locked look) and off for others.
   - One shared setting, no per-widget code: the card draws the title, and the deck draws widgets with
