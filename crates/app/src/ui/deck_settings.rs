@@ -10,13 +10,14 @@ use crate::deck::action::{self, DECK_ACTION, KeyAction, Kind};
 use crate::widgets::shared::props;
 
 /// The choices in the "Key press" box: a saved kind's name and its label.
-const CHOICES: [(&str, &str); 6] = [
+const CHOICES: [(&str, &str); 7] = [
     ("none", "Nothing"),
     ("toggle", "Toggle"),
     ("set", "Set a value"),
     ("cycle", "Cycle through values"),
     ("step", "Step up or down"),
     ("momentary", "Momentary (true while held)"),
+    ("switch_tab", "Switch deck tab"),
 ];
 
 /// Types a topic that doesn't exist yet can be published as (C3).
@@ -24,12 +25,14 @@ const TYPES: [&str; 4] = ["boolean", "double", "int", "string"];
 
 /// The "Deck key" rows for `widget`'s settings `props`, showing `topic`
 /// (the widget's own, if any). `topics` is the server's, for picking
-/// another topic to write.
+/// another topic to write; `deck_tabs` the layout's Deck tabs' names, for
+/// a key that switches the deck to one.
 pub(super) fn deck_key_rows(
     ui: &mut egui::Ui,
     props: &mut Map<String, Json>,
     widget_type: &str,
     topics: &[(String, String)],
+    deck_tabs: &[String],
 ) {
     let current = KeyAction::for_type(widget_type, props);
     let chosen = current.as_ref().map_or("none", |a| a.kind.name());
@@ -64,7 +67,11 @@ pub(super) fn deck_key_rows(
             let Some(mut edited) = current.clone() else {
                 return;
             };
-            action_rows(ui, &mut edited, topics);
+            if let Kind::SwitchTab(tab) = &mut edited.kind {
+                switch_tab_row(ui, tab, deck_tabs);
+            } else {
+                action_rows(ui, &mut edited, topics);
+            }
             if Some(&edited) != current.as_ref() {
                 save(props, widget_type, Some(edited));
             }
@@ -82,6 +89,27 @@ fn save(props: &mut Map<String, Json>, widget_type: &str, action: Option<KeyActi
         (None, None) => None,
     };
     props::set_property(props, DECK_ACTION, value);
+}
+
+/// The "Deck tab" row of a key that switches the deck to `tab`.
+fn switch_tab_row(ui: &mut egui::Ui, tab: &mut String, deck_tabs: &[String]) {
+    let name = ui.label("Deck tab").id;
+    let shown = if tab.is_empty() {
+        "pick one".to_owned()
+    } else {
+        tab.clone()
+    };
+    egui::ComboBox::from_id_salt("deck_key_tab")
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            for t in deck_tabs {
+                ui.selectable_value(tab, t.clone(), t);
+            }
+        })
+        .response
+        .labelled_by(name)
+        .on_hover_text("The Deck tab the deck shows after this key is pressed");
+    ui.end_row();
 }
 
 /// The rows for the action's topic, its type, and its kind's values.
@@ -202,6 +230,6 @@ fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]
                 ui.end_row();
             }
         }
-        Kind::Toggle | Kind::Momentary => {}
+        Kind::Toggle | Kind::Momentary | Kind::SwitchTab(_) => {}
     }
 }

@@ -46,11 +46,14 @@ pub enum Kind {
     },
     /// `true` while the key is held, `false` when it comes up.
     Momentary,
+    /// Show the Deck tab with this name on the deck (C2): writes nothing
+    /// itself, but the choice is published on the A4 topic.
+    SwitchTab(String),
 }
 
 impl Kind {
     /// The names kinds are saved as, in the settings dialog's order.
-    pub const NAMES: [&str; 5] = ["toggle", "set", "cycle", "step", "momentary"];
+    pub const NAMES: [&str; 6] = ["toggle", "set", "cycle", "step", "momentary", "switch_tab"];
 
     /// The name this kind is saved as.
     pub fn name(&self) -> &'static str {
@@ -60,6 +63,7 @@ impl Kind {
             Kind::Cycle { .. } => "cycle",
             Kind::Step { .. } => "step",
             Kind::Momentary => "momentary",
+            Kind::SwitchTab(_) => "switch_tab",
         }
     }
 
@@ -78,6 +82,7 @@ impl Kind {
                 max: 10.0,
             },
             "momentary" => Kind::Momentary,
+            "switch_tab" => Kind::SwitchTab(String::new()),
             _ => return None,
         })
     }
@@ -164,6 +169,7 @@ impl KeyAction {
                 max: number("max", f64::INFINITY),
             },
             "momentary" => Kind::Momentary,
+            "switch_tab" => Kind::SwitchTab(text("tab").unwrap_or_default()),
             _ => return None,
         };
         Some(KeyAction {
@@ -195,6 +201,9 @@ impl KeyAction {
                     }
                 }
             }
+            Kind::SwitchTab(tab) => {
+                o.insert("tab".into(), tab.clone().into());
+            }
             Kind::Toggle | Kind::Momentary => {}
         }
         if let Some(topic) = &self.topic {
@@ -206,9 +215,27 @@ impl KeyAction {
         Json::Object(o)
     }
 
-    /// The topic a press writes: the action's, else `widget`'s own.
+    /// The topic a press writes: the action's, else `widget`'s own; none
+    /// for [`Kind::SwitchTab`], which writes no topic of its own.
     pub fn target<'a>(&'a self, widget: &'a WidgetContainer) -> Option<&'a str> {
+        if matches!(self.kind, Kind::SwitchTab(_)) {
+            return None;
+        }
         self.topic.as_deref().or(widget.topic())
+    }
+
+    /// The Deck tab a press switches the deck to, for [`Kind::SwitchTab`].
+    ///
+    /// ```
+    /// use raptaboard::deck::action::{KeyAction, Kind};
+    /// let json = serde_json::json!({"kind": "switch_tab", "tab": "Pit"});
+    /// assert_eq!(KeyAction::from_json(&json).unwrap().switches_to(), Some("Pit"));
+    /// ```
+    pub fn switches_to(&self) -> Option<&str> {
+        match &self.kind {
+            Kind::SwitchTab(tab) => Some(tab),
+            _ => None,
+        }
     }
 
     /// The type to publish the topic as if nobody has yet, if the action
@@ -244,6 +271,7 @@ impl KeyAction {
             ))),
             Kind::Set(v) => Some(v.clone()),
             Kind::Momentary => Some(Value::Boolean(true)),
+            Kind::SwitchTab(_) => None,
             Kind::Step { by, min, max } => {
                 let now = current.and_then(number).unwrap_or(0.0);
                 Some(Value::Double((now + by).clamp(*min, *max)))
@@ -489,6 +517,22 @@ mod tests {
             max: f64::INFINITY,
         });
         assert_eq!(KeyAction::from_json(&open.to_json()), Some(open));
+    }
+
+    #[test]
+    fn a_switch_tab_key_writes_no_topic() {
+        let w: WidgetContainer = serde_json::from_value(json!({
+            "title": "Pit", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+            "type": "Text Display", "properties": {"topic": "/Pit/ready",
+                "deck_action": {"kind": "switch_tab", "tab": "Pit"}}
+        }))
+        .unwrap();
+        let a = KeyAction::of(&w).unwrap();
+        assert_eq!(a.switches_to(), Some("Pit"));
+        assert_eq!(a.target(&w), None);
+        assert_eq!(a.press(None, &mut false), None);
+        assert_eq!(a.release(), None);
+        assert_eq!(action(Kind::Toggle).switches_to(), None);
     }
 
     #[test]

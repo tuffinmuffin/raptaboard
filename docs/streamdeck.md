@@ -417,6 +417,34 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Not yet: Radio and Switch deck tab (C2, with A3/A4), the missed-press outline (C4), clicking
     keys on the on-screen deck (A6), and lists' and groups' children on keys (presses act on single
     widgets).
+- **Active Deck tab and robot selection (A3, A4, C2's Switch deck tab), done 2026-12-13 (2c):**
+  `deck/choice.rs` (the rules: `DeckChoice`, kept in the layout's top-level `"stream_deck"` object,
+  `{"active_tab", "topic", "follow_robot"}`, each left out at its default; changed as a setting, so
+  undo leaves it alone) and `ui/deck_select.rs` (the top bar's `Deck: [tab ▾]` and "Follow robot",
+  the topic, ⚙ Settings → Stream Deck → "Deck tab topic").
+  - The active Deck tab is kept by name; a renamed one stays active, a removed one falls back to
+    the first Deck tab.
+  - Its name is published on the topic (a string, `/raptaboard/Deck/SelectedTab` by default) once
+    connected and whenever it changes. A robot's write of a name or a number (Deck tabs counted
+    from 0; text that's a whole number and no tab's name counts too) chooses the tab while "Follow
+    robot" is on. Any write that isn't the name shown is answered with it, so the topic always ends
+    up saying what the deck shows: an unknown value changes nothing and puts a ⚠ naming it beside
+    the dropdown (cleared by the next good choice), and with "Follow robot" off every robot write
+    is answered that way.
+  - A robot that publishes the topic as a number gets no answer (the topic's type is the robot's);
+    its writes still choose.
+  - "Switch deck tab" keys (`{"kind": "switch_tab", "tab": "…"}`, picked from the layout's Deck
+    tabs in the key's settings) work with no robot too, unlike other presses: they change nothing on
+    the robot.
+  - Sample layout: "→ XL" on "Deck: driver" and "→ Driver" on "Deck: mini".
+  - Robot code (for the book): Java `NetworkTableInstance.getDefault().getStringTopic("/raptaboard/Deck/SelectedTab").publish().set("Deck: XL gauges");`,
+    Python `ntcore.NetworkTableInstance.getDefault().getStringTopic("/raptaboard/Deck/SelectedTab").publish().set("Deck: XL gauges")`.
+    Keep the publisher, rather than publishing again each time.
+  - Tests: `deck::choice` (names, indexes, fallback, renames), `ui/tests/deck_keys.rs` (published,
+    the robot choosing, unknown values, not following, the switch key with no robot) and
+    `ui/tests/deck_tabs.rs` (the dropdown, Follow robot, renaming, the key's settings, the topic setting, the warning).
+  - Coverage: `deck/choice.rs` 99%, `ui/deck_select.rs` 98%.
+  - Not yet: Radio (C2), the missed-press outline (C4), A6's on-screen deck.
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 

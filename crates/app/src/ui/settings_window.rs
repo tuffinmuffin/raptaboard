@@ -201,6 +201,7 @@ impl DashboardApp {
                     "Stream Deck refresh, milliseconds",
                 )
             });
+            self.deck_topic_row(ui);
         });
         ui.separator();
         ui.strong("Content packs");

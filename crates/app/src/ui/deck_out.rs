@@ -3,7 +3,7 @@
 //! ([`crate::deck::keys::KeyRenderer`]) and sent when its picture changed
 //! (`docs/streamdeck.md` B1, B3, F1–F3), and its keys' presses written to
 //! NetworkTables ([`crate::deck::action`], C1–C3, C5). The active Deck tab is
-//! the layout's first, until the top bar's choice (A3) comes.
+//! the top bar's choice or the robot's (A3, A4, `ui/deck_select.rs`).
 //!
 //! Written by Claude.
 
@@ -45,7 +45,7 @@ pub(super) struct DeckOut {
     /// The deck's widgets' values, each taken once per its period.
     sampler: Sampler,
     /// The open deck's keys, while one is connected.
-    keys: Option<Grid>,
+    pub(super) keys: Option<Grid>,
     /// When the last picture was drawn, and when drawing started (the
     /// widgets' clock).
     drawn_at: Option<Instant>,
@@ -53,7 +53,7 @@ pub(super) struct DeckOut {
     /// The last picture sent, so an unchanged one isn't sent again.
     sent: Option<RgbImage>,
     /// Each widget's ping-pong cycle direction, by its index on the tab.
-    backwards: HashMap<usize, bool>,
+    pub(super) backwards: HashMap<usize, bool>,
     /// Momentary keys held down, and the topic each wrote `true` to.
     held: HashMap<u8, String>,
     /// Topics a momentary key wrote `true` to and hasn't written `false`
@@ -64,6 +64,8 @@ pub(super) struct DeckOut {
     to_release: HashSet<String>,
     /// Whether NetworkTables was connected last frame.
     was_connected: bool,
+    /// The Deck tab choice's topic: what was published and seen on it.
+    pub(super) select: super::deck_select::Selection,
     /// While a deck is connected, the longest wait between two looks at
     /// its values, in milliseconds (the `deck_refresh_ms` setting): with
     /// the window hidden nothing else asks for one when a value changes.
@@ -160,10 +162,7 @@ impl DashboardApp {
 
     /// The Deck tab the deck shows: the layout's first.
     pub(super) fn deck_tab(&self) -> Option<usize> {
-        self.layout
-            .tabs
-            .iter()
-            .position(|t| crate::deck::model::DeckModel::of_tab(t).is_some())
+        self.deck_choice().active(&self.layout)
     }
 
     /// The widgets the deck shows now, for subscribing their topics and
@@ -190,12 +189,11 @@ impl DashboardApp {
 
     /// A key went down or came up: writes what its widget's press action
     /// says. Ignored while NetworkTables isn't connected (C5): presses are
-    /// never queued.
+    /// never queued. A key switching the Deck tab works without a robot.
     fn press_key(&mut self, press: Press, values: &HashMap<&str, &Value>) {
-        if !self.nt_connected() {
-            return;
-        }
+        let connected = self.nt_connected();
         let (topic, value, ty) = match press {
+            Press::Up(_) if !connected => return,
             Press::Up(key) => {
                 // A momentary key writes `false` to what it set `true`.
                 let Some(topic) = self.deck_out.held.remove(&key) else {
@@ -216,6 +214,14 @@ impl DashboardApp {
                 let Some(action) = KeyAction::of(widget) else {
                     return;
                 };
+                if let Some(name) = action.switches_to() {
+                    let name = name.to_owned();
+                    self.select_deck_tab_named(&name);
+                    return;
+                }
+                if !connected {
+                    return;
+                }
                 let Some(topic) = action.target(widget).map(str::to_owned) else {
                     self.status = format!("\"{}\" has no topic to write to", widget.title);
                     return;
@@ -257,7 +263,7 @@ impl DashboardApp {
         }
     }
 
-    fn nt_connected(&self) -> bool {
+    pub(super) fn nt_connected(&self) -> bool {
         matches!(
             self.nt.status(),
             crate::nt::ConnectionStatus::Connected { .. }
@@ -299,6 +305,7 @@ impl DashboardApp {
     /// then). Hidden, the graphs the deck shows are recorded here too, as
     /// the frame isn't doing it.
     pub(super) fn deck_tick(&mut self, ctx: &egui::Context) {
+        self.sync_deck_selection();
         if self.deck_out.deck.is_none() {
             return;
         }

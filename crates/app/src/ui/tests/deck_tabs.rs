@@ -326,3 +326,118 @@ fn preview_locked_draws_the_grid_locked_while_a_dialog_is_open() {
     settle(&mut harness);
     assert!(harness.state().looks_locked());
 }
+
+#[test]
+fn the_top_bars_deck_dropdown_picks_the_deck_tab_and_follow_robot() {
+    use crate::deck::choice::DeckChoice;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    harness
+        .state_mut()
+        .layout
+        .tabs
+        .push(Tab::new_deck("Pit deck", "mini"));
+    settle(&mut harness);
+    assert_eq!(harness.state().deck_tab(), Some(0));
+    harness.get_by_label("Deck:").click();
+    settle(&mut harness);
+    // The tab bar has the name too; the dropdown's item is the last.
+    harness.get_all_by_label("Pit deck").last().unwrap().click();
+    settle(&mut harness);
+    assert_eq!(harness.state().deck_tab(), Some(1));
+    harness.get_by_label("Follow robot").click();
+    settle(&mut harness);
+    let choice = DeckChoice::of(&harness.state().layout);
+    assert_eq!(choice.follow_robot, Some(false));
+    assert_eq!(choice.active_tab.as_deref(), Some("Pit deck"));
+
+    // Renaming the Deck tab shown keeps it shown.
+    let app = harness.state_mut();
+    app.current_tab = crate::tabs::apply(
+        &mut app.layout,
+        0,
+        crate::tabs::TabAction::Rename(1, "Pit".into()),
+    );
+    assert_eq!(harness.state().deck_tab(), Some(1));
+}
+
+#[test]
+fn with_no_deck_tab_the_top_bar_has_no_deck_dropdown() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    settle(&mut harness);
+    assert!(harness.query_by_label("Deck:").is_none());
+}
+
+#[test]
+fn a_switch_tab_keys_settings_pick_the_deck_tab() {
+    use crate::deck::action::KeyAction;
+    use crate::ui::dialogs::Editing;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(0.0, 0.0, 1.0))]);
+    harness
+        .state_mut()
+        .layout
+        .tabs
+        .push(Tab::new_deck("Pit deck", "mini"));
+    let app = harness.state_mut();
+    let original = app.layout.tabs[0].grid_layout.containers[0].clone();
+    app.editing = Some(Editing::Widget {
+        tab: 0,
+        index: 0,
+        original,
+    });
+    settle(&mut harness);
+    harness.get_by_label("Key press").click();
+    settle(&mut harness);
+    harness.get_by_label("Switch deck tab").click();
+    settle(&mut harness);
+    harness.get_by_label("Deck tab").click();
+    settle(&mut harness);
+    harness.get_all_by_label("Pit deck").last().unwrap().click();
+    settle(&mut harness);
+    let w = &harness.state().layout.tabs[0].grid_layout.containers[0];
+    assert_eq!(KeyAction::of(w).unwrap().switches_to(), Some("Pit deck"));
+    // No topic rows for it.
+    assert!(harness.query_by_label("Writes to").is_none());
+}
+
+#[test]
+fn the_deck_tab_topic_is_set_in_settings_once_typed() {
+    use crate::deck::choice::{DEFAULT_TOPIC, DeckChoice};
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    harness.get_by_label("⚙").click();
+    settle(&mut harness);
+    harness.get_by_label("Deck tab topic").click();
+    settle(&mut harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness
+        .get_by_label("Deck tab topic")
+        .type_text("/Deck/Tab");
+    settle(&mut harness);
+    // Not yet: half-typed names aren't used.
+    assert_eq!(
+        DeckChoice::of(&harness.state().layout).topic(),
+        DEFAULT_TOPIC
+    );
+    harness.key_press(Key::Enter);
+    settle(&mut harness);
+    assert_eq!(DeckChoice::of(&harness.state().layout).topic(), "/Deck/Tab");
+    assert_eq!(
+        harness.state().deck_selection_topic().as_deref(),
+        Some("/Deck/Tab")
+    );
+    // Undo leaves it: a setting.
+    assert!(!harness.state().history.can_undo());
+}
+
+#[test]
+fn an_unknown_robot_choice_shows_a_warning() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    assert!(harness.query_by_label("⚠").is_none());
+    harness.state_mut().deck_out.select.unknown = Some("Auto deck".into());
+    settle(&mut harness);
+    assert!(harness.query_by_label("⚠").is_some());
+}
