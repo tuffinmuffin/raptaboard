@@ -1,13 +1,15 @@
-//! The deck's keys (`docs/streamdeck.md` B1, B3, F1–F3): the layout's Deck
-//! tab drawn on a pretend deck while another tab is open, redrawn when a
-//! value changes, and sent again after an unplug.
+//! The deck's keys (`docs/streamdeck.md` B1, B3, C, F1–F3): the layout's
+//! Deck tab drawn on a pretend deck while another tab is open, redrawn when
+//! a value changes, sent again after an unplug, and its keys' presses
+//! written to the server.
 
 // Tests written by Claude.
 
 use super::*;
 use crate::widgets::builtin::boolean_box::{DEFAULT_FALSE_COLOR, DEFAULT_TRUE_COLOR};
 use raptaboard_deck::fake::{Fake, FakeUsb, Shared};
-use raptaboard_deck::{Deck, Timing};
+use raptaboard_deck::{Deck, Press, Timing};
+use serde_json::json;
 
 /// Short times, so the pretend deck is found at once.
 const FAST: Timing = Timing {
@@ -17,22 +19,36 @@ const FAST: Timing = Timing {
     read_timeout: Duration::from_millis(1),
 };
 
+/// The first key, `n` keys across.
+fn key_rect(n: f64) -> LayoutRect {
+    LayoutRect {
+        x: n * 128.0,
+        y: 0.0,
+        width: 128.0,
+        height: 128.0,
+    }
+}
+
 /// The app on `robot` with a normal tab (open) and a Deck tab with a Boolean
 /// Box on `/Test/enabled` at the first key, and a pretend MK.2 plugged in.
 fn app_with_deck(robot: &Robot) -> (DashboardApp, Shared) {
+    app_with_keys(
+        robot,
+        vec![widget(
+            "Boolean Box",
+            "/Test/enabled",
+            "boolean",
+            key_rect(0.0),
+        )],
+    )
+}
+
+/// The app on `robot` with a normal tab (open) and a Deck tab holding
+/// `widgets`, and a pretend MK.2 plugged in.
+fn app_with_keys(robot: &Robot, widgets: Vec<WidgetContainer>) -> (DashboardApp, Shared) {
     let mut app = app_for(robot);
     let mut deck_tab = Tab::new_deck("Driver deck", "mk2");
-    deck_tab.grid_layout.containers = vec![widget(
-        "Boolean Box",
-        "/Test/enabled",
-        "boolean",
-        LayoutRect {
-            x: 0.0,
-            y: 0.0,
-            width: 128.0,
-            height: 128.0,
-        },
-    )];
+    deck_tab.grid_layout.containers = widgets;
     app.layout = ElasticLayout {
         tabs: vec![Tab::new("Main"), deck_tab],
         ..ElasticLayout::default()
@@ -114,4 +130,237 @@ fn with_no_deck_tab_nothing_is_drawn() {
         frame(&ctx, &mut app, vec![]);
     }
     assert!(fake.lock().unwrap().set_log.is_empty());
+}
+
+/// `widget` with press action `action`.
+fn with_action(mut widget: WidgetContainer, action: serde_json::Value) -> WidgetContainer {
+    widget
+        .properties
+        .insert(crate::deck::action::DECK_ACTION.into(), action);
+    widget
+}
+
+/// Runs frames until the app is connected, the deck is drawn and the
+/// dashboard has `topic`'s value.
+fn ready(ctx: &egui::Context, app: &mut DashboardApp, robot: &Robot, fake: &Shared, topic: &str) {
+    run_until(ctx, app, robot, |app| {
+        connected(app)
+            && key_color(fake).is_some()
+            && app
+                .nt
+                .client()
+                .and_then(|c| c.topic(topic))
+                .and_then(|t| t.value)
+                .is_some()
+    });
+}
+
+fn press(fake: &Shared, press: Press) {
+    fake.lock().unwrap().presses.push_back(press);
+}
+
+/// Runs frames until the server has `want` for `/Test/enabled`.
+fn server_enabled(ctx: &egui::Context, app: &mut DashboardApp, robot: &Robot, want: bool) {
+    run_until(ctx, app, robot, |_| robot.seen_enabled.get() == Some(want));
+}
+
+#[test]
+fn a_toggle_buttons_key_toggles_its_topic() {
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_keys(
+        &robot,
+        vec![widget(
+            "Toggle Button",
+            "/Test/enabled",
+            "boolean",
+            key_rect(0.0),
+        )],
+    );
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/enabled");
+    press(&fake, Press::Down(0));
+    press(&fake, Press::Up(0));
+    server_enabled(&ctx, &mut app, &robot, true);
+    // The dashboard has it back before the next press reads it.
+    run_until(&ctx, &mut app, &robot, |app| {
+        app.nt
+            .client()
+            .and_then(|c| c.topic("/Test/enabled"))
+            .and_then(|t| t.value)
+            .map(|v| v.value)
+            == Some(nt4::Value::Boolean(true))
+    });
+    press(&fake, Press::Down(0));
+    server_enabled(&ctx, &mut app, &robot, false);
+    // A key with nothing on it does nothing.
+    press(&fake, Press::Down(7));
+    for _ in 0..5 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert!(app.status.is_empty(), "{}", app.status);
+}
+
+#[test]
+fn a_momentary_key_is_true_while_held() {
+    let robot = Robot::start();
+    let flag = with_action(
+        widget("Boolean Box", "/Test/enabled", "boolean", key_rect(1.0)),
+        json!({"kind": "momentary"}),
+    );
+    let (mut app, fake) = app_with_keys(&robot, vec![flag]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/enabled");
+    press(&fake, Press::Down(1));
+    server_enabled(&ctx, &mut app, &robot, true);
+    press(&fake, Press::Up(1));
+    server_enabled(&ctx, &mut app, &robot, false);
+    // Held when the deck is unplugged: let go.
+    press(&fake, Press::Down(1));
+    server_enabled(&ctx, &mut app, &robot, true);
+    fake.lock().unwrap().plugged = false;
+    server_enabled(&ctx, &mut app, &robot, false);
+}
+
+#[test]
+fn a_cycle_key_writes_another_topic_the_next_value() {
+    let robot = Robot::start();
+    // A text display of something else, whose key steps the setpoint.
+    let key = with_action(
+        widget("Text Display", "/Test/number", "double", key_rect(2.0)),
+        json!({"kind": "cycle", "topic": "/Test/setpoint", "values": [0, 50, 100]}),
+    );
+    let (mut app, fake) = app_with_keys(&robot, vec![key]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/setpoint");
+    for want in [50.0, 100.0, 0.0] {
+        press(&fake, Press::Down(2));
+        run_until(&ctx, &mut app, &robot, |app| {
+            robot.seen_setpoint.get() == Some(want)
+                && app
+                    .nt
+                    .client()
+                    .and_then(|c| c.topic("/Test/setpoint"))
+                    .and_then(|t| t.value)
+                    .map(|v| v.value)
+                    == Some(nt4::Value::Double(want))
+        });
+    }
+}
+
+#[test]
+fn a_set_key_publishes_a_new_topic_or_says_why_not() {
+    let robot = Robot::start();
+    let publishes = with_action(
+        widget("Text Display", "/Test/number", "double", key_rect(3.0)),
+        json!({"kind": "set", "topic": "/Test/DeckTarget", "value": "Amp", "type": "string"}),
+    );
+    let fails = with_action(
+        widget("Text Display", "/Test/number", "double", key_rect(4.0)),
+        json!({"kind": "set", "topic": "/Test/NobodyHasThis", "value": 1}),
+    );
+    let (mut app, fake) = app_with_keys(&robot, vec![publishes, fails]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/number");
+    press(&fake, Press::Down(3));
+    run_until(&ctx, &mut app, &robot, |app| {
+        app.nt
+            .client()
+            .and_then(|c| c.topic("/Test/DeckTarget"))
+            .and_then(|t| t.value)
+            .map(|v| v.value)
+            == Some(nt4::Value::String("Amp".into()))
+    });
+    press(&fake, Press::Down(4));
+    run_until(&ctx, &mut app, &robot, |app| {
+        app.status.contains("Stream Deck")
+    });
+    assert!(app.status.contains("NobodyHasThis"), "{}", app.status);
+}
+
+#[test]
+fn with_no_robot_keys_are_dimmed_and_presses_ignored() {
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_keys(
+        &robot,
+        vec![widget(
+            "Toggle Button",
+            "/Test/enabled",
+            "boolean",
+            key_rect(0.0),
+        )],
+    );
+    // Nothing listens on port 1.
+    app.address.port = 1;
+    let ctx = egui::Context::default();
+    run_until(&ctx, &mut app, &robot, |_| key_color(&fake).is_some());
+    press(&fake, Press::Down(0));
+    for _ in 0..10 {
+        frame(&ctx, &mut app, vec![]);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        fake.lock().unwrap().presses.is_empty(),
+        "the press was read"
+    );
+    assert!(app.status.is_empty(), "ignored quietly: {}", app.status);
+    // The key's picture is mostly dark.
+    let fake = fake.lock().unwrap();
+    let key = fake.shown[0].as_ref().unwrap();
+    let bright = key
+        .pixels()
+        .filter(|p| p.0.iter().any(|&c| c > 150))
+        .count();
+    assert!(bright < 72 * 72 / 10, "{bright} bright pixels");
+}
+
+#[test]
+fn reconnecting_lets_go_of_momentary_keys_released_while_away() {
+    use super::super::deck_out::released_while_away;
+    use std::collections::{HashMap, HashSet};
+    let momentary: HashSet<String> = ["/a".into(), "/b".into()].into();
+    let held: HashMap<u8, String> = [(3, "/b".to_owned())].into();
+    let out = released_while_away(&momentary, &held);
+    assert_eq!(out, HashSet::from(["/a".to_owned()]), "/b is still held");
+}
+
+#[test]
+fn the_deck_keeps_working_with_the_window_hidden() {
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_keys(
+        &robot,
+        vec![
+            widget("Toggle Button", "/Test/enabled", "boolean", key_rect(0.0)),
+            widget("Boolean Box", "/Test/enabled", "boolean", key_rect(1.0)),
+        ],
+    );
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/enabled");
+    // Minimized: eframe runs only the app's logic from now on.
+    let mut hidden = RawInput::default();
+    hidden
+        .viewports
+        .entry(egui::ViewportId::ROOT)
+        .or_default()
+        .minimized = Some(true);
+    let _ = ctx.run_ui(hidden, |_| {});
+    assert_eq!(ctx.input(|i| i.viewport().visible()), Some(false));
+    let tick_until = |app: &mut DashboardApp, done: &dyn Fn() -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(Instant::now() < deadline, "timed out");
+            app.deck_tick(&ctx);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let key1 = |fake: &Shared| {
+        let fake = fake.lock().unwrap();
+        fake.shown.get(1)?.as_ref().map(|k| k.get_pixel(36, 40).0)
+    };
+    // A press still reaches the server, and the key next to it follows.
+    press(&fake, Press::Down(0));
+    tick_until(&mut app, &|| robot.seen_enabled.get() == Some(true));
+    tick_until(&mut app, &|| key1(&fake) == Some(rgb(DEFAULT_TRUE_COLOR)));
+    // And a change from the robot shows.
+    robot.enabled.set(false);
+    tick_until(&mut app, &|| key1(&fake) == Some(rgb(DEFAULT_FALSE_COLOR)));
 }

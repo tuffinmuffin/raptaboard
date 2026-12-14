@@ -90,6 +90,15 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   30 frames a second (to be checked by measurement, see "Spike"). Static keys cost nothing.
 - **B4** A key whose topic hasn't been published shows the widget's own "no data" state, the same
   as on a normal tab.
+- **B5** **Title placement** (asked for 2026-12-13, after seeing one-key widgets on a real deck): a
+  common widget setting, so normal tabs get it too, for where the card's title goes.
+  - **Top bar:** the default, as now.
+  - **Inside, top** or **inside, bottom:** small text over the widget's body, which then gets the
+    whole card.
+  - **Hidden:** no title at all, for a key whose picture says what it is.
+  - It's saved as a widget setting (a key in spec.md's table), and Elastic ignores it.
+  - Checked on the deck at 72 px with the sample layout's one-key widgets (3D Pose, Gyro, Battery,
+    Enum Toggle).
 
 ### C. Press actions
 
@@ -124,6 +133,20 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   - Check whether nt4-rs keeps unsent writes across a reconnect. If it does, clear them when the
     connection drops.
 - **C6** Later: a separate long-press action (held > 500 ms).
+- **C7** Later (asked for 2026-12-13; enums are a common thing to control): **enum widgets as
+  outputs on keys.**
+  - **Cycle its values:** Enum Toggle and Enum Dropdown keys get a press action that steps through
+    the enum's own names, from wherever the widget gets them (`enum_source`: its list, a string[]
+    topic, or a chooser's options). It follows the robot's list as it changes, with no values
+    copied into the action. A "Fill from the enum" button can also copy them into a plain Cycle,
+    to be trimmed or reordered.
+  - **Picking among several values**, beyond one key stepping forward. Ideas to try on the deck:
+    - long-press (C6) steps backward;
+    - a widget covering several keys gives each key one value to pick directly, lit when it's
+      the current one (Radio, C2, made from the enum's names);
+    - the key shows the next value small under the current one, so a press is predictable.
+  - Enum Toggle is the first widget to get a default press action this way, as Toggle Button and
+    Toggle Switch toggle by default.
 
 ### D. Colored borders (conditional style)
 
@@ -347,17 +370,42 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     tests: `ui/tests/deck_keys.rs` runs the window with it plugged in.
   - Coverage: `deck/keys.rs` 92%, `ui/deck_out.rs` 83% (`start_deck` needs real USB).
   - Not yet: presses (C), the top bar's choice (A3, A4), the on-screen deck (A6), brightness in
-    settings (F5), the udev rule (F4) and `raptaboard-cli deck` (F6). The deck is drawn only when
-    the window draws, so a minimized window may leave it behind; to check on the hardware.
+    settings (F5), the udev rule (F4) and `raptaboard-cli deck` (F6). Found on the hardware: the deck
+    stopped while the window was hidden (it was drawn from the window's frame); fixed in C part 1.
   - Sample Deck tabs for manual testing are in `layouts/robot2027_sim.json` ("Deck: driver",
     "Deck: XL gauges", "Deck: mini"; see CLAUDE.md).
+
+- **Key presses (C1–C3, C5), done 2026-12-13:** `deck/action.rs` (`KeyAction`: Toggle, Set, Cycle
+  with wrap or ping-pong, Step and Momentary, on the widget's own topic or another, saved as
+  `deck_action`), presses in `ui/deck_out.rs`, and the "Deck key" rows of a Deck tab widget's
+  settings (`ui/deck_settings.rs`).
+  - A Toggle Switch or Toggle Button with no action toggles its topic; "Nothing" turns that off.
+  - A topic that doesn't exist is published only if the action names a type (C3); otherwise the
+    status line says why and the alert tone plays.
+  - The topics keys write are subscribed every 20 ms, so a quick second press reads the first's
+    value.
+  - C5: with no connection every key is dimmed and marked "no robot", and presses are ignored,
+    never queued. After reconnecting, a momentary topic left `true` whose key isn't held is set
+    `false` once its value arrives, only if it's still `true`. A momentary key held when the deck
+    is unplugged is let go. Presses while disconnected never reach nt4 (`NtConnection::write`
+    refuses them); whether nt4 replays a write queued at the moment the link drops is still to
+    check.
+  - The deck works with the window hidden (minimized or behind others): its presses, values and
+    pictures run from eframe's `App::logic` (`DashboardApp::deck_tick`), which runs before each frame
+    and, with the window hidden, whenever a repaint is asked for: the deck thread asks on each
+    press, and the deck at least every `deck_refresh_ms` while connected (a setting, 250 ms by
+    default, 33 to 1000; ⚙ Settings → Stream Deck → "Refresh at least every"). Hidden, `deck_tick` records the
+    deck's graphs too.
+  - Not yet: Radio and Switch deck tab (C2, with A3/A4), the missed-press outline (C4), clicking
+    keys on the on-screen deck (A6), and lists' and groups' children on keys (presses act on single
+    widgets).
 
 ## Phases
 
 1. **Spike** (above).
-2. **v1:** A1–A6, B1–B4, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
+2. **v1:** A1–A6, B1–B5, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
    robot-side code for A4).
-3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), blink (D3), rules for
+3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), blink (D3), rules for
    background and tint on all widgets (D4).
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
 

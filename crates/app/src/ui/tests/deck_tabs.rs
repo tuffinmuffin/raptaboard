@@ -172,3 +172,114 @@ fn a_deck_tabs_grid_is_its_keys() {
     // Widgets added for the user (Add to grid, Duplicate) go on its keys.
     assert_eq!(app.grid.room, (640.0, 384.0));
 }
+
+#[test]
+fn a_deck_tab_widgets_settings_set_its_key_press() {
+    use crate::deck::action::{DECK_ACTION, KeyAction, Kind};
+    use crate::ui::dialogs::Editing;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(0.0, 0.0, 1.0))]);
+    let open_settings = |harness: &mut Harness| {
+        let app = harness.state_mut();
+        let original = app.layout.tabs[app.current_tab].grid_layout.containers[0].clone();
+        app.editing = Some(Editing::Widget {
+            tab: app.current_tab,
+            index: 0,
+            original,
+        });
+        settle(harness);
+    };
+    open_settings(&mut harness);
+    assert!(harness.query_by_label("Key press").is_some());
+    harness.get_by_label("Key press").click();
+    settle(&mut harness);
+    harness.get_by_label("Cycle through values").click();
+    settle(&mut harness);
+    let saved = |h: &Harness| {
+        KeyAction::of(&h.state().layout.tabs[0].grid_layout.containers[0]).map(|a| a.kind)
+    };
+    assert!(matches!(saved(&harness), Some(Kind::Cycle { .. })));
+    // Its rows show: the values and turning back.
+    assert!(harness.query_by_label("Values").is_some());
+    harness.get_by_label("Turn back at the ends").click();
+    settle(&mut harness);
+    assert!(matches!(
+        saved(&harness),
+        Some(Kind::Cycle {
+            ping_pong: true,
+            ..
+        })
+    ));
+    // A set value, typed, published as text if nobody has the topic.
+    harness.get_by_label("Key press").click();
+    settle(&mut harness);
+    harness.get_by_label("Set a value").click();
+    settle(&mut harness);
+    harness.get_by_label("Value to write").focus();
+    harness.get_by_label("Value to write").type_text("Amp");
+    settle(&mut harness);
+    harness.get_by_label("If it doesn't exist").click();
+    settle(&mut harness);
+    harness.get_by_label("publish it as string").click();
+    settle(&mut harness);
+    let action = KeyAction::of(&harness.state().layout.tabs[0].grid_layout.containers[0]).unwrap();
+    assert_eq!(action.nt_type.as_deref(), Some("string"));
+    assert!(
+        matches!(action.kind, Kind::Set(nt4::Value::String(ref s)) if s.ends_with("Amp")),
+        "{action:?}"
+    );
+    // Another topic, typed.
+    harness.get_by_label("Writes to").focus();
+    harness.get_by_label("Writes to").type_text("/Test/other");
+    settle(&mut harness);
+    let action = KeyAction::of(&harness.state().layout.tabs[0].grid_layout.containers[0]).unwrap();
+    assert_eq!(action.topic.as_deref(), Some("/Test/other"));
+    // Or picked from the server's, sorted by name: the first is shown
+    // without scrolling.
+    let mut topics = harness.state().topic_list();
+    topics.sort();
+    let (first, ty) = topics.first().cloned().expect("the server's topics");
+    harness.get_by_label("Pick a topic").click();
+    settle(&mut harness);
+    harness.get_by_label(&format!("{first}  ({ty})")).click();
+    settle(&mut harness);
+    let action = KeyAction::of(&harness.state().layout.tabs[0].grid_layout.containers[0]).unwrap();
+    assert_eq!(action.topic, Some(first));
+    // A step shows its three numbers.
+    harness.get_by_label("Key press").click();
+    settle(&mut harness);
+    harness.get_by_label("Step up or down").click();
+    settle(&mut harness);
+    for row in ["Step by", "Lowest", "Highest"] {
+        assert!(harness.query_by_label(row).is_some(), "{row}");
+    }
+    assert!(matches!(saved(&harness), Some(Kind::Step { .. })));
+    // Back to nothing: the setting goes.
+    harness.get_by_label("Key press").click();
+    settle(&mut harness);
+    harness.get_by_label("Nothing").click();
+    settle(&mut harness);
+    let props = &harness.state().layout.tabs[0].grid_layout.containers[0].properties;
+    assert!(!props.contains_key(DECK_ACTION));
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+
+    // A normal tab's widgets have no key.
+    harness.state_mut().layout.tabs[0].extra.clear();
+    open_settings(&mut harness);
+    assert!(harness.query_by_label("Key press").is_none());
+}
+
+#[test]
+fn a_toggles_default_press_can_be_turned_off() {
+    use crate::deck::action::KeyAction;
+    let mut props = serde_json::Map::new();
+    let toggle =
+        |p: &serde_json::Map<String, serde_json::Value>| KeyAction::for_type("Toggle Button", p);
+    assert!(toggle(&props).is_some(), "toggles by default");
+    props.insert(
+        crate::deck::action::DECK_ACTION.into(),
+        serde_json::json!({"kind": "none"}),
+    );
+    assert_eq!(toggle(&props), None);
+}

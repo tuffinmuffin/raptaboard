@@ -361,6 +361,8 @@ fn frame(ctx: &egui::Context, app: &mut DashboardApp, events: Vec<Event>) {
         events,
         ..Default::default()
     };
+    // As eframe does: the app's logic (the Stream Deck's), then its frame.
+    app.deck_tick(ctx);
     let mut output = ctx.run_ui(raw, |ui| app.show(ui));
     output.textures_delta.clear();
 }

@@ -1,0 +1,542 @@
+//! What pressing a Stream Deck key does (`docs/streamdeck.md` C1–C3): a
+//! widget on a Deck tab can have one press action, kept in its settings as
+//! `"deck_action"`. Plain rules here, no egui or NetworkTables connection:
+//! [`KeyAction::press`] and [`KeyAction::release`] say what to write, and
+//! the app writes it.
+//!
+//! ```json
+//! "deck_action": {"kind": "cycle", "topic": "/Drive/Sensitivity",
+//!                 "values": [1, 0.5, 0.25], "type": "double"}
+//! ```
+//!
+//! Written by Claude.
+
+use nt4::{NtType, Value};
+use raptaboard_layout::WidgetContainer;
+use serde_json::{Map, Value as Json, json};
+
+/// The setting holding a widget's press action.
+pub const DECK_ACTION: &str = "deck_action";
+
+/// What a press writes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Kind {
+    /// The opposite of the topic's boolean (true if it has none yet).
+    Toggle,
+    /// A fixed value.
+    Set(Value),
+    /// The value after the topic's in a list (the first if it's not in
+    /// it), wrapping round to the first, or with `ping_pong` turning back
+    /// at either end.
+    Cycle {
+        /// The values in order, at least one.
+        values: Vec<Value>,
+        /// Turn back at the ends instead of wrapping.
+        ping_pong: bool,
+    },
+    /// The topic's number plus `by` (negative to count down), kept within
+    /// `min` to `max`.
+    Step {
+        /// How much each press adds.
+        by: f64,
+        /// The lowest value written.
+        min: f64,
+        /// The highest value written.
+        max: f64,
+    },
+    /// `true` while the key is held, `false` when it comes up.
+    Momentary,
+}
+
+impl Kind {
+    /// The names kinds are saved as, in the settings dialog's order.
+    pub const NAMES: [&str; 5] = ["toggle", "set", "cycle", "step", "momentary"];
+
+    /// The name this kind is saved as.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Kind::Toggle => "toggle",
+            Kind::Set(_) => "set",
+            Kind::Cycle { .. } => "cycle",
+            Kind::Step { .. } => "step",
+            Kind::Momentary => "momentary",
+        }
+    }
+
+    /// A new action of the kind saved as `name`, with starting values.
+    pub fn named(name: &str) -> Option<Kind> {
+        Some(match name {
+            "toggle" => Kind::Toggle,
+            "set" => Kind::Set(Value::Boolean(true)),
+            "cycle" => Kind::Cycle {
+                values: vec![Value::Double(1.0), Value::Double(0.5), Value::Double(0.25)],
+                ping_pong: false,
+            },
+            "step" => Kind::Step {
+                by: 1.0,
+                min: 0.0,
+                max: 10.0,
+            },
+            "momentary" => Kind::Momentary,
+            _ => return None,
+        })
+    }
+}
+
+/// A widget's press action: what it writes, and where.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeyAction {
+    /// What a press writes.
+    pub kind: Kind,
+    /// The topic written; `None` for the widget's own.
+    pub topic: Option<String>,
+    /// The NT type to publish the topic as if nobody has yet (C3), like
+    /// `"double"`; `None` to write only a topic the server already has.
+    pub nt_type: Option<String>,
+}
+
+/// The widgets that act on a press with no action set: the ones a click
+/// toggles on screen.
+const TOGGLES: [&str; 2] = ["Toggle Switch", "Toggle Button"];
+
+impl KeyAction {
+    /// `widget`'s press action: the one in its settings, else a toggle of
+    /// its own topic for a Toggle Switch or Toggle Button, else none.
+    ///
+    /// ```
+    /// use raptaboard::deck::action::{KeyAction, Kind};
+    /// let mut w: raptaboard_layout::WidgetContainer = serde_json::from_value(serde_json::json!({
+    ///     "title": "Intake", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+    ///     "type": "Toggle Button", "properties": {"topic": "/Intake/on"}
+    /// })).unwrap();
+    /// assert_eq!(KeyAction::of(&w).unwrap().kind, Kind::Toggle);
+    /// w.widget_type = "Text Display".into();
+    /// assert_eq!(KeyAction::of(&w), None);
+    /// ```
+    pub fn of(widget: &WidgetContainer) -> Option<KeyAction> {
+        KeyAction::for_type(&widget.widget_type, &widget.properties)
+    }
+
+    /// The press action of a widget of type `widget_type` with settings
+    /// `props`, as [`KeyAction::of`].
+    pub fn for_type(widget_type: &str, props: &Map<String, Json>) -> Option<KeyAction> {
+        match props.get(DECK_ACTION) {
+            Some(saved) => KeyAction::from_json(saved),
+            None => TOGGLES.contains(&widget_type).then_some(KeyAction {
+                kind: Kind::Toggle,
+                topic: None,
+                nt_type: None,
+            }),
+        }
+    }
+
+    /// The action saved as `json`, if it's one.
+    pub fn from_json(json: &Json) -> Option<KeyAction> {
+        let o = json.as_object()?;
+        let text = |key: &str| {
+            o.get(key)
+                .and_then(Json::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let number = |key: &str, default: f64| o.get(key).and_then(Json::as_f64).unwrap_or(default);
+        let kind = match o.get("kind")?.as_str()? {
+            "toggle" => Kind::Toggle,
+            "set" => Kind::Set(value_of(o.get("value")?)?),
+            "cycle" => {
+                let values: Vec<Value> = o
+                    .get("values")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(value_of)
+                    .collect();
+                if values.is_empty() {
+                    return None;
+                }
+                Kind::Cycle {
+                    values,
+                    ping_pong: o.get("ping_pong").and_then(Json::as_bool).unwrap_or(false),
+                }
+            }
+            "step" => Kind::Step {
+                by: number("by", 1.0),
+                min: number("min", f64::NEG_INFINITY),
+                max: number("max", f64::INFINITY),
+            },
+            "momentary" => Kind::Momentary,
+            _ => return None,
+        };
+        Some(KeyAction {
+            kind,
+            topic: text("topic"),
+            nt_type: text("type"),
+        })
+    }
+
+    /// The action as it's saved.
+    pub fn to_json(&self) -> Json {
+        let mut o = Map::new();
+        o.insert("kind".into(), self.kind.name().into());
+        match &self.kind {
+            Kind::Set(v) => {
+                o.insert("value".into(), json_of(v));
+            }
+            Kind::Cycle { values, ping_pong } => {
+                o.insert("values".into(), values.iter().map(json_of).collect());
+                if *ping_pong {
+                    o.insert("ping_pong".into(), true.into());
+                }
+            }
+            Kind::Step { by, min, max } => {
+                o.insert("by".into(), json!(by));
+                for (key, n) in [("min", min), ("max", max)] {
+                    if n.is_finite() {
+                        o.insert(key.into(), json!(n));
+                    }
+                }
+            }
+            Kind::Toggle | Kind::Momentary => {}
+        }
+        if let Some(topic) = &self.topic {
+            o.insert("topic".into(), topic.clone().into());
+        }
+        if let Some(ty) = &self.nt_type {
+            o.insert("type".into(), ty.clone().into());
+        }
+        Json::Object(o)
+    }
+
+    /// The topic a press writes: the action's, else `widget`'s own.
+    pub fn target<'a>(&'a self, widget: &'a WidgetContainer) -> Option<&'a str> {
+        self.topic.as_deref().or(widget.topic())
+    }
+
+    /// The type to publish the topic as if nobody has yet, if the action
+    /// says to.
+    pub fn publish_as(&self) -> Option<NtType> {
+        self.nt_type.as_deref().map(NtType::from)
+    }
+
+    /// What a key going down writes, given the topic's value now
+    /// (`current`). `backwards` is the key's own state, for a ping-pong
+    /// cycle's direction: start it `false` and keep it between presses.
+    ///
+    /// ```
+    /// use nt4::Value;
+    /// use raptaboard::deck::action::{KeyAction, Kind};
+    /// let speeds = KeyAction {
+    ///     kind: Kind::Cycle {
+    ///         values: vec![Value::Double(1.0), Value::Double(0.5), Value::Double(0.25)],
+    ///         ping_pong: false,
+    ///     },
+    ///     topic: None,
+    ///     nt_type: None,
+    /// };
+    /// let mut back = false;
+    /// assert_eq!(speeds.press(Some(&Value::Double(0.5)), &mut back), Some(Value::Double(0.25)));
+    /// assert_eq!(speeds.press(Some(&Value::Double(0.25)), &mut back), Some(Value::Double(1.0)));
+    /// ```
+    pub fn press(&self, current: Option<&Value>, backwards: &mut bool) -> Option<Value> {
+        match &self.kind {
+            Kind::Toggle => Some(Value::Boolean(!matches!(
+                current,
+                Some(Value::Boolean(true))
+            ))),
+            Kind::Set(v) => Some(v.clone()),
+            Kind::Momentary => Some(Value::Boolean(true)),
+            Kind::Step { by, min, max } => {
+                let now = current.and_then(number).unwrap_or(0.0);
+                Some(Value::Double((now + by).clamp(*min, *max)))
+            }
+            Kind::Cycle { values, ping_pong } => {
+                let at = current.and_then(|c| values.iter().position(|v| same(v, c)));
+                let Some(at) = at else {
+                    *backwards = false;
+                    return values.first().cloned();
+                };
+                let last = values.len() - 1;
+                let next = if !*ping_pong {
+                    if at == last { 0 } else { at + 1 }
+                } else {
+                    if last == 0 {
+                        0
+                    } else {
+                        if at == last {
+                            *backwards = true;
+                        } else if at == 0 {
+                            *backwards = false;
+                        }
+                        if *backwards { at - 1 } else { at + 1 }
+                    }
+                };
+                values.get(next).cloned()
+            }
+        }
+    }
+
+    /// What a key coming up writes: `false` for a momentary key, else
+    /// nothing.
+    pub fn release(&self) -> Option<Value> {
+        matches!(self.kind, Kind::Momentary).then_some(Value::Boolean(false))
+    }
+}
+
+/// A saved setting's value as an NT value: a boolean, a number (sent in
+/// the topic's type) or text.
+fn value_of(json: &Json) -> Option<Value> {
+    match json {
+        Json::Bool(b) => Some(Value::Boolean(*b)),
+        Json::Number(n) => n.as_f64().map(Value::Double),
+        Json::String(s) => Some(Value::String(s.clone())),
+        _ => None,
+    }
+}
+
+/// An NT value as it's saved in a setting.
+fn json_of(value: &Value) -> Json {
+    match value {
+        Value::Boolean(b) => (*b).into(),
+        Value::String(s) => s.clone().into(),
+        other => number(other).map_or(Json::Null, |n| json!(n)),
+    }
+}
+
+fn number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Double(n) => Some(*n),
+        Value::Float(n) => Some(f64::from(*n)),
+        Value::Int(n) => Some(*n as f64),
+        _ => None,
+    }
+}
+
+/// Whether a list's value and the topic's are the same: numbers of any
+/// type within 1e-9 of each other relatively (C2), else equal.
+fn same(listed: &Value, current: &Value) -> bool {
+    match (number(listed), number(current)) {
+        (Some(a), Some(b)) => (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0),
+        _ => listed == current,
+    }
+}
+
+/// Parses what's typed for a value: `true`, `false`, a number, or else text.
+///
+/// ```
+/// use nt4::Value;
+/// use raptaboard::deck::action::parse_value;
+/// assert_eq!(parse_value("0.5"), Value::Double(0.5));
+/// assert_eq!(parse_value("true"), Value::Boolean(true));
+/// assert_eq!(parse_value("Amp"), Value::String("Amp".into()));
+/// ```
+pub fn parse_value(text: &str) -> Value {
+    let t = text.trim();
+    match t {
+        "true" => Value::Boolean(true),
+        "false" => Value::Boolean(false),
+        _ => t
+            .parse::<f64>()
+            .map_or_else(|_| Value::String(t.to_owned()), Value::Double),
+    }
+}
+
+/// A value as it's typed in the settings dialog ([`parse_value`] reads it
+/// back).
+pub fn value_text(value: &Value) -> String {
+    match value {
+        Value::Boolean(b) => b.to_string(),
+        Value::String(s) => s.clone(),
+        other => number(other).map_or_else(String::new, |n| n.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Tests written by Claude.
+    use super::*;
+
+    fn cycle(values: &[f64], ping_pong: bool) -> KeyAction {
+        KeyAction {
+            kind: Kind::Cycle {
+                values: values.iter().copied().map(Value::Double).collect(),
+                ping_pong,
+            },
+            topic: None,
+            nt_type: None,
+        }
+    }
+
+    fn action(kind: Kind) -> KeyAction {
+        KeyAction {
+            kind,
+            topic: None,
+            nt_type: None,
+        }
+    }
+
+    #[test]
+    fn toggle_writes_the_opposite_and_true_to_start() {
+        let a = action(Kind::Toggle);
+        let mut b = false;
+        assert_eq!(
+            a.press(Some(&Value::Boolean(true)), &mut b),
+            Some(Value::Boolean(false))
+        );
+        assert_eq!(
+            a.press(Some(&Value::Boolean(false)), &mut b),
+            Some(Value::Boolean(true))
+        );
+        assert_eq!(a.press(None, &mut b), Some(Value::Boolean(true)));
+        assert_eq!(a.release(), None);
+    }
+
+    #[test]
+    fn cycle_wraps_and_starts_from_the_first_when_lost() {
+        let a = cycle(&[1.0, 0.5, 0.25], false);
+        let mut b = false;
+        let press = |v: f64, b: &mut bool| a.press(Some(&Value::Double(v)), b);
+        assert_eq!(press(1.0, &mut b), Some(Value::Double(0.5)));
+        assert_eq!(press(0.25, &mut b), Some(Value::Double(1.0)));
+        assert_eq!(
+            press(0.7, &mut b),
+            Some(Value::Double(1.0)),
+            "not in the list"
+        );
+        assert_eq!(a.press(None, &mut b), Some(Value::Double(1.0)));
+        // Close enough counts (a float topic's 0.5), and an int topic too.
+        assert_eq!(press(0.5 + 1e-12, &mut b), Some(Value::Double(0.25)));
+        let ints = cycle(&[1.0, 2.0], false);
+        assert_eq!(
+            ints.press(Some(&Value::Int(2)), &mut b),
+            Some(Value::Double(1.0))
+        );
+    }
+
+    #[test]
+    fn ping_pong_turns_back_at_the_ends() {
+        let a = cycle(&[1.0, 2.0, 3.0], true);
+        let mut back = false;
+        let mut now = 1.0;
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            let Some(Value::Double(n)) = a.press(Some(&Value::Double(now)), &mut back) else {
+                panic!("a number");
+            };
+            now = n;
+            seen.push(n);
+        }
+        assert_eq!(seen, [2.0, 3.0, 2.0, 1.0, 2.0, 3.0]);
+        // One value: always it.
+        let one = cycle(&[4.0], true);
+        assert_eq!(
+            one.press(Some(&Value::Double(4.0)), &mut back),
+            Some(Value::Double(4.0))
+        );
+    }
+
+    #[test]
+    fn step_adds_within_its_range() {
+        let a = action(Kind::Step {
+            by: -0.25,
+            min: 0.0,
+            max: 1.0,
+        });
+        let mut b = false;
+        assert_eq!(
+            a.press(Some(&Value::Double(0.5)), &mut b),
+            Some(Value::Double(0.25))
+        );
+        assert_eq!(
+            a.press(Some(&Value::Double(0.1)), &mut b),
+            Some(Value::Double(0.0))
+        );
+        assert_eq!(
+            a.press(Some(&Value::Int(3)), &mut b),
+            Some(Value::Double(1.0))
+        );
+        assert_eq!(a.press(None, &mut b), Some(Value::Double(0.0)));
+    }
+
+    #[test]
+    fn momentary_is_true_while_held() {
+        let a = action(Kind::Momentary);
+        let mut b = false;
+        assert_eq!(
+            a.press(Some(&Value::Boolean(true)), &mut b),
+            Some(Value::Boolean(true))
+        );
+        assert_eq!(a.release(), Some(Value::Boolean(false)));
+        assert_eq!(
+            action(Kind::Set(Value::Int(3))).press(None, &mut b),
+            Some(Value::Int(3))
+        );
+    }
+
+    #[test]
+    fn every_kind_saves_and_reads_back() {
+        for name in Kind::NAMES {
+            let mut a = action(Kind::named(name).unwrap());
+            a.topic = Some("/Drive/Speed".into());
+            a.nt_type = Some("double".into());
+            assert_eq!(a.kind.name(), name);
+            let back = KeyAction::from_json(&a.to_json()).unwrap();
+            assert_eq!(back, a, "{name}");
+        }
+        assert_eq!(Kind::named("nope"), None);
+        // A step with no range is unbounded.
+        let open = action(Kind::Step {
+            by: 2.0,
+            min: f64::NEG_INFINITY,
+            max: f64::INFINITY,
+        });
+        assert_eq!(KeyAction::from_json(&open.to_json()), Some(open));
+    }
+
+    #[test]
+    fn bad_saved_actions_are_none() {
+        for bad in [
+            json!("toggle"),
+            json!({"kind": "jump"}),
+            json!({"kind": "set"}),
+            json!({"kind": "set", "value": [1]}),
+            json!({"kind": "cycle", "values": []}),
+            json!({"kind": "cycle"}),
+        ] {
+            assert_eq!(KeyAction::from_json(&bad), None, "{bad}");
+        }
+        // An empty topic or type is the default.
+        let a = KeyAction::from_json(&json!({"kind": "toggle", "topic": "", "type": ""})).unwrap();
+        assert_eq!((a.topic, a.nt_type), (None, None));
+    }
+
+    #[test]
+    fn the_target_is_the_actions_topic_or_the_widgets() {
+        let w: WidgetContainer = serde_json::from_value(json!({
+            "title": "T", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+            "type": "Text Display", "properties": {"topic": "/Own",
+                "deck_action": {"kind": "set", "value": "Amp", "type": "string"}}
+        }))
+        .unwrap();
+        let a = KeyAction::of(&w).unwrap();
+        assert_eq!(a.target(&w), Some("/Own"));
+        assert_eq!(a.publish_as(), Some(NtType::String));
+        let other = KeyAction {
+            topic: Some("/Other".into()),
+            ..a
+        };
+        assert_eq!(other.target(&w), Some("/Other"));
+    }
+
+    #[test]
+    fn typed_values_read_back() {
+        for v in [
+            Value::Boolean(false),
+            Value::Double(0.25),
+            Value::String("Amp".into()),
+        ] {
+            assert_eq!(parse_value(&value_text(&v)), v);
+        }
+        assert_eq!(value_text(&Value::Int(3)), "3");
+        assert_eq!(json_of(&Value::Raw(vec![1])), Json::Null);
+        assert_eq!(value_of(&Json::Null), None);
+    }
+}

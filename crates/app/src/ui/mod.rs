@@ -3,6 +3,7 @@
 mod alert_history_panel;
 mod content_window;
 mod deck_out;
+mod deck_settings;
 mod dialogs;
 mod drag;
 mod grid_view;
@@ -215,7 +216,7 @@ impl DashboardApp {
             ),
             packs: Default::default(),
             sandbox: None,
-            deck_out: Default::default(),
+            deck_out: deck_out::DeckOut::refreshing_every(options.deck_refresh_ms),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -261,6 +262,7 @@ impl DashboardApp {
             content_sources: Some(self.content_sources.clone()),
             content_check_minutes: Some(self.content_check_minutes),
             content_prereleases: Some(self.content_prereleases),
+            deck_refresh_ms: Some(self.deck_out.refresh_ms),
             tab: self
                 .layout
                 .tabs
@@ -600,6 +602,14 @@ impl eframe::App for DashboardApp {
         taps::hold_after_taps(&mut self.taps, ctx, raw_input);
     }
 
+    /// Before each frame, and while the window is hidden (minimized, or
+    /// behind others) whenever a repaint is asked for: the Stream Deck's
+    /// presses and pictures, so it keeps working with the window out of
+    /// sight.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.deck_tick(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
     }
@@ -716,7 +726,6 @@ impl DashboardApp {
             }
         }
         let next_value = self.sampler.finish_frame(now);
-        self.show_on_deck(&ctx, &values);
         let closing = ctx.input(|i| i.viewport().close_requested());
         let now = self.current_settings(settings::window_of(&ctx));
         if let Err(e) = self.settings.update(now, closing) {

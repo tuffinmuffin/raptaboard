@@ -1712,9 +1712,6 @@
     },
     {
       "name": "Deck: driver",
-      "deck": {
-        "model": "mk2"
-      },
       "grid_layout": {
         "layouts": [],
         "containers": [
@@ -1722,7 +1719,7 @@
             "title": "Toggle (button)",
             "x": 0.0,
             "y": 0.0,
-            "width": 256.0,
+            "width": 128.0,
             "height": 128.0,
             "type": "Toggle Button",
             "properties": {
@@ -1733,8 +1730,8 @@
           },
           {
             "title": "Toggle echo",
-            "x": 256.0,
-            "y": 0.0,
+            "x": 128.0,
+            "y": -0.0,
             "width": 128.0,
             "height": 128.0,
             "type": "Boolean Box",
@@ -1763,7 +1760,7 @@
             }
           },
           {
-            "title": "Intake",
+            "title": "Hold: toggle",
             "x": 512.0,
             "y": 0.0,
             "width": 128.0,
@@ -1776,14 +1773,18 @@
               "true_image": "motor-on.svg",
               "false_image": "motor-off.svg",
               "true_color": 0,
-              "false_color": 0
+              "false_color": 0,
+              "deck_action": {
+                "kind": "momentary",
+                "topic": "/DashTest/Toggle"
+              }
             }
           },
           {
             "title": "Intake mode",
             "x": 0.0,
             "y": 128.0,
-            "width": 256.0,
+            "width": 128.0,
             "height": 128.0,
             "type": "Enum Toggle",
             "properties": {
@@ -1813,23 +1814,32 @@
             }
           },
           {
-            "title": "Seconds",
+            "title": "Setpoint 0/50/100",
             "x": 512.0,
             "y": 128.0,
             "width": 128.0,
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/DashTest/Seconds",
+              "topic": "/DashTest/SetpointEcho",
               "period": 0.06,
-              "data_type": "int"
+              "data_type": "double",
+              "deck_action": {
+                "kind": "cycle",
+                "topic": "/DashTest/Setpoint",
+                "values": [
+                  0,
+                  50,
+                  100
+                ]
+              }
             }
           },
           {
             "title": "Battery",
-            "x": 0.0,
+            "x": -0.0,
             "y": 256.0,
-            "width": 256.0,
+            "width": 128.0,
             "height": 128.0,
             "type": "Battery",
             "properties": {
@@ -1891,15 +1901,47 @@
               "period": 0.06,
               "data_type": "boolean"
             }
+          },
+          {
+            "title": "Fleet[0]",
+            "x": 128.0,
+            "y": 128.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "3D Pose",
+            "properties": {
+              "topic": "/DashTest/Fleet",
+              "period": 0.06,
+              "data_type": "struct:Pose2d",
+              "struct_meta": {
+                "path": [
+                  "[0]"
+                ],
+                "schema_name": "Pose2d",
+                "type": "struct:Pose2d"
+              }
+            }
+          },
+          {
+            "title": "Gyro",
+            "x": 128.0,
+            "y": 256.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Gyro",
+            "properties": {
+              "topic": "/DashTest/Gyro",
+              "period": 0.06
+            }
           }
         ]
+      },
+      "deck": {
+        "model": "mk2"
       }
     },
     {
       "name": "Deck: XL gauges",
-      "deck": {
-        "model": "xl"
-      },
       "grid_layout": {
         "layouts": [],
         "containers": [
@@ -2046,15 +2088,35 @@
               "true_color": 4283215696,
               "false_color": 4294198070
             }
+          },
+          {
+            "title": "Setpoint +10",
+            "x": 896.0,
+            "y": 256.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/SetpointEcho",
+              "period": 0.06,
+              "data_type": "double",
+              "deck_action": {
+                "kind": "step",
+                "topic": "/DashTest/Setpoint",
+                "by": 10,
+                "min": 0,
+                "max": 100
+              }
+            }
           }
         ]
+      },
+      "deck": {
+        "model": "xl"
       }
     },
     {
       "name": "Deck: mini",
-      "deck": {
-        "model": "mini"
-      },
       "grid_layout": {
         "layouts": [],
         "containers": [
@@ -2144,6 +2206,9 @@
             }
           }
         ]
+      },
+      "deck": {
+        "model": "mini"
       }
     },
     {

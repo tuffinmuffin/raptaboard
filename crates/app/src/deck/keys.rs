@@ -22,6 +22,12 @@ use crate::widgets::{Frame, Place, group, list_layout};
 /// (`ui::style::CELL_GAP`).
 const KEY_GAP: f32 = 4.0;
 
+/// The mark on keys while NetworkTables isn't connected.
+pub const NO_ROBOT: &str = "no robot";
+
+/// How dark keys are made while NetworkTables isn't connected, 0 to 255.
+const NO_ROBOT_DIM: u8 = 170;
+
 /// Draws Deck tabs as pictures of the whole deck. It keeps its own egui
 /// context (fonts, textures, widgets' state) from one picture to the next.
 pub struct KeyRenderer {
@@ -145,6 +151,25 @@ impl KeyRenderer {
                     }
                 }
             }
+            if !frame.connected {
+                // No robot: every key dimmed and marked, as presses do
+                // nothing (C5).
+                let painter = ui.painter();
+                for (_, r) in &shown {
+                    let rect = Rect::from_min_size(
+                        Pos2::new(r.x as f32, r.y as f32),
+                        Vec2::new(r.width as f32, r.height as f32),
+                    );
+                    painter.rect_filled(rect, 0.0, Color32::from_black_alpha(NO_ROBOT_DIM));
+                    painter.text(
+                        rect.center_bottom() - Vec2::new(0.0, 10.0),
+                        egui::Align2::CENTER_BOTTOM,
+                        NO_ROBOT,
+                        egui::FontId::proportional(20.0),
+                        Color32::from_gray(200),
+                    );
+                }
+            }
         });
         self.raster.apply(&mut out.textures_delta);
         self.redraw = out
@@ -204,6 +229,15 @@ mod tests {
 
     /// The deck's picture of `tab` with every widget's value true.
     fn draw(renderer: &mut KeyRenderer, tab: &Tab, keys: Grid) -> RgbImage {
+        draw_connected(renderer, tab, keys, true)
+    }
+
+    fn draw_connected(
+        renderer: &mut KeyRenderer,
+        tab: &Tab,
+        keys: Grid,
+        connected: bool,
+    ) -> RgbImage {
         let traces = Traces::default();
         let others = HashMap::new();
         let effects = RefCell::new(Vec::new());
@@ -211,7 +245,7 @@ mod tests {
             traces: &traces,
             now_us: 0,
             others: &others,
-            connected: true,
+            connected,
             effects: &effects,
             structs: None,
         };
@@ -277,5 +311,16 @@ mod tests {
         assert_eq!(shown, [Item::Widget(0)]);
         let picture = draw(&mut KeyRenderer::new(), &tab, mini);
         assert_eq!(picture.dimensions(), (240, 160), "a Mini's 80 px keys");
+    }
+
+    #[test]
+    fn with_no_robot_every_key_is_dimmed() {
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        tab.grid_layout.containers = vec![boolean("/a", 0.0, 0.0)];
+        let mut renderer = KeyRenderer::new();
+        let picture = draw_connected(&mut renderer, &tab, Grid::of(Kind::Mk2), false);
+        assert_eq!(green_in(&picture, 0, 0), 0, "not its bright fill");
+        // But not black: it's still there, dimmed.
+        assert_ne!(*picture.get_pixel(36, 20), image::Rgb([0, 0, 0]));
     }
 }

@@ -1,24 +1,26 @@
 //! The Stream Deck plugged in: the deck thread ([`raptaboard_deck::Deck`]),
 //! and the active Deck tab drawn for its keys each frame
 //! ([`crate::deck::keys::KeyRenderer`]) and sent when its picture changed
-//! (`docs/streamdeck.md` B1, B3, F1–F3). The active Deck tab is the
-//! layout's first, until the top bar's choice (A3) comes.
+//! (`docs/streamdeck.md` B1, B3, F1–F3), and its keys' presses written to
+//! NetworkTables ([`crate::deck::action`], C1–C3, C5). The active Deck tab is
+//! the layout's first, until the top bar's choice (A3) comes.
 //!
 //! Written by Claude.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
 use image::RgbImage;
 use nt4::Value;
-use raptaboard_deck::{Deck, DeckEvent, Grid};
+use raptaboard_deck::{Deck, DeckEvent, Grid, Press};
 use raptaboard_layout::{Tab, WidgetContainer};
 
 use super::DashboardApp;
 use crate::binding::WidgetValues;
+use crate::deck::action::KeyAction;
 use crate::deck::keys::KeyRenderer;
 use crate::grid::Item;
 use crate::sampling::Sampler;
@@ -27,6 +29,10 @@ use crate::widgets::{self, group, list_layout};
 /// The fewest milliseconds between two pictures for the deck: at most 30 a
 /// second (B3).
 const DECK_FRAME: Duration = Duration::from_millis(33);
+
+/// How often the topics keys write are sent to the dashboard, seconds:
+/// quickly, so a second press soon after the first reads the first's value.
+pub(super) const ACTION_PERIOD_S: f64 = 0.02;
 
 /// What the app keeps for the deck.
 #[derive(Default)]
@@ -46,6 +52,66 @@ pub(super) struct DeckOut {
     started: Option<Instant>,
     /// The last picture sent, so an unchanged one isn't sent again.
     sent: Option<RgbImage>,
+    /// Each widget's ping-pong cycle direction, by its index on the tab.
+    backwards: HashMap<usize, bool>,
+    /// Momentary keys held down, and the topic each wrote `true` to.
+    held: HashMap<u8, String>,
+    /// Topics a momentary key wrote `true` to and hasn't written `false`
+    /// to yet (the connection dropped before it could).
+    momentary: HashSet<String>,
+    /// Of those, the ones to set back to `false` once the robot's value
+    /// arrives after reconnecting.
+    to_release: HashSet<String>,
+    /// Whether NetworkTables was connected last frame.
+    was_connected: bool,
+    /// While a deck is connected, the longest wait between two looks at
+    /// its values, in milliseconds (the `deck_refresh_ms` setting): with
+    /// the window hidden nothing else asks for one when a value changes.
+    pub(super) refresh_ms: u32,
+}
+
+impl DeckOut {
+    /// Nothing connected yet, looking at the deck's values at least every
+    /// `ms` milliseconds once one is.
+    pub(super) fn refreshing_every(ms: u32) -> DeckOut {
+        DeckOut {
+            refresh_ms: ms,
+            ..DeckOut::default()
+        }
+    }
+}
+
+/// The topics to set back to `false` after reconnecting (C5): every topic a
+/// momentary key left `true` whose key isn't held now.
+pub(super) fn released_while_away(
+    momentary: &HashSet<String>,
+    held: &HashMap<u8, String>,
+) -> HashSet<String> {
+    momentary
+        .iter()
+        .filter(|t| !held.values().any(|h| h == *t))
+        .cloned()
+        .collect()
+}
+
+/// The widget on `tab` that deck key `key` (0 at the top left, along each
+/// row) is part of, by its index in `containers`, if it's a single widget.
+pub(super) fn widget_at_key(tab: &Tab, keys: Grid, cell: f64, key: u8) -> Option<usize> {
+    let (column, row) = (key % keys.columns, key / keys.columns);
+    let (x, y) = (
+        (f64::from(column) + 0.5) * cell,
+        (f64::from(row) + 0.5) * cell,
+    );
+    KeyRenderer::on_keys(tab, keys, cell)
+        .into_iter()
+        .find_map(|(item, r)| match item {
+            Item::Widget(i)
+                if (r.x..r.x + r.width).contains(&x) && (r.y..r.y + r.height).contains(&y) =>
+            {
+                Some(i)
+            }
+            _ => None,
+        })
 }
 
 /// The widgets on `tab` that are on the deck `keys`, as they're drawn there:
@@ -113,6 +179,142 @@ impl DashboardApp {
             .map_or_else(Vec::new, |tab| on_deck(tab, keys, cell))
     }
 
+    /// The topics the deck's press actions write, so a press knows the
+    /// value now (a cycle's place, a toggle's), at [`ACTION_PERIOD_S`].
+    pub(super) fn deck_action_topics(&self) -> Vec<String> {
+        self.deck_widgets()
+            .iter()
+            .filter_map(|w| Some(KeyAction::of(w)?.target(w)?.to_owned()))
+            .collect()
+    }
+
+    /// A key went down or came up: writes what its widget's press action
+    /// says. Ignored while NetworkTables isn't connected (C5): presses are
+    /// never queued.
+    fn press_key(&mut self, press: Press, values: &HashMap<&str, &Value>) {
+        if !self.nt_connected() {
+            return;
+        }
+        let (topic, value, ty) = match press {
+            Press::Up(key) => {
+                // A momentary key writes `false` to what it set `true`.
+                let Some(topic) = self.deck_out.held.remove(&key) else {
+                    return;
+                };
+                (topic, Value::Boolean(false), None)
+            }
+            Press::Down(key) => {
+                let (Some(keys), Some(tab)) = (self.deck_out.keys, self.deck_tab()) else {
+                    return;
+                };
+                let cell = f64::from(self.layout.grid_size());
+                let tab = &self.layout.tabs[tab];
+                let Some(index) = widget_at_key(tab, keys, cell, key) else {
+                    return;
+                };
+                let widget = &tab.grid_layout.containers[index];
+                let Some(action) = KeyAction::of(widget) else {
+                    return;
+                };
+                let Some(topic) = action.target(widget).map(str::to_owned) else {
+                    self.status = format!("\"{}\" has no topic to write to", widget.title);
+                    return;
+                };
+                let backwards = self.deck_out.backwards.entry(index).or_default();
+                let Some(value) = action.press(values.get(topic.as_str()).copied(), backwards)
+                else {
+                    return;
+                };
+                if action.release().is_some() {
+                    self.deck_out.held.insert(key, topic.clone());
+                    self.deck_out.momentary.insert(topic.clone());
+                }
+                (topic, value, action.publish_as())
+            }
+        };
+        self.write_from_deck(&topic, value, ty);
+    }
+
+    /// Writes `value` to `topic` (publishing it as `ty` if nobody has, when
+    /// given), or says why it can't in the status line with the alert tone.
+    fn write_from_deck(&mut self, topic: &str, value: Value, ty: Option<nt4::NtType>) {
+        let released = value == Value::Boolean(false);
+        let result = match ty {
+            Some(ty) => self.nt.write_or_publish(topic, value, ty),
+            None => self.nt.write(topic, value),
+        };
+        match result {
+            Ok(()) if released => {
+                self.deck_out.momentary.remove(topic);
+            }
+            Ok(()) => {}
+            Err(why) => {
+                self.status = format!("Stream Deck: {why}");
+                if self.alert_sound {
+                    self.sound.play();
+                }
+            }
+        }
+    }
+
+    fn nt_connected(&self) -> bool {
+        matches!(
+            self.nt.status(),
+            crate::nt::ConnectionStatus::Connected { .. }
+        )
+    }
+
+    /// After reconnecting, sets momentary topics left `true` back to `false`
+    /// once the robot's value is known (C5): only if it's still `true`.
+    fn release_after_reconnect(&mut self, values: &HashMap<&str, &Value>) {
+        let connected = self.nt_connected();
+        if connected && !self.deck_out.was_connected {
+            self.deck_out.to_release =
+                released_while_away(&self.deck_out.momentary, &self.deck_out.held);
+        }
+        self.deck_out.was_connected = connected;
+        if !connected {
+            return;
+        }
+        let known: Vec<String> = self
+            .deck_out
+            .to_release
+            .iter()
+            .filter(|t| values.contains_key(t.as_str()))
+            .cloned()
+            .collect();
+        for topic in known {
+            self.deck_out.to_release.remove(&topic);
+            if values.get(topic.as_str()) == Some(&&Value::Boolean(true)) {
+                self.write_from_deck(&topic, Value::Boolean(false), None);
+            } else {
+                // A reboot, or robot code reset it: left alone.
+                self.deck_out.momentary.remove(&topic);
+            }
+        }
+    }
+
+    /// The deck's work for one frame, from [`eframe::App::logic`]: before
+    /// each frame, and while the window is hidden (eframe draws nothing
+    /// then). Hidden, the graphs the deck shows are recorded here too, as
+    /// the frame isn't doing it.
+    pub(super) fn deck_tick(&mut self, ctx: &egui::Context) {
+        if self.deck_out.deck.is_none() {
+            return;
+        }
+        let topics = self.nt.topics();
+        let hidden = ctx.input(|i| i.viewport().visible()) == Some(false);
+        if hidden {
+            self.nt.update_structs(&topics);
+            self.record_traces(&topics);
+        }
+        let values: HashMap<&str, &Value> = topics
+            .iter()
+            .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))
+            .collect();
+        self.show_on_deck(ctx, &values);
+    }
+
     /// Once a frame: takes the deck's news, and draws the active Deck tab
     /// for its keys (at most [`DECK_FRAME`] apart), sending the picture if
     /// it changed. `values` are the topics' newest values.
@@ -120,22 +322,34 @@ impl DashboardApp {
         let Some(deck) = &self.deck_out.deck else {
             return;
         };
-        for event in deck.events() {
+        let events = deck.events();
+        self.release_after_reconnect(values);
+        for event in events {
             match event {
                 DeckEvent::Connected(found) => {
                     self.deck_out.keys = Some(Grid::of(found.kind));
                     self.deck_out.sent = None;
                 }
-                DeckEvent::Disconnected(_) => self.deck_out.keys = None,
+                DeckEvent::Disconnected(_) => {
+                    self.deck_out.keys = None;
+                    // Keys held can't come up now: let them go.
+                    let held: Vec<u8> = self.deck_out.held.keys().copied().collect();
+                    for key in held {
+                        self.press_key(Press::Up(key), values);
+                    }
+                }
                 DeckEvent::ElgatoRunning(true) => {
                     self.status =
                         "Elgato's Stream Deck app is running: quit it to use the deck here"
                             .to_owned();
                 }
-                // Presses do things from the next step (C).
-                DeckEvent::ElgatoRunning(false) | DeckEvent::Press(_) => {}
+                DeckEvent::Press(press) => self.press_key(press, values),
+                DeckEvent::ElgatoRunning(false) => {}
             }
         }
+        let Some(deck) = &self.deck_out.deck else {
+            return;
+        };
         let (Some(keys), Some(tab)) = (self.deck_out.keys, self.deck_tab()) else {
             return;
         };
@@ -182,15 +396,19 @@ impl DashboardApp {
             deck.show(picture.clone());
             self.deck_out.sent = Some(picture);
         }
-        // Drawn again when a widget is due a value or animates.
+        // Drawn again when a widget is due a value or animates, and at
+        // least every DECK_IDLE for values that change.
         let redraw = self
             .deck_out
             .renderer
             .as_ref()
             .and_then(KeyRenderer::wants_redraw);
-        if let Some(wait) = [next_value, redraw].into_iter().flatten().min() {
-            ctx.request_repaint_after(wait.max(DECK_FRAME));
-        }
+        let idle = Duration::from_millis(u64::from(self.deck_out.refresh_ms));
+        let wait = [next_value, redraw]
+            .into_iter()
+            .flatten()
+            .fold(idle, Duration::min);
+        ctx.request_repaint_after(wait.max(DECK_FRAME));
     }
 }
 

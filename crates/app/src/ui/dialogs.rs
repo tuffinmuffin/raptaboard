@@ -83,8 +83,12 @@ pub(super) fn show_settings(
 
 /// Where a widget whose settings are open is.
 pub(super) enum WidgetIn<'a> {
-    /// On the grid: it can be pinned in place.
-    Grid,
+    /// On the grid: it can be pinned in place. On a Deck tab its key can
+    /// have a press action.
+    Grid {
+        /// Whether the tab is a Deck tab.
+        deck: bool,
+    },
     /// In a List Layout or Group; with the layout's shared settings, if it
     /// has any: a checkbox to use them, a note, and the rows they grey out.
     Layout(Option<&'a Shared>),
@@ -141,8 +145,18 @@ pub(super) fn widget_window(
         }
         widget_settings::show(ui, widget, nt_type, field, topics);
         props::set_controlled(ui.ctx(), &[]);
-        if matches!(within, WidgetIn::Grid) {
+        if let WidgetIn::Grid { deck } = within {
             pin_checkbox(ui, &mut widget.properties);
+            if deck {
+                ui.add_space(4.0);
+                ui.separator();
+                super::deck_settings::deck_key_rows(
+                    ui,
+                    &mut widget.properties,
+                    &widget.widget_type,
+                    topics,
+                );
+            }
         }
         ui.add_space(4.0);
         ui.separator();
@@ -276,6 +290,11 @@ impl DashboardApp {
         };
         let (nt_type, field) = self.value_facts(widget);
         let topics = self.topic_list();
+        let deck = self
+            .layout
+            .tabs
+            .get(tab)
+            .is_some_and(|t| t.deck_model().is_some());
         let Some(widget) = self
             .layout
             .tabs
@@ -291,7 +310,7 @@ impl DashboardApp {
             nt_type.as_deref(),
             field.as_ref(),
             &topics,
-            WidgetIn::Grid,
+            WidgetIn::Grid { deck },
         );
         match close {
             Some(true) => self.editing = None,

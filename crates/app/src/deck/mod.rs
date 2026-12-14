@@ -3,6 +3,7 @@
 //! [`raster`], which draws egui's output on the CPU for keys. The
 //! `deck_render` example compares it with the GPU and shows it on a deck.
 
+pub mod action;
 pub mod keys;
 pub mod model;
 pub mod raster;

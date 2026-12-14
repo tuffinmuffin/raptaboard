@@ -1,0 +1,207 @@
+//! The "Deck key" rows of a widget's settings dialog on a Deck tab
+//! (`docs/streamdeck.md` C1, C2): what pressing its key does.
+//!
+//! Written by Claude.
+
+use eframe::egui;
+use serde_json::{Map, Value as Json, json};
+
+use crate::deck::action::{self, DECK_ACTION, KeyAction, Kind};
+use crate::widgets::shared::props;
+
+/// The choices in the "Key press" box: a saved kind's name and its label.
+const CHOICES: [(&str, &str); 6] = [
+    ("none", "Nothing"),
+    ("toggle", "Toggle"),
+    ("set", "Set a value"),
+    ("cycle", "Cycle through values"),
+    ("step", "Step up or down"),
+    ("momentary", "Momentary (true while held)"),
+];
+
+/// Types a topic that doesn't exist yet can be published as (C3).
+const TYPES: [&str; 4] = ["boolean", "double", "int", "string"];
+
+/// The "Deck key" rows for `widget`'s settings `props`, showing `topic`
+/// (the widget's own, if any). `topics` is the server's, for picking
+/// another topic to write.
+pub(super) fn deck_key_rows(
+    ui: &mut egui::Ui,
+    props: &mut Map<String, Json>,
+    widget_type: &str,
+    topics: &[(String, String)],
+) {
+    let current = KeyAction::for_type(widget_type, props);
+    let chosen = current.as_ref().map_or("none", |a| a.kind.name());
+    let mut picked = chosen;
+    ui.heading("Deck key");
+    egui::Grid::new("deck_key")
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            let name = ui.label("Key press").id;
+            let label = |kind: &str| CHOICES.iter().find(|(k, _)| *k == kind).map_or("", |c| c.1);
+            egui::ComboBox::from_id_salt("deck_key_press")
+                .selected_text(label(picked))
+                .show_ui(ui, |ui| {
+                    for (kind, text) in CHOICES {
+                        ui.selectable_value(&mut picked, kind, text);
+                    }
+                })
+                .response
+                .labelled_by(name)
+                .on_hover_text("What pressing this widget's key on the Stream Deck writes");
+            ui.end_row();
+            if picked != chosen {
+                let new = Kind::named(picked).map(|kind| KeyAction {
+                    kind,
+                    topic: current.as_ref().and_then(|a| a.topic.clone()),
+                    nt_type: current.as_ref().and_then(|a| a.nt_type.clone()),
+                });
+                save(props, widget_type, new);
+                return;
+            }
+            let Some(mut edited) = current.clone() else {
+                return;
+            };
+            action_rows(ui, &mut edited, topics);
+            if Some(&edited) != current.as_ref() {
+                save(props, widget_type, Some(edited));
+            }
+        });
+}
+
+/// Saves `action` in `props`: removed when it's the widget's default,
+/// `{"kind": "none"}` to turn a toggle widget's default off.
+fn save(props: &mut Map<String, Json>, widget_type: &str, action: Option<KeyAction>) {
+    let default = KeyAction::for_type(widget_type, &Map::new());
+    let value = match (&action, &default) {
+        (a, d) if a == d => None,
+        (None, Some(_)) => Some(json!({"kind": "none"})),
+        (Some(a), _) => Some(a.to_json()),
+        (None, None) => None,
+    };
+    props::set_property(props, DECK_ACTION, value);
+}
+
+/// The rows for the action's topic, its type, and its kind's values.
+fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]) {
+    let name = ui.label("Writes to").id;
+    ui.horizontal(|ui| {
+        let mut topic = a.topic.clone().unwrap_or_default();
+        let typed = ui
+            .add(
+                egui::TextEdit::singleline(&mut topic)
+                    .hint_text("this widget's topic")
+                    .desired_width(200.0),
+            )
+            .labelled_by(name)
+            .changed();
+        let mut picked = false;
+        ui.menu_button("Pick a topic", |ui| {
+            ui.set_max_height(300.0);
+            let mut sorted: Vec<&(String, String)> = topics.iter().collect();
+            sorted.sort();
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                for (name, ty) in sorted {
+                    if ui.button(format!("{name}  ({ty})")).clicked() {
+                        topic = name.clone();
+                        picked = true;
+                        ui.close();
+                    }
+                }
+            });
+        })
+        .response
+        .on_hover_text("One of the server's topics");
+        if typed || picked {
+            a.topic = (!topic.trim().is_empty()).then(|| topic.trim().to_owned());
+        }
+    });
+    ui.end_row();
+
+    let name = ui.label("If it doesn't exist").id;
+    let shown = a
+        .nt_type
+        .as_deref()
+        .map_or("don't write".to_owned(), |t| format!("publish it as {t}"));
+    let mut ty = a.nt_type.clone();
+    egui::ComboBox::from_id_salt("deck_key_type")
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut ty, None, "don't write");
+            for t in TYPES {
+                ui.selectable_value(&mut ty, Some(t.to_owned()), format!("publish it as {t}"));
+            }
+        })
+        .response
+        .labelled_by(name)
+        .on_hover_text("A topic nobody has published yet is published by raptaboard as this type");
+    a.nt_type = ty;
+    ui.end_row();
+
+    match &mut a.kind {
+        Kind::Set(value) => {
+            let name = ui.label("Value to write").id;
+            let mut text = action::value_text(value);
+            if ui
+                .add(egui::TextEdit::singleline(&mut text).desired_width(200.0))
+                .labelled_by(name)
+                .on_hover_text("true, false, a number or text")
+                .changed()
+            {
+                *value = action::parse_value(&text);
+            }
+            ui.end_row();
+        }
+        Kind::Cycle { values, ping_pong } => {
+            let name = ui.label("Values").id;
+            let id = ui.make_persistent_id("deck_key_values");
+            let mut text = ui.data_mut(|d| {
+                d.get_temp::<String>(id).unwrap_or_else(|| {
+                    values
+                        .iter()
+                        .map(action::value_text)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+            });
+            if ui
+                .add(egui::TextEdit::singleline(&mut text).desired_width(200.0))
+                .labelled_by(name)
+                .on_hover_text("In order, with commas between: 1, 0.5, 0.25")
+                .changed()
+            {
+                let parsed: Vec<_> = text
+                    .split(',')
+                    .filter(|t| !t.trim().is_empty())
+                    .map(action::parse_value)
+                    .collect();
+                if !parsed.is_empty() {
+                    *values = parsed;
+                }
+            }
+            ui.data_mut(|d| d.insert_temp(id, text));
+            ui.end_row();
+            ui.label("");
+            ui.checkbox(ping_pong, "Turn back at the ends")
+                .on_hover_text("Off, it goes back to the first value after the last");
+            ui.end_row();
+        }
+        Kind::Step { by, min, max } => {
+            for (label, n) in [("Step by", by), ("Lowest", min), ("Highest", max)] {
+                let name = ui.label(label).id;
+                let mut shown = if n.is_finite() { *n } else { 0.0 };
+                if ui
+                    .add(egui::DragValue::new(&mut shown).speed(0.1))
+                    .labelled_by(name)
+                    .changed()
+                {
+                    *n = shown;
+                }
+                ui.end_row();
+            }
+        }
+        Kind::Toggle | Kind::Momentary => {}
+    }
+}
