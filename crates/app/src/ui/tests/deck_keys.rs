@@ -452,9 +452,11 @@ fn the_robot_chooses_the_deck_tab_unless_not_followed() {
     let mut choice = DeckChoice::of(&app.layout);
     choice.follow_robot = Some(false);
     choice.write_to(&mut app.layout);
+    // Wait for the dashboard to have read the robot's write (on the server
+    // the answer can replace it before a check would see it).
     from_robot.set("Pit deck".into());
-    run_until(&ctx, &mut app, &robot, |_| {
-        chosen_on_server(&seen).as_deref() == Some("Pit deck")
+    run_until(&ctx, &mut app, &robot, |app| {
+        app.deck_out.select.seen == Some(nt4::Value::String("Pit deck".into()))
     });
     run_until(&ctx, &mut app, &robot, |_| {
         chosen_on_server(&seen).as_deref() == Some("Driver deck")

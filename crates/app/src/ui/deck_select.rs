@@ -19,7 +19,7 @@ pub(super) struct Selection {
     /// only when the choice or the topic changes, or after reconnecting.
     published: Option<(String, String)>,
     /// The topic's value when last looked at, to notice the robot's writes.
-    seen: Option<Value>,
+    pub(super) seen: Option<Value>,
     /// A value the robot wrote that matches no Deck tab, for the warning.
     pub(super) unknown: Option<String>,
 }

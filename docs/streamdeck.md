@@ -117,6 +117,10 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   - Drawn by the deck code from the icon (`media/icon/`), not from a layout, so it needs no
     widgets. Sized for each model's key grid.
   - Short (about a second) and never in the way: a press, or the Deck tab being ready, ends it.
+- **B7** To do (asked for 2026-12-14): **which tab is on the deck, at a glance**. Deck tabs get a
+  small Stream Deck icon in the tab bar, green on the one the deck is showing (A3's choice) and
+  plain on the others, so the driver sees which tab is on the keys without opening the `Deck:`
+  dropdown. No icon on normal tabs. Its hover text says "On the Stream Deck" or "A Deck tab".
 
 ### C. Press actions
 
@@ -451,7 +455,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 ## Phases
 
 1. **Spike** (above).
-2. **v1:** A1–A6, B1–B5, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
+2. **v1:** A1–A6, B1–B5, B7, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
    robot-side code for A4).
 3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the splash (B6), blink (D3), rules for
    background and tint on all widgets (D4).
