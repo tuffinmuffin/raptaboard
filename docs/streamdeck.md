@@ -133,6 +133,20 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   - Check whether nt4-rs keeps unsent writes across a reconnect. If it does, clear them when the
     connection drops.
 - **C6** Later: a separate long-press action (held > 500 ms).
+- **C7** Later (asked for 2026-12-13; enums are a common thing to control): **enum widgets as
+  outputs on keys.**
+  - **Cycle its values:** Enum Toggle and Enum Dropdown keys get a press action that steps through
+    the enum's own names, from wherever the widget gets them (`enum_source`: its list, a string[]
+    topic, or a chooser's options). It follows the robot's list as it changes, with no values
+    copied into the action. A "Fill from the enum" button can also copy them into a plain Cycle,
+    to be trimmed or reordered.
+  - **Picking among several values**, beyond one key stepping forward. Ideas to try on the deck:
+    - long-press (C6) steps backward;
+    - a widget covering several keys gives each key one value to pick directly, lit when it's
+      the current one (Radio, C2, made from the enum's names);
+    - the key shows the next value small under the current one, so a press is predictable.
+  - Enum Toggle is the first widget to get a default press action this way, as Toggle Button and
+    Toggle Switch toggle by default.
 
 ### D. Colored borders (conditional style)
 
@@ -391,7 +405,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 1. **Spike** (above).
 2. **v1:** A1–A6, B1–B5, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
    robot-side code for A4).
-3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), blink (D3), rules for
+3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), blink (D3), rules for
    background and tint on all widgets (D4).
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
 
