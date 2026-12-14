@@ -90,6 +90,15 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   30 frames a second (to be checked by measurement, see "Spike"). Static keys cost nothing.
 - **B4** A key whose topic hasn't been published shows the widget's own "no data" state, the same
   as on a normal tab.
+- **B5** **Title placement** (asked for 2026-12-13, after seeing one-key widgets on a real deck): a
+  common widget setting, so normal tabs get it too, for where the card's title goes.
+  - **Top bar:** the default, as now.
+  - **Inside, top** or **inside, bottom:** small text over the widget's body, which then gets the
+    whole card.
+  - **Hidden:** no title at all, for a key whose picture says what it is.
+  - It's saved as a widget setting (a key in spec.md's table), and Elastic ignores it.
+  - Checked on the deck at 72 px with the sample layout's one-key widgets (3D Pose, Gyro, Battery,
+    Enum Toggle).
 
 ### C. Press actions
 
@@ -374,7 +383,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 ## Phases
 
 1. **Spike** (above).
-2. **v1:** A1–A6, B1–B4, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
+2. **v1:** A1–A6, B1–B5, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
    robot-side code for A4).
 3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), blink (D3), rules for
    background and tint on all widgets (D4).
