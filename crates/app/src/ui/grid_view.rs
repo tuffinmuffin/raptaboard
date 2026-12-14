@@ -380,14 +380,16 @@ impl DashboardApp {
             requests.writes = writes;
             // Over every item, groups' widgets too.
             self.draw_outlines(&top, ui.visuals(), view);
+            // Parked widgets dimmed on the same layer: above the grid, below
+            // dialogs (the drag preview's layer is in front of dialogs).
+            if let Some(deck) = deck {
+                self.mark_off_deck(ui, &top, view, deck);
+            }
             // Over everything on the grid, groups' layers too.
             let top = painter.clone().with_layer_id(egui::LayerId::new(
                 egui::Order::Foreground,
                 egui::Id::unique("grid_drag_preview"),
             ));
-            if let Some(deck) = deck {
-                self.mark_off_deck(ui, &top, view, deck);
-            }
             self.drag_preview(&top, ui.visuals(), view, &value_of);
             self.child_drag_preview(ui, &top, view, &value_of, &mut requests);
         }
