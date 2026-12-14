@@ -110,6 +110,13 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     the same `show`. A widget that wants a different picture on a key gets an optional
     `WidgetType` hook (drawing for a key, the normal `show` by default), added with the first widget
     that needs it (B2's key widgets, C7's enums).
+- **B6** Later (asked for 2026-12-13): a **splash on the deck**. raptaboard's logo, or a short
+  animation across all the keys, shown when the deck is found, before the Deck tab is drawn on it
+  (while the window starts, the layout loads and the first values arrive). It can also be picked
+  as the deck's tab (A3's choice), to show it at any time.
+  - Drawn by the deck code from the icon (`media/icon/`), not from a layout, so it needs no
+    widgets. Sized for each model's key grid.
+  - Short (about a second) and never in the way: a press, or the Deck tab being ready, ends it.
 
 ### C. Press actions
 
@@ -418,7 +425,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 1. **Spike** (above).
 2. **v1:** A1–A6, B1–B5, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
    robot-side code for A4).
-3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), blink (D3), rules for
+3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the splash (B6), blink (D3), rules for
    background and tint on all widgets (D4).
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
 
