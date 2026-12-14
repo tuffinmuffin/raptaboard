@@ -108,6 +108,8 @@ pub(super) struct Shared {
 /// note above the settings (in a group). Returns `Some(true)` for Done, `Some(false)` for
 /// Cancel or Esc, `None` while it stays open. Changes are made to `widget`
 /// as they happen; on Cancel the caller puts the original back.
+/// `preview_locked` is the "Preview locked" checkbox's value.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn widget_window(
     ctx: &egui::Context,
     heading: &str,
@@ -116,6 +118,7 @@ pub(super) fn widget_window(
     field: Option<&FieldInfo>,
     topics: &[(String, String)],
     within: WidgetIn<'_>,
+    preview_locked: &mut bool,
 ) -> Option<bool> {
     let mut close = None;
     show_settings(ctx, "widget_settings", heading, |ui| {
@@ -179,6 +182,17 @@ pub(super) fn widget_window(
                 .clicked()
             {
                 widget_settings::reset_settings(widget);
+            }
+            ui.separator();
+            if ui
+                .checkbox(preview_locked, "Preview locked")
+                .on_hover_text(
+                    "Show the tab as it looks locked while this dialog is open: titles in \
+                     their chosen place, no resize handles or pins",
+                )
+                .changed()
+            {
+                ui.ctx().request_repaint();
             }
         });
     });
@@ -311,6 +325,7 @@ impl DashboardApp {
             field.as_ref(),
             &topics,
             WidgetIn::Grid { deck },
+            &mut self.preview_locked,
         );
         match close {
             Some(true) => self.editing = None,
@@ -386,6 +401,7 @@ impl DashboardApp {
                 field.as_ref(),
                 &topics,
                 WidgetIn::Layout(shared.as_ref()),
+                &mut self.preview_locked,
             ) {
                 Some(true) => self.close_child(),
                 Some(false) => {

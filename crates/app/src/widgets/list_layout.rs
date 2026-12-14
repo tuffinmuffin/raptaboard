@@ -197,7 +197,7 @@ pub fn labels(props: &Map<String, Json>) -> Labels {
             .and_then(Json::as_f64)
             .filter(|s| s.is_finite())
             .map_or(LABEL_FONT_SIZE, |s| {
-                (s as f32).clamp(props::MIN_FONT_SIZE, text_style::MAX_TITLE_SIZE)
+                (s as f32).clamp(props::MIN_FONT_SIZE, text_style::MAX_BAR_TITLE_SIZE)
             }),
     }
 }

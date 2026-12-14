@@ -102,6 +102,9 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   - Done 2026-12-13: `title_place` (`widgets/shared/card.rs`), "Title place" in every widget's settings.
     While the layout is unlocked a card keeps its top bar, so it can still be dragged by it; the
     chosen place shows once locked, and always on the keys.
+  - Titles up to 48 pt inside the card (the bar stays at most 20 pt), as 20 pt reads small on a key.
+    "Preview locked" in the settings dialog draws the grid as it looks locked while the dialog is
+    open (titles in their place, no resize handles or pins), to see a change without locking.
   - One shared setting, no per-widget code: the card draws the title, and the deck draws widgets with
     the same `show`. A widget that wants a different picture on a key gets an optional
     `WidgetType` hook (drawing for a key, the normal `show` by default), added with the first widget

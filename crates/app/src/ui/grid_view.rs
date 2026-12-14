@@ -189,13 +189,19 @@ fn reset_button(ui: &mut egui::Ui, widget: Option<&WidgetContainer>, reset: &mut
 }
 
 impl DashboardApp {
+    /// Whether the grid is drawn as locked: it is, or a settings dialog is
+    /// open with "Preview locked" on. Only the look: input follows the lock.
+    pub(super) fn looks_locked(&self) -> bool {
+        self.locked || (self.preview_locked && self.editing.is_some())
+    }
+
     /// The open tab's grid: lines, widgets, and (when unlocked) dragging to
     /// move widgets and their bottom-right corner to resize them. Drops snap
     /// to the grid and are refused if they would cover another widget.
     pub(super) fn grid(&mut self, ui: &mut egui::Ui, values: &HashMap<&str, &Value>, now: Instant) {
         self.cancel_drag_on_escape(ui.ctx());
         // Unlocked, cards keep their title bar to drag widgets by.
-        card::set_editing(ui.ctx(), !self.locked);
+        card::set_editing(ui.ctx(), !self.looks_locked());
         let tab = self.current_tab;
         let shown = ui.available_size();
         let mut offset = self.grid.scroll.get(&tab).copied().unwrap_or_default();
@@ -922,7 +928,7 @@ impl DashboardApp {
                     writes.push((Sender::Child { list: i, child: c }, value));
                 }
             }
-            if !self.locked {
+            if !self.looks_locked() {
                 let corners = on.painter().with_clip_rect(clip);
                 draw_resize_handle(&corners, &visuals, view.to_screen(&r));
             }
@@ -952,7 +958,7 @@ impl DashboardApp {
         let Some(tab) = self.tab() else { return };
         let dragging = self.grid.drag.map(|d| d.item);
         // Unlocked, a pin in the top-left corner of each pinned item.
-        if !self.locked {
+        if !self.looks_locked() {
             for (item, r) in grid::draw_order(&tab.grid_layout) {
                 if Some(item) != dragging && item.pinned(&tab.grid_layout) {
                     draw_pin(painter, visuals, view.to_screen(&r).shrink(CELL_GAP));

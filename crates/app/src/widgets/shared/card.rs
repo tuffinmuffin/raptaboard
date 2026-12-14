@@ -154,7 +154,8 @@ pub fn draw_card(
         visuals.faint_bg_color,
     );
     let style = TextStyle::read(props, text_style::TITLE);
-    let font = style.font(painter.ctx(), Family::Sans, text_style::title_size(props));
+    let size = text_style::title_size(props).min(text_style::MAX_BAR_TITLE_SIZE);
+    let font = style.font(painter.ctx(), Family::Sans, size);
     style.text(
         &painter.with_clip_rect(title_rect.intersect(painter.clip_rect())),
         title_rect.center(),

@@ -283,3 +283,28 @@ fn a_toggles_default_press_can_be_turned_off() {
     );
     assert_eq!(toggle(&props), None);
 }
+
+#[test]
+fn preview_locked_draws_the_grid_locked_while_a_dialog_is_open() {
+    use crate::ui::dialogs::Editing;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(0.0, 0.0, 1.0))]);
+    let app = harness.state_mut();
+    let original = app.layout.tabs[0].grid_layout.containers[0].clone();
+    app.editing = Some(Editing::Widget {
+        tab: 0,
+        index: 0,
+        original,
+    });
+    settle(&mut harness);
+    assert!(!harness.state().looks_locked());
+    harness.get_by_label("Preview locked").click();
+    settle(&mut harness);
+    assert!(harness.state().looks_locked());
+    assert!(!harness.state().locked, "only the look changes");
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+    // Closed, the grid is drawn unlocked again; the choice is kept.
+    assert!(!harness.state().looks_locked());
+    assert!(harness.state().preview_locked);
+}
