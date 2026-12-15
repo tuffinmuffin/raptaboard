@@ -491,3 +491,120 @@ fn the_tab_the_deck_shows_has_a_green_mark() {
     let light = egui::Visuals::light();
     assert_ne!(on_deck_color(&light), on_deck_color(&style.visuals));
 }
+
+/// Sends the primary mouse button going down (`pressed`) or up at `pos`.
+fn mouse(harness: &mut Harness, pos: Pos2, pressed: bool) {
+    harness.hover_at(pos);
+    harness.step();
+    harness.event(Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    });
+    settle(harness);
+}
+
+/// Steps the window until the server has `want` for `/Test/enabled`.
+fn enabled_soon(harness: &mut Harness, robot: &Robot, want: bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while robot.seen_enabled.get() != Some(want) {
+        assert!(Instant::now() < deadline, "/Test/enabled never {want}");
+        settle(harness);
+    }
+}
+
+#[test]
+fn clicking_a_key_on_the_screen_presses_it_once_locked() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let mut hold = widget(
+        "Boolean Box",
+        "/Test/enabled",
+        "boolean",
+        keys(1.0, 0.0, 1.0),
+    );
+    hold.properties.insert(
+        crate::deck::action::DECK_ACTION.into(),
+        serde_json::json!({"kind": "momentary"}),
+    );
+    let app = harness.state_mut();
+    app.layout.tabs[0].grid_layout.containers = vec![
+        widget(
+            "Toggle Button",
+            "/Test/enabled",
+            "boolean",
+            keys(0.0, 0.0, 1.0),
+        ),
+        hold,
+    ];
+    app.locked = true;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !connected(harness.state())
+        || harness
+            .state()
+            .nt
+            .client()
+            .and_then(|c| c.topic("/Test/enabled"))
+            .and_then(|t| t.value)
+            .is_none()
+    {
+        assert!(Instant::now() < deadline, "never connected");
+        settle(&mut harness);
+    }
+    // The momentary key: true while the mouse is down on it, false when it
+    // comes up.
+    let (toggle, momentary) = (at(&harness, 64.0, 64.0), at(&harness, 192.0, 64.0));
+    mouse(&mut harness, momentary, true);
+    enabled_soon(&mut harness, &robot, true);
+    assert_eq!(harness.state().deck_out.screen_key, Some(1));
+    mouse(&mut harness, momentary, false);
+    enabled_soon(&mut harness, &robot, false);
+    assert_eq!(harness.state().deck_out.screen_key, None);
+    // The Toggle Button's key toggles once: the widget's own click is left
+    // out, as the key's press does it.
+    click_at(
+        &mut harness,
+        toggle,
+        egui::PointerButton::Primary,
+        Modifiers::NONE,
+    );
+    enabled_soon(&mut harness, &robot, true);
+    for _ in 0..3 {
+        settle(&mut harness);
+    }
+    assert_eq!(
+        robot.seen_enabled.get(),
+        Some(true),
+        "toggled once, not twice"
+    );
+    // Unlocked, a click edits: it presses no key (a widget's own input,
+    // like the Toggle Button's, works as on other tabs).
+    harness.state_mut().locked = false;
+    settle(&mut harness);
+    mouse(&mut harness, momentary, true);
+    assert_eq!(harness.state().deck_out.screen_key, None);
+    mouse(&mut harness, momentary, false);
+    for _ in 0..3 {
+        settle(&mut harness);
+    }
+    assert_eq!(robot.seen_enabled.get(), Some(true));
+}
+
+#[test]
+fn the_keys_area_is_black_whatever_the_theme() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    harness.ctx.set_visuals(egui::Visuals::light());
+    harness.state_mut().locked = true;
+    settle(&mut harness);
+    let image = harness.render().expect("rendered");
+    let ppp = harness.ctx.pixels_per_point();
+    let pixel = |p: Pos2| *image.get_pixel((p.x * ppp) as u32, (p.y * ppp) as u32);
+    // An empty key, and the gap between two keys: black.
+    assert_eq!(pixel(at(&harness, 300.0, 64.0)).0[..3], [0, 0, 0]);
+    assert_eq!(pixel(at(&harness, 256.0, 64.0)).0[..3], [0, 0, 0]);
+    // The parking area keeps the light theme's background.
+    let parked = pixel(at(&harness, 5.0 * 128.0 + 64.0, 64.0)).0;
+    assert!(parked[0] > 128, "{parked:?}");
+}
