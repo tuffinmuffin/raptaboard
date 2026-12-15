@@ -82,7 +82,11 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
 
 - **B1** Any widget can sit on a Deck tab: built in or from a plugin. Section "Rendering" covers how.
 - **B2** New widgets made for keys (72–96 px), usable on normal tabs too:
-  - **Key Label:** fixed text, optional icon.
+  - **Key Label:** fixed text, optional icon, bound to no topic (none to pick, never "no data").
+    Asked for 2026-12-14, for Radio keys' faces: "Low", "Mid", "High" are all an arm level key
+    needs. A Text Display shows the topic's value, the same number on every key of the group, and
+    an Enum widget's name changes as the value moves, so neither labels a choice. Useful on normal
+    tabs too, as a heading or note. The Radio wizard (C8) makes its keys with it.
   - **Key Value:** title plus a large value with a format (decimals, unit, a map from value to text).
   - **Icon by value:** maps a value (boolean, enum string, number range) to an icon and a tint.
   - **State light:** a filled key whose color follows rules (D1).
@@ -176,6 +180,16 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     - the key shows the next value small under the current one, so a press is predictable.
   - Enum Toggle is the first widget to get a default press action this way, as Toggle Button and
     Toggle Switch toggle by default.
+- **C8** Later (asked for 2026-12-14, after building one by hand): a **Radio wizard**. Making a
+  Radio group now means one widget per key, each set up the same way in its settings with only the
+  value and title changed: hard to get right. The wizard asks once for:
+  - the topic (picked from the tree or typed) and its type, if raptaboard is to publish it;
+  - the choices, each a value and its label (typed, or filled from an enum's names or a chooser's
+    options);
+  - where the keys go: a row or column from the key clicked, on free keys.
+  It then makes one Key Label (B2) per choice, each with its Radio action. Started from a Deck
+  tab's right-click menu on a key ("New radio group…") or from the tree's menu on a topic. Editing
+  the group again (adding a choice, renaming one) could open the wizard on the keys it made.
 
 ### D. Colored borders (conditional style)
 
@@ -481,7 +495,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 1. **Spike** (above).
 2. **v1:** A1–A6, B1–B5, B7, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
    robot-side code for A4).
-3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the splash (B6), blink (D3), rules for
+3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the Radio wizard (C8), the splash (B6), blink (D3), rules for
    background and tint on all widgets (D4).
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
 
