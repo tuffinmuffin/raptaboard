@@ -454,6 +454,14 @@ impl DashboardApp {
         }
 
         self.apply(ui, view, requests);
+        // A switch-tab key clicked on the screen opens its tab, now the
+        // grid's work on this one is done.
+        if let Some(tab) = self.deck_out.open_after.take() {
+            // Its key isn't held on the new tab (a switch key writes nothing
+            // when let go).
+            self.deck_out.screen_key = None;
+            self.run_tab_action(crate::tabs::TabAction::Select(tab));
+        }
     }
 
     /// The widget (or List Layout child) under `pos` on screen, if any.

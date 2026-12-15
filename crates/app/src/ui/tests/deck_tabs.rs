@@ -608,3 +608,37 @@ fn the_keys_area_is_black_whatever_the_theme() {
     let parked = pixel(at(&harness, 5.0 * 128.0 + 64.0, 64.0)).0;
     assert!(parked[0] > 128, "{parked:?}");
 }
+
+#[test]
+fn a_switch_tab_key_clicked_on_the_screen_opens_its_tab_there_too() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let mut key = widget(
+        "Text Display",
+        "/Test/number",
+        "double",
+        keys(2.0, 0.0, 1.0),
+    );
+    key.properties.insert(
+        crate::deck::action::DECK_ACTION.into(),
+        serde_json::json!({"kind": "switch_tab", "tab": "Pit deck"}),
+    );
+    let app = harness.state_mut();
+    app.layout.tabs[0].grid_layout.containers = vec![key];
+    app.layout.tabs.push(Tab::new("Main"));
+    app.layout.tabs.push(Tab::new_deck("Pit deck", "mini"));
+    app.locked = true;
+    settle(&mut harness);
+    // No robot needed: switching tabs writes nothing.
+    let switch = at(&harness, 2.0 * 128.0 + 64.0, 64.0);
+    click_at(
+        &mut harness,
+        switch,
+        egui::PointerButton::Primary,
+        Modifiers::NONE,
+    );
+    let app = harness.state();
+    assert_eq!(app.current_tab, 2, "the window shows it");
+    assert_eq!(app.deck_tab(), Some(2), "and so does the deck");
+    assert_eq!(app.deck_out.screen_key, None);
+}

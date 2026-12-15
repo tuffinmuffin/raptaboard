@@ -79,6 +79,8 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     (a held key is shaded), with or without a deck plugged in, on whichever Deck tab is open. The
     widgets' own input is left out there (a Toggle Button's click would toggle twice). Unlocked,
     clicks edit as on other tabs.
+  - A "Switch deck tab" key clicked on the screen opens its Deck tab in the window too (and on the
+    deck, as a press there does), so the screen behaves as the deck does (asked for 2026-12-14).
 - **A7** Later (out of scope): several physical decks, each pointed at a Deck tab by serial number,
   with one dropdown per deck.
 

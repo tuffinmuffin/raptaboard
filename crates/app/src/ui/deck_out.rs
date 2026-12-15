@@ -128,6 +128,9 @@ pub(super) struct DeckOut {
     /// The key held down on the screen's Deck tab (A6), let go when the
     /// mouse button comes up anywhere.
     pub(super) screen_key: Option<u8>,
+    /// The tab the window opens once the frame's grid is done: a switch-tab
+    /// key clicked on the screen opens its Deck tab there too.
+    pub(super) open_after: Option<usize>,
     /// The Deck tab choice's topic: what was published and seen on it.
     pub(super) select: super::deck_select::Selection,
     /// While a deck is connected, the longest wait between two looks at
@@ -317,6 +320,13 @@ impl DashboardApp {
                 if let Some(name) = action.switches_to() {
                     let name = name.to_owned();
                     self.select_deck_tab_named(&name);
+                    // Clicked on the screen, the window follows, as the deck
+                    // does for a key pressed there.
+                    if source == KeySource::Screen {
+                        self.deck_out.open_after = crate::deck::choice::deck_tabs(&self.layout)
+                            .into_iter()
+                            .find(|&i| self.layout.tabs[i].name == name);
+                    }
                     return;
                 }
                 if !connected {
