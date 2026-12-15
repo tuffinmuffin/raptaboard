@@ -740,9 +740,11 @@ raptaboard is meant to rest in, apart from feature requests.
      Ctrl+click (Cmd on macOS) to add or remove, Shift+click for a range. Picked rows are shaded;
      widgets showing them get an amber outline (list rows too), and other tabs with one get a ●.
      The other way round: clicking a widget (or a list child) opens the tree to its topic,
-     field or chooser table, scrolls to it and picks it, locked or not and wherever on the widget
+     field or chooser table, scrolls to it and picks it, wherever on the widget, while unlocked
      (a toggle or chooser button still does its own thing too; such a click says nothing if the
-     topic isn't in the tree, so a failed send's message stays).
+     topic isn't in the tree, so a failed send's message stays). Locked (driving), a click only
+     does what the widget does and the tree stays put (decided 2026-12-14; until then it found the
+     topic locked too).
      Right-click → "Add to grid" (or "Add N to grid") puts them in the free spots nearest the top
      left, "Add as ▸" makes them as any widget type that can show them all (the default first: a
      Pose2d as a Struct, Field or 3D Pose, a number as a Text Display, Graph, Radial Gauge, ...; set up

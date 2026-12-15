@@ -431,10 +431,13 @@ impl DashboardApp {
             egui::Id::unique("grid_drag_preview"),
         ));
         self.tree_drop(ui, &top, view, &mut requests);
-        // Any click on a widget finds it in the tree, locked or not, and
-        // whatever the widget does with the click (a toggle, a chooser's
-        // button). Clicks in a popup or dialog over the grid don't count.
-        if requests.find_in_tree.is_none()
+        // Unlocked, any click on a widget finds it in the tree, whatever the
+        // widget does with the click (a toggle, a chooser's button). Locked
+        // (driving), a click only does what the widget does and the tree
+        // stays put (decided 2026-12-14). Clicks in a popup or dialog over
+        // the grid don't count.
+        if !self.locked
+            && requests.find_in_tree.is_none()
             && let Some(pos) = ui
                 .input(|i| i.pointer.primary_clicked())
                 .then(|| {
