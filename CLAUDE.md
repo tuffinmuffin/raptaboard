@@ -382,14 +382,14 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   Layout children. Its Groups tab has two Groups (the book's Group pictures): "Drive panel" (6 by 5
   tab cells, 4 rows: 5 columns that fill it exactly; keep that fit if editing) and "Module CAN (no grid lines)". Its Deck tabs, before Overview, are for trying
   the Stream Deck by hand (`docs/streamdeck.md`): "Deck: driver" (MK.2, mostly one-key widgets: the toggle (a press toggles it)
-  and its echo, "Hold: toggle" (momentary on the same topic), enum toggles, "Setpoint 0/50/100" (a cycle), "→ XL" (switches the deck's tab), a 3D Pose
+  and its echo, "Hold: toggle" (momentary on the same topic), enum toggles, "Setpoint 0/50/100" (a cycle), "→ Radio" (bottom right, switches the deck's tab), a 3D Pose
   on `Fleet[0]` and a Gyro, battery, match time, "Never published" for a key with no data, and two widgets parked
   past the keys), "Deck: XL
   gauges" (XL: widgets covering several keys, a graph, a mechanism and a gyro, and
   "Setpoint +10", a step), "Deck: mini" (Mini: "→ Driver", one widget
-  parked and one past even the parking area, as a model change leaves it) and "Deck: radio" (Neo: Radio keys
-  Low/Mid/High on `/DashTest/ArmLevel`, and "Sine = 0 (misses)", a press the sim overwrites, for the missed-press
-  outline); keep them when editing. Its last tab, Overview, is the
+  parked and one past even the parking area, as a model change leaves it) and "Deck: radio" (MK.2: Radio keys
+  Low/Mid/High on `/DashTest/ArmLevel`, "Rejected Write Key", a press the sim overwrites, for the missed-press
+  outline, and "→ Driver" on the same key as "→ Radio", so it flips between the two); keep them when editing. Its last tab, Overview, is the
   README's and the book introduction's picture (`tabs/overview.png`, taken with the sim in teleop): the Field, a
   Group, a Graph, an X/Y Graph and FMSInfo; keep it last, so the widget pictures still come from the other tabs.
 - `wit/dashboard.wit`: plugin ABI (0.3: widgets and tab plugins, shapes including `pixels`, regions, input,

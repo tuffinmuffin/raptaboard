@@ -1869,7 +1869,7 @@
           },
           {
             "title": "Never published",
-            "x": 512.0,
+            "x": 128.0,
             "y": 256.0,
             "width": 128.0,
             "height": 128.0,
@@ -1931,8 +1931,8 @@
           },
           {
             "title": "Gyro",
-            "x": 128.0,
-            "y": 256.0,
+            "x": 256.0,
+            "y": 0.0,
             "width": 128.0,
             "height": 128.0,
             "type": "Gyro",
@@ -1942,9 +1942,9 @@
             }
           },
           {
-            "title": "→ XL",
-            "x": 256.0,
-            "y": 0.0,
+            "title": "→ Radio",
+            "x": 512.0,
+            "y": 256.0,
             "width": 128.0,
             "height": 128.0,
             "type": "Text Display",
@@ -1956,7 +1956,7 @@
               "title_font_size": 30.0,
               "deck_action": {
                 "kind": "switch_tab",
-                "tab": "Deck: XL gauges"
+                "tab": "Deck: radio"
               }
             }
           }
@@ -2258,9 +2258,6 @@
     },
     {
       "name": "Deck: radio",
-      "deck": {
-        "model": "neo"
-      },
       "grid_layout": {
         "layouts": [],
         "containers": [
@@ -2270,7 +2267,7 @@
             "y": 0.0,
             "width": 128.0,
             "height": 128.0,
-            "type": "Text Display",
+            "type": "Enum Toggle",
             "properties": {
               "topic": "/DashTest/ArmLevel",
               "period": 0.06,
@@ -2280,7 +2277,13 @@
               "deck_action": {
                 "kind": "radio",
                 "value": 0
-              }
+              },
+              "enum_source": "list",
+              "enum_values": [
+                "Low",
+                "Mid",
+                "High"
+              ]
             }
           },
           {
@@ -2340,7 +2343,7 @@
             }
           },
           {
-            "title": "Sine = 0 (misses)",
+            "title": "Rejected Write Key",
             "x": 0.0,
             "y": 128.0,
             "width": 128.0,
@@ -2359,8 +2362,8 @@
           },
           {
             "title": "→ Driver",
-            "x": 128.0,
-            "y": 128.0,
+            "x": 512.0,
+            "y": 256.0,
             "width": 128.0,
             "height": 128.0,
             "type": "Text Display",
@@ -2377,6 +2380,9 @@
             }
           }
         ]
+      },
+      "deck": {
+        "model": "mk2"
       }
     },
     {
@@ -2621,5 +2627,8 @@
       "disabled": "none"
     },
     "flash": true
+  },
+  "stream_deck": {
+    "active_tab": "Deck: driver"
   }
 }

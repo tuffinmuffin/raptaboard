@@ -461,7 +461,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - "Switch deck tab" keys (`{"kind": "switch_tab", "tab": "…"}`, picked from the layout's Deck
     tabs in the key's settings) work with no robot too, unlike other presses: they change nothing on
     the robot.
-  - Sample layout: "→ XL" on "Deck: driver" and "→ Driver" on "Deck: mini".
+  - Sample layout: "→ Driver" on "Deck: mini" (and, from 2d, "→ Radio" and "→ Driver" on the same
+    key of "Deck: driver" and "Deck: radio", so it flips between them).
   - Robot code (for the book): Java `NetworkTableInstance.getDefault().getStringTopic("/raptaboard/Deck/SelectedTab").publish().set("Deck: XL gauges");`,
     Python `ntcore.NetworkTableInstance.getDefault().getStringTopic("/raptaboard/Deck/SelectedTab").publish().set("Deck: XL gauges")`.
     Keep the publisher, rather than publishing again each time.
@@ -479,8 +480,10 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   subscribed for it, so lit keys show with no deck), and the tab bar (`panels.rs`
   `deck_tab_label`).
   - A Radio group is simply the keys writing to the same topic: no group setting.
-  - Sample layout: "Deck: radio" (a Neo): Low, Mid and High on `/DashTest/ArmLevel`, its Enum
-    Toggle, "Sine = 0 (misses)" (a Set the sim overwrites at once: the outline), and "→ Driver".
+  - Sample layout (arranged by the user to match their MK.2): "Deck: radio": Low, Mid and High on
+    `/DashTest/ArmLevel` (Low an Enum Toggle, the others Text Displays), its Enum Toggle, "Rejected
+    Write Key" (a Set of 0 the sim overwrites at once: the outline), and "→ Driver" at the bottom
+    right, the key "→ Radio" is on in "Deck: driver".
   - Tests: `deck::action` (Radio), `deck::keys` (lit and outlined pixels), `ui/deck_out.rs`
     (`missed_writes`), `ui/tests/deck_keys.rs` (Radio keys lit on the pretend deck, a press robot
     code puts back outlined then cleared, checks dropped with the connection) and
