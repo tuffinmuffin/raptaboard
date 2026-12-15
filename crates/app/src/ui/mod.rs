@@ -289,9 +289,22 @@ impl DashboardApp {
         }
     }
 
-    /// Whether the layout has changed since it was opened or saved.
+    /// Whether the layout has changed since it was opened or saved. Which
+    /// tab the Stream Deck shows doesn't count: robot code and keys change it
+    /// while driving. It's still written when the file is saved, so the deck
+    /// starts on it next time.
     fn unsaved(&self) -> bool {
-        self.layout != self.file.saved
+        if self.layout == self.file.saved {
+            return false;
+        }
+        let without_deck_tab = |layout: &ElasticLayout| {
+            let mut layout = layout.clone();
+            let mut choice = crate::deck::choice::DeckChoice::of(&layout);
+            choice.active_tab = None;
+            choice.write_to(&mut layout);
+            layout
+        };
+        without_deck_tab(&self.layout) != without_deck_tab(&self.file.saved)
     }
 
     /// Show a layout just read from `path`.

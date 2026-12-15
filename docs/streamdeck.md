@@ -455,6 +455,9 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   the topic, ⚙ Settings → Stream Deck → "Deck tab topic").
   - The active Deck tab is kept by name; a renamed one stays active, a removed one falls back to
     the first Deck tab.
+  - Changing it isn't an unsaved change (no orange dot, no "Save changes?" on closing): robot code
+    and keys change it while driving. It's written whenever the file is saved, so the deck starts
+    on it next time (fixed 2026-12-14; `DashboardApp::unsaved`).
   - Its name is published on the topic (a string, `/raptaboard/Deck/SelectedTab` by default) once
     connected and whenever it changes. A robot's write of a name or a number (Deck tabs counted
     from 0; text that's a whole number and no tab's name counts too) chooses the tab while "Follow

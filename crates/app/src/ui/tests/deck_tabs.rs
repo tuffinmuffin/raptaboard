@@ -628,6 +628,7 @@ fn a_switch_tab_key_clicked_on_the_screen_opens_its_tab_there_too() {
     app.layout.tabs.push(Tab::new("Main"));
     app.layout.tabs.push(Tab::new_deck("Pit deck", "mini"));
     app.locked = true;
+    app.file.saved = app.layout.clone();
     settle(&mut harness);
     // No robot needed: switching tabs writes nothing.
     let switch = at(&harness, 2.0 * 128.0 + 64.0, 64.0);
@@ -641,4 +642,12 @@ fn a_switch_tab_key_clicked_on_the_screen_opens_its_tab_there_too() {
     assert_eq!(app.current_tab, 2, "the window shows it");
     assert_eq!(app.deck_tab(), Some(2), "and so does the deck");
     assert_eq!(app.deck_out.screen_key, None);
+    // The deck's tab isn't an unsaved change (robot code and keys change it
+    // while driving); the deck's other settings are.
+    assert!(!app.unsaved());
+    let app = harness.state_mut();
+    let mut choice = crate::deck::choice::DeckChoice::of(&app.layout);
+    choice.follow_robot = Some(false);
+    choice.write_to(&mut app.layout);
+    assert!(app.unsaved());
 }
