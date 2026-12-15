@@ -441,3 +441,53 @@ fn an_unknown_robot_choice_shows_a_warning() {
     settle(&mut harness);
     assert!(harness.query_by_label("⚠").is_some());
 }
+
+#[test]
+fn a_radio_keys_settings_take_its_value() {
+    use crate::deck::action::{KeyAction, Kind};
+    use crate::ui::dialogs::Editing;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/level", keys(0.0, 0.0, 1.0))]);
+    let app = harness.state_mut();
+    let original = app.layout.tabs[0].grid_layout.containers[0].clone();
+    app.editing = Some(Editing::Widget {
+        tab: 0,
+        index: 0,
+        original,
+    });
+    settle(&mut harness);
+    harness.get_by_label("Key press").click();
+    settle(&mut harness);
+    harness.get_by_label("Radio (one of a group)").click();
+    settle(&mut harness);
+    harness.get_by_label("Value to write").click();
+    settle(&mut harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_label("Value to write").type_text("3");
+    settle(&mut harness);
+    let w = &harness.state().layout.tabs[0].grid_layout.containers[0];
+    assert_eq!(
+        KeyAction::of(w).unwrap().kind,
+        Kind::Radio(nt4::Value::Double(3.0))
+    );
+}
+
+#[test]
+fn the_tab_the_deck_shows_has_a_green_mark() {
+    use crate::ui::panels::{deck_tab_label, on_deck_color};
+    let style = egui::Style::default();
+    let shown = deck_tab_label(&style, "Driver deck", true);
+    let other = deck_tab_label(&style, "Pit deck", false);
+    assert_eq!(shown.text, format!("{DECK_MARK} Driver deck"));
+    assert_eq!(
+        shown.sections[0].format.color,
+        on_deck_color(&style.visuals)
+    );
+    assert_ne!(
+        other.sections[0].format.color,
+        on_deck_color(&style.visuals)
+    );
+    // Darker green on a light theme, to read on white.
+    let light = egui::Visuals::light();
+    assert_ne!(on_deck_color(&light), on_deck_color(&style.visuals));
+}

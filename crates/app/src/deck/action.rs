@@ -49,11 +49,23 @@ pub enum Kind {
     /// Show the Deck tab with this name on the deck (C2): writes nothing
     /// itself, but the choice is published on the A4 topic.
     SwitchTab(String),
+    /// One of a group of keys sharing a topic (C2), each writing its own
+    /// value: the key is lit while the topic holds this value
+    /// ([`KeyAction::lit`]). For picking one of several, like a target.
+    Radio(Value),
 }
 
 impl Kind {
     /// The names kinds are saved as, in the settings dialog's order.
-    pub const NAMES: [&str; 6] = ["toggle", "set", "cycle", "step", "momentary", "switch_tab"];
+    pub const NAMES: [&str; 7] = [
+        "toggle",
+        "set",
+        "cycle",
+        "step",
+        "momentary",
+        "radio",
+        "switch_tab",
+    ];
 
     /// The name this kind is saved as.
     pub fn name(&self) -> &'static str {
@@ -64,6 +76,7 @@ impl Kind {
             Kind::Step { .. } => "step",
             Kind::Momentary => "momentary",
             Kind::SwitchTab(_) => "switch_tab",
+            Kind::Radio(_) => "radio",
         }
     }
 
@@ -83,6 +96,7 @@ impl Kind {
             },
             "momentary" => Kind::Momentary,
             "switch_tab" => Kind::SwitchTab(String::new()),
+            "radio" => Kind::Radio(Value::Double(1.0)),
             _ => return None,
         })
     }
@@ -170,6 +184,7 @@ impl KeyAction {
             },
             "momentary" => Kind::Momentary,
             "switch_tab" => Kind::SwitchTab(text("tab").unwrap_or_default()),
+            "radio" => Kind::Radio(value_of(o.get("value")?)?),
             _ => return None,
         };
         Some(KeyAction {
@@ -184,7 +199,7 @@ impl KeyAction {
         let mut o = Map::new();
         o.insert("kind".into(), self.kind.name().into());
         match &self.kind {
-            Kind::Set(v) => {
+            Kind::Set(v) | Kind::Radio(v) => {
                 o.insert("value".into(), json_of(v));
             }
             Kind::Cycle { values, ping_pong } => {
@@ -269,7 +284,7 @@ impl KeyAction {
                 current,
                 Some(Value::Boolean(true))
             ))),
-            Kind::Set(v) => Some(v.clone()),
+            Kind::Set(v) | Kind::Radio(v) => Some(v.clone()),
             Kind::Momentary => Some(Value::Boolean(true)),
             Kind::SwitchTab(_) => None,
             Kind::Step { by, min, max } => {
@@ -299,6 +314,24 @@ impl KeyAction {
                 };
                 values.get(next).cloned()
             }
+        }
+    }
+
+    /// Whether the key is lit: a [`Kind::Radio`] key whose topic holds its
+    /// value now (`current`). Other kinds never are.
+    ///
+    /// ```
+    /// use nt4::Value;
+    /// use raptaboard::deck::action::KeyAction;
+    /// let json = serde_json::json!({"kind": "radio", "topic": "/Scoring/Level", "value": 3});
+    /// let level_3 = KeyAction::from_json(&json).unwrap();
+    /// assert!(level_3.lit(Some(&Value::Int(3))));
+    /// assert!(!level_3.lit(Some(&Value::Int(2))));
+    /// ```
+    pub fn lit(&self, current: Option<&Value>) -> bool {
+        match (&self.kind, current) {
+            (Kind::Radio(v), Some(c)) => same(v, c),
+            _ => false,
         }
     }
 
@@ -340,7 +373,14 @@ fn number(value: &Value) -> Option<f64> {
 
 /// Whether a list's value and the topic's are the same: numbers of any
 /// type within 1e-9 of each other relatively (C2), else equal.
-fn same(listed: &Value, current: &Value) -> bool {
+///
+/// ```
+/// use nt4::Value;
+/// use raptaboard::deck::action::same;
+/// assert!(same(&Value::Double(3.0), &Value::Int(3)));
+/// assert!(!same(&Value::Boolean(true), &Value::Boolean(false)));
+/// ```
+pub fn same(listed: &Value, current: &Value) -> bool {
     match (number(listed), number(current)) {
         (Some(a), Some(b)) => (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0),
         _ => listed == current,
@@ -536,6 +576,23 @@ mod tests {
     }
 
     #[test]
+    fn a_radio_key_writes_its_value_and_is_lit_while_the_topic_holds_it() {
+        let a = action(Kind::Radio(Value::Double(2.0)));
+        assert_eq!(
+            a.press(Some(&Value::Double(1.0)), &mut false),
+            Some(Value::Double(2.0))
+        );
+        assert_eq!(a.release(), None);
+        assert!(a.lit(Some(&Value::Int(2))));
+        assert!(!a.lit(Some(&Value::Double(1.0))));
+        assert!(!a.lit(None));
+        // Text values too, and other kinds never light.
+        let named = action(Kind::Radio(Value::String("Amp".into())));
+        assert!(named.lit(Some(&Value::String("Amp".into()))));
+        assert!(!action(Kind::Set(Value::Double(2.0))).lit(Some(&Value::Double(2.0))));
+    }
+
+    #[test]
     fn bad_saved_actions_are_none() {
         for bad in [
             json!("toggle"),
@@ -544,6 +601,7 @@ mod tests {
             json!({"kind": "set", "value": [1]}),
             json!({"kind": "cycle", "values": []}),
             json!({"kind": "cycle"}),
+            json!({"kind": "radio"}),
         ] {
             assert_eq!(KeyAction::from_json(&bad), None, "{bad}");
         }

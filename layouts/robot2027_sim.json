@@ -1869,7 +1869,7 @@
           },
           {
             "title": "Never published",
-            "x": 512.0,
+            "x": 128.0,
             "y": 256.0,
             "width": 128.0,
             "height": 128.0,
@@ -1931,8 +1931,8 @@
           },
           {
             "title": "Gyro",
-            "x": 128.0,
-            "y": 256.0,
+            "x": 256.0,
+            "y": 0.0,
             "width": 128.0,
             "height": 128.0,
             "type": "Gyro",
@@ -1942,9 +1942,9 @@
             }
           },
           {
-            "title": "→ XL",
-            "x": 256.0,
-            "y": 0.0,
+            "title": "→ Radio",
+            "x": 512.0,
+            "y": 256.0,
             "width": 128.0,
             "height": 128.0,
             "type": "Text Display",
@@ -1956,7 +1956,7 @@
               "title_font_size": 30.0,
               "deck_action": {
                 "kind": "switch_tab",
-                "tab": "Deck: XL gauges"
+                "tab": "Deck: radio"
               }
             }
           }
@@ -2257,6 +2257,135 @@
       }
     },
     {
+      "name": "Deck: radio",
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Low",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Enum Toggle",
+            "properties": {
+              "topic": "/DashTest/ArmLevel",
+              "period": 0.06,
+              "data_type": "int",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "radio",
+                "value": 0
+              },
+              "enum_source": "list",
+              "enum_values": [
+                "Low",
+                "Mid",
+                "High"
+              ]
+            }
+          },
+          {
+            "title": "Mid",
+            "x": 128.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/ArmLevel",
+              "period": 0.06,
+              "data_type": "int",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "radio",
+                "value": 1
+              }
+            }
+          },
+          {
+            "title": "High",
+            "x": 256.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/ArmLevel",
+              "period": 0.06,
+              "data_type": "int",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "radio",
+                "value": 2
+              }
+            }
+          },
+          {
+            "title": "Arm level",
+            "x": 384.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Enum Toggle",
+            "properties": {
+              "topic": "/DashTest/ArmLevel",
+              "period": 0.06,
+              "data_type": "int",
+              "enum_values": [
+                "Low",
+                "Mid",
+                "High"
+              ]
+            }
+          },
+          {
+            "title": "Rejected Write Key",
+            "x": 0.0,
+            "y": 128.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Sine",
+              "period": 0.06,
+              "data_type": "double",
+              "deck_action": {
+                "kind": "set",
+                "value": 0,
+                "topic": "/DashTest/Sine"
+              }
+            }
+          },
+          {
+            "title": "→ Driver",
+            "x": 512.0,
+            "y": 256.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Seconds",
+              "period": 0.06,
+              "data_type": "double",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "switch_tab",
+                "tab": "Deck: driver"
+              }
+            }
+          }
+        ]
+      },
+      "deck": {
+        "model": "mk2"
+      }
+    },
+    {
       "name": "Overview",
       "grid_layout": {
         "layouts": [
@@ -2498,5 +2627,8 @@
       "disabled": "none"
     },
     "flash": true
+  },
+  "stream_deck": {
+    "active_tab": "Deck: driver"
   }
 }

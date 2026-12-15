@@ -82,7 +82,11 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
 
 - **B1** Any widget can sit on a Deck tab: built in or from a plugin. Section "Rendering" covers how.
 - **B2** New widgets made for keys (72–96 px), usable on normal tabs too:
-  - **Key Label:** fixed text, optional icon.
+  - **Key Label:** fixed text, optional icon, bound to no topic (none to pick, never "no data").
+    Asked for 2026-12-14, for Radio keys' faces: "Low", "Mid", "High" are all an arm level key
+    needs. A Text Display shows the topic's value, the same number on every key of the group, and
+    an Enum widget's name changes as the value moves, so neither labels a choice. Useful on normal
+    tabs too, as a heading or note. The Radio wizard (C8) makes its keys with it.
   - **Key Value:** title plus a large value with a format (decimals, unit, a map from value to text).
   - **Icon by value:** maps a value (boolean, enum string, number range) to an icon and a tint.
   - **State light:** a filled key whose color follows rules (D1).
@@ -117,10 +121,11 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   - Drawn by the deck code from the icon (`media/icon/`), not from a layout, so it needs no
     widgets. Sized for each model's key grid.
   - Short (about a second) and never in the way: a press, or the Deck tab being ready, ends it.
-- **B7** To do (asked for 2026-12-14): **which tab is on the deck, at a glance**. Deck tabs get a
-  small Stream Deck icon in the tab bar, green on the one the deck is showing (A3's choice) and
-  plain on the others, so the driver sees which tab is on the keys without opening the `Deck:`
-  dropdown. No icon on normal tabs. Its hover text says "On the Stream Deck" or "A Deck tab".
+- **B7** (asked for 2026-12-14; done in 2d): **which tab is on the deck, at a glance**. Deck tabs'
+  mark in the tab bar (⊞) is green on the one the deck is showing (A3's choice) and plain on the
+  others, so the driver sees which tab is on the keys without opening the `Deck:` dropdown. No mark
+  on normal tabs. Its hover text adds "On the Stream Deck". Green whether or not a deck is plugged
+  in: it's the tab chosen for the deck.
 
 ### C. Press actions
 
@@ -144,6 +149,12 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   until the robot's value changes. If the written value doesn't come back within 500 ms (a robot
   that overwrites it, or a topic another client publishes), the key flashes a thin outline once so
   the operator knows the press didn't take.
+  - As built (2d): the server never sends a client's own write back, and nt4 shows it locally at
+    once, so "came back" can't be seen directly. Instead, 500 ms after the press the topic must
+    still hold what the key wrote; if robot code or another client replaced it by then, the key
+    flashes an amber outline for 0.4 s, on the deck and on screen. A later press to the same
+    topic replaces the check; a momentary key's release isn't checked (its press was); checks
+    waiting when the connection drops are dropped (C5).
 - **C5** **Dropped connection:**
   - While NT is disconnected, every key on the deck is dimmed and shows a small "no robot" mark,
     and presses are ignored and never queued.
@@ -169,6 +180,16 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     - the key shows the next value small under the current one, so a press is predictable.
   - Enum Toggle is the first widget to get a default press action this way, as Toggle Button and
     Toggle Switch toggle by default.
+- **C8** Later (asked for 2026-12-14, after building one by hand): a **Radio wizard**. Making a
+  Radio group now means one widget per key, each set up the same way in its settings with only the
+  value and title changed: hard to get right. The wizard asks once for:
+  - the topic (picked from the tree or typed) and its type, if raptaboard is to publish it;
+  - the choices, each a value and its label (typed, or filled from an enum's names or a chooser's
+    options);
+  - where the keys go: a row or column from the key clicked, on free keys.
+  It then makes one Key Label (B2) per choice, each with its Radio action. Started from a Deck
+  tab's right-click menu on a key ("New radio group…") or from the tree's menu on a topic. Editing
+  the group again (adding a choice, renaming one) could open the wizard on the keys it made.
 
 ### D. Colored borders (conditional style)
 
@@ -437,10 +458,15 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     is answered that way.
   - A robot that publishes the topic as a number gets no answer (the topic's type is the robot's);
     its writes still choose.
+  - A robot write naming the tab already shown isn't answered (nothing to say). NetworkTables
+    keeps the newest value by timestamp, each side stamping with its estimate of the server's clock,
+    so a robot write within a few milliseconds of raptaboard's answer can be dropped as older: write
+    when the choice changes, not twice in a row. (Found as a flaky test on CI, 2026-12-14.)
   - "Switch deck tab" keys (`{"kind": "switch_tab", "tab": "…"}`, picked from the layout's Deck
     tabs in the key's settings) work with no robot too, unlike other presses: they change nothing on
     the robot.
-  - Sample layout: "→ XL" on "Deck: driver" and "→ Driver" on "Deck: mini".
+  - Sample layout: "→ Driver" on "Deck: mini" (and, from 2d, "→ Radio" and "→ Driver" on the same
+    key of "Deck: driver" and "Deck: radio", so it flips between them).
   - Robot code (for the book): Java `NetworkTableInstance.getDefault().getStringTopic("/raptaboard/Deck/SelectedTab").publish().set("Deck: XL gauges");`,
     Python `ntcore.NetworkTableInstance.getDefault().getStringTopic("/raptaboard/Deck/SelectedTab").publish().set("Deck: XL gauges")`.
     Keep the publisher, rather than publishing again each time.
@@ -449,6 +475,26 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     `ui/tests/deck_tabs.rs` (the dropdown, Follow robot, renaming, the key's settings, the topic setting, the warning).
   - Coverage: `deck/choice.rs` 99%, `ui/deck_select.rs` 98%.
   - Not yet: Radio (C2), the missed-press outline (C4), A6's on-screen deck.
+- **Radio keys, missed presses and the deck's tab marked (C2's Radio, C4, B7), done 2026-12-14
+  (2d):** `deck/action.rs` (`Kind::Radio`, saved `{"kind": "radio", "value": …}`: a press writes
+  its value, `KeyAction::lit` while the topic holds it), `deck/keys.rs` (`is_lit`, `draw_lit`: a
+  green frame on the key; `draw_missed`: the amber outline, `KeyRenderer::missed`),
+  `ui/deck_out.rs` (`Written`, `missed_writes`, `check_presses`: C4 as above), the screen's Deck tab
+  drawing the same marks (`grid_view.rs` `mark_deck_keys`; the open Deck tab's action topics are
+  subscribed for it, so lit keys show with no deck), and the tab bar (`panels.rs`
+  `deck_tab_label`).
+  - A Radio group is simply the keys writing to the same topic: no group setting.
+  - Sample layout (arranged by the user to match their MK.2): "Deck: radio": Low, Mid and High on
+    `/DashTest/ArmLevel` (Low an Enum Toggle on purpose, to compare
+    with the others' Text Displays), its Enum Toggle, "Rejected
+    Write Key" (a Set of 0 the sim overwrites at once: the outline), and "→ Driver" at the bottom
+    right, the key "→ Radio" is on in "Deck: driver".
+  - Tests: `deck::action` (Radio), `deck::keys` (lit and outlined pixels), `ui/deck_out.rs`
+    (`missed_writes`), `ui/tests/deck_keys.rs` (Radio keys lit on the pretend deck, a press robot
+    code puts back outlined then cleared, checks dropped with the connection) and
+    `ui/tests/deck_tabs.rs` (the Radio setting, the green mark).
+  - Not yet: A6's on-screen deck (black keys area, clicking keys), lists' and groups' children on
+    keys.
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 
@@ -457,7 +503,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 1. **Spike** (above).
 2. **v1:** A1–A6, B1–B5, B7, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
    robot-side code for A4).
-3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the splash (B6), blink (D3), rules for
+3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the Radio wizard (C8), the splash (B6), blink (D3), rules for
    background and tint on all widgets (D4).
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
 

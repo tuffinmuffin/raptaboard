@@ -39,6 +39,41 @@ pub(super) fn status_label(ui: &mut egui::Ui, status: &ConnectionStatus, no_team
 /// Before a Deck tab's name in the tab bar.
 pub(super) const DECK_MARK: &str = "⊞";
 
+/// A Deck tab's label: [`DECK_MARK`] and `name`, the mark green
+/// ([`on_deck_color`]) if it's the tab the deck shows (B7).
+pub(super) fn deck_tab_label(
+    style: &egui::Style,
+    name: &str,
+    on_deck: bool,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let mark = egui::RichText::new(DECK_MARK);
+    let mark = if on_deck {
+        mark.color(on_deck_color(&style.visuals))
+    } else {
+        mark
+    };
+    for part in [mark, egui::RichText::new(format!(" {name}"))] {
+        part.append_to(
+            &mut job,
+            style,
+            egui::FontSelection::Default,
+            egui::Align::Center,
+        );
+    }
+    job
+}
+
+/// The color of the Deck tab mark on the tab the deck shows (B7): green,
+/// darker on a light theme.
+pub(super) fn on_deck_color(visuals: &egui::Visuals) -> egui::Color32 {
+    if visuals.dark_mode {
+        crate::deck::keys::LIT
+    } else {
+        egui::Color32::from_rgb(20, 140, 50)
+    }
+}
+
 impl DashboardApp {
     /// The robot's address from the Driver Station on this computer, once
     /// it has given one, listening to it from the first call (stopped when
@@ -268,13 +303,16 @@ impl DashboardApp {
                 } else {
                     name.clone()
                 };
-                if deck.is_some() {
-                    text = format!("{DECK_MARK} {text}");
-                }
                 // Room after the name for the alert's sign.
                 if alert.is_some() {
                     text.push_str("     ");
                 }
+                // A Deck tab's mark, green on the one the deck shows (B7).
+                let on_deck = deck.is_some() && self.deck_tab() == Some(i);
+                let label: egui::WidgetText = match deck {
+                    Some(_) => deck_tab_label(ui.style(), &text, on_deck).into(),
+                    None => text.into(),
+                };
                 let mut hint = tabs::tab_hint(ui.ctx(), i, self.locked);
                 if marked {
                     hint = format!("{hint}\nHas widgets for the topics picked in the tree");
@@ -284,9 +322,12 @@ impl DashboardApp {
                 }
                 if let Some(deck) = deck {
                     hint = format!("{hint}\nDeck tab: {}", deck.name);
+                    if on_deck {
+                        hint.push_str("\nOn the Stream Deck");
+                    }
                 }
                 let tab = ui
-                    .selectable_label(self.current_tab == i, egui::RichText::new(text))
+                    .selectable_label(self.current_tab == i, label)
                     .on_hover_text(hint);
                 rects.push(tab.rect);
                 if let Some(level) = alert {

@@ -385,6 +385,26 @@ fn chosen_on_server(seen: &nt4::Subscriber<String>) -> Option<String> {
     seen.get()
 }
 
+/// The robot writes `name` on the Deck tab topic, once the server's clock
+/// has passed the time of the value it has (the dashboard's last answer).
+/// NetworkTables drops a value older than the one it holds, and the
+/// dashboard stamps its writes with its estimate of the server's clock, a
+/// little off on a busy computer: a write right after the answer could look
+/// older and be dropped, as with a real robot writing within a few
+/// milliseconds of the dashboard.
+fn robot_writes(
+    ctx: &egui::Context,
+    app: &mut DashboardApp,
+    robot: &Robot,
+    seen: &nt4::Subscriber<String>,
+    from_robot: &nt4::Publisher<String>,
+    name: &str,
+) {
+    let last = seen.get_timestamped().map_or(0, |(_, v)| v.server_time_us);
+    run_until(ctx, app, robot, |_| robot._server.now_us() > last + 1000);
+    from_robot.set(name.into());
+}
+
 #[test]
 fn the_deck_tab_chosen_is_shown_and_published() {
     use crate::deck::choice::{DEFAULT_TOPIC, DeckChoice};
@@ -431,16 +451,16 @@ fn the_robot_chooses_the_deck_tab_unless_not_followed() {
     });
     let from_robot = robot._server.publish::<String>(DEFAULT_TOPIC);
     // By name, and by number counting only Deck tabs.
-    from_robot.set("Pit deck".into());
+    robot_writes(&ctx, &mut app, &robot, &seen, &from_robot, "Pit deck");
     run_until(&ctx, &mut app, &robot, |app| app.deck_tab() == Some(2));
-    from_robot.set("0".into());
+    robot_writes(&ctx, &mut app, &robot, &seen, &from_robot, "0");
     run_until(&ctx, &mut app, &robot, |app| app.deck_tab() == Some(1));
     run_until(&ctx, &mut app, &robot, |_| {
         chosen_on_server(&seen).as_deref() == Some("Driver deck")
     });
     // Unknown: nothing changes, a warning names it, and the topic says
     // what's shown again.
-    from_robot.set("Auto deck".into());
+    robot_writes(&ctx, &mut app, &robot, &seen, &from_robot, "Auto deck");
     run_until(&ctx, &mut app, &robot, |app| {
         app.deck_out.select.unknown.as_deref() == Some("Auto deck")
     });
@@ -454,7 +474,7 @@ fn the_robot_chooses_the_deck_tab_unless_not_followed() {
     choice.write_to(&mut app.layout);
     // Wait for the dashboard to have read the robot's write (on the server
     // the answer can replace it before a check would see it).
-    from_robot.set("Pit deck".into());
+    robot_writes(&ctx, &mut app, &robot, &seen, &from_robot, "Pit deck");
     run_until(&ctx, &mut app, &robot, |app| {
         app.deck_out.select.seen == Some(nt4::Value::String("Pit deck".into()))
     });
@@ -486,4 +506,80 @@ fn a_switch_tab_key_shows_another_deck_tab_even_with_no_robot() {
         frame(&ctx, &mut app, vec![]);
     }
     assert_eq!(app.deck_tab(), Some(2));
+}
+
+/// How many of key `key`'s pixels on the deck are `color`.
+fn key_pixels(fake: &Shared, key: usize, color: egui::Color32) -> usize {
+    let fake = fake.lock().unwrap();
+    let Some(Some(picture)) = fake.shown.get(key) else {
+        return 0;
+    };
+    picture.pixels().filter(|p| p.0 == rgb(color)).count()
+}
+
+#[test]
+fn radio_keys_light_the_one_chosen_and_a_press_that_doesnt_take_is_outlined() {
+    use crate::deck::keys::{LIT, MISSED};
+    let robot = Robot::start();
+    let level = |n: f64, value: i64| {
+        with_action(
+            widget("Text Display", "/Test/level", "int", key_rect(n)),
+            json!({"kind": "radio", "value": value}),
+        )
+    };
+    let (mut app, fake) = app_with_keys(&robot, vec![level(0.0, 1), level(1.0, 2), level(2.0, 3)]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/level");
+    // Level 0 to start: none lit.
+    assert_eq!(key_pixels(&fake, 0, LIT), 0);
+    press(&fake, Press::Down(1));
+    press(&fake, Press::Up(1));
+    run_until(&ctx, &mut app, &robot, |_| {
+        robot.seen_level.get() == Some(2) && key_pixels(&fake, 1, LIT) > 300
+    });
+    assert_eq!(key_pixels(&fake, 0, LIT), 0);
+    assert_eq!(key_pixels(&fake, 2, LIT), 0);
+    // Taken: no outline once it's checked.
+    std::thread::sleep(super::super::deck_out::CONFIRM_WITHIN);
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert!(app.deck_out.missed.is_empty());
+    // Robot code puts it back at once: the press didn't take.
+    press(&fake, Press::Down(2));
+    run_until(&ctx, &mut app, &robot, |_| {
+        robot.seen_level.get() == Some(3)
+    });
+    robot.level.set(2);
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_pixels(&fake, 2, MISSED) > 100
+    });
+    assert!(key_pixels(&fake, 1, LIT) > 300, "still level 2");
+    // The outline shows once, then goes.
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_pixels(&fake, 2, MISSED) == 0
+    });
+    assert!(app.deck_out.missed.is_empty());
+}
+
+#[test]
+fn writes_waiting_to_be_checked_are_dropped_with_the_connection() {
+    let robot = Robot::start();
+    let key = with_action(
+        widget("Text Display", "/Test/level", "int", key_rect(0.0)),
+        json!({"kind": "radio", "value": 4}),
+    );
+    let (mut app, fake) = app_with_keys(&robot, vec![key]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/level");
+    press(&fake, Press::Down(0));
+    run_until(&ctx, &mut app, &robot, |app| {
+        !app.deck_out.pending.is_empty()
+    });
+    app.address.port = 1;
+    run_until(&ctx, &mut app, &robot, |app| !connected(app));
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert!(app.deck_out.pending.is_empty());
 }

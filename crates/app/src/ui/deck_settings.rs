@@ -10,13 +10,14 @@ use crate::deck::action::{self, DECK_ACTION, KeyAction, Kind};
 use crate::widgets::shared::props;
 
 /// The choices in the "Key press" box: a saved kind's name and its label.
-const CHOICES: [(&str, &str); 7] = [
+const CHOICES: [(&str, &str); 8] = [
     ("none", "Nothing"),
     ("toggle", "Toggle"),
     ("set", "Set a value"),
     ("cycle", "Cycle through values"),
     ("step", "Step up or down"),
     ("momentary", "Momentary (true while held)"),
+    ("radio", "Radio (one of a group)"),
     ("switch_tab", "Switch deck tab"),
 ];
 
@@ -168,14 +169,21 @@ fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]
     a.nt_type = ty;
     ui.end_row();
 
+    let radio = matches!(a.kind, Kind::Radio(_));
     match &mut a.kind {
-        Kind::Set(value) => {
+        Kind::Set(value) | Kind::Radio(value) => {
             let name = ui.label("Value to write").id;
             let mut text = action::value_text(value);
+            let hint = if radio {
+                "true, false, a number or text. Keys writing to the same topic are a group: \
+                 the key is lit while the topic holds its value"
+            } else {
+                "true, false, a number or text"
+            };
             if ui
                 .add(egui::TextEdit::singleline(&mut text).desired_width(200.0))
                 .labelled_by(name)
-                .on_hover_text("true, false, a number or text")
+                .on_hover_text(hint)
                 .changed()
             {
                 *value = action::parse_value(&text);
