@@ -112,9 +112,7 @@ impl DashboardApp {
                 // wrote the name shown now: the topic says it already. (An
                 // answer that isn't needed could also reach the server after
                 // the robot's next write and hide it.)
-                let shown = self
-                    .deck_tab()
-                    .map(|i| self.layout.tabs[i].name.clone());
+                let shown = self.deck_tab().map(|i| self.layout.tabs[i].name.clone());
                 self.deck_out.select.published = match (&value, shown) {
                     (Value::String(s), Some(name)) if *s == name => Some((topic.clone(), name)),
                     _ => None,
