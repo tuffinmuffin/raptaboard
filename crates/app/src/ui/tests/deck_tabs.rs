@@ -598,15 +598,28 @@ fn the_keys_area_is_black_whatever_the_theme() {
     harness.ctx.set_visuals(egui::Visuals::light());
     harness.state_mut().locked = true;
     settle(&mut harness);
-    let image = harness.render().expect("rendered");
-    let ppp = harness.ctx.pixels_per_point();
-    let pixel = |p: Pos2| *image.get_pixel((p.x * ppp) as u32, (p.y * ppp) as u32);
+    // Black rectangles drawn this frame (from the shapes, as CI has no GPU
+    // to render with).
+    let black: Vec<Rect> = harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Rect(r) if r.fill == egui::Color32::BLACK => Some(r.rect),
+            _ => None,
+        })
+        .collect();
+    let is_black = |p: Pos2| black.iter().any(|r| r.contains(p));
     // An empty key, and the gap between two keys: black.
-    assert_eq!(pixel(at(&harness, 300.0, 64.0)).0[..3], [0, 0, 0]);
-    assert_eq!(pixel(at(&harness, 256.0, 64.0)).0[..3], [0, 0, 0]);
+    assert!(is_black(at(&harness, 300.0, 64.0)), "{black:?}");
+    assert!(is_black(at(&harness, 256.0, 64.0)));
+    assert!(is_black(at(
+        &harness,
+        4.0 * 128.0 + 100.0,
+        3.0 * 128.0 - 10.0
+    )));
     // The parking area keeps the light theme's background.
-    let parked = pixel(at(&harness, 5.0 * 128.0 + 64.0, 64.0)).0;
-    assert!(parked[0] > 128, "{parked:?}");
+    assert!(!is_black(at(&harness, 5.0 * 128.0 + 64.0, 64.0)));
 }
 
 #[test]
