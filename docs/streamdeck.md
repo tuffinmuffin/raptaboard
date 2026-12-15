@@ -458,6 +458,10 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     is answered that way.
   - A robot that publishes the topic as a number gets no answer (the topic's type is the robot's);
     its writes still choose.
+  - A robot write naming the tab already shown isn't answered (nothing to say). NetworkTables
+    keeps the newest value by timestamp, each side stamping with its estimate of the server's clock,
+    so a robot write within a few milliseconds of raptaboard's answer can be dropped as older: write
+    when the choice changes, not twice in a row. (Found as a flaky test on CI, 2026-12-14.)
   - "Switch deck tab" keys (`{"kind": "switch_tab", "tab": "…"}`, picked from the layout's Deck
     tabs in the key's settings) work with no robot too, unlike other presses: they change nothing on
     the robot.

@@ -368,6 +368,7 @@ fn frame(ctx: &egui::Context, app: &mut DashboardApp, events: Vec<Event>) {
 }
 
 /// Run frames, stepping the robot's values, until `done` or 10 s.
+#[track_caller]
 fn run_until(
     ctx: &egui::Context,
     app: &mut DashboardApp,

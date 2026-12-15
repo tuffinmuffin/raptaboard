@@ -385,6 +385,26 @@ fn chosen_on_server(seen: &nt4::Subscriber<String>) -> Option<String> {
     seen.get()
 }
 
+/// The robot writes `name` on the Deck tab topic, once the server's clock
+/// has passed the time of the value it has (the dashboard's last answer).
+/// NetworkTables drops a value older than the one it holds, and the
+/// dashboard stamps its writes with its estimate of the server's clock, a
+/// little off on a busy computer: a write right after the answer could look
+/// older and be dropped, as with a real robot writing within a few
+/// milliseconds of the dashboard.
+fn robot_writes(
+    ctx: &egui::Context,
+    app: &mut DashboardApp,
+    robot: &Robot,
+    seen: &nt4::Subscriber<String>,
+    from_robot: &nt4::Publisher<String>,
+    name: &str,
+) {
+    let last = seen.get_timestamped().map_or(0, |(_, v)| v.server_time_us);
+    run_until(ctx, app, robot, |_| robot._server.now_us() > last + 1000);
+    from_robot.set(name.into());
+}
+
 #[test]
 fn the_deck_tab_chosen_is_shown_and_published() {
     use crate::deck::choice::{DEFAULT_TOPIC, DeckChoice};
@@ -431,16 +451,16 @@ fn the_robot_chooses_the_deck_tab_unless_not_followed() {
     });
     let from_robot = robot._server.publish::<String>(DEFAULT_TOPIC);
     // By name, and by number counting only Deck tabs.
-    from_robot.set("Pit deck".into());
+    robot_writes(&ctx, &mut app, &robot, &seen, &from_robot, "Pit deck");
     run_until(&ctx, &mut app, &robot, |app| app.deck_tab() == Some(2));
-    from_robot.set("0".into());
+    robot_writes(&ctx, &mut app, &robot, &seen, &from_robot, "0");
     run_until(&ctx, &mut app, &robot, |app| app.deck_tab() == Some(1));
     run_until(&ctx, &mut app, &robot, |_| {
         chosen_on_server(&seen).as_deref() == Some("Driver deck")
     });
     // Unknown: nothing changes, a warning names it, and the topic says
     // what's shown again.
-    from_robot.set("Auto deck".into());
+    robot_writes(&ctx, &mut app, &robot, &seen, &from_robot, "Auto deck");
     run_until(&ctx, &mut app, &robot, |app| {
         app.deck_out.select.unknown.as_deref() == Some("Auto deck")
     });
@@ -454,7 +474,7 @@ fn the_robot_chooses_the_deck_tab_unless_not_followed() {
     choice.write_to(&mut app.layout);
     // Wait for the dashboard to have read the robot's write (on the server
     // the answer can replace it before a check would see it).
-    from_robot.set("Pit deck".into());
+    robot_writes(&ctx, &mut app, &robot, &seen, &from_robot, "Pit deck");
     run_until(&ctx, &mut app, &robot, |app| {
         app.deck_out.select.seen == Some(nt4::Value::String("Pit deck".into()))
     });
