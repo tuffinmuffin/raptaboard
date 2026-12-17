@@ -299,6 +299,13 @@ fn every_widget_layout() -> ElasticLayout {
     let mut tab = Tab::new("Widgets");
     let grid = &mut tab.grid_layout;
     for (i, ty) in widgets::TYPES.iter().enumerate() {
+        // A widget bound to no topic (a Label) gets none.
+        if !ty.bound() {
+            let mut w = widget(ty.names()[0], "", "", at(i));
+            w.properties.clear();
+            grid.containers.push(w);
+            continue;
+        }
         // Choosers and alerts show the chooser table (a Field shows a
         // Pose2d topic instead).
         if !ty.table_types().is_empty() && !TOPICS.iter().any(|(_, t)| ty.shows(t)) {

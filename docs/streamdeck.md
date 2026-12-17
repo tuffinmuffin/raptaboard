@@ -93,6 +93,12 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     needs. A Text Display shows the topic's value, the same number on every key of the group, and
     an Enum widget's name changes as the value moves, so neither labels a choice. Useful on normal
     tabs too, as a heading or note. The Radio wizard (C8) makes its keys with it.
+    Built 2026-12-15 as the **Label** widget (`widgets/builtin/label.rs`, saved as `"Label"`): its
+    text is its title, drawn as large as fits (`fit_text`, on unless set off) or at the text
+    style's size, on the card or a `background_color`, with black or white ink to suit. No icon
+    yet (E). Right-click an empty key (or any empty grid cell) → "New Label" places one and opens
+    its settings to type the text; the settings hide the topic, value and period rows
+    (`WidgetType::bound`).
   - **Key Value:** title plus a large value with a format (decimals, unit, a map from value to text).
   - **Icon by value:** maps a value (boolean, enum string, number range) to an icon and a tint.
   - **State light:** a filled key whose color follows rules (D1).
@@ -512,6 +518,13 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     Button's key toggling once, no presses unlocked; the keys area black in a light theme).
   - Not yet: lists' and groups' children on keys (presses act on single widgets; a Group's
     children are drawn on a layer of their own and keep the app's look).
+- **Key Label (B2's first widget), done 2026-12-15:** `widgets/builtin/label.rs` (see B2), the
+  grid's "New Label" menu item (`grid::add_label`), and `WidgetType::bound` (false for a widget
+  bound to no topic: no topic, "Shows", value or period rows in its settings, nothing to drop on it).
+  - Tests: `label` (no topic, hidden title unless placed), `deck::keys` (its text and background on
+    a key with no topic), `ui/tests/deck_tabs.rs` (New Label on a key, its settings, the text
+    typed), and `every_widget_layout` holds one.
+  - Not yet: an icon (E), and the Radio wizard (C8) that makes Labels with Radio actions.
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 

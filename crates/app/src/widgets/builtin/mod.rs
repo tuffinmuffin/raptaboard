@@ -13,6 +13,7 @@ pub mod field;
 pub mod fms_info;
 pub mod graph;
 pub mod gyro;
+pub mod label;
 pub mod match_time;
 pub mod mechanism;
 pub mod number_bar;

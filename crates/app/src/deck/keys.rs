@@ -444,6 +444,23 @@ mod tests {
     }
 
     #[test]
+    fn a_label_draws_its_text_on_a_key_with_no_topic() {
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        let mut label = crate::widgets::builtin::label::new_label("Low", 0.0, 0.0, CELL);
+        label.properties.insert(
+            crate::widgets::builtin::label::BACKGROUND_COLOR.into(),
+            crate::widgets::shared::props::color_json(DEFAULT_TRUE_COLOR),
+        );
+        tab.grid_layout.containers = vec![label, boolean("/b", 1.0, 0.0)];
+        let picture = draw(&mut KeyRenderer::new(), &tab, Grid::of(Kind::Mk2));
+        // The background fills the key, under black text (the readable ink
+        // on green), with no title bar.
+        let fill = green_in(&picture, 0, 0);
+        assert!(fill > 2500, "{fill}");
+        assert!(count_in(&picture, 0, 0, Color32::BLACK) > 50, "the text");
+    }
+
+    #[test]
     fn with_no_robot_every_key_is_dimmed() {
         let mut tab = Tab::new_deck("Deck", "mk2");
         tab.grid_layout.containers = vec![boolean("/a", 0.0, 0.0)];
