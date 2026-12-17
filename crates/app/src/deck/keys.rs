@@ -43,6 +43,15 @@ pub const MISSED: Color32 = Color32::from_rgb(255, 170, 0);
 /// How wide the missed-press outline is, in grid pixels.
 const MISSED_WIDTH: f32 = 5.0;
 
+/// The look widgets have on keys: egui's dark visuals on black, as the deck
+/// is. The screen's Deck tabs use it too (A6), so keys look the same there,
+/// whatever the app's theme.
+pub fn key_visuals() -> egui::Visuals {
+    let mut visuals = egui::Visuals::dark();
+    visuals.panel_fill = Color32::BLACK;
+    visuals
+}
+
 /// Whether `widget`'s key is lit: its press action is a Radio whose topic
 /// holds its value in `values` (the topics' newest values, by name).
 ///
@@ -115,9 +124,7 @@ impl KeyRenderer {
     /// A renderer with dark visuals on black, as the deck is.
     pub fn new() -> KeyRenderer {
         let ctx = egui::Context::default();
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = Color32::BLACK;
-        ctx.set_visuals(visuals);
+        ctx.set_visuals(key_visuals());
         KeyRenderer {
             ctx,
             raster: Raster::new(),

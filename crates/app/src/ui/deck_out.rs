@@ -41,6 +41,16 @@ pub(super) const CONFIRM_WITHIN: Duration = Duration::from_millis(500);
 /// How long the missed-press outline shows.
 pub(super) const MISSED_FLASH: Duration = Duration::from_millis(400);
 
+/// Where a key press came from: the deck plugged in, or a click on a key of
+/// the screen's Deck tab (A6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum KeySource {
+    /// The Stream Deck, showing the active Deck tab.
+    Deck,
+    /// The window, on the open Deck tab.
+    Screen,
+}
+
 /// A key's write waiting to be checked (C4).
 #[derive(Debug, Clone)]
 pub(super) struct Written {
@@ -95,10 +105,12 @@ pub(super) struct DeckOut {
     started: Option<Instant>,
     /// The last picture sent, so an unchanged one isn't sent again.
     sent: Option<RgbImage>,
-    /// Each widget's ping-pong cycle direction, by its index on the tab.
-    pub(super) backwards: HashMap<usize, bool>,
-    /// Momentary keys held down, and the topic each wrote `true` to.
-    held: HashMap<u8, String>,
+    /// Each widget's ping-pong cycle direction, by its tab and its index on
+    /// the tab.
+    pub(super) backwards: HashMap<(usize, usize), bool>,
+    /// Momentary keys held down, on the deck or the screen, and the topic
+    /// each wrote `true` to.
+    held: HashMap<(KeySource, u8), String>,
     /// Topics a momentary key wrote `true` to and hasn't written `false`
     /// to yet (the connection dropped before it could).
     momentary: HashSet<String>,
@@ -113,6 +125,12 @@ pub(super) struct DeckOut {
     /// Keys whose press didn't take, by Deck tab and widget index, and when
     /// their outline started.
     pub(super) missed: HashMap<(usize, usize), Instant>,
+    /// The key held down on the screen's Deck tab (A6), let go when the
+    /// mouse button comes up anywhere.
+    pub(super) screen_key: Option<u8>,
+    /// The tab the window opens once the frame's grid is done: a switch-tab
+    /// key clicked on the screen opens its Deck tab there too.
+    pub(super) open_after: Option<usize>,
     /// The Deck tab choice's topic: what was published and seen on it.
     pub(super) select: super::deck_select::Selection,
     /// While a deck is connected, the longest wait between two looks at
@@ -136,7 +154,7 @@ impl DeckOut {
 /// momentary key left `true` whose key isn't held now.
 pub(super) fn released_while_away(
     momentary: &HashSet<String>,
-    held: &HashMap<u8, String>,
+    held: &HashMap<(KeySource, u8), String>,
 ) -> HashSet<String> {
     momentary
         .iter()
@@ -247,28 +265,51 @@ impl DashboardApp {
         topics
     }
 
-    /// A key went down or came up: writes what its widget's press action
-    /// says. Ignored while NetworkTables isn't connected (C5): presses are
-    /// never queued. A key switching the Deck tab works without a robot.
-    fn press_key(&mut self, press: Press, values: &HashMap<&str, &Value>) {
+    /// The Deck tab a press from `source` acts on, and its keys: the deck's
+    /// tab on the deck plugged in, or the open tab if it's a Deck tab.
+    fn pressed_tab(&self, source: KeySource) -> Option<(usize, Grid)> {
+        match source {
+            KeySource::Deck => Some((self.deck_tab()?, self.deck_out.keys?)),
+            KeySource::Screen => {
+                let model = crate::deck::model::DeckModel::of_tab(self.tab()?)?;
+                let keys = Grid {
+                    columns: model.columns,
+                    rows: model.rows,
+                    key_pixels: 72,
+                };
+                Some((self.current_tab, keys))
+            }
+        }
+    }
+
+    /// A key went down or came up, on the deck or the screen (`source`):
+    /// writes what its widget's press action says. Ignored while
+    /// NetworkTables isn't connected (C5): presses are never queued. A key
+    /// switching the Deck tab works without a robot.
+    pub(super) fn press_key(
+        &mut self,
+        source: KeySource,
+        press: Press,
+        values: &HashMap<&str, &Value>,
+    ) {
         let connected = self.nt_connected();
         let (topic, value, ty) = match press {
             Press::Up(_) if !connected => return,
             Press::Up(key) => {
                 // A momentary key writes `false` to what it set `true`
                 // (not checked: the `true` was).
-                let Some(topic) = self.deck_out.held.remove(&key) else {
+                let Some(topic) = self.deck_out.held.remove(&(source, key)) else {
                     return;
                 };
                 self.deck_out.pending.retain(|w| w.topic != topic);
                 (topic, Value::Boolean(false), None)
             }
             Press::Down(key) => {
-                let (Some(keys), Some(tab)) = (self.deck_out.keys, self.deck_tab()) else {
+                let Some((tab_index, keys)) = self.pressed_tab(source) else {
                     return;
                 };
                 let cell = f64::from(self.layout.grid_size());
-                let tab = &self.layout.tabs[tab];
+                let tab = &self.layout.tabs[tab_index];
                 let Some(index) = widget_at_key(tab, keys, cell, key) else {
                     return;
                 };
@@ -279,6 +320,13 @@ impl DashboardApp {
                 if let Some(name) = action.switches_to() {
                     let name = name.to_owned();
                     self.select_deck_tab_named(&name);
+                    // Clicked on the screen, the window follows, as the deck
+                    // does for a key pressed there.
+                    if source == KeySource::Screen {
+                        self.deck_out.open_after = crate::deck::choice::deck_tabs(&self.layout)
+                            .into_iter()
+                            .find(|&i| self.layout.tabs[i].name == name);
+                    }
                     return;
                 }
                 if !connected {
@@ -288,22 +336,25 @@ impl DashboardApp {
                     self.status = format!("\"{}\" has no topic to write to", widget.title);
                     return;
                 };
-                let backwards = self.deck_out.backwards.entry(index).or_default();
+                let backwards = self
+                    .deck_out
+                    .backwards
+                    .entry((tab_index, index))
+                    .or_default();
                 let Some(value) = action.press(values.get(topic.as_str()).copied(), backwards)
                 else {
                     return;
                 };
                 if action.release().is_some() {
-                    self.deck_out.held.insert(key, topic.clone());
+                    self.deck_out.held.insert((source, key), topic.clone());
                     self.deck_out.momentary.insert(topic.clone());
                 }
                 let ty = action.publish_as();
                 if self.write_from_deck(&topic, value.clone(), ty) {
-                    let tab = self.deck_tab().unwrap_or_default();
                     let pending = &mut self.deck_out.pending;
                     pending.retain(|w| w.topic != topic);
                     pending.push(Written {
-                        tab,
+                        tab: tab_index,
                         widget: index,
                         topic,
                         value,
@@ -446,9 +497,15 @@ impl DashboardApp {
                 DeckEvent::Disconnected(_) => {
                     self.deck_out.keys = None;
                     // Keys held can't come up now: let them go.
-                    let held: Vec<u8> = self.deck_out.held.keys().copied().collect();
+                    let held: Vec<u8> = self
+                        .deck_out
+                        .held
+                        .keys()
+                        .filter(|(from, _)| *from == KeySource::Deck)
+                        .map(|(_, key)| *key)
+                        .collect();
                     for key in held {
-                        self.press_key(Press::Up(key), values);
+                        self.press_key(KeySource::Deck, Press::Up(key), values);
                     }
                 }
                 DeckEvent::ElgatoRunning(true) => {
@@ -456,7 +513,7 @@ impl DashboardApp {
                         "Elgato's Stream Deck app is running: quit it to use the deck here"
                             .to_owned();
                 }
-                DeckEvent::Press(press) => self.press_key(press, values),
+                DeckEvent::Press(press) => self.press_key(KeySource::Deck, press, values),
                 DeckEvent::ElgatoRunning(false) => {}
             }
         }

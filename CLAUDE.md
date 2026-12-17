@@ -170,7 +170,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `ui/tests/deck_keys.rs` runs it on the fake deck, presses included), `deck/action.rs` (keys' press actions,
   `KeyAction`, saved as a widget's `deck_action`; Radio keys lit by `deck/keys.rs` `is_lit`, and a press whose
   value is replaced within 500 ms outlined, `ui/deck_out.rs` `check_presses`, on the deck and the screen; the
-  tab bar's ⊞ green on the deck's tab; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings
+  tab bar's ⊞ green on the deck's tab; locked, clicking a key on the screen's Deck tab presses it,
+  `grid_view.rs` `screen_key_input`, `deck_out.rs` `KeySource`, and the keys area is black with `keys::key_visuals`; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings
   dialog's "Deck key" rows on Deck tabs), `widgets/shared/card.rs`'s `title_place` (B5: the title's bar, inside or hidden, shown once locked; `card::set_editing` from the grid view keeps the bar while unlocked, unless the settings dialog's "Preview" is on: `DashboardApp::looks_locked`), `deck/choice.rs` (which Deck tab the deck shows: `DeckChoice`, the layout's top-level `"stream_deck"` object, and a
   robot's request by name or number on `/raptaboard/Deck/SelectedTab`) with `ui/deck_select.rs` (the top bar's
   `Deck:` dropdown and "Follow robot", publishing the choice and reading the robot's, `sync_deck_selection` from

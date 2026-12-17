@@ -71,10 +71,16 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   the hardware's arrangement. It works with no hardware attached: clicking a key presses it (mouse
   down and up map to key down and up, so momentary keys work). It doubles as the editor and as a
   simulated deck for sim testing. It must look the same as the hardware.
-  - Todo: the keys area is drawn on the app's grid background for now (2a). Draw it black instead,
-    as the deck's body and key faces are, with the keys' pictures on black. Widgets and colors then
-    look on screen as they will on the deck, light themes included. The parking area keeps the
-    app's background, so parked widgets still stand apart.
+  - Done in 2e: the keys area is black, as the deck's body and key faces are, and the tab's widgets
+    use the keys' look (`deck::keys::key_visuals`, egui's dark visuals on black), so they look on
+    screen as they will on the deck, light themes included. The parking area keeps the app's
+    background, so parked widgets still stand apart.
+  - Done in 2e: locked, the mouse going down on a key presses it and coming up anywhere lets it go
+    (a held key is shaded), with or without a deck plugged in, on whichever Deck tab is open. The
+    widgets' own input is left out there (a Toggle Button's click would toggle twice). Unlocked,
+    clicks edit as on other tabs.
+  - A "Switch deck tab" key clicked on the screen opens its Deck tab in the window too (and on the
+    deck, as a press there does), so the screen behaves as the deck does (asked for 2026-12-14).
 - **A7** Later (out of scope): several physical decks, each pointed at a Deck tab by serial number,
   with one dropdown per deck.
 
@@ -449,6 +455,9 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   the topic, ⚙ Settings → Stream Deck → "Deck tab topic").
   - The active Deck tab is kept by name; a renamed one stays active, a removed one falls back to
     the first Deck tab.
+  - Changing it isn't an unsaved change (no orange dot, no "Save changes?" on closing): robot code
+    and keys change it while driving. It's written whenever the file is saved, so the deck starts
+    on it next time (fixed 2026-12-14; `DashboardApp::unsaved`).
   - Its name is published on the topic (a string, `/raptaboard/Deck/SelectedTab` by default) once
     connected and whenever it changes. A robot's write of a name or a number (Deck tabs counted
     from 0; text that's a whole number and no tab's name counts too) chooses the tab while "Follow
@@ -495,6 +504,14 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     `ui/tests/deck_tabs.rs` (the Radio setting, the green mark).
   - Not yet: A6's on-screen deck (black keys area, clicking keys), lists' and groups' children on
     keys.
+- **On-screen deck (A6), done 2026-12-14 (2e):** `ui/grid_view.rs` (`draw_keys` black,
+  `screen_key_input`; the Deck tab drawn with `deck::keys::key_visuals`) and `ui/deck_out.rs`
+  (`KeySource`: presses from the deck or the screen, held keys kept apart; `press_key` acts on the
+  deck's tab or the open one).
+  - Tests: `ui/tests/deck_tabs.rs` (a momentary key held and let go with the mouse, a Toggle
+    Button's key toggling once, no presses unlocked; the keys area black in a light theme).
+  - Not yet: lists' and groups' children on keys (presses act on single widgets; a Group's
+    children are drawn on a layer of their own and keep the app's look).
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 

@@ -491,3 +491,176 @@ fn the_tab_the_deck_shows_has_a_green_mark() {
     let light = egui::Visuals::light();
     assert_ne!(on_deck_color(&light), on_deck_color(&style.visuals));
 }
+
+/// Sends the primary mouse button going down (`pressed`) or up at `pos`.
+fn mouse(harness: &mut Harness, pos: Pos2, pressed: bool) {
+    harness.hover_at(pos);
+    harness.step();
+    harness.event(Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    });
+    settle(harness);
+}
+
+/// Steps the window until the server has `want` for `/Test/enabled`.
+fn enabled_soon(harness: &mut Harness, robot: &Robot, want: bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while robot.seen_enabled.get() != Some(want) {
+        assert!(Instant::now() < deadline, "/Test/enabled never {want}");
+        settle(harness);
+    }
+}
+
+#[test]
+fn clicking_a_key_on_the_screen_presses_it_once_locked() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let mut hold = widget(
+        "Boolean Box",
+        "/Test/enabled",
+        "boolean",
+        keys(1.0, 0.0, 1.0),
+    );
+    hold.properties.insert(
+        crate::deck::action::DECK_ACTION.into(),
+        serde_json::json!({"kind": "momentary"}),
+    );
+    let app = harness.state_mut();
+    app.layout.tabs[0].grid_layout.containers = vec![
+        widget(
+            "Toggle Button",
+            "/Test/enabled",
+            "boolean",
+            keys(0.0, 0.0, 1.0),
+        ),
+        hold,
+    ];
+    app.locked = true;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !connected(harness.state())
+        || harness
+            .state()
+            .nt
+            .client()
+            .and_then(|c| c.topic("/Test/enabled"))
+            .and_then(|t| t.value)
+            .is_none()
+    {
+        assert!(Instant::now() < deadline, "never connected");
+        settle(&mut harness);
+    }
+    // The momentary key: true while the mouse is down on it, false when it
+    // comes up.
+    let (toggle, momentary) = (at(&harness, 64.0, 64.0), at(&harness, 192.0, 64.0));
+    mouse(&mut harness, momentary, true);
+    enabled_soon(&mut harness, &robot, true);
+    assert_eq!(harness.state().deck_out.screen_key, Some(1));
+    mouse(&mut harness, momentary, false);
+    enabled_soon(&mut harness, &robot, false);
+    assert_eq!(harness.state().deck_out.screen_key, None);
+    // The Toggle Button's key toggles once: the widget's own click is left
+    // out, as the key's press does it.
+    click_at(
+        &mut harness,
+        toggle,
+        egui::PointerButton::Primary,
+        Modifiers::NONE,
+    );
+    enabled_soon(&mut harness, &robot, true);
+    for _ in 0..3 {
+        settle(&mut harness);
+    }
+    assert_eq!(
+        robot.seen_enabled.get(),
+        Some(true),
+        "toggled once, not twice"
+    );
+    // Unlocked, a click edits: it presses no key (a widget's own input,
+    // like the Toggle Button's, works as on other tabs).
+    harness.state_mut().locked = false;
+    settle(&mut harness);
+    mouse(&mut harness, momentary, true);
+    assert_eq!(harness.state().deck_out.screen_key, None);
+    mouse(&mut harness, momentary, false);
+    for _ in 0..3 {
+        settle(&mut harness);
+    }
+    assert_eq!(robot.seen_enabled.get(), Some(true));
+}
+
+#[test]
+fn the_keys_area_is_black_whatever_the_theme() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    harness.ctx.set_visuals(egui::Visuals::light());
+    harness.state_mut().locked = true;
+    settle(&mut harness);
+    // Black rectangles drawn this frame (from the shapes, as CI has no GPU
+    // to render with).
+    let black: Vec<Rect> = harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|c| match &c.shape {
+            egui::Shape::Rect(r) if r.fill == egui::Color32::BLACK => Some(r.rect),
+            _ => None,
+        })
+        .collect();
+    let is_black = |p: Pos2| black.iter().any(|r| r.contains(p));
+    // An empty key, and the gap between two keys: black.
+    assert!(is_black(at(&harness, 300.0, 64.0)), "{black:?}");
+    assert!(is_black(at(&harness, 256.0, 64.0)));
+    assert!(is_black(at(
+        &harness,
+        4.0 * 128.0 + 100.0,
+        3.0 * 128.0 - 10.0
+    )));
+    // The parking area keeps the light theme's background.
+    assert!(!is_black(at(&harness, 5.0 * 128.0 + 64.0, 64.0)));
+}
+
+#[test]
+fn a_switch_tab_key_clicked_on_the_screen_opens_its_tab_there_too() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let mut key = widget(
+        "Text Display",
+        "/Test/number",
+        "double",
+        keys(2.0, 0.0, 1.0),
+    );
+    key.properties.insert(
+        crate::deck::action::DECK_ACTION.into(),
+        serde_json::json!({"kind": "switch_tab", "tab": "Pit deck"}),
+    );
+    let app = harness.state_mut();
+    app.layout.tabs[0].grid_layout.containers = vec![key];
+    app.layout.tabs.push(Tab::new("Main"));
+    app.layout.tabs.push(Tab::new_deck("Pit deck", "mini"));
+    app.locked = true;
+    app.file.saved = app.layout.clone();
+    settle(&mut harness);
+    // No robot needed: switching tabs writes nothing.
+    let switch = at(&harness, 2.0 * 128.0 + 64.0, 64.0);
+    click_at(
+        &mut harness,
+        switch,
+        egui::PointerButton::Primary,
+        Modifiers::NONE,
+    );
+    let app = harness.state();
+    assert_eq!(app.current_tab, 2, "the window shows it");
+    assert_eq!(app.deck_tab(), Some(2), "and so does the deck");
+    assert_eq!(app.deck_out.screen_key, None);
+    // The deck's tab isn't an unsaved change (robot code and keys change it
+    // while driving); the deck's other settings are.
+    assert!(!app.unsaved());
+    let app = harness.state_mut();
+    let mut choice = crate::deck::choice::DeckChoice::of(&app.layout);
+    choice.follow_robot = Some(false);
+    choice.write_to(&mut app.layout);
+    assert!(app.unsaved());
+}

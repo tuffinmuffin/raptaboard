@@ -315,10 +315,10 @@ fn with_no_robot_keys_are_dimmed_and_presses_ignored() {
 
 #[test]
 fn reconnecting_lets_go_of_momentary_keys_released_while_away() {
-    use super::super::deck_out::released_while_away;
+    use super::super::deck_out::{KeySource, released_while_away};
     use std::collections::{HashMap, HashSet};
     let momentary: HashSet<String> = ["/a".into(), "/b".into()].into();
-    let held: HashMap<u8, String> = [(3, "/b".to_owned())].into();
+    let held: HashMap<(KeySource, u8), String> = [((KeySource::Screen, 3), "/b".to_owned())].into();
     let out = released_while_away(&momentary, &held);
     assert_eq!(out, HashSet::from(["/a".to_owned()]), "/b is still held");
 }

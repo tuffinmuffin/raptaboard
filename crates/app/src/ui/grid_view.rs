@@ -378,6 +378,10 @@ impl DashboardApp {
         if self.tab().is_none() {
             return;
         }
+        // A Deck tab's widgets look as they do on the keys (A6), in any theme.
+        if deck.is_some() {
+            *ui.visuals_mut() = keys::key_visuals();
+        }
         // New widgets placed for the user (Add to grid, Duplicate) go on a
         // Deck tab's keys, not in its parking area.
         self.grid.room = deck.map_or(view.room, |d| d.size(cell));
@@ -392,7 +396,11 @@ impl DashboardApp {
             let bound = WidgetValues::new(&sampler, values, self.nt.structs(), now);
             let value_of = |w: &WidgetContainer| bound.of(w);
             let (writes, top) = self.draw_items(ui, &painter, view, &value_of, values, &effects);
-            requests.writes = writes;
+            // Locked, a Deck tab's widgets act as their keys do (A6): a click
+            // presses the key, and the widget's own input is left out.
+            if deck.is_none() || !self.locked {
+                requests.writes = writes;
+            }
             // Over every item, groups' widgets too.
             self.draw_outlines(&top, ui.visuals(), view);
             // Parked widgets dimmed on the same layer: above the grid, below
@@ -413,15 +421,23 @@ impl DashboardApp {
         for effect in effects.into_inner() {
             self.apply_effect(effect);
         }
+        if let Some(deck) = deck
+            && self.locked
+        {
+            self.screen_key_input(ui, &painter, view, deck, values);
+        }
         let top = painter.clone().with_layer_id(egui::LayerId::new(
             egui::Order::Foreground,
             egui::Id::unique("grid_drag_preview"),
         ));
         self.tree_drop(ui, &top, view, &mut requests);
-        // Any click on a widget finds it in the tree, locked or not, and
-        // whatever the widget does with the click (a toggle, a chooser's
-        // button). Clicks in a popup or dialog over the grid don't count.
-        if requests.find_in_tree.is_none()
+        // Unlocked, any click on a widget finds it in the tree, whatever the
+        // widget does with the click (a toggle, a chooser's button). Locked
+        // (driving), a click only does what the widget does and the tree
+        // stays put (decided 2026-12-14). Clicks in a popup or dialog over
+        // the grid don't count.
+        if !self.locked
+            && requests.find_in_tree.is_none()
             && let Some(pos) = ui
                 .input(|i| i.pointer.primary_clicked())
                 .then(|| {
@@ -438,6 +454,14 @@ impl DashboardApp {
         }
 
         self.apply(ui, view, requests);
+        // A switch-tab key clicked on the screen opens its tab, now the
+        // grid's work on this one is done.
+        if let Some(tab) = self.deck_out.open_after.take() {
+            // Its key isn't held on the new tab (a switch key writes nothing
+            // when let go).
+            self.deck_out.screen_key = None;
+            self.run_tab_action(crate::tabs::TabAction::Select(tab));
+        }
     }
 
     /// The widget (or List Layout child) under `pos` on screen, if any.
@@ -514,6 +538,65 @@ impl DashboardApp {
         }
     }
 
+    /// Clicks on the open Deck tab's keys, locked (A6): the mouse going down
+    /// on a key presses it and coming up anywhere lets it go, as the deck's
+    /// keys do, so momentary keys work. The key held is shaded.
+    fn screen_key_input(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        view: GridView,
+        deck: DeckModel,
+        values: &HashMap<&str, &Value>,
+    ) {
+        use super::deck_out::KeySource;
+        use raptaboard_deck::Press;
+        let (pressed, released, at) = ui.input(|i| {
+            (
+                i.pointer.primary_pressed(),
+                i.pointer.primary_released(),
+                i.pointer.interact_pos(),
+            )
+        });
+        let keys = view.to_screen(&LayoutRect {
+            x: 0.0,
+            y: 0.0,
+            width: f64::from(deck.columns) * view.cell,
+            height: f64::from(deck.rows) * view.cell,
+        });
+        if pressed
+            && let Some(at) = at
+            && keys.contains(at)
+            && ui.rect_contains_pointer(view.visible)
+        {
+            let size = keys.width() / f32::from(deck.columns);
+            let column = ((at.x - keys.min.x) / size) as u8;
+            let row = ((at.y - keys.min.y) / size) as u8;
+            let key = row * deck.columns + column.min(deck.columns - 1);
+            if let Some(old) = self.deck_out.screen_key.replace(key) {
+                self.press_key(KeySource::Screen, Press::Up(old), values);
+            }
+            self.press_key(KeySource::Screen, Press::Down(key), values);
+        }
+        if released && let Some(key) = self.deck_out.screen_key.take() {
+            self.press_key(KeySource::Screen, Press::Up(key), values);
+        }
+        if let Some(key) = self.deck_out.screen_key {
+            let (column, row) = (key % deck.columns, key / deck.columns);
+            let rect = view.to_screen(&LayoutRect {
+                x: f64::from(column) * view.cell,
+                y: f64::from(row) * view.cell,
+                width: view.cell,
+                height: view.cell,
+            });
+            painter.rect_filled(
+                rect.shrink(CELL_GAP),
+                8.0,
+                egui::Color32::from_white_alpha(40),
+            );
+        }
+    }
+
     /// A Deck tab's keys as the deck shows them: lit Radio keys' green
     /// frames, and the outline of a key whose press didn't take (C2, C4).
     fn mark_deck_keys(
@@ -524,11 +607,7 @@ impl DashboardApp {
         values: &HashMap<&str, &Value>,
     ) {
         let Some(tab) = self.tab() else { return };
-        let missed = if self.deck_tab() == Some(self.current_tab) {
-            self.missed_keys(self.current_tab)
-        } else {
-            Vec::new()
-        };
+        let missed = self.missed_keys(self.current_tab);
         for (item, r) in grid::items(&tab.grid_layout) {
             let grid::Item::Widget(i) = item else {
                 continue;
@@ -1412,6 +1491,10 @@ fn draw_keys(painter: &egui::Painter, visuals: &egui::Visuals, view: GridView, d
         egui::FontId::proportional(12.0),
         visuals.weak_text_color(),
     );
+    // The deck's body and its keys are black, as the keys' pictures are
+    // drawn on black (A6); the parking area keeps the app's background.
+    painter.rect_filled(keys.intersect(view.visible), 8.0, egui::Color32::BLACK);
+    let line = Stroke::new(GRID_LINE_WIDTH, egui::Color32::from_gray(60));
     for row in 0..deck.rows {
         for column in 0..deck.columns {
             let key = view.to_screen(&LayoutRect {
