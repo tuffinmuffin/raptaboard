@@ -222,6 +222,7 @@ fn changing_a_widget_to_an_enum_guesses_its_names() {
         tab: 0,
         index: 5,
         original,
+        new: false,
     });
     settle(&mut harness);
     // The settings' widget type, then Enum Dropdown in its list.
@@ -291,6 +292,7 @@ fn a_long_topic_name_wraps_in_the_settings() {
         tab: 0,
         index: 5,
         original,
+        new: false,
     });
     settle(&mut harness);
     // All of it, on more than one line, no wider than the row allows.

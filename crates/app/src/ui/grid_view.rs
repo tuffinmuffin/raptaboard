@@ -1355,6 +1355,7 @@ impl DashboardApp {
                         tab: self.current_tab,
                         index,
                         original: grid.containers[index].clone(),
+                        new: true,
                     });
                 }
                 None => self.status = "No free space for a new label".to_owned(),

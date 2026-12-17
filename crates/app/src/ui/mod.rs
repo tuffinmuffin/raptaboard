@@ -600,6 +600,7 @@ impl DashboardApp {
                             tab,
                             index,
                             original: w.clone(),
+                            new: false,
                         })
                     }
                     Some(Item::List(index)) => grid.layouts.get(index).map(|l| Editing::List {
