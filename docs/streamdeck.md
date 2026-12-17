@@ -500,8 +500,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   `deck_tab_label`).
   - A Radio group is simply the keys writing to the same topic: no group setting.
   - Sample layout (arranged by the user to match their MK.2): "Deck: radio": Low, Mid and High on
-    `/DashTest/ArmLevel` (Low an Enum Toggle on purpose, to compare
-    with the others' Text Displays), its Enum Toggle, "Rejected
+    `/DashTest/ArmLevel` (Labels from 2026-12-15, the action naming the topic; at first an Enum
+    Toggle and Text Displays), its Enum Toggle, "Rejected
     Write Key" (a Set of 0 the sim overwrites at once: the outline), and "→ Driver" at the bottom
     right, the key "→ Radio" is on in "Deck: driver".
   - Tests: `deck::action` (Radio), `deck::keys` (lit and outlined pixels), `ui/deck_out.rs`

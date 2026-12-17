@@ -389,7 +389,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   gauges" (XL: widgets covering several keys, a graph, a mechanism and a gyro, and
   "Setpoint +10", a step), "Deck: mini" (Mini: "→ Driver", one widget
   parked and one past even the parking area, as a model change leaves it) and "Deck: radio" (MK.2: Radio keys
-  Low/Mid/High on `/DashTest/ArmLevel`, Low an Enum Toggle on purpose, to compare with the Text Displays, "Rejected Write Key", a press the sim overwrites, for the missed-press
+  Low/Mid/High on `/DashTest/ArmLevel`, Labels whose Radio actions name the topic, "Rejected Write Key", a press the sim overwrites, for the missed-press
   outline, and "→ Driver" on the same key as "→ Radio", so it flips between the two); keep them when editing. Its last tab, Overview, is the
   README's and the book introduction's picture (`tabs/overview.png`, taken with the sim in teleop): the Field, a
   Group, a Graph, an X/Y Graph and FMSInfo; keep it last, so the widget pictures still come from the other tabs.

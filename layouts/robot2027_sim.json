@@ -2267,23 +2267,13 @@
             "y": 0.0,
             "width": 128.0,
             "height": 128.0,
-            "type": "Enum Toggle",
+            "type": "Label",
             "properties": {
-              "topic": "/DashTest/ArmLevel",
-              "period": 0.06,
-              "data_type": "int",
-              "title_place": "inside_top",
-              "title_font_size": 30.0,
               "deck_action": {
                 "kind": "radio",
-                "value": 0
-              },
-              "enum_source": "list",
-              "enum_values": [
-                "Low",
-                "Mid",
-                "High"
-              ]
+                "value": 0,
+                "topic": "/DashTest/ArmLevel"
+              }
             }
           },
           {
@@ -2292,16 +2282,12 @@
             "y": 0.0,
             "width": 128.0,
             "height": 128.0,
-            "type": "Text Display",
+            "type": "Label",
             "properties": {
-              "topic": "/DashTest/ArmLevel",
-              "period": 0.06,
-              "data_type": "int",
-              "title_place": "inside_top",
-              "title_font_size": 30.0,
               "deck_action": {
                 "kind": "radio",
-                "value": 1
+                "value": 1,
+                "topic": "/DashTest/ArmLevel"
               }
             }
           },
@@ -2311,16 +2297,12 @@
             "y": 0.0,
             "width": 128.0,
             "height": 128.0,
-            "type": "Text Display",
+            "type": "Label",
             "properties": {
-              "topic": "/DashTest/ArmLevel",
-              "period": 0.06,
-              "data_type": "int",
-              "title_place": "inside_top",
-              "title_font_size": 30.0,
               "deck_action": {
                 "kind": "radio",
-                "value": 2
+                "value": 2,
+                "topic": "/DashTest/ArmLevel"
               }
             }
           },
