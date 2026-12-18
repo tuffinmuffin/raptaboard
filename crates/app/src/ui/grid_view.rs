@@ -655,7 +655,7 @@ impl DashboardApp {
                 crate::deck::tint::draw_tint(painter, rect, t);
             }
             if keys::is_lit(&w, values) {
-                keys::draw_lit(painter, rect, 1.0);
+                keys::draw_lit(painter, keys::lit_rect(&w, rect), 1.0);
             }
             if missed.contains(&key_widget) {
                 keys::draw_missed(painter, rect, 1.0);

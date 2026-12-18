@@ -9,7 +9,7 @@ use nt4::{Topic, Value};
 
 use crate::traces::SeriesKey;
 use crate::types::structs;
-use crate::widgets::shared::{format, props};
+use crate::widgets::shared::{border, format, props};
 use crate::widgets::{self, group, list_layout};
 use raptaboard_layout::WidgetContainer;
 
@@ -140,8 +140,14 @@ impl DashboardApp {
             );
         }
         for w in drawn(tab) {
-            let Some(topic) = w.topic() else { continue };
-            let mut wanted = vec![topic.to_owned()];
+            // Its border rules' topics too, even with no topic of its own (a
+            // Label).
+            let mut wanted = border::topics(&w.properties);
+            let Some(topic) = w.topic() else {
+                add(props::period_s(&w), wanted);
+                continue;
+            };
+            wanted.push(topic.to_owned());
             if let Some(ty) = widgets::find(&w.widget_type) {
                 wanted.extend(ty.extra_topics(&w.properties, server));
             }
@@ -157,8 +163,12 @@ impl DashboardApp {
         // The Deck tab on the deck, if it's not the open tab.
         if self.deck_tab() != Some(self.current_tab) {
             for w in self.deck_widgets() {
-                let Some(topic) = w.topic() else { continue };
-                let mut wanted = vec![topic.to_owned()];
+                let mut wanted = border::topics(&w.properties);
+                let Some(topic) = w.topic() else {
+                    add(props::period_s(&w), wanted);
+                    continue;
+                };
+                wanted.push(topic.to_owned());
                 if let Some(ty) = widgets::find(&w.widget_type) {
                     wanted.extend(ty.extra_topics(&w.properties, server));
                 }

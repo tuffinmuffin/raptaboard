@@ -76,6 +76,16 @@ pub fn is_lit(widget: &WidgetContainer, values: &HashMap<&str, &Value>) -> bool 
     })
 }
 
+/// Where a lit key's frame goes on a widget's card at `rect`: at its edge,
+/// or inside its border if it has border rules, so both show (D, C2).
+pub fn lit_rect(widget: &WidgetContainer, rect: Rect) -> Rect {
+    if crate::widgets::shared::border::has_border(&widget.properties) {
+        rect.shrink(crate::widgets::shared::border::WIDTH)
+    } else {
+        rect
+    }
+}
+
 /// Draws a lit key's green frame just inside `rect` (a widget's card),
 /// `scale` screen points a grid pixel.
 pub fn draw_lit(painter: &egui::Painter, rect: Rect, scale: f32) {
@@ -302,7 +312,7 @@ impl KeyRenderer {
                     super::tint::draw_tint(ui.painter(), rect, t);
                 }
                 if is_lit(&w, frame.others) {
-                    draw_lit(ui.painter(), rect, 1.0);
+                    draw_lit(ui.painter(), lit_rect(&w, rect), 1.0);
                 }
                 if self.missed.contains(key_widget) {
                     draw_missed(ui.painter(), rect, 1.0);
@@ -731,5 +741,63 @@ mod tests {
         }
         assert_eq!(blue_in(&picture, 2, 0), 0, "opted out");
         assert_eq!(blue_in(&picture, 3, 0), 0, "another group, no tint");
+    }
+
+    #[test]
+    fn a_border_rules_border_is_outside_the_lit_frame_and_blinks() {
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        let mut key = crate::widgets::builtin::label::new_label("Low", 0.0, 0.0, CELL);
+        key.properties.insert(
+            crate::deck::action::DECK_ACTION.into(),
+            serde_json::json!({"kind": "radio", "value": 2, "topic": "/Level"}),
+        );
+        let red = Color32::from_rgb(230, 30, 30);
+        let rule = |blink: bool| crate::widgets::shared::border::Rule {
+            topic: Some("/AtSetpoint".into()),
+            test: crate::widgets::shared::border::Test::True,
+            color: red,
+            blink,
+        };
+        crate::widgets::shared::border::set_rules(&mut key.properties, &[rule(false)]);
+        tab.grid_layout.containers = vec![key];
+        let (level, there) = (Value::Int(2), Value::Boolean(true));
+        let others = HashMap::from([("/Level", &level), ("/AtSetpoint", &there)]);
+        let traces = Traces::default();
+        let effects = RefCell::new(Vec::new());
+        let frame = Frame {
+            traces: &traces,
+            now_us: 0,
+            others: &others,
+            connected: true,
+            effects: &effects,
+            structs: None,
+        };
+        let at = |tab: &Tab, seconds: f64| {
+            KeyRenderer::new().draw(tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, seconds)
+        };
+        let picture = at(&tab, 0.0);
+        let px = |p: &RgbImage, x: u32, y: u32| p.get_pixel(x, y).0;
+        // Across the key's middle row: red at the edge, then green inside.
+        let row: Vec<[u8; 3]> = (0..36).map(|x| px(&picture, x, 36)).collect();
+        let first_red = row
+            .iter()
+            .position(|c| *c == [230, 30, 30])
+            .expect("a red border");
+        let first_green = row
+            .iter()
+            .position(|c| *c == [LIT.r(), LIT.g(), LIT.b()])
+            .expect("the lit frame");
+        assert!(
+            first_red < first_green,
+            "red {first_red} outside green {first_green}"
+        );
+        assert!(count_in(&picture, 0, 0, red) > 300);
+        // Blinking: on, then off a quarter second later.
+        crate::widgets::shared::border::set_rules(
+            &mut tab.grid_layout.containers[0].properties,
+            &[rule(true)],
+        );
+        assert!(count_in(&at(&tab, 0.1), 0, 0, red) > 300);
+        assert_eq!(count_in(&at(&tab, 0.35), 0, 0, red), 0);
     }
 }

@@ -7,6 +7,7 @@
 //! ([`stats`]).
 
 pub mod alert_sign;
+pub mod border;
 pub mod card;
 pub mod choice_table;
 pub mod entry;
