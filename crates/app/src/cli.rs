@@ -142,6 +142,9 @@ pub struct StartupOptions {
     pub content_check_minutes: u32,
     /// The official source's pre-release packs too.
     pub content_prereleases: bool,
+    /// The Stream Deck's slowest refresh, in milliseconds
+    /// ([`settings::Settings::deck_refresh_ms`]).
+    pub deck_refresh_ms: u32,
     /// Where content packs are installed (`~/.raptaboard/content`); `None`
     /// for none at all (tests, or no home folder): no packs, and nothing
     /// downloaded.
@@ -187,6 +190,13 @@ impl From<Loaded> for StartupOptions {
             content_sources: s.content_sources.unwrap_or_default(),
             content_check_minutes: s.content_check_minutes.unwrap_or(60),
             content_prereleases: s.content_prereleases.unwrap_or(false),
+            deck_refresh_ms: s
+                .deck_refresh_ms
+                .unwrap_or(settings::DEFAULT_DECK_REFRESH_MS)
+                .clamp(
+                    *settings::DECK_REFRESH_RANGE_MS.start(),
+                    *settings::DECK_REFRESH_RANGE_MS.end(),
+                ),
             // main.rs sets it: the settings files don't say where.
             content_dir: None,
             store: loaded.store,
@@ -362,6 +372,26 @@ mod tests {
             // Every mode reads back from its own word.
             assert_eq!(AddressMode::from_keyword(&mode.keyword("")).0, mode);
         }
+    }
+
+    #[test]
+    fn the_deck_refresh_is_read_and_kept_in_range() {
+        let start = |ms: Option<u32>| {
+            StartupOptions::from(Loaded {
+                settings: settings::Settings {
+                    deck_refresh_ms: ms,
+                    ..Default::default()
+                },
+                ..Default::default()
+            })
+            .deck_refresh_ms
+        };
+        assert_eq!(start(None), settings::DEFAULT_DECK_REFRESH_MS);
+        assert_eq!(start(Some(100)), 100);
+        assert_eq!(start(Some(5)), 33, "no faster than the deck's frames");
+        assert_eq!(start(Some(60_000)), 1000);
+        let toml: settings::Settings = toml::from_str("deck_refresh_ms = 50").unwrap();
+        assert_eq!(toml.deck_refresh_ms, Some(50));
     }
 
     #[test]

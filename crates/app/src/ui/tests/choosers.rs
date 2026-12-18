@@ -169,6 +169,7 @@ fn offered(harness: &mut Harness, index: usize, names: &[&str]) -> Vec<String> {
         tab: 0,
         index,
         original,
+        new: false,
     });
     settle(harness);
     let before: Vec<usize> = names

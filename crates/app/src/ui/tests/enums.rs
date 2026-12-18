@@ -222,6 +222,7 @@ fn changing_a_widget_to_an_enum_guesses_its_names() {
         tab: 0,
         index: 5,
         original,
+        new: false,
     });
     settle(&mut harness);
     // The settings' widget type, then Enum Dropdown in its list.
@@ -291,10 +292,47 @@ fn a_long_topic_name_wraps_in_the_settings() {
         tab: 0,
         index: 5,
         original,
+        new: false,
     });
     settle(&mut harness);
     // All of it, on more than one line, no wider than the row allows.
     let shown = harness.get_by_label(long).rect();
     assert!(shown.width() <= 321.0, "{shown:?}");
     assert!(shown.height() > 20.0, "on one line: {shown:?}");
+}
+
+#[test]
+fn an_enums_states_are_a_table_of_names_and_numbers() {
+    let robot = Robot::start();
+    let mut harness = enum_harness(&robot);
+    // The Enum Toggle on the int topic, listing Low and High.
+    let original = harness.state().layout.tabs[0].grid_layout.containers[1].clone();
+    harness.state_mut().editing = Some(Editing::Widget {
+        tab: 0,
+        index: 1,
+        original,
+        new: false,
+    });
+    settle(&mut harness);
+    let values = |h: &Harness| {
+        h.state().layout.tabs[0].grid_layout.containers[1].properties["enum_values"].clone()
+    };
+    // A third, its number typed over the 2 filled in.
+    harness.get_by_label("+ Add choice").click();
+    settle(&mut harness);
+    harness.get_by_label("Choice 3 name").type_text("Climb");
+    settle(&mut harness);
+    harness.get_by_label("Choice 3 value").click();
+    settle(&mut harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_label("Choice 3 value").type_text("7");
+    settle(&mut harness);
+    assert_eq!(
+        values(&harness),
+        serde_json::json!(["Low", "High", "7 = Climb"])
+    );
+    // Removing the first: High now stands for 0.
+    harness.get_by_label("Remove choice 1").click();
+    settle(&mut harness);
+    assert_eq!(values(&harness), serde_json::json!(["High", "7 = Climb"]));
 }

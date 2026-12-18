@@ -1,5 +1,6 @@
 //! The settings bar (connection status, lock, the gear, file) and the tab bar.
 
+use crate::deck::model::{DeckModel, MODELS};
 use std::collections::HashMap;
 
 use eframe::egui::{self, Color32, Sense};
@@ -33,6 +34,44 @@ pub(super) fn status_label(ui: &mut egui::Ui, status: &ConnectionStatus, no_team
     };
     ui.label(egui::RichText::new("●").color(color));
     ui.label(text);
+}
+
+/// Before a Deck tab's name in the tab bar.
+pub(super) const DECK_MARK: &str = "⊞";
+
+/// A Deck tab's label: [`DECK_MARK`] and `name`, the mark green
+/// ([`on_deck_color`]) if it's the tab the deck shows (B7).
+pub(super) fn deck_tab_label(
+    style: &egui::Style,
+    name: &str,
+    on_deck: bool,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let mark = egui::RichText::new(DECK_MARK);
+    let mark = if on_deck {
+        mark.color(on_deck_color(&style.visuals))
+    } else {
+        mark
+    };
+    for part in [mark, egui::RichText::new(format!(" {name}"))] {
+        part.append_to(
+            &mut job,
+            style,
+            egui::FontSelection::Default,
+            egui::Align::Center,
+        );
+    }
+    job
+}
+
+/// The color of the Deck tab mark on the tab the deck shows (B7): green,
+/// darker on a light theme.
+pub(super) fn on_deck_color(visuals: &egui::Visuals) -> egui::Color32 {
+    if visuals.dark_mode {
+        crate::deck::keys::LIT
+    } else {
+        egui::Color32::from_rgb(20, 140, 50)
+    }
 }
 
 impl DashboardApp {
@@ -109,6 +148,7 @@ impl DashboardApp {
             ui.separator();
             let no_team = self.address.mode == AddressMode::TeamNumber && self.address.team == 0;
             status_label(ui, &self.nt.status(), no_team);
+            self.deck_choice_bar(ui);
         });
         ui.horizontal(|ui| {
             let ctx = ui.ctx().clone();
@@ -257,6 +297,7 @@ impl DashboardApp {
                 }
                 let marked = has_picked[i] && self.current_tab != i;
                 let alert = alert_marks[i];
+                let deck = self.layout.tabs.get(i).and_then(DeckModel::of_tab);
                 let mut text = if marked {
                     format!("{name} ●")
                 } else {
@@ -266,6 +307,12 @@ impl DashboardApp {
                 if alert.is_some() {
                     text.push_str("     ");
                 }
+                // A Deck tab's mark, green on the one the deck shows (B7).
+                let on_deck = deck.is_some() && self.deck_tab() == Some(i);
+                let label: egui::WidgetText = match deck {
+                    Some(_) => deck_tab_label(ui.style(), &text, on_deck).into(),
+                    None => text.into(),
+                };
                 let mut hint = tabs::tab_hint(ui.ctx(), i, self.locked);
                 if marked {
                     hint = format!("{hint}\nHas widgets for the topics picked in the tree");
@@ -273,8 +320,14 @@ impl DashboardApp {
                 if let Some(level) = alert {
                     hint = format!("{hint}\nHas an active {}", level.name(1));
                 }
+                if let Some(deck) = deck {
+                    hint = format!("{hint}\nDeck tab: {}", deck.name);
+                    if on_deck {
+                        hint.push_str("\nOn the Stream Deck");
+                    }
+                }
                 let tab = ui
-                    .selectable_label(self.current_tab == i, egui::RichText::new(text))
+                    .selectable_label(self.current_tab == i, label)
                     .on_hover_text(hint);
                 rects.push(tab.rect);
                 if let Some(level) = alert {
@@ -313,6 +366,16 @@ impl DashboardApp {
                         self.current_tab = i;
                         action = Some(TabAction::MoveRight);
                     }
+                    if let Some(deck) = deck {
+                        ui.menu_button("Deck model", |ui| {
+                            for model in MODELS {
+                                if ui.radio(deck.id == model.id, model.name).clicked() {
+                                    action = Some(TabAction::SetDeckModel(i, model.id.to_owned()));
+                                    ui.close();
+                                }
+                            }
+                        });
+                    }
                     if ui
                         .add_enabled(count > 1, egui::Button::new("Close"))
                         .clicked()
@@ -348,8 +411,26 @@ impl DashboardApp {
                     }
                 }
             }
-            if !self.locked && ui.small_button("+").on_hover_text("New tab").clicked() {
-                action = Some(TabAction::New);
+            if !self.locked {
+                let plus = ui
+                    .small_button("+")
+                    .on_hover_text("New tab (right-click for a Deck tab)");
+                if plus.clicked() {
+                    action = Some(TabAction::New);
+                }
+                plus.context_menu(|ui| {
+                    if ui.button("New tab").clicked() {
+                        action = Some(TabAction::New);
+                    }
+                    ui.menu_button("New Deck tab", |ui| {
+                        for model in MODELS {
+                            if ui.button(model.name).clicked() {
+                                action = Some(TabAction::NewDeck(model.id.to_owned()));
+                                ui.close();
+                            }
+                        }
+                    });
+                });
             }
         });
         action

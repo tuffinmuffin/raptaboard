@@ -89,6 +89,7 @@ impl DashboardApp {
         self.tree.selection.begin_frame();
         self.tree.selection.lists = self.layout_names(false);
         self.tree.selection.groups = self.layout_names(true);
+        self.tree.selection.deck_tab = self.deck_model().is_some();
         let no_structs = StructDatabase::new();
         let structs = self.nt.structs().unwrap_or(&no_structs);
         // Both ways: a wide row scrolls sideways rather than widening the

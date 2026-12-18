@@ -102,10 +102,12 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "raptaboard",
         native,
-        Box::new(move |_cc| {
+        Box::new(move |cc| {
             let mut app = raptaboard::ui::DashboardApp::new(options)?;
-            if let Some(sandbox) = sandbox {
-                app.open_sandbox(sandbox);
+            match sandbox {
+                Some(sandbox) => app.open_sandbox(sandbox),
+                // A Stream Deck shows the layout's Deck tab.
+                None => app.start_deck(&cc.egui_ctx),
             }
             Ok(Box::new(app))
         }),

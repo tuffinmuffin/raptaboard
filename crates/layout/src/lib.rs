@@ -171,7 +171,52 @@ impl Tab {
             extra: Map::new(),
         }
     }
+
+    /// An empty Deck tab called `name`, for a Stream Deck of `model` (the
+    /// app's model names, like `"mk2"`): its grid is the deck's keys
+    /// (`docs/streamdeck.md`). Saved as `"deck": {"model": "mk2"}` beside
+    /// the tab's grid; Elastic ignores it and opens the tab as a plain one.
+    ///
+    /// ```
+    /// let tab = raptaboard_layout::Tab::new_deck("Driver deck", "mk2");
+    /// assert_eq!(tab.deck_model(), Some("mk2"));
+    /// assert_eq!(raptaboard_layout::Tab::new("Pit").deck_model(), None);
+    /// ```
+    pub fn new_deck(name: impl Into<String>, model: &str) -> Self {
+        let mut tab = Tab::new(name);
+        tab.set_deck_model(model);
+        tab
+    }
+
+    /// The Stream Deck model this tab is for, if it's a Deck tab.
+    pub fn deck_model(&self) -> Option<&str> {
+        self.extra.get(DECK_KEY)?.get("model")?.as_str()
+    }
+
+    /// Makes this a Deck tab for `model`, or changes its model, keeping any
+    /// other deck settings.
+    ///
+    /// ```
+    /// let mut tab = raptaboard_layout::Tab::new_deck("Deck", "mk2");
+    /// tab.set_deck_model("xl");
+    /// assert_eq!(tab.deck_model(), Some("xl"));
+    /// ```
+    pub fn set_deck_model(&mut self, model: &str) {
+        let deck = self
+            .extra
+            .entry(DECK_KEY)
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !deck.is_object() {
+            *deck = Value::Object(Map::new());
+        }
+        if let Some(deck) = deck.as_object_mut() {
+            deck.insert("model".into(), Value::String(model.to_owned()));
+        }
+    }
 }
+
+/// The tab property that makes a tab a Deck tab (see [`Tab::new_deck`]).
+pub const DECK_KEY: &str = "deck";
 
 impl Default for ElasticLayout {
     /// A new layout like Elastic starts with: tabs "Teleoperated" and

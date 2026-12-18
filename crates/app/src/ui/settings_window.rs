@@ -181,6 +181,29 @@ impl DashboardApp {
             self.robot.look = look;
         }
         ui.separator();
+        ui.strong("Stream Deck");
+        ui.horizontal(|ui| {
+            ui.label("Refresh at least every");
+            ui.add(
+                egui::DragValue::new(&mut self.deck_out.refresh_ms)
+                    .range(crate::settings::DECK_REFRESH_RANGE_MS)
+                    .suffix(" ms"),
+            )
+            .on_hover_text(
+                "How soon a changed value shows on the deck's keys, also with the window \
+                 minimized or behind others. Lower is more responsive and uses more CPU while \
+                 a deck is connected.",
+            )
+            .widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::accesskit::Role::SpinButton,
+                    true,
+                    "Stream Deck refresh, milliseconds",
+                )
+            });
+            self.deck_topic_row(ui);
+        });
+        ui.separator();
         ui.strong("Content packs");
         ui.horizontal(|ui| {
             ui.label("Check for updates every");

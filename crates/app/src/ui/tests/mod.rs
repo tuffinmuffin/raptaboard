@@ -10,6 +10,8 @@ mod chassis;
 mod choosers;
 mod clips;
 mod content;
+mod deck_keys;
+mod deck_tabs;
 mod enums;
 mod field;
 mod files;
@@ -297,6 +299,13 @@ fn every_widget_layout() -> ElasticLayout {
     let mut tab = Tab::new("Widgets");
     let grid = &mut tab.grid_layout;
     for (i, ty) in widgets::TYPES.iter().enumerate() {
+        // A widget bound to no topic (a Label) gets none.
+        if !ty.bound() {
+            let mut w = widget(ty.names()[0], "", "", at(i));
+            w.properties.clear();
+            grid.containers.push(w);
+            continue;
+        }
         // Choosers and alerts show the chooser table (a Field shows a
         // Pose2d topic instead).
         if !ty.table_types().is_empty() && !TOPICS.iter().any(|(_, t)| ty.shows(t)) {
@@ -359,11 +368,14 @@ fn frame(ctx: &egui::Context, app: &mut DashboardApp, events: Vec<Event>) {
         events,
         ..Default::default()
     };
+    // As eframe does: the app's logic (the Stream Deck's), then its frame.
+    app.deck_tick(ctx);
     let mut output = ctx.run_ui(raw, |ui| app.show(ui));
     output.textures_delta.clear();
 }
 
 /// Run frames, stepping the robot's values, until `done` or 10 s.
+#[track_caller]
 fn run_until(
     ctx: &egui::Context,
     app: &mut DashboardApp,

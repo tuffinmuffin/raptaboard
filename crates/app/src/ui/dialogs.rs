@@ -16,11 +16,13 @@ use super::DashboardApp;
 #[derive(Debug, Clone)]
 pub(super) enum Editing {
     /// A widget on the grid: its tab, its index in the tab's `containers`,
-    /// and the widget as it was when the dialog opened, for Cancel.
+    /// and the widget as it was when the dialog opened, for Cancel. `new` is
+    /// set for a widget just made to be named (New Label): Cancel removes it.
     Widget {
         tab: usize,
         index: usize,
         original: WidgetContainer,
+        new: bool,
     },
     /// A List Layout: its tab, its index in the tab's `layouts`, and the
     /// list (with its children) as it was, for Cancel. `child` is the child
@@ -81,13 +83,29 @@ pub(super) fn show_settings(
         });
 }
 
+/// The settings dialog's "Preview" checkbox: while it's on, the grid is
+/// drawn as the deck (or the locked layout) shows it.
+pub(super) struct Preview<'a> {
+    /// The checkbox's value.
+    pub on: &'a mut bool,
+    /// Whether the widget is on a Deck tab, for the checkbox's hint.
+    pub deck: bool,
+}
+
 /// Where a widget whose settings are open is.
 pub(super) enum WidgetIn<'a> {
-    /// On the grid: it can be pinned in place.
-    Grid,
+    /// On the grid: it can be pinned in place. On a Deck tab its key can
+    /// have a press action.
+    Grid {
+        /// On a Deck tab, the layout's Deck tabs' names (for a key that
+        /// switches between them); `None` on a normal tab.
+        deck_tabs: Option<&'a [String]>,
+    },
     /// In a List Layout or Group; with the layout's shared settings, if it
     /// has any: a checkbox to use them, a note, and the rows they grey out.
-    Layout(Option<&'a Shared>),
+    /// In a group on a Deck tab's keys, the layout's Deck tabs' names: its
+    /// key can have a press action too.
+    Layout(Option<&'a Shared>, Option<&'a [String]>),
 }
 
 /// A List Layout's or Group's shared settings, as a widget inside's dialog
@@ -104,6 +122,9 @@ pub(super) struct Shared {
 /// note above the settings (in a group). Returns `Some(true)` for Done, `Some(false)` for
 /// Cancel or Esc, `None` while it stays open. Changes are made to `widget`
 /// as they happen; on Cancel the caller puts the original back.
+/// `preview` is the "Preview" checkbox. `tints` are the Deck tab's Radio
+/// groups' tints, changed by a Radio key's rows ([`crate::deck::tint`]).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn widget_window(
     ctx: &egui::Context,
     heading: &str,
@@ -112,6 +133,8 @@ pub(super) fn widget_window(
     field: Option<&FieldInfo>,
     topics: &[(String, String)],
     within: WidgetIn<'_>,
+    preview: Preview<'_>,
+    tints: &mut serde_json::Map<String, serde_json::Value>,
 ) -> Option<bool> {
     let mut close = None;
     show_settings(ctx, "widget_settings", heading, |ui| {
@@ -119,11 +142,11 @@ pub(super) fn widget_window(
         // them.
         let using = props::flag(&widget.properties, group::USE_SHARED, true);
         let controlled = match &within {
-            WidgetIn::Layout(Some(shared)) if using => shared.keys.as_slice(),
+            WidgetIn::Layout(Some(shared), _) if using => shared.keys.as_slice(),
             _ => &[],
         };
         props::set_controlled(ui.ctx(), controlled);
-        if let WidgetIn::Layout(Some(shared)) = &within {
+        if let WidgetIn::Layout(Some(shared), _) = &within {
             let note = &shared.note;
             let mut using = props::flag(&widget.properties, group::USE_SHARED, true);
             if ui
@@ -141,8 +164,26 @@ pub(super) fn widget_window(
         }
         widget_settings::show(ui, widget, nt_type, field, topics);
         props::set_controlled(ui.ctx(), &[]);
-        if matches!(within, WidgetIn::Grid) {
-            pin_checkbox(ui, &mut widget.properties);
+        let deck_tabs = match within {
+            WidgetIn::Grid { deck_tabs } => {
+                pin_checkbox(ui, &mut widget.properties);
+                deck_tabs
+            }
+            WidgetIn::Layout(_, deck_tabs) => deck_tabs,
+        };
+        {
+            if let Some(deck_tabs) = deck_tabs {
+                ui.add_space(4.0);
+                ui.separator();
+                super::deck_settings::deck_key_rows(
+                    ui,
+                    &mut widget.properties,
+                    &widget.widget_type,
+                    topics,
+                    deck_tabs,
+                    tints,
+                );
+            }
         }
         ui.add_space(4.0);
         ui.separator();
@@ -165,6 +206,20 @@ pub(super) fn widget_window(
                 .clicked()
             {
                 widget_settings::reset_settings(widget);
+            }
+            ui.separator();
+            if ui
+                .checkbox(preview.on, "Preview")
+                .on_hover_text(if preview.deck {
+                    "Show the widgets as the Stream Deck's keys draw them while this dialog \
+                     is open, titles in their chosen place"
+                } else {
+                    "Show the widgets as they look when the layout is locked while this \
+                     dialog is open, titles in their chosen place"
+                })
+                .changed()
+            {
+                ui.ctx().request_repaint();
             }
         });
     });
@@ -276,6 +331,22 @@ impl DashboardApp {
         };
         let (nt_type, field) = self.value_facts(widget);
         let topics = self.topic_list();
+        let deck = self
+            .layout
+            .tabs
+            .get(tab)
+            .is_some_and(|t| t.deck_model().is_some());
+        let deck_tabs: Vec<String> = crate::deck::choice::deck_tabs(&self.layout)
+            .into_iter()
+            .map(|i| self.layout.tabs[i].name.clone())
+            .collect();
+        let mut tints = self
+            .layout
+            .tabs
+            .get(tab)
+            .map(crate::deck::tint::tints)
+            .unwrap_or_default();
+        let tints_were = tints.clone();
         let Some(widget) = self
             .layout
             .tabs
@@ -291,16 +362,59 @@ impl DashboardApp {
             nt_type.as_deref(),
             field.as_ref(),
             &topics,
-            WidgetIn::Grid,
+            WidgetIn::Grid {
+                deck_tabs: deck.then_some(deck_tabs.as_slice()),
+            },
+            Preview {
+                on: if deck {
+                    &mut self.preview_locked_deck
+                } else {
+                    &mut self.preview_locked
+                },
+                deck,
+            },
+            &mut tints,
         );
         match close {
             Some(true) => self.editing = None,
-            Some(false) => {
-                if let Some(Editing::Widget { original, .. }) = self.editing.take() {
-                    *widget = original;
+            Some(false) => match self.editing.take() {
+                Some(Editing::Widget { new: true, .. }) => {
+                    self.layout.tabs[tab].grid_layout.containers.remove(index);
+                    self.selected = None;
                 }
-            }
+                Some(Editing::Widget { original, .. }) => *widget = original,
+                _ => {}
+            },
             None => {}
+        }
+        self.keep_tints(tab, tints_were, tints, close);
+    }
+
+    /// Keeps a settings dialog's changes to Deck tab `tab`'s Radio group
+    /// tints (`now`, from `was` before this frame), remembering how they were
+    /// when it first changed them; on Cancel (`close` is `Some(false)`) puts
+    /// those back, and once it closes forgets them.
+    fn keep_tints(
+        &mut self,
+        tab: usize,
+        was: serde_json::Map<String, serde_json::Value>,
+        now: serde_json::Map<String, serde_json::Value>,
+        close: Option<bool>,
+    ) {
+        if now != was {
+            if self.tints_before.is_none() {
+                self.tints_before = Some((tab, was));
+            }
+            if let Some(t) = self.layout.tabs.get_mut(tab) {
+                crate::deck::tint::set_tints(t, now);
+            }
+        }
+        if close.is_some()
+            && let Some((t, before)) = self.tints_before.take()
+            && close == Some(false)
+            && let Some(t) = self.layout.tabs.get_mut(t)
+        {
+            crate::deck::tint::set_tints(t, before);
         }
     }
 
@@ -320,6 +434,11 @@ impl DashboardApp {
             return;
         };
         let (tab, index, child) = (*tab, *index, child.as_ref().map(|(c, _)| *c));
+        let deck = self
+            .layout
+            .tabs
+            .get(tab)
+            .is_some_and(|t| t.deck_model().is_some());
         let Some(list) = self
             .layout
             .tabs
@@ -339,6 +458,12 @@ impl DashboardApp {
             let (nt_type, field) = self.value_facts(widget);
             let topics = self.topic_list();
             let heading = format!("{}: {}", list.title, widget.title);
+            let key_tabs: Option<Vec<String>> = (deck && group::on_keys(list)).then(|| {
+                crate::deck::choice::deck_tabs(&self.layout)
+                    .into_iter()
+                    .map(|i| self.layout.tabs[i].name.clone())
+                    .collect()
+            });
             let shared = group::shared_note(list, widget).map(|got| Shared {
                 note: format!(
                     "Set by the {}: {got}.",
@@ -350,6 +475,13 @@ impl DashboardApp {
                 ),
                 keys: group::controlled_keys(list),
             });
+            let mut tints = self
+                .layout
+                .tabs
+                .get(tab)
+                .map(crate::deck::tint::tints)
+                .unwrap_or_default();
+            let tints_were = tints.clone();
             let Some(widget) = self
                 .layout
                 .tabs
@@ -359,15 +491,35 @@ impl DashboardApp {
             else {
                 return;
             };
-            match widget_window(
+            let close = widget_window(
                 ctx,
                 &heading,
                 widget,
                 nt_type.as_deref(),
                 field.as_ref(),
                 &topics,
-                WidgetIn::Layout(shared.as_ref()),
-            ) {
+                WidgetIn::Layout(shared.as_ref(), key_tabs.as_deref()),
+                Preview {
+                    on: if deck {
+                        &mut self.preview_locked_deck
+                    } else {
+                        &mut self.preview_locked
+                    },
+                    deck,
+                },
+                &mut tints,
+            );
+            self.keep_tints(tab, tints_were, tints, close);
+            let Some(widget) = self
+                .layout
+                .tabs
+                .get_mut(tab)
+                .and_then(|t| t.grid_layout.layouts.get_mut(index))
+                .and_then(|l| l.children.get_mut(c))
+            else {
+                return;
+            };
+            match close {
                 Some(true) => self.close_child(),
                 Some(false) => {
                     if let Some(Editing::List {
