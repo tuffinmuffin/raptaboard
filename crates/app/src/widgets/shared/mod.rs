@@ -8,6 +8,7 @@
 
 pub mod alert_sign;
 pub mod card;
+pub mod choice_table;
 pub mod entry;
 pub mod format;
 pub mod pointer;

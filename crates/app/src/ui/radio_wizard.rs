@@ -1,0 +1,300 @@
+//! The Radio wizard (`docs/streamdeck.md` C8): a Radio group's keys made in
+//! one go from a Deck tab's right-click menu ("New radio group…"), instead
+//! of setting up one widget per key by hand. Asks for the topic, the type
+//! to publish it as, the choices (a table of names and values) and how the
+//! keys are laid out from the key clicked, shows where they'll land (past
+//! the keys, in the parking area, if they don't all fit), and makes one
+//! Label per choice with its Radio action. The rules are `deck/radio.rs`.
+//!
+//! Written by Claude.
+
+use eframe::egui::{self, Color32, Sense, Stroke, StrokeKind, Vec2};
+
+use super::DashboardApp;
+use super::deck_settings::{topic_entry, type_choice};
+use crate::deck::model::DeckModel;
+use crate::deck::radio::{self, Direction, RadioGroup};
+use crate::widgets::shared::choice_table::{self, Choice};
+
+/// The wizard while it's open: what's been entered so far.
+pub(super) struct RadioWizard {
+    /// The Deck tab the keys go on.
+    pub tab: usize,
+    /// The key it was started from: (column, row), where the group starts.
+    pub start: (u8, u8),
+    /// The grid's cell size, grid pixels (one key).
+    pub cell: f64,
+    /// The topic every key writes.
+    pub topic: String,
+    /// The type to publish the topic as if nobody has.
+    pub nt_type: Option<String>,
+    /// The choices, a name and value each.
+    pub choices: Vec<Choice>,
+    /// Along the row, down the column, or a block.
+    pub direction: Direction,
+    /// How many keys wide a block is.
+    pub wide: u8,
+}
+
+impl RadioWizard {
+    /// A wizard for the Deck tab `tab`, starting at key `start`, with two
+    /// empty choices to fill in.
+    pub fn new(tab: usize, start: (u8, u8), cell: f64) -> Self {
+        RadioWizard {
+            tab,
+            start,
+            cell,
+            topic: String::new(),
+            nt_type: None,
+            choices: vec![Choice::default(), Choice::default()],
+            direction: Direction::Across,
+            wide: 2,
+        }
+    }
+}
+
+/// The color of a key the wizard will make, in its picture of the deck.
+const NEW_KEY: Color32 = Color32::from_rgb(60, 160, 90);
+
+impl DashboardApp {
+    /// The Radio wizard's window, if it's open; "Make keys" adds the group
+    /// to its tab, Cancel (or closing it) changes nothing.
+    pub(super) fn radio_wizard_window(&mut self, ctx: &egui::Context) {
+        let Some(wizard) = &self.radio_wizard else {
+            return;
+        };
+        let Some(tab) = self.layout.tabs.get(wizard.tab) else {
+            self.radio_wizard = None;
+            return;
+        };
+        let Some(model) = DeckModel::of_tab(tab) else {
+            self.radio_wizard = None;
+            return;
+        };
+        let topics = self.topic_list();
+        let grid = &tab.grid_layout;
+        let Some(wizard) = &mut self.radio_wizard else {
+            return;
+        };
+
+        let mut open = true;
+        let mut make = None;
+        let mut cancel = false;
+        egui::Window::new("New radio group")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label(
+                    "One key per choice, each writing its value to the topic and lit while the \
+                     topic holds it.",
+                );
+                ui.add_space(4.0);
+                egui::Grid::new("radio_wizard")
+                    .num_columns(2)
+                    .spacing([12.0, 8.0])
+                    .show(ui, |ui| {
+                        let name = ui.label("Topic").id;
+                        topic_entry(ui, name, &mut wizard.topic, &topics, "/Arm/Level");
+                        ui.end_row();
+
+                        let name = ui.label("If it doesn't exist").id;
+                        type_choice(ui, name, "radio_wizard_type", &mut wizard.nt_type);
+                        ui.end_row();
+
+                        // Each button named by its own text.
+                        ui.label("Keys go");
+                        ui.vertical(|ui| {
+                            ui.radio_value(
+                                &mut wizard.direction,
+                                Direction::Across,
+                                "along the row",
+                            );
+                            ui.radio_value(
+                                &mut wizard.direction,
+                                Direction::Down,
+                                "down the column",
+                            );
+                            ui.horizontal(|ui| {
+                                let block = matches!(wizard.direction, Direction::Block(_));
+                                if ui.radio(block, "a block").clicked() {
+                                    wizard.direction = Direction::Block(wizard.wide);
+                                }
+                                let wide = ui.add_enabled(
+                                    block,
+                                    egui::DragValue::new(&mut wizard.wide)
+                                        .range(1..=model.columns)
+                                        .suffix(" keys wide"),
+                                );
+                                crate::widgets::shared::props::name_control(
+                                    &wide,
+                                    egui::accesskit::Role::SpinButton,
+                                    "Keys wide",
+                                );
+                                if matches!(wizard.direction, Direction::Block(_)) {
+                                    wizard.direction = Direction::Block(wizard.wide);
+                                }
+                            });
+                        });
+                        ui.end_row();
+                    });
+
+                let text_values = topics
+                    .iter()
+                    .find(|(name, _)| *name == wizard.topic.trim())
+                    .map(|(_, ty)| ty.as_str())
+                    .or(wizard.nt_type.as_deref())
+                    == Some("string");
+                ui.add_space(6.0);
+                ui.label("Choices: each a key's name and the value it writes")
+                    .on_hover_text(
+                        "A new row's value is filled in, its name on a string topic or the next \
+                         number otherwise; type over it to change it",
+                    );
+                choice_table::table(ui, "radio_wizard_choices", &mut wizard.choices, text_values);
+
+                let group = RadioGroup {
+                    topic: wizard.topic.trim().to_owned(),
+                    nt_type: wizard.nt_type.clone(),
+                    choices: choice_table::values(&wizard.choices, text_values),
+                };
+                let keys = radio::free_keys(
+                    grid,
+                    model,
+                    wizard.start,
+                    wizard.direction,
+                    group.choices.len(),
+                    wizard.cell,
+                );
+                ui.add_space(6.0);
+                if let Some(start) = preview(ui, grid, model, wizard, &group, keys.as_deref()) {
+                    wizard.start = start;
+                }
+                let problem = group.problem().or(match keys {
+                    None => Some("Not enough free keys, even past the deck's"),
+                    Some(_) => None,
+                });
+                if let Some(problem) = problem {
+                    ui.colored_label(ui.visuals().warn_fg_color, problem);
+                } else if let Some(keys) = &keys {
+                    let parked = radio::off_deck(keys, model);
+                    if parked > 0 {
+                        ui.label(format!(
+                            "{parked} won't fit on the keys: they go past them, off the deck, \
+                             to drag on later"
+                        ));
+                    }
+                }
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    let ok = problem.is_none();
+                    if ui.add_enabled(ok, egui::Button::new("Make keys")).clicked()
+                        && let Some(keys) = &keys
+                    {
+                        make = Some(group.widgets(keys, wizard.cell));
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+
+        if let Some(widgets) = make {
+            let tab = wizard.tab;
+            let count = widgets.len();
+            self.status = format!("Made {count} radio keys on {}", wizard.topic.trim());
+            self.layout.tabs[tab].grid_layout.containers.extend(widgets);
+            self.selected = None;
+            self.radio_wizard = None;
+        } else if cancel || !open {
+            self.radio_wizard = None;
+        }
+    }
+}
+
+/// A small picture of the deck and its parking area: keys taken in grey,
+/// free keys dark (parking spots only outlined), the keys the group will
+/// get in green with their names, and the key it starts from outlined white.
+/// Clicking or dragging in it moves the start: returns the key pressed.
+fn preview(
+    ui: &mut egui::Ui,
+    grid: &raptaboard_layout::GridLayout,
+    model: DeckModel,
+    wizard: &RadioWizard,
+    group: &RadioGroup,
+    keys: Option<&[(u8, u8)]>,
+) -> Option<(u8, u8)> {
+    const KEY: f32 = 40.0;
+    const GAP: f32 = 4.0;
+    let park = model.parking();
+    let size = Vec2::new(
+        f32::from(park.columns) * (KEY + GAP),
+        f32::from(park.rows) * (KEY + GAP),
+    );
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    crate::widgets::shared::props::name_control(
+        &response,
+        egui::accesskit::Role::Image,
+        "Where the keys go",
+    );
+    let response = response
+        .on_hover_text("Click or drag to move where the keys start")
+        .on_hover_cursor(egui::CursorIcon::Grab);
+    let pressed = (response.is_pointer_button_down_on() || response.clicked())
+        .then(|| response.interact_pointer_pos())
+        .flatten()
+        .map(|p| {
+            let at = (p - rect.min) / (KEY + GAP);
+            let clamp = |v: f32, n: u8| (v.max(0.0) as u8).min(n - 1);
+            (clamp(at.x, park.columns), clamp(at.y, park.rows))
+        });
+    let painter = ui.painter_at(rect);
+    for r in 0..park.rows {
+        for c in 0..park.columns {
+            let min = rect.min + Vec2::new(f32::from(c), f32::from(r)) * (KEY + GAP);
+            let key = egui::Rect::from_min_size(min, Vec2::splat(KEY));
+            let on_deck = c < model.columns && r < model.rows;
+            let taken = radio::taken(grid, (c, r), wizard.cell);
+            let new = keys.and_then(|k| k.iter().position(|&x| x == (c, r)));
+            match (new, taken, on_deck) {
+                (Some(_), _, _) => {
+                    painter.rect_filled(key, 4.0, NEW_KEY);
+                }
+                (None, true, _) => {
+                    painter.rect_filled(key, 4.0, Color32::from_gray(90));
+                }
+                (None, false, true) => {
+                    painter.rect_filled(key, 4.0, Color32::from_gray(25));
+                }
+                (None, false, false) => {
+                    painter.rect_stroke(
+                        key,
+                        4.0,
+                        Stroke::new(1.0, Color32::from_gray(70)),
+                        StrokeKind::Inside,
+                    );
+                }
+            }
+            if let Some(i) = new
+                && let Some((name, _)) = group.choices.get(i)
+            {
+                painter.text(
+                    key.center(),
+                    egui::Align2::CENTER_CENTER,
+                    name,
+                    egui::FontId::proportional(11.0),
+                    Color32::WHITE,
+                );
+            }
+            if (c, r) == wizard.start {
+                painter.rect_stroke(
+                    key,
+                    4.0,
+                    Stroke::new(2.0, Color32::WHITE),
+                    StrokeKind::Inside,
+                );
+            }
+        }
+    }
+    pressed
+}

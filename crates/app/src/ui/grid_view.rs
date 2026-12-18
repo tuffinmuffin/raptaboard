@@ -112,6 +112,8 @@ pub(super) struct Requests {
     pub new_list: bool,
     /// Make a new Label where the menu was opened, and open its settings.
     pub new_label: bool,
+    /// "New radio group…" on a Deck tab's key: open the Radio wizard there.
+    pub new_radio: bool,
     /// "Pack widgets" from the empty grid's menu.
     pub pack: bool,
     /// "New Group" from the empty grid's menu.
@@ -648,6 +650,17 @@ impl DashboardApp {
             self.grid.menu_at = view.to_grid(p);
             self.selected = None;
         }
+        let deck = self.deck_model().is_some_and(|d| {
+            d.holds(
+                raptaboard_layout::Rect {
+                    x: self.grid.menu_at.0,
+                    y: self.grid.menu_at.1,
+                    width: 1.0,
+                    height: 1.0,
+                },
+                view.cell,
+            )
+        });
         response.context_menu(|ui| {
             if ui
                 .button("New List Layout")
@@ -664,6 +677,17 @@ impl DashboardApp {
                 .clicked()
             {
                 requests.new_label = true;
+            }
+            if deck
+                && ui
+                    .button("New radio group…")
+                    .on_hover_text(
+                        "Keys from this one on, each writing its own value to one topic and lit \
+                         while the topic holds it",
+                    )
+                    .clicked()
+            {
+                requests.new_radio = true;
             }
             if ui
                 .button("New Group")
@@ -1188,6 +1212,7 @@ impl DashboardApp {
         let Requests {
             new_list,
             new_label,
+            new_radio,
             pack,
             new_group,
             remove_child,
@@ -1360,6 +1385,15 @@ impl DashboardApp {
                 }
                 None => self.status = "No free space for a new label".to_owned(),
             }
+        }
+        if new_radio {
+            let (x, y) = self.grid.menu_at;
+            let key = |p: f64| (p / view.cell).floor().clamp(0.0, 255.0) as u8;
+            self.radio_wizard = Some(super::radio_wizard::RadioWizard::new(
+                self.current_tab,
+                (key(x), key(y)),
+                view.cell,
+            ));
         }
         if new_group && let Some(tab) = self.layout.tabs.get_mut(self.current_tab) {
             match grid::add_group(

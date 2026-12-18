@@ -583,3 +583,28 @@ fn writes_waiting_to_be_checked_are_dropped_with_the_connection() {
     }
     assert!(app.deck_out.pending.is_empty());
 }
+
+#[test]
+fn an_answer_is_stamped_after_the_robot_write_it_answers() {
+    use crate::deck::choice::DEFAULT_TOPIC;
+    let robot = Robot::start();
+    let seen = robot
+        ._server
+        .subscribe::<String>(DEFAULT_TOPIC, Default::default());
+    let (mut app, _fake) = app_with_two_decks(&robot, Vec::new());
+    let ctx = egui::Context::default();
+    run_until(&ctx, &mut app, &robot, |_| {
+        chosen_on_server(&seen).as_deref() == Some("Driver deck")
+    });
+    // A robot write stamped 2 s ahead: as if this client's estimate of the
+    // server's clock were 2 s behind. An answer stamped "now" would look
+    // older to the server and be dropped, leaving the topic wrong.
+    let from_robot = robot._server.publish::<String>(DEFAULT_TOPIC);
+    from_robot.set_at("Auto deck".into(), robot._server.now_us() + 2_000_000);
+    run_until(&ctx, &mut app, &robot, |app| {
+        app.deck_out.select.unknown.as_deref() == Some("Auto deck")
+    });
+    run_until(&ctx, &mut app, &robot, |_| {
+        chosen_on_server(&seen).as_deref() == Some("Driver deck")
+    });
+}

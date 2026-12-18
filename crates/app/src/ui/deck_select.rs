@@ -22,6 +22,9 @@ pub(super) struct Selection {
     pub(super) seen: Option<Value>,
     /// A value the robot wrote that matches no Deck tab, for the warning.
     pub(super) unknown: Option<String>,
+    /// When the robot's last write was set, on this client's clock: an
+    /// answer is stamped later, so the server never drops it as older.
+    robot_at: Option<i64>,
 }
 
 impl DashboardApp {
@@ -82,15 +85,17 @@ impl DashboardApp {
         if !self.nt_connected() {
             self.deck_out.select.published = None;
             self.deck_out.select.seen = None;
+            self.deck_out.select.robot_at = None;
             return;
         }
         let choice = self.deck_choice();
-        let now = self
+        let current = self
             .nt
             .client()
             .and_then(|c| c.topic(&topic))
-            .and_then(|t| t.value)
-            .map(|v| v.value);
+            .and_then(|t| t.value);
+        let at = current.as_ref().map(|v| v.local_time_us);
+        let now = current.map(|v| v.value);
         if now != self.deck_out.select.seen {
             self.deck_out.select.seen = now.clone();
             let ours = self
@@ -102,6 +107,7 @@ impl DashboardApp {
                 .map(|(_, name)| name.as_str());
             let robot = now.filter(|v| !matches!(v, Value::String(s) if Some(s.as_str()) == ours));
             if let Some(value) = robot {
+                self.deck_out.select.robot_at = at;
                 if choice.follows_robot() {
                     match choice::requested(&value, &self.layout) {
                         Ok(i) => self.select_deck_tab(i),
@@ -129,9 +135,14 @@ impl DashboardApp {
         }
         // A topic of another type (the robot published an index as an int)
         // can't take the name: then it's only read.
-        let _ = self
-            .nt
-            .write_or_publish(&topic, Value::String(name), NtType::String);
+        let _ = match self.deck_out.select.robot_at {
+            Some(after) => self
+                .nt
+                .answer(&topic, Value::String(name), NtType::String, after),
+            None => self
+                .nt
+                .write_or_publish(&topic, Value::String(name), NtType::String),
+        };
         self.deck_out.select.published = Some(wanted);
     }
 

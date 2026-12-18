@@ -7,4 +7,5 @@ pub mod action;
 pub mod choice;
 pub mod keys;
 pub mod model;
+pub mod radio;
 pub mod raster;

@@ -736,3 +736,206 @@ fn cancelling_a_new_labels_settings_takes_it_away() {
     // Nothing to undo: the label came and went inside the dialog.
     assert!(!app.history.can_undo());
 }
+
+/// Right-clicks key (`column`, `row`) and picks "New radio group…".
+fn open_radio_wizard(harness: &mut Harness, column: f32, row: f32) {
+    let menu = at(harness, 64.0 + column * 128.0, 64.0 + row * 128.0);
+    click_at(
+        harness,
+        menu,
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    harness.get_by_label("New radio group…").click();
+    settle(harness);
+    assert!(harness.state().radio_wizard.is_some());
+}
+
+/// Types `text` into the wizard's box named `name`, over what's there.
+fn wizard_types(harness: &mut Harness, name: &str, text: &str) {
+    harness.get_by_label(name).click();
+    settle(harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_label(name).type_text(text);
+    settle(harness);
+}
+
+/// The wizard's choices as (name, value) text.
+fn wizard_rows(harness: &Harness) -> Vec<(String, String)> {
+    let w = harness.state().radio_wizard.as_ref().unwrap();
+    w.choices
+        .iter()
+        .map(|c| (c.name.clone(), c.value.clone()))
+        .collect()
+}
+
+#[test]
+fn the_radio_wizard_makes_a_label_per_choice_with_its_radio_action() {
+    use crate::deck::action::{KeyAction, Kind};
+    let robot = Robot::start();
+    // Key (2, 0) taken: the group skips it.
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(2.0, 0.0, 1.0))]);
+    open_radio_wizard(&mut harness, 1.0, 0.0);
+    assert!(
+        harness
+            .query_by_label("Pick the topic the keys write")
+            .is_some()
+    );
+    wizard_types(&mut harness, "Topic", "/Arm/Level");
+    wizard_types(&mut harness, "Choice 1 name", "Low");
+    wizard_types(&mut harness, "Choice 2 name", "Mid");
+    harness.get_by_label("+ Add choice").click();
+    settle(&mut harness);
+    wizard_types(&mut harness, "Choice 3 name", "High");
+    // Each new row's value filled in, the next number.
+    let rows = wizard_rows(&harness);
+    let values: Vec<&str> = rows.iter().map(|(_, v)| v.as_str()).collect();
+    assert_eq!(values, ["0", "1", "2"]);
+    wizard_types(&mut harness, "Choice 3 value", "7");
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    let app = harness.state();
+    assert!(app.radio_wizard.is_none(), "closed");
+    let made = &app.layout.tabs[0].grid_layout.containers[1..];
+    let placed: Vec<(&str, f64, f64)> = made
+        .iter()
+        .map(|w| (w.title.as_str(), w.rect.x, w.rect.y))
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            ("Low", 128.0, 0.0),
+            ("Mid", 384.0, 0.0),
+            ("High", 512.0, 0.0)
+        ]
+    );
+    for (w, value) in made.iter().zip([0.0, 1.0, 7.0]) {
+        assert_eq!(w.widget_type, "Label");
+        let a = KeyAction::of(w).unwrap();
+        assert_eq!(a.kind, Kind::Radio(nt4::Value::Double(value)));
+        assert_eq!(a.target(w), Some("/Arm/Level"));
+    }
+    assert!(app.status.contains("Made 3 radio keys"), "{}", app.status);
+}
+
+#[test]
+fn a_block_and_keys_past_the_deck_to_drag_on_later() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    open_radio_wizard(&mut harness, 3.0, 1.0);
+    wizard_types(&mut harness, "Topic", "/Arm/Level");
+    harness.get_by_label("+ Add choice").click();
+    settle(&mut harness);
+    harness.get_by_label("+ Add choice").click();
+    settle(&mut harness);
+    for (i, name) in ["A", "B", "C", "D"].iter().enumerate() {
+        wizard_types(&mut harness, &format!("Choice {} name", i + 1), name);
+    }
+    // A block 2 wide from (3,1) holds 4 on the deck: nothing parked.
+    harness.get_by_label("a block").click();
+    settle(&mut harness);
+    assert!(
+        harness
+            .query_by_label_contains("won't fit on the keys")
+            .is_none()
+    );
+    // A fifth: past the keys.
+    harness.get_by_label("+ Add choice").click();
+    settle(&mut harness);
+    wizard_types(&mut harness, "Choice 5 name", "E");
+    assert!(
+        harness
+            .query_by_label_contains("1 won't fit on the keys")
+            .is_some()
+    );
+    // Removing a row takes it back.
+    harness.get_by_label("Remove choice 5").click();
+    settle(&mut harness);
+    assert_eq!(wizard_rows(&harness).len(), 4);
+    harness.get_by_label("+ Add choice").click();
+    settle(&mut harness);
+    wizard_types(&mut harness, "Choice 5 name", "E");
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    let made: Vec<(String, f64, f64)> = harness.state().layout.tabs[0]
+        .grid_layout
+        .containers
+        .iter()
+        .map(|w| (w.title.clone(), w.rect.x / 128.0, w.rect.y / 128.0))
+        .collect();
+    let want = [
+        ("A", 3.0, 1.0),
+        ("B", 4.0, 1.0),
+        ("C", 3.0, 2.0),
+        ("D", 4.0, 2.0),
+        ("E", 3.0, 3.0),
+    ];
+    let want: Vec<(String, f64, f64)> = want
+        .iter()
+        .map(|(n, x, y)| ((*n).to_owned(), *x, *y))
+        .collect();
+    assert_eq!(made, want, "E below the block, past the deck");
+}
+
+#[test]
+fn the_radio_wizard_says_what_is_missing_and_cancel_makes_nothing() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mini", &[]);
+    open_radio_wizard(&mut harness, 2.0, 1.0);
+    wizard_types(&mut harness, "Topic", "/Arm/Level");
+    wizard_types(&mut harness, "Choice 1 name", "Low");
+    wizard_types(&mut harness, "Choice 2 name", "High");
+    wizard_types(&mut harness, "Choice 2 value", "0");
+    assert!(
+        harness
+            .query_by_label("Two choices write the same value")
+            .is_some()
+    );
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    assert!(harness.state().radio_wizard.is_some(), "Make keys is off");
+    harness.get_by_label("down the column").click();
+    settle(&mut harness);
+    harness.get_by_label("Cancel").click();
+    settle(&mut harness);
+    let app = harness.state();
+    assert!(app.radio_wizard.is_none());
+    assert!(app.layout.tabs[0].grid_layout.containers.is_empty());
+}
+
+#[test]
+fn only_a_deck_tabs_keys_offer_a_radio_group() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mini", &[]);
+    // Past the keys, in the parking area.
+    let parked = at(&harness, 64.0 + 3.0 * 128.0, 64.0);
+    click_at(
+        &mut harness,
+        parked,
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    assert!(harness.query_by_label("New Label").is_some());
+    assert!(harness.query_by_label("New radio group…").is_none());
+}
+
+#[test]
+fn clicking_the_wizards_picture_moves_where_the_keys_start() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    open_radio_wizard(&mut harness, 3.0, 1.0);
+    let picture = harness.get_by_label("Where the keys go").rect();
+    // Its keys are 40 px with 4 px gaps: the middle of (1, 2), then of (5, 3)
+    // in the parking area.
+    for (c, r) in [(1u8, 2u8), (5, 3)] {
+        let p = picture.min + egui::vec2(f32::from(c) * 44.0 + 20.0, f32::from(r) * 44.0 + 20.0);
+        click_at(
+            &mut harness,
+            p,
+            egui::PointerButton::Primary,
+            Modifiers::NONE,
+        );
+        settle(&mut harness);
+        assert_eq!(harness.state().radio_wizard.as_ref().unwrap().start, (c, r));
+    }
+}
