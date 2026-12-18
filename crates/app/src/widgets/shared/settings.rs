@@ -62,6 +62,9 @@ pub fn reset_settings(widget: &mut WidgetContainer) {
         props.remove(key);
     }
     props.remove(crate::widgets::shared::card::TITLE_PLACE);
+    for key in super::border::KEYS {
+        props.remove(key);
+    }
     props.remove(crate::widgets::group::USE_SHARED);
     if let Some(ty) = find(&widget.widget_type) {
         for key in ty.setting_keys() {
@@ -242,6 +245,8 @@ pub fn show(
     if ty.is_none() {
         ui.weak("This widget type has no other settings yet.");
     }
+    ui.add_space(4.0);
+    super::border::settings(ui, &mut widget.properties, topics);
 }
 
 /// The "Title place" row: the bar on top, inside the card, or hidden

@@ -230,6 +230,11 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   blink (2 Hz) to get attention.
 - **D4** The rule list is part of the common widget settings, so normal tabs get it too. The same
   engine later drives background color and icon tint (B2 already uses it).
+- Built 2026-12-18 (see Progress). Decided with the user: Radio keys keep their lit frame and get
+  rules too, the lit frame (the selection) outside and the rule's border inside it, tried first
+  the other way round and swapped at the user's request (an option later if wanted); "color by value" stays apart
+  (it colors a value or background, not the border). Uses: a key turning a subsystem on, outlined
+  green once the subsystem says it's on; a position key outlined when the PID reports it's there.
 
 ### E. Icon library
 
@@ -621,6 +626,26 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     `deck::keys` (drawn on their keys, lit and outlined, dimmed), `ui/deck_out.rs` (the key
     pressed), `ui/tests/deck_keys.rs` (a group's Radio keys pressed, lit and outlined on the pretend
     deck) and `ui/tests/deck_tabs.rs` (New Group on a Deck tab, the settings, a click on the screen).
+- **Border rules (D), done 2026-12-18:** `widgets/shared/border.rs` (`Rule`, `Test`, `rules`,
+  `set_rules`, `border`, `draw`, `settings`), drawn by `card::show` for every widget (on the screen,
+  in groups and on the deck's keys), the rules' topics subscribed with the tab's (`ui/live.rs`
+  `tab_topics`, Labels too).
+  - Saved as `border_rules`, a list of `{"when": "true" | "false" | "equals" | "not_equals" |
+    "between", "value", "min", "max", "topic", "color", "blink"}` (no `topic`: the widget's own
+    value), and `border_default`, the color when none passes. The first passing rule wins; a
+    missing value passes nothing; numbers of any type compare as numbers (`action::same`).
+  - Width `border::WIDTH`, 6 px on a 72 px key (10.7 grid pixels), inside the card; a blinking
+    rule shows for the first half of each half second (`BLINK_HZ` 2), asking for repaints.
+  - On a Radio key the border goes inside the lit frame's place, lit or not, so the selection
+    is the outer ring and the notice the inner one (`keys::border_rect`).
+  - Settings: a "Border" section under every widget's settings (open when it has any): each rule's
+    "its value" or a topic (typed or picked), its test and values, color, "blinks" and ×; "+ Add
+    rule"; "Otherwise a border of". Reset settings clears them.
+  - Sample layout: "Deck: driver"'s "Toggle (button)" is outlined green while
+    `/DashTest/ToggleEcho` is true (robot code's read-back).
+  - Tests: `border` (saving and reading, tests, the first passing rule, empty topics, blinking),
+    `deck::keys` (the border inside a Radio key's lit frame, blinking) and `ui/tests/deck_tabs.rs` (rules
+    made in the settings, a Label's rule topic subscribed).
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 

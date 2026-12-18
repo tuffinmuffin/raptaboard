@@ -1726,7 +1726,14 @@
               "topic": "/DashTest/Toggle",
               "period": 0.06,
               "data_type": "boolean",
-              "title_place": "hidden"
+              "title_place": "hidden",
+              "border_rules": [
+                {
+                  "when": "true",
+                  "topic": "/DashTest/ToggleEcho",
+                  "color": 4283215696
+                }
+              ]
             }
           },
           {
