@@ -176,13 +176,23 @@ pub fn show(
     widget: &WidgetContainer,
     live: &crate::widgets::Live<'_>,
 ) -> Option<Value> {
-    match crate::widgets::find(&widget.widget_type) {
+    let sent = match crate::widgets::find(&widget.widget_type) {
         Some(ty) => ty.show(ui, rect, widget, live),
         None => {
             draw(ui.painter(), ui.visuals(), rect, widget, live.value);
             None
         }
-    }
+    };
+    // Its border rules' border, over it (D), inside a Radio key's lit frame.
+    let border_rect = crate::deck::keys::border_rect(widget, rect);
+    super::border::draw(
+        ui,
+        border_rect,
+        &widget.properties,
+        live.value,
+        live.frame.others,
+    );
+    sent
 }
 
 /// Run `draw` with a painter that can't draw outside `body`, and the body
