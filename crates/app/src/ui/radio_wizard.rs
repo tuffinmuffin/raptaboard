@@ -46,6 +46,9 @@ pub(super) struct RadioWizard {
     /// one no other group on the tab has, until another is picked.
     pub tinted: bool,
     pub tint: Option<Color32>,
+    /// Editing a group already made: the topic its keys wrote when the
+    /// wizard opened, to find and replace them ([`radio::existing`]).
+    pub editing: Option<String>,
 }
 
 impl RadioWizard {
@@ -65,11 +68,56 @@ impl RadioWizard {
             auto_start: false,
             tinted: true,
             tint: None,
+            editing: None,
+        }
+    }
+
+    /// A wizard on the group `old` already on Deck tab `tab`, `cell` grid
+    /// pixels a key, with `tint` (its tint, if it has one): its topic, type,
+    /// choices, keys and Group as they are, to change and save in its place.
+    pub fn editing(tab: usize, cell: f64, old: &radio::Existing, tint: Option<Color32>) -> Self {
+        let direction = old.direction();
+        RadioWizard {
+            tab,
+            start: old.start(),
+            cell,
+            topic: old.group.topic.clone(),
+            nt_type: old.group.nt_type.clone(),
+            choices: old
+                .group
+                .choices
+                .iter()
+                .map(|(name, value)| Choice::new(name, &action::value_text(value)))
+                .collect(),
+            direction,
+            wide: match direction {
+                Direction::Block(w) => w,
+                _ => 2,
+            },
+            grouped: old.holder.is_some(),
+            auto_start: false,
+            tinted: tint.is_some(),
+            tint,
+            editing: Some(old.group.topic.clone()),
         }
     }
 }
 
 impl DashboardApp {
+    /// Open the Radio wizard on the radio group writing `topic` on the open
+    /// Deck tab ("Edit radio group…"), if there is one.
+    pub(super) fn edit_radio_group(&mut self, topic: &str) {
+        let cell = f64::from(self.layout.grid_size());
+        let Some(tab) = self.tab().filter(|t| t.deck_model().is_some()) else {
+            return;
+        };
+        let Some(old) = radio::existing(&tab.grid_layout, topic, cell) else {
+            return;
+        };
+        let tint = crate::deck::tint::tint_in(&crate::deck::tint::tints(tab), topic);
+        self.radio_wizard = Some(RadioWizard::editing(self.current_tab, cell, &old, tint));
+    }
+
     /// Open the Radio wizard on `topic` (from the tree's menu), on the open
     /// Deck tab from the first place its keys fit.
     pub(super) fn open_radio_wizard_on(&mut self, topic: String) {
@@ -133,7 +181,24 @@ impl DashboardApp {
                 .collect();
             have != found
         });
-        let grid = &tab.grid_layout;
+        // Editing: the group as it is, and the tab without it, where the
+        // keys made in its place go.
+        let old = wizard
+            .editing
+            .as_ref()
+            .and_then(|t| radio::existing(&tab.grid_layout, t, wizard.cell));
+        if wizard.editing.is_some() && old.is_none() {
+            self.status = "The radio group being edited is gone".to_owned();
+            self.radio_wizard = None;
+            return;
+        }
+        let without = old.as_ref().map(|o| radio::without(&tab.grid_layout, o));
+        let grid = without.as_ref().unwrap_or(&tab.grid_layout);
+        let old_title = old
+            .as_ref()
+            .and_then(|o| o.holder)
+            .and_then(|g| tab.grid_layout.layouts.get(g))
+            .map(|g| g.title.clone());
         let unused_tint = crate::deck::tint::unused_tint(tab);
         let Some(wizard) = &mut self.radio_wizard else {
             return;
@@ -143,215 +208,231 @@ impl DashboardApp {
         let mut open = true;
         let mut make = None;
         let mut cancel = false;
-        egui::Window::new("New radio group")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.label(
-                    "One key per choice, each writing its value to the topic and lit while the \
+        let editing = wizard.editing.is_some();
+        egui::Window::new(if editing {
+            "Edit radio group"
+        } else {
+            "New radio group"
+        })
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .show(ctx, |ui| {
+            ui.label(
+                "One key per choice, each writing its value to the topic and lit while the \
                      topic holds it.",
-                );
-                ui.add_space(4.0);
-                egui::Grid::new("radio_wizard")
-                    .num_columns(2)
-                    .spacing([12.0, 8.0])
-                    .show(ui, |ui| {
-                        let name = ui.label("Topic").id;
-                        topic_entry(ui, name, &mut wizard.topic, &topics, "/Arm/Level");
-                        ui.end_row();
+            );
+            ui.add_space(4.0);
+            egui::Grid::new("radio_wizard")
+                .num_columns(2)
+                .spacing([12.0, 8.0])
+                .show(ui, |ui| {
+                    let name = ui.label("Topic").id;
+                    topic_entry(ui, name, &mut wizard.topic, &topics, "/Arm/Level");
+                    ui.end_row();
 
-                        let name = ui.label("If it doesn't exist").id;
-                        type_choice(ui, name, "radio_wizard_type", &mut wizard.nt_type);
-                        ui.end_row();
+                    let name = ui.label("If it doesn't exist").id;
+                    type_choice(ui, name, "radio_wizard_type", &mut wizard.nt_type);
+                    ui.end_row();
 
-                        // Each button named by its own text.
-                        ui.label("Keys go");
-                        ui.vertical(|ui| {
-                            ui.radio_value(
-                                &mut wizard.direction,
-                                Direction::Across,
-                                "along the row",
-                            );
-                            ui.radio_value(
-                                &mut wizard.direction,
-                                Direction::Down,
-                                "down the column",
-                            );
-                            ui.horizontal(|ui| {
-                                let block = matches!(wizard.direction, Direction::Block(_));
-                                if ui.radio(block, "a block").clicked() {
-                                    wizard.direction = Direction::Block(wizard.wide);
-                                }
-                                let wide = ui.add_enabled(
-                                    block,
-                                    egui::DragValue::new(&mut wizard.wide)
-                                        .range(1..=model.columns)
-                                        .suffix(" keys wide"),
-                                );
-                                crate::widgets::shared::props::name_control(
-                                    &wide,
-                                    egui::accesskit::Role::SpinButton,
-                                    "Keys wide",
-                                );
-                                if matches!(wizard.direction, Direction::Block(_)) {
-                                    wizard.direction = Direction::Block(wizard.wide);
-                                }
-                            });
-                        });
-                        ui.end_row();
-
-                        // Named by its own text.
-                        ui.label("Tint");
+                    // Each button named by its own text.
+                    ui.label("Keys go");
+                    ui.vertical(|ui| {
+                        ui.radio_value(&mut wizard.direction, Direction::Across, "along the row");
+                        ui.radio_value(&mut wizard.direction, Direction::Down, "down the column");
                         ui.horizontal(|ui| {
-                            ui.checkbox(&mut wizard.tinted, "Tint the keys")
-                                .on_hover_text(
-                                    "A color over the group's keys, on the deck and here, so \
-                                     they're seen as one; changed later in any key's settings",
-                                );
-                            if wizard.tinted {
-                                let mut color = tint;
-                                let picked = egui::color_picker::color_edit_button_srgba(
-                                    ui,
-                                    &mut color,
-                                    egui::color_picker::Alpha::Opaque,
-                                );
-                                crate::widgets::shared::props::name_control(
-                                    &picked,
-                                    egui::accesskit::Role::ColorWell,
-                                    "Tint color",
-                                );
-                                wizard.tint = Some(color);
+                            let block = matches!(wizard.direction, Direction::Block(_));
+                            if ui.radio(block, "a block").clicked() {
+                                wizard.direction = Direction::Block(wizard.wide);
+                            }
+                            let wide = ui.add_enabled(
+                                block,
+                                egui::DragValue::new(&mut wizard.wide)
+                                    .range(1..=model.columns)
+                                    .suffix(" keys wide"),
+                            );
+                            crate::widgets::shared::props::name_control(
+                                &wide,
+                                egui::accesskit::Role::SpinButton,
+                                "Keys wide",
+                            );
+                            if matches!(wizard.direction, Direction::Block(_)) {
+                                wizard.direction = Direction::Block(wizard.wide);
                             }
                         });
-                        ui.end_row();
-
-                        // Named by its own text.
-                        ui.label("Group");
-                        ui.checkbox(&mut wizard.grouped, "Put the keys in a Group")
-                            .on_hover_text(
-                                "In one piece, so they move together, joined by an outline on \
-                                 the screen (not on the deck)",
-                            );
-                        ui.end_row();
                     });
+                    ui.end_row();
 
-                let text_values = topics
-                    .iter()
-                    .find(|(name, _)| *name == wizard.topic.trim())
-                    .map(|(_, ty)| ty.as_str())
-                    .or(wizard.nt_type.as_deref())
-                    == Some("string");
-                if let Some(found) = &named
-                    && ui
-                        .button(format!(
-                            "Use the {} names from {}",
-                            found.choices.len(),
-                            found.from
-                        ))
-                        .on_hover_text("Fill the choices with them, replacing what's there")
-                        .clicked()
-                {
-                    wizard.topic = found.topic.clone();
-                    if found.nt_type.is_some() {
-                        wizard.nt_type = found.nt_type.clone();
-                    }
-                    wizard.choices = found
-                        .choices
-                        .iter()
-                        .map(|(name, value)| Choice::new(name, &action::value_text(value)))
-                        .collect();
-                }
-                ui.add_space(6.0);
-                ui.label("Choices: each a key's name and the value it writes")
-                    .on_hover_text(
-                        "A new row's value is filled in, its name on a string topic or the next \
-                         number otherwise; type over it to change it",
-                    );
-                choice_table::table(
-                    ui,
-                    "radio_wizard_choices",
-                    &mut wizard.choices,
-                    text_values,
-                    true,
-                );
+                    // Named by its own text.
+                    ui.label("Tint");
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut wizard.tinted, "Tint the keys")
+                            .on_hover_text(
+                                "A color over the group's keys, on the deck and here, so \
+                                     they're seen as one; changed later in any key's settings",
+                            );
+                        if wizard.tinted {
+                            let mut color = tint;
+                            let picked = egui::color_picker::color_edit_button_srgba(
+                                ui,
+                                &mut color,
+                                egui::color_picker::Alpha::Opaque,
+                            );
+                            crate::widgets::shared::props::name_control(
+                                &picked,
+                                egui::accesskit::Role::ColorWell,
+                                "Tint color",
+                            );
+                            wizard.tint = Some(color);
+                        }
+                    });
+                    ui.end_row();
 
-                let group = RadioGroup {
-                    topic: wizard.topic.trim().to_owned(),
-                    nt_type: wizard.nt_type.clone(),
-                    choices: choice_table::values(&wizard.choices, text_values),
-                };
-                let count = group.choices.len();
-                if wizard.auto_start {
-                    wizard.start = if wizard.grouped {
-                        radio::first_fit(grid, model, wizard.direction, count, wizard.cell)
-                    } else {
-                        None
-                    }
-                    .unwrap_or((0, 0));
-                }
-                let keys = if wizard.grouped {
-                    radio::group_keys(
-                        grid,
-                        model,
-                        wizard.start,
-                        wizard.direction,
-                        count,
-                        wizard.cell,
-                    )
-                } else {
-                    radio::free_keys(
-                        grid,
-                        model,
-                        wizard.start,
-                        wizard.direction,
-                        count,
-                        wizard.cell,
-                    )
-                    .ok_or("Not enough free keys, even past the deck's")
-                };
-                ui.add_space(6.0);
-                if let Some(start) = preview(ui, grid, model, wizard, &group, keys.as_deref().ok())
-                {
-                    wizard.start = start;
-                    wizard.auto_start = false;
-                }
-                let problem = group.problem().or(keys.as_ref().err().copied());
-                if let Some(problem) = problem {
-                    ui.colored_label(ui.visuals().warn_fg_color, problem);
-                } else if let Ok(keys) = &keys {
-                    let parked = radio::off_deck(keys, model);
-                    if parked > 0 {
-                        ui.label(format!(
-                            "{parked} won't fit on the keys: they go past them, off the deck, \
-                             to drag on later"
-                        ));
-                    }
-                }
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    let ok = problem.is_none();
-                    if ui.add_enabled(ok, egui::Button::new("Make keys")).clicked()
-                        && let Ok(keys) = &keys
-                    {
-                        make = Some(if wizard.grouped {
-                            Made::Group(Box::new(group.in_group(keys, wizard.cell)))
-                        } else {
-                            Made::Keys(group.widgets(keys, wizard.cell))
-                        });
-                    }
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
+                    // Named by its own text.
+                    ui.label("Group");
+                    ui.checkbox(&mut wizard.grouped, "Put the keys in a Group")
+                        .on_hover_text(
+                            "In one piece, so they move together, joined by an outline on \
+                                 the screen (not on the deck)",
+                        );
+                    ui.end_row();
                 });
+
+            let text_values = topics
+                .iter()
+                .find(|(name, _)| *name == wizard.topic.trim())
+                .map(|(_, ty)| ty.as_str())
+                .or(wizard.nt_type.as_deref())
+                == Some("string");
+            if let Some(found) = &named
+                && ui
+                    .button(format!(
+                        "Use the {} names from {}",
+                        found.choices.len(),
+                        found.from
+                    ))
+                    .on_hover_text("Fill the choices with them, replacing what's there")
+                    .clicked()
+            {
+                wizard.topic = found.topic.clone();
+                if found.nt_type.is_some() {
+                    wizard.nt_type = found.nt_type.clone();
+                }
+                wizard.choices = found
+                    .choices
+                    .iter()
+                    .map(|(name, value)| Choice::new(name, &action::value_text(value)))
+                    .collect();
+            }
+            ui.add_space(6.0);
+            ui.label("Choices: each a key's name and the value it writes")
+                .on_hover_text(
+                    "A new row's value is filled in, its name on a string topic or the next \
+                         number otherwise; type over it to change it",
+                );
+            choice_table::table(
+                ui,
+                "radio_wizard_choices",
+                &mut wizard.choices,
+                text_values,
+                true,
+            );
+
+            let group = RadioGroup {
+                topic: wizard.topic.trim().to_owned(),
+                nt_type: wizard.nt_type.clone(),
+                choices: choice_table::values(&wizard.choices, text_values),
+            };
+            let count = group.choices.len();
+            if wizard.auto_start {
+                wizard.start = if wizard.grouped {
+                    radio::first_fit(grid, model, wizard.direction, count, wizard.cell)
+                } else {
+                    None
+                }
+                .unwrap_or((0, 0));
+            }
+            let keys = if wizard.grouped {
+                radio::group_keys(
+                    grid,
+                    model,
+                    wizard.start,
+                    wizard.direction,
+                    count,
+                    wizard.cell,
+                )
+            } else {
+                radio::free_keys(
+                    grid,
+                    model,
+                    wizard.start,
+                    wizard.direction,
+                    count,
+                    wizard.cell,
+                )
+                .ok_or("Not enough free keys, even past the deck's")
+            };
+            ui.add_space(6.0);
+            if let Some(start) = preview(ui, grid, model, wizard, &group, keys.as_deref().ok()) {
+                wizard.start = start;
+                wizard.auto_start = false;
+            }
+            let problem = group.problem().or(keys.as_ref().err().copied());
+            if let Some(problem) = problem {
+                ui.colored_label(ui.visuals().warn_fg_color, problem);
+            } else if let Ok(keys) = &keys {
+                let parked = radio::off_deck(keys, model);
+                if parked > 0 {
+                    ui.label(format!(
+                        "{parked} won't fit on the keys: they go past them, off the deck, \
+                             to drag on later"
+                    ));
+                }
+            }
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let ok = problem.is_none();
+                let button = if editing { "Save keys" } else { "Make keys" };
+                if ui.add_enabled(ok, egui::Button::new(button)).clicked()
+                    && let Ok(keys) = &keys
+                {
+                    let reused = old.as_ref().map_or(&[][..], |o| &o.widgets[..]);
+                    make = Some(if wizard.grouped {
+                        let mut g = group.in_group(keys, wizard.cell);
+                        radio::reuse_old(&mut g.children, reused);
+                        if let Some(title) = &old_title {
+                            g.title = title.clone();
+                        }
+                        Made::Group(Box::new(g))
+                    } else {
+                        let mut widgets = group.widgets(keys, wizard.cell);
+                        radio::reuse_old(&mut widgets, reused);
+                        Made::Keys(widgets)
+                    });
+                }
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
             });
+        });
 
         if let Some(made) = make {
-            if wizard.tinted
-                && let Some(t) = self.layout.tabs.get_mut(wizard.tab)
-            {
+            let topic = wizard.topic.trim().to_owned();
+            if let Some(t) = self.layout.tabs.get_mut(wizard.tab) {
+                // Edited: the old keys out (their tint too, if the topic
+                // changed), the new ones in, all in one undo step.
+                if let Some(without) = without {
+                    t.grid_layout = without;
+                }
                 let mut tints = crate::deck::tint::tints(t);
-                crate::deck::tint::set_tint_in(&mut tints, wizard.topic.trim(), wizard.tint);
+                if let Some(was) = &wizard.editing {
+                    crate::deck::tint::set_tint_in(&mut tints, was, None);
+                }
+                if wizard.tinted {
+                    crate::deck::tint::set_tint_in(&mut tints, &topic, wizard.tint);
+                } else if wizard.editing.is_some() {
+                    crate::deck::tint::set_tint_in(&mut tints, &topic, None);
+                }
                 crate::deck::tint::set_tints(t, tints);
             }
             let grid = &mut self.layout.tabs[wizard.tab].grid_layout;
@@ -369,7 +450,12 @@ impl DashboardApp {
                     count
                 }
             };
-            self.status = format!("Made {count} radio keys on {}", wizard.topic.trim());
+            let did = if wizard.editing.is_some() {
+                "Saved"
+            } else {
+                "Made"
+            };
+            self.status = format!("{did} {count} radio keys on {topic}");
             self.radio_wizard = None;
         } else if cancel || !open {
             self.radio_wizard = None;

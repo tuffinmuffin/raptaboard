@@ -114,6 +114,9 @@ pub(super) struct Requests {
     pub new_label: bool,
     /// "New radio group…" on a Deck tab's key: open the Radio wizard there.
     pub new_radio: bool,
+    /// "Edit radio group…" on a Radio key or its Group on a Deck tab: the
+    /// topic its keys write, to open the Radio wizard on them.
+    pub edit_radio: Option<String>,
     /// "Pack widgets" from the empty grid's menu.
     pub pack: bool,
     /// "New Group" from the empty grid's menu.
@@ -152,6 +155,34 @@ pub(super) struct Requests {
     /// Series whose range and statistics to start again: "Reset scale" or
     /// "Reset min/max" from a widget's menu.
     pub reset_ranges: Vec<SeriesKey>,
+}
+
+/// The topic `widget`'s key writes as one of a Radio group, if it is one.
+fn radio_topic_of(widget: Option<&WidgetContainer>) -> Option<String> {
+    crate::deck::tint::radio_topic(widget?)
+}
+
+/// "Edit radio group…" in a menu on a Deck tab (`tab`), for the group
+/// writing `topic`, if there is one.
+fn edit_radio_button(
+    ui: &mut egui::Ui,
+    tab: &raptaboard_layout::Tab,
+    topic: Option<String>,
+    requests: &mut Requests,
+) {
+    if tab.deck_model().is_none() {
+        return;
+    }
+    let Some(topic) = topic else { return };
+    if ui
+        .button("Edit radio group…")
+        .on_hover_text(format!(
+            "Change the keys writing {topic}: their names, values, layout and tint"
+        ))
+        .clicked()
+    {
+        requests.edit_radio = Some(topic);
+    }
 }
 
 /// `item`'s settings on `grid`, to change.
@@ -777,6 +808,7 @@ impl DashboardApp {
                         if ui.button("Remove from group").clicked() {
                             requests.remove_child = Some((index, c));
                         }
+                        edit_radio_button(ui, tab, radio_topic_of(Some(child)), requests);
                         reset_button(ui, Some(child), &mut requests.reset_ranges);
                     });
                     if corner.hovered() || corner.dragged() {
@@ -893,6 +925,17 @@ impl DashboardApp {
                         requests.menu_action = Some((item, action));
                     }
                 }
+                let radio = match item {
+                    Item::Widget(i) => radio_topic_of(tab.grid_layout.containers.get(i)),
+                    Item::List(l) => tab.grid_layout.layouts.get(l).and_then(|l| {
+                        let topic = radio_topic_of(l.children.first())?;
+                        l.children
+                            .iter()
+                            .all(|c| radio_topic_of(Some(c)).as_ref() == Some(&topic))
+                            .then_some(topic)
+                    }),
+                };
+                edit_radio_button(ui, tab, radio, requests);
                 if let Item::Widget(widget) = item
                     && ui
                         .button("Put in a new list")
@@ -1216,6 +1259,7 @@ impl DashboardApp {
             new_list,
             new_label,
             new_radio,
+            edit_radio,
             pack,
             new_group,
             remove_child,
@@ -1388,6 +1432,9 @@ impl DashboardApp {
                 }
                 None => self.status = "No free space for a new label".to_owned(),
             }
+        }
+        if let Some(topic) = edit_radio {
+            self.edit_radio_group(&topic);
         }
         if new_radio {
             let (x, y) = self.grid.menu_at;

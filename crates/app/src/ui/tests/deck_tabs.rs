@@ -1290,3 +1290,135 @@ fn the_wizard_tints_its_group_in_a_color_no_other_group_has() {
     assert_eq!(tint::tint_in(&tints, "/Arm/Plain"), None);
     assert_eq!(harness.state().layout.tabs[0].grid_layout.layouts.len(), 3);
 }
+
+/// Right-clicks key (`column`, `row`) and picks "Edit radio group…".
+fn edit_radio_at(harness: &mut Harness, column: f32, row: f32) {
+    let key = at(harness, 64.0 + column * 128.0, 64.0 + row * 128.0);
+    click_at(
+        harness,
+        key,
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    harness.get_by_label("Edit radio group…").click();
+    settle(harness);
+    let w = harness
+        .state()
+        .radio_wizard
+        .as_ref()
+        .expect("the wizard open");
+    assert!(w.editing.is_some(), "editing");
+}
+
+#[test]
+fn a_radio_groups_key_opens_the_wizard_on_it_and_save_replaces_it() {
+    use crate::deck::tint;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    open_radio_wizard(&mut harness, 0.0, 0.0);
+    wizard_types(&mut harness, "Topic", "/Arm/Level");
+    wizard_types(&mut harness, "Choice 1 name", "Low");
+    wizard_types(&mut harness, "Choice 2 name", "Mid");
+    harness.get_by_label("+ Add choice").click();
+    settle(&mut harness);
+    wizard_types(&mut harness, "Choice 3 name", "High");
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    // The group renamed, and Mid given a background, by hand.
+    {
+        let g = &mut harness.state_mut().layout.tabs[0].grid_layout.layouts[0];
+        g.title = "Arm".into();
+        g.children[1]
+            .properties
+            .insert("background_color".into(), 4282811110u32.into());
+    }
+    settle(&mut harness);
+    let tint_before = tint::tint_in(&tint::tints(&harness.state().layout.tabs[0]), "/Arm/Level");
+    assert!(tint_before.is_some());
+    // From Mid's own menu.
+    edit_radio_at(&mut harness, 1.0, 0.0);
+    assert!(harness.query_by_label("Edit radio group").is_some());
+    let names: Vec<String> = wizard_rows(&harness).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, ["Low", "Mid", "High"]);
+    assert!(harness.state().radio_wizard.as_ref().unwrap().grouped);
+    // Renamed, and a fourth: the old keys are free for the new ones.
+    wizard_types(&mut harness, "Choice 1 name", "Stow");
+    harness.get_by_label("+ Add choice").click();
+    settle(&mut harness);
+    wizard_types(&mut harness, "Choice 4 name", "Top");
+    harness.get_by_label("Save keys").click();
+    settle(&mut harness);
+    let app = harness.state();
+    assert!(app.radio_wizard.is_none());
+    let grid = &app.layout.tabs[0].grid_layout;
+    assert_eq!(grid.layouts.len(), 1, "one group, in place of the old");
+    let g = &grid.layouts[0];
+    assert_eq!((g.title.as_str(), g.rect.x, g.rect.y), ("Arm", 0.0, 0.0));
+    let names: Vec<&str> = g.children.iter().map(|w| w.title.as_str()).collect();
+    assert_eq!(names, ["Stow", "Mid", "High", "Top"]);
+    assert_eq!(g.children[1].properties["background_color"], 4282811110u32);
+    assert_eq!(
+        tint::tint_in(&tint::tints(&app.layout.tabs[0]), "/Arm/Level"),
+        tint_before
+    );
+    assert!(app.status.contains("Saved 4 radio keys"), "{}", app.status);
+    // One undo step puts the old group back.
+    harness.get_by_label("Undo").click();
+    settle(&mut harness);
+    let g = &harness.state().layout.tabs[0].grid_layout.layouts[0];
+    let names: Vec<&str> = g.children.iter().map(|w| w.title.as_str()).collect();
+    assert_eq!(names, ["Low", "Mid", "High"]);
+}
+
+#[test]
+fn loose_radio_keys_edited_onto_another_topic_take_their_tint_along() {
+    use crate::deck::action::KeyAction;
+    use crate::deck::tint;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    open_radio_wizard(&mut harness, 0.0, 1.0);
+    harness.get_by_label("Put the keys in a Group").click();
+    settle(&mut harness);
+    wizard_types(&mut harness, "Topic", "/Arm/Level");
+    wizard_types(&mut harness, "Choice 1 name", "A");
+    wizard_types(&mut harness, "Choice 2 name", "B");
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    edit_radio_at(&mut harness, 1.0, 1.0);
+    assert!(!harness.state().radio_wizard.as_ref().unwrap().grouped);
+    wizard_types(&mut harness, "Topic", "/Arm/Other");
+    harness.get_by_label("Save keys").click();
+    settle(&mut harness);
+    let app = harness.state();
+    let made = &app.layout.tabs[0].grid_layout.containers;
+    assert_eq!(made.len(), 2, "replaced, not added");
+    for w in made {
+        assert_eq!(KeyAction::of(w).unwrap().target(w), Some("/Arm/Other"));
+    }
+    let tints = tint::tints(&app.layout.tabs[0]);
+    assert_eq!(tint::tint_in(&tints, "/Arm/Level"), None);
+    assert_eq!(tint::tint_in(&tints, "/Arm/Other"), Some(tint::PALETTE[0]));
+    // A plain widget's menu has no such item.
+    harness.state_mut().layout.tabs[0]
+        .grid_layout
+        .containers
+        .push(widget(
+            "Text Display",
+            "/Test/number",
+            "double",
+            keys(4.0, 2.0, 1.0),
+        ));
+    settle(&mut harness);
+    let key = at(&harness, 64.0 + 4.0 * 128.0, 64.0 + 2.0 * 128.0);
+    click_at(
+        &mut harness,
+        key,
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    assert!(
+        harness.query_by_label_contains("Duplicate").is_some(),
+        "its menu open"
+    );
+    assert!(harness.query_by_label("Edit radio group…").is_none());
+}
