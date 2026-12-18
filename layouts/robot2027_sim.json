@@ -2259,53 +2259,68 @@
     {
       "name": "Deck: radio",
       "grid_layout": {
-        "layouts": [],
-        "containers": [
+        "layouts": [
           {
-            "title": "Low",
+            "title": "ArmLevel",
             "x": 0.0,
             "y": 0.0,
-            "width": 128.0,
+            "width": 384.0,
             "height": 128.0,
-            "type": "Label",
+            "type": "Group",
             "properties": {
-              "deck_action": {
-                "kind": "radio",
-                "value": 0,
-                "topic": "/DashTest/ArmLevel"
+              "rows": 1,
+              "keys": true
+            },
+            "children": [
+              {
+                "title": "Low",
+                "x": 0.0,
+                "y": 0.0,
+                "width": 128.0,
+                "height": 128.0,
+                "type": "Label",
+                "properties": {
+                  "deck_action": {
+                    "kind": "radio",
+                    "value": 0,
+                    "topic": "/DashTest/ArmLevel"
+                  }
+                }
+              },
+              {
+                "title": "Mid",
+                "x": 128.0,
+                "y": 0.0,
+                "width": 128.0,
+                "height": 128.0,
+                "type": "Label",
+                "properties": {
+                  "deck_action": {
+                    "kind": "radio",
+                    "value": 1,
+                    "topic": "/DashTest/ArmLevel"
+                  }
+                }
+              },
+              {
+                "title": "High",
+                "x": 256.0,
+                "y": 0.0,
+                "width": 128.0,
+                "height": 128.0,
+                "type": "Label",
+                "properties": {
+                  "deck_action": {
+                    "kind": "radio",
+                    "value": 2,
+                    "topic": "/DashTest/ArmLevel"
+                  }
+                }
               }
-            }
-          },
-          {
-            "title": "Mid",
-            "x": 128.0,
-            "y": 0.0,
-            "width": 128.0,
-            "height": 128.0,
-            "type": "Label",
-            "properties": {
-              "deck_action": {
-                "kind": "radio",
-                "value": 1,
-                "topic": "/DashTest/ArmLevel"
-              }
-            }
-          },
-          {
-            "title": "High",
-            "x": 256.0,
-            "y": 0.0,
-            "width": 128.0,
-            "height": 128.0,
-            "type": "Label",
-            "properties": {
-              "deck_action": {
-                "kind": "radio",
-                "value": 2,
-                "topic": "/DashTest/ArmLevel"
-              }
-            }
-          },
+            ]
+          }
+        ],
+        "containers": [
           {
             "title": "Arm level",
             "x": 384.0,

@@ -7,7 +7,7 @@
 //! Written by Claude.
 
 use nt4::Value;
-use raptaboard_layout::{GridLayout, Rect, WidgetContainer};
+use raptaboard_layout::{GridLayout, LayoutContainer, Rect, WidgetContainer};
 
 use super::action::{self, DECK_ACTION, KeyAction, Kind};
 use super::model::DeckModel;
@@ -15,6 +15,7 @@ use crate::types::chooser;
 use crate::types::enums::{self, Source};
 use crate::widgets::builtin::enums::listed_states_on as enum_states;
 use crate::widgets::builtin::label;
+use crate::widgets::group;
 
 /// A Radio group to make: the topic its keys write, the type to publish it
 /// as if nobody has, and each key's label and value.
@@ -225,6 +226,97 @@ pub fn free_keys(
     (keys.len() == count).then_some(keys)
 }
 
+/// Why [`group_keys`] found no room for a group's keys.
+pub const NO_ROOM_IN_ONE_PIECE: &str =
+    "Not enough room for them in one piece: try a block, or start nearer the top left";
+/// Why [`group_keys`] found other widgets in the way.
+pub const KEYS_IN_THE_WAY: &str = "Other widgets are in the way: click the picture to start elsewhere, or untick \"Put the keys in a Group\"";
+
+/// The keys for `count` choices in one piece, to put in a Group: a
+/// rectangle from key (`column`, `row`) on a Deck tab of `model` holding
+/// `grid` (`cell` grid pixels a key), as many keys long as there are
+/// choices along the row ([`Direction::Across`]) or down the column
+/// ([`Direction::Down`]), or a block that many keys wide and as tall as it
+/// takes. Filled row by row; the last row of a block may be short. It can
+/// reach into the parking area past the deck, but not past that, and every
+/// key in it must be free: else why not ([`NO_ROOM_IN_ONE_PIECE`],
+/// [`KEYS_IN_THE_WAY`]).
+///
+/// ```
+/// use raptaboard::deck::model::DeckModel;
+/// use raptaboard::deck::radio::{Direction, group_keys, NO_ROOM_IN_ONE_PIECE};
+/// let mk2 = DeckModel::of("mk2"); // 5 x 3 keys, 7 x 5 with its parking area
+/// let empty = raptaboard_layout::GridLayout::default();
+/// let row = group_keys(&empty, mk2, (3, 0), Direction::Across, 3, 128.0).unwrap();
+/// assert_eq!(row, [(3, 0), (4, 0), (5, 0)]);
+/// let block = group_keys(&empty, mk2, (3, 1), Direction::Block(2), 3, 128.0).unwrap();
+/// assert_eq!(block, [(3, 1), (4, 1), (3, 2)]);
+/// assert_eq!(
+///     group_keys(&empty, mk2, (3, 0), Direction::Across, 5, 128.0),
+///     Err(NO_ROOM_IN_ONE_PIECE)
+/// );
+/// ```
+pub fn group_keys(
+    grid: &GridLayout,
+    model: DeckModel,
+    (column, row): (u8, u8),
+    direction: Direction,
+    count: usize,
+    cell: f64,
+) -> Result<Vec<(u8, u8)>, &'static str> {
+    let park = model.parking();
+    let count_u = u32::try_from(count).unwrap_or(u32::MAX);
+    let (wide, high) = match direction {
+        Direction::Across => (count_u, 1),
+        Direction::Down => (1, count_u),
+        Direction::Block(w) => {
+            let w = u32::from(w.max(1));
+            (w.min(count_u.max(1)), count_u.div_ceil(w))
+        }
+    };
+    if u32::from(column) + wide > u32::from(park.columns)
+        || u32::from(row) + high > u32::from(park.rows)
+    {
+        return Err(NO_ROOM_IN_ONE_PIECE);
+    }
+    let (wide, high) = (wide as u8, high as u8);
+    let all: Vec<(u8, u8)> = (row..row + high)
+        .flat_map(|r| (column..column + wide).map(move |c| (c, r)))
+        .collect();
+    if all.iter().any(|&k| taken(grid, k, cell)) {
+        return Err(KEYS_IN_THE_WAY);
+    }
+    Ok(all.into_iter().take(count).collect())
+}
+
+/// The first key, along each row from the top left, where [`group_keys`]
+/// fits the group: on the deck if it can, else reaching into the parking
+/// area. `None` if nowhere.
+///
+/// ```
+/// use raptaboard::deck::model::DeckModel;
+/// use raptaboard::deck::radio::{Direction, first_fit};
+/// let mk2 = DeckModel::of("mk2");
+/// let mut grid = raptaboard_layout::GridLayout::default();
+/// grid.containers.push(raptaboard::widgets::builtin::label::new_label("A", 128.0, 0.0, 128.0));
+/// // Three along a row: not across the label, so the second row.
+/// assert_eq!(first_fit(&grid, mk2, Direction::Across, 3, 128.0), Some((2, 0)));
+/// ```
+pub fn first_fit(
+    grid: &GridLayout,
+    model: DeckModel,
+    direction: Direction,
+    count: usize,
+    cell: f64,
+) -> Option<(u8, u8)> {
+    let park = model.parking();
+    let starts = |rows: u8, cols: u8| (0..rows).flat_map(move |r| (0..cols).map(move |c| (c, r)));
+    let fits = |&k: &(u8, u8)| group_keys(grid, model, k, direction, count, cell).ok();
+    starts(model.rows, model.columns)
+        .find(|k| fits(k).is_some_and(|keys| off_deck(&keys, model) == 0))
+        .or_else(|| starts(park.rows, park.columns).find(|k| fits(k).is_some()))
+}
+
 /// How many of `keys` are past `model`'s keys, in the parking area: not on
 /// the deck until dragged onto it.
 pub fn off_deck(keys: &[(u8, u8)], model: DeckModel) -> usize {
@@ -279,6 +371,61 @@ impl RadioGroup {
                 w
             })
             .collect()
+    }
+
+    /// The group's keys at `keys` ([`RadioGroup::widgets`]) inside a Group
+    /// on the keys ([`group::KEYS`]) just big enough to hold them, named
+    /// after the topic's last part, so they move together.
+    ///
+    /// ```
+    /// use nt4::Value;
+    /// use raptaboard::deck::radio::RadioGroup;
+    /// use raptaboard::widgets::group::{cells, on_keys, INNER_CELL};
+    /// let group = RadioGroup {
+    ///     topic: "/Scoring/Level".into(),
+    ///     nt_type: None,
+    ///     choices: vec![("Low".into(), Value::Int(0)), ("High".into(), Value::Int(1))],
+    /// };
+    /// let g = group.in_group(&[(2, 1), (3, 1)], 128.0);
+    /// assert_eq!((g.title.as_str(), g.rect.x, g.rect.y), ("Level", 256.0, 128.0));
+    /// assert!(on_keys(&g));
+    /// assert_eq!(cells(&g), (2, 1));
+    /// assert_eq!(g.children[1].rect.x, INNER_CELL);
+    /// ```
+    pub fn in_group(&self, keys: &[(u8, u8)], cell: f64) -> LayoutContainer {
+        let first = |f: fn(&(u8, u8)) -> u8| keys.iter().map(f).min().unwrap_or(0);
+        let last = |f: fn(&(u8, u8)) -> u8| keys.iter().map(f).max().unwrap_or(0);
+        let (c0, r0) = (first(|k| k.0), first(|k| k.1));
+        let (wide, high) = (last(|k| k.0) - c0 + 1, last(|k| k.1) - r0 + 1);
+        let mut g = group::new_group(Rect {
+            x: f64::from(c0) * cell,
+            y: f64::from(r0) * cell,
+            width: f64::from(wide) * cell,
+            height: f64::from(high) * cell,
+        });
+        g.title = self
+            .topic
+            .rsplit('/')
+            .find(|part| !part.is_empty())
+            .unwrap_or("Radio group")
+            .to_owned();
+        g.properties.insert(group::KEYS.into(), true.into());
+        g.properties.insert(group::ROWS.into(), high.into());
+        g.children = self
+            .widgets(keys, cell)
+            .into_iter()
+            .zip(keys)
+            .map(|(mut w, &(c, r))| {
+                w.rect = Rect {
+                    x: f64::from(c - c0) * group::INNER_CELL,
+                    y: f64::from(r - r0) * group::INNER_CELL,
+                    width: group::INNER_CELL,
+                    height: group::INNER_CELL,
+                };
+                w
+            })
+            .collect();
+        g
     }
 
     /// What's wrong with the group, if anything, to say before making it:
@@ -400,5 +547,61 @@ mod tests {
             ..ok
         };
         assert_eq!(unnamed.problem(), Some("Every choice needs a name"));
+    }
+
+    #[test]
+    fn a_groups_keys_are_one_free_rectangle_found_on_the_deck_first() {
+        let mk2 = DeckModel::of("mk2");
+        let mut grid = GridLayout::default();
+        grid.containers.push(widget_at(0.0, 1.0, 1.0));
+        // Down the first column: (0, 1) is taken.
+        assert_eq!(
+            group_keys(&grid, mk2, (0, 0), Direction::Down, 3, 128.0),
+            Err(KEYS_IN_THE_WAY)
+        );
+        let down = group_keys(&grid, mk2, (1, 0), Direction::Down, 3, 128.0).unwrap();
+        assert_eq!(down, [(1, 0), (1, 1), (1, 2)]);
+        // Past the parking area's bottom.
+        assert_eq!(
+            group_keys(&grid, mk2, (1, 2), Direction::Down, 4, 128.0),
+            Err(NO_ROOM_IN_ONE_PIECE)
+        );
+        // A block wider than the choices is only as wide as them.
+        let narrow = group_keys(&grid, mk2, (2, 0), Direction::Block(3), 2, 128.0).unwrap();
+        assert_eq!(narrow, [(2, 0), (3, 0)]);
+        assert_eq!(
+            group_keys(&grid, mk2, (0, 0), Direction::Across, 0, 128.0),
+            Ok(vec![])
+        );
+        // Six along a row don't fit on the deck: the first row, reaching
+        // into the parking area past it.
+        assert_eq!(
+            first_fit(&grid, mk2, Direction::Across, 6, 128.0),
+            Some((0, 0))
+        );
+        assert_eq!(first_fit(&grid, mk2, Direction::Across, 8, 128.0), None);
+        // A block's Group is as tall as its rows, its last row short.
+        let group = RadioGroup {
+            topic: "/".into(),
+            nt_type: None,
+            choices: ["A", "B", "C"]
+                .iter()
+                .enumerate()
+                .map(|(i, n)| ((*n).to_owned(), Value::Int(i as i64)))
+                .collect(),
+        };
+        let keys = group_keys(&grid, mk2, (2, 1), Direction::Block(2), 3, 128.0).unwrap();
+        let g = group.in_group(&keys, 128.0);
+        assert_eq!(g.title, "Radio group");
+        assert_eq!(group::cells(&g), (2, 2));
+        let at: Vec<(f64, f64)> = g.children.iter().map(|w| (w.rect.x, w.rect.y)).collect();
+        assert_eq!(
+            at,
+            [
+                (0.0, 0.0),
+                (group::INNER_CELL, 0.0),
+                (0.0, group::INNER_CELL)
+            ]
+        );
     }
 }

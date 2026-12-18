@@ -1330,3 +1330,10 @@ raptaboard is meant to rest in, apart from feature requests.
      `Pose3d`.
 6. Competition hardening: DS docking, WHEP cameras, crash reports, Windows installer, plugins from
    the robot.
+7. Pop-out tabs (asked for by the user 2026-12-18, after the Stream Deck work, `docs/streamdeck.md`):
+   a tab torn off into a window of its own, to put on a second screen (a pit display, a coach's
+   monitor) while the main window shows another tab. egui draws extra windows as viewports
+   (`ctx.show_viewport_deferred`), each its own native window; the Deck tab renderer
+   (`deck/keys.rs`) already draws a tab without the main window's grid, so much of it is a
+   question of which tab each window shows, saving where they were, and input (locked only, or
+   editable too). Not planned in detail yet.

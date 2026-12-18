@@ -208,7 +208,8 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   1. Groups on keys (done 2026-12-18, see Progress): a Group on a Deck tab has a key for each inner
      cell, so its widgets are drawn and pressed on their own keys; the group shows on screen as
      an outline joining its keys, never on the deck (no title there: no clean way to show one).
-  2. The wizard can put the keys it makes in a Group (on unless unticked), so they move as one.
+  2. The wizard puts the keys it makes in a Group (on unless unticked), so they move as one (done
+     2026-12-18, see Progress).
   3. A radio group's **tint**: a color for all the keys writing one topic, a low-cost cue that they
      belong together. Saved once per topic on the Deck tab (so a group can't have two tints),
      shown and changed in each key's Radio settings, with an opt-out per key. Loose keys and keys
@@ -573,7 +574,16 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     Enum widgets' guess; subscribed while the wizard is open, `radio::names_topics`), or, for a
     chooser table, its options, the keys then writing its `selected` as a string (`radio::named`).
   - The Enum widgets' states use the same table (#156).
-  - Not yet: editing a group again.
+  - In a Group (2026-12-18, plan step 2): "Put the keys in a Group" (on unless unticked) makes one
+    Group on the keys (`RadioGroup::in_group`), named after the topic's last part and selected, so
+    it can be dragged at once. Its keys are one rectangle (`radio::group_keys`): a row or column as
+    long as the choices, or a block, from the start, reaching into the parking area but not past
+    it, with no taken key inside; else the wizard says why (`NO_ROOM_IN_ONE_PIECE`,
+    `KEYS_IN_THE_WAY`). The picture outlines it. From the tree (no key clicked), the start is the
+    first place it fits, on the deck if it can (`radio::first_fit`), until a key is clicked in the
+    picture. Unticked, the keys are loose and skip taken keys as before.
+  - Sample layout: "Deck: radio"'s Low, Mid and High are in a Group, "ArmLevel".
+  - Not yet: the tint (step 3), editing a group again (step 4).
 - **Groups on keys (C8 plan step 1), done 2026-12-18:** `widgets/group.rs` (`KEYS`, `on_keys`,
   `grid_rect`, `child_on_tab`, `draw_key_group`), `deck/model.rs` (`fit_key_groups`, run after
   each grid edit on a Deck tab, and `fit_layout_groups` as a file opens), `deck/keys.rs`
