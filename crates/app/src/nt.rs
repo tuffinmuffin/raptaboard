@@ -457,7 +457,7 @@ impl NtConnection {
     /// topic publishes it, without changing its properties, and it stays
     /// published until the connection restarts. Never blocks.
     pub fn write(&mut self, name: &str, value: Value) -> Result<(), WriteError> {
-        self.write_as(name, value, None)
+        self.write_as(name, value, None, None)
     }
 
     /// Like [`write`](Self::write), but a topic nobody has published yet is
@@ -469,7 +469,24 @@ impl NtConnection {
         value: Value,
         ty: NtType,
     ) -> Result<(), WriteError> {
-        self.write_as(name, value, Some(ty))
+        self.write_as(name, value, Some(ty), None)
+    }
+
+    /// Like [`write_or_publish`](Self::write_or_publish), but stamped later
+    /// than `after_us` (a value's time on this client's clock, nt4's
+    /// `TopicValue::local_time_us`), for an answer to that value.
+    /// NetworkTables keeps the newest value by timestamp, and this client
+    /// stamps its writes with its estimate of the server's clock: a little
+    /// behind on a busy computer, an answer sent straight after the value it
+    /// answers could look older and be dropped by the server.
+    pub fn answer(
+        &mut self,
+        name: &str,
+        value: Value,
+        ty: NtType,
+        after_us: i64,
+    ) -> Result<(), WriteError> {
+        self.write_as(name, value, Some(ty), Some(after_us))
     }
 
     fn write_as(
@@ -477,6 +494,7 @@ impl NtConnection {
         name: &str,
         value: Value,
         if_new: Option<NtType>,
+        after_us: Option<i64>,
     ) -> Result<(), WriteError> {
         let Some(running) = &mut self.running else {
             return Err(WriteError::NotConnected);
@@ -528,7 +546,11 @@ impl NtConnection {
                 .insert(name.to_owned(), (ty.clone(), publisher));
         }
         let (_, publisher) = &running.publishers[name];
-        publisher.set(value).map_err(|_| WriteError::NotConnected)?;
+        let now = running.client.now_us();
+        let at = after_us.map_or(now, |t| now.max(t.saturating_add(1)));
+        publisher
+            .set_at(value, at)
+            .map_err(|_| WriteError::NotConnected)?;
         // Send now, not at the next 0.1 s period: a person is waiting.
         running.client.flush();
         Ok(())
