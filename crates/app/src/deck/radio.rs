@@ -11,6 +11,9 @@ use raptaboard_layout::{GridLayout, Rect, WidgetContainer};
 
 use super::action::{self, DECK_ACTION, KeyAction, Kind};
 use super::model::DeckModel;
+use crate::types::chooser;
+use crate::types::enums::{self, Source};
+use crate::widgets::builtin::enums::listed_states_on as enum_states;
 use crate::widgets::builtin::label;
 
 /// A Radio group to make: the topic its keys write, the type to publish it
@@ -36,6 +39,110 @@ pub enum Direction {
     /// A block this many keys wide (cut at the deck's edge), filled row by
     /// row downwards.
     Block(u8),
+}
+
+/// Names found for a Radio group's choices, to fill the wizard's table.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Named {
+    /// Where they came from, for the button: `the Enum Toggle "Arm"`.
+    pub from: String,
+    /// The topic the keys write: the one asked about, or a chooser's
+    /// `selected`.
+    pub topic: String,
+    /// The type to publish it as if nobody has (a chooser's `selected`,
+    /// which the dashboard publishes).
+    pub nt_type: Option<String>,
+    /// Each choice's name and value.
+    pub choices: Vec<(String, Value)>,
+}
+
+/// The topics [`named`] reads for `topic`, given every topic on the server
+/// as (name, NT type), to subscribe while the wizard is open: a string[] of
+/// names beside it, or a chooser table's options.
+pub fn names_topics(topic: &str, topics: &[(String, String)]) -> Vec<String> {
+    let topic = topic.trim();
+    match enums::guess(topic, topics) {
+        (Source::Chooser, _) => vec![format!(
+            "{}/{}",
+            topic.trim_end_matches('/'),
+            chooser::OPTIONS
+        )],
+        (Source::Topic, Some(options)) => vec![options],
+        _ => Vec::new(),
+    }
+}
+
+/// Names for a Radio group on `topic`, if any are known: an Enum widget in
+/// `layout` listing its states, else a string[] topic of names beside it
+/// (`modeOptions` for `mode`, as the Enum widgets guess), else, for a
+/// chooser table, its options (written to its `selected`). `value` reads a
+/// topic's value now; `topics` is every topic on the server as (name, NT
+/// type).
+///
+/// ```
+/// use nt4::Value;
+/// use raptaboard::deck::radio::named;
+/// let topics = vec![
+///     ("/Arm/level".to_string(), "int".to_string()),
+///     ("/Arm/levelOptions".to_string(), "string[]".to_string()),
+/// ];
+/// let names = Value::StringArray(vec!["Low".into(), "High".into()]);
+/// let read = |t: &str| (t == "/Arm/levelOptions").then(|| names.clone());
+/// let n = named("/Arm/level", &Default::default(), &topics, read).unwrap();
+/// assert_eq!(n.choices[1], ("High".to_owned(), Value::Int(1)));
+/// assert_eq!(n.from, "/Arm/levelOptions");
+/// ```
+pub fn named(
+    topic: &str,
+    layout: &raptaboard_layout::ElasticLayout,
+    topics: &[(String, String)],
+    value: impl Fn(&str) -> Option<Value>,
+) -> Option<Named> {
+    let topic = topic.trim();
+    if topic.is_empty() {
+        return None;
+    }
+    let pairs = |states: Vec<enums::State>| -> Vec<(String, Value)> {
+        states.into_iter().map(|s| (s.name, s.value)).collect()
+    };
+    if let Some((title, states)) = enum_states(topic, layout) {
+        return Some(Named {
+            from: format!("the enum widget \"{title}\""),
+            topic: topic.to_owned(),
+            nt_type: None,
+            choices: pairs(states),
+        });
+    }
+    let names = |t: &str| match value(t) {
+        Some(Value::StringArray(names)) if !names.is_empty() => Some(names),
+        _ => None,
+    };
+    match enums::guess(topic, topics) {
+        (Source::Chooser, _) => {
+            let table = topic.trim_end_matches('/');
+            let options = names(&format!("{table}/{}", chooser::OPTIONS))?;
+            Some(Named {
+                from: "the chooser's options".to_owned(),
+                topic: format!("{table}/{}", chooser::SELECTED),
+                nt_type: Some("string".to_owned()),
+                choices: options
+                    .into_iter()
+                    .map(|o| (o.clone(), Value::String(o)))
+                    .collect(),
+            })
+        }
+        (Source::Topic, Some(options)) => {
+            let whole = topics.iter().any(|(n, t)| n == topic && t == "int");
+            let list = names(&options)?;
+            Some(Named {
+                from: options.clone(),
+                topic: topic.to_owned(),
+                nt_type: None,
+                choices: pairs(enums::named_states(&list, whole)),
+            })
+        }
+        _ => None,
+    }
 }
 
 /// Whether key (`column`, `row`) is taken, by any part of a widget or list

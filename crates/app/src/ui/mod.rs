@@ -739,6 +739,9 @@ impl DashboardApp {
         self.sandbox_panel(ui);
         // "Add to grid" from the tree's right-click menu: widgets in the
         // free spots nearest the top left of the open tab.
+        if let Some(topic) = self.tree.selection.radio.take() {
+            self.open_radio_wizard_on(topic);
+        }
         let add = std::mem::take(&mut self.tree.selection.add);
         if !add.is_empty() && !self.locked {
             let (to, as_type) = (self.tree.selection.add_to, self.tree.selection.add_as);
@@ -774,6 +777,7 @@ impl DashboardApp {
             self.alert_history_topics(&topics),
         ));
         wanted.push((robot_state_view::STATE_PERIOD_S, self.robot_topics(&topics)));
+        wanted.push((0.1, self.radio_wizard_topics()));
         self.nt.watch_widget_values(wanted);
         self.draw_robot_border(ui.ctx(), Instant::now());
 

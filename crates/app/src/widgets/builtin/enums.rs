@@ -185,6 +185,49 @@ fn send_state(s: &Shown, i: usize) -> Option<Value> {
     Some(state.value.clone())
 }
 
+/// The states an Enum Dropdown or Enum Toggle in `layout` lists for
+/// `topic` (names from its settings, not a topic or chooser), with that
+/// widget's title: for the Radio wizard to name its keys the same. The
+/// first such widget, on any tab or in any list.
+///
+/// ```
+/// use raptaboard::widgets::builtin::enums::listed_states_on;
+/// let layout: raptaboard_layout::ElasticLayout = serde_json::from_value(serde_json::json!({
+///     "version": 1.0, "grid_size": 128,
+///     "tabs": [{"name": "A", "grid_layout": {"layouts": [], "containers": [{
+///         "title": "Arm", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+///         "type": "Enum Toggle",
+///         "properties": {"topic": "/Arm/level", "data_type": "int", "enum_values": ["Low", "5 = High"]}
+///     }]}}]
+/// })).unwrap();
+/// let (title, states) = listed_states_on("/Arm/level", &layout).unwrap();
+/// assert_eq!((title.as_str(), states[1].name.as_str()), ("Arm", "High"));
+/// assert_eq!(states[1].value, nt4::Value::Int(5));
+/// ```
+pub fn listed_states_on(
+    topic: &str,
+    layout: &raptaboard_layout::ElasticLayout,
+) -> Option<(String, Vec<State>)> {
+    let enum_type =
+        |w: &&WidgetContainer| matches!(w.widget_type.as_str(), "Enum Dropdown" | "Enum Toggle");
+    layout
+        .tabs
+        .iter()
+        .flat_map(|t| {
+            let grid = &t.grid_layout;
+            grid.containers
+                .iter()
+                .chain(grid.layouts.iter().flat_map(|l| l.children.iter()))
+        })
+        .filter(enum_type)
+        .filter(|w| w.topic() == Some(topic) && source_of(&w.properties) == Source::List)
+        .find_map(|w| {
+            let whole = props::text(&w.properties, props::DATA_TYPE, "") == "int";
+            let states = listed_states(&value_lines(&w.properties), whole);
+            (!states.is_empty()).then(|| (w.title.clone(), states))
+        })
+}
+
 /// The help under the "States" table, for an int topic (`whole`) or a
 /// string one.
 fn list_help(whole: bool) -> &'static str {
