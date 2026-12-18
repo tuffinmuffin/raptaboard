@@ -11,7 +11,7 @@
 //! "value": "…", "min": a, "max": b, "topic": "/…", "color": ARGB,
 //! "blink": true}` (`topic` left out for the widget's own value), and
 //! `border_default`, an ARGB color. On every tab, and on the deck's keys,
-//! where a Radio key's lit frame goes inside it.
+//! where it goes inside a Radio key's lit frame.
 //!
 //! Written by Claude.
 
@@ -179,7 +179,7 @@ pub fn set_rules(p: &mut Map<String, Json>, rules: &[Rule]) {
 }
 
 /// Whether a widget with settings `p` can have a border: any rules or a
-/// default color. A Radio key's lit frame goes inside it.
+/// default color.
 pub fn has_border(p: &Map<String, Json>) -> bool {
     p.contains_key(BORDER_RULES) || p.contains_key(BORDER_DEFAULT)
 }
@@ -306,7 +306,7 @@ pub fn settings(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(String,
         .show(ui, |ui| {
             ui.weak(
                 "A colored border while a rule passes: the first that does, top to bottom. On the \
-                 deck too, outside a Radio key's lit frame.",
+                 deck too, inside a Radio key's lit frame.",
             );
             let mut remove = None;
             egui::Grid::new("border_rule_rows")

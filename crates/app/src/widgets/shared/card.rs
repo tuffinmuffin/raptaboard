@@ -183,8 +183,15 @@ pub fn show(
             None
         }
     };
-    // Its border rules' border, over it (D).
-    super::border::draw(ui, rect, &widget.properties, live.value, live.frame.others);
+    // Its border rules' border, over it (D), inside a Radio key's lit frame.
+    let border_rect = crate::deck::keys::border_rect(widget, rect);
+    super::border::draw(
+        ui,
+        border_rect,
+        &widget.properties,
+        live.value,
+        live.frame.others,
+    );
     sent
 }
 

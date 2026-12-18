@@ -76,14 +76,14 @@ pub fn is_lit(widget: &WidgetContainer, values: &HashMap<&str, &Value>) -> bool 
     })
 }
 
-/// Where a lit key's frame goes on a widget's card at `rect`: at its edge,
-/// or inside its border if it has border rules, so both show (D, C2).
-pub fn lit_rect(widget: &WidgetContainer, rect: Rect) -> Rect {
-    if crate::widgets::shared::border::has_border(&widget.properties) {
-        rect.shrink(crate::widgets::shared::border::WIDTH)
-    } else {
-        rect
-    }
+/// Where a widget's border rules' border goes on its card at `rect`: at
+/// its edge, or inside the lit frame's place on a Radio key, whether lit or
+/// not, so the selection is the outer ring and the border the inner one
+/// (D, C2).
+pub fn border_rect(widget: &WidgetContainer, rect: Rect) -> Rect {
+    let radio =
+        KeyAction::of(widget).is_some_and(|a| matches!(a.kind, super::action::Kind::Radio(_)));
+    if radio { rect.shrink(LIT_WIDTH) } else { rect }
 }
 
 /// Draws a lit key's green frame just inside `rect` (a widget's card),
@@ -312,7 +312,7 @@ impl KeyRenderer {
                     super::tint::draw_tint(ui.painter(), rect, t);
                 }
                 if is_lit(&w, frame.others) {
-                    draw_lit(ui.painter(), lit_rect(&w, rect), 1.0);
+                    draw_lit(ui.painter(), rect, 1.0);
                 }
                 if self.missed.contains(key_widget) {
                     draw_missed(ui.painter(), rect, 1.0);
@@ -744,7 +744,7 @@ mod tests {
     }
 
     #[test]
-    fn a_border_rules_border_is_outside_the_lit_frame_and_blinks() {
+    fn a_border_rules_border_is_inside_a_radio_keys_lit_frame_and_blinks() {
         let mut tab = Tab::new_deck("Deck", "mk2");
         let mut key = crate::widgets::builtin::label::new_label("Low", 0.0, 0.0, CELL);
         key.properties.insert(
@@ -777,7 +777,7 @@ mod tests {
         };
         let picture = at(&tab, 0.0);
         let px = |p: &RgbImage, x: u32, y: u32| p.get_pixel(x, y).0;
-        // Across the key's middle row: red at the edge, then green inside.
+        // Across the key's middle row: green at the edge, then red inside.
         let row: Vec<[u8; 3]> = (0..36).map(|x| px(&picture, x, 36)).collect();
         let first_red = row
             .iter()
@@ -788,8 +788,8 @@ mod tests {
             .position(|c| *c == [LIT.r(), LIT.g(), LIT.b()])
             .expect("the lit frame");
         assert!(
-            first_red < first_green,
-            "red {first_red} outside green {first_green}"
+            first_green < first_red,
+            "green {first_green} outside red {first_red}"
         );
         assert!(count_in(&picture, 0, 0, red) > 300);
         // Blinking: on, then off a quarter second later.
