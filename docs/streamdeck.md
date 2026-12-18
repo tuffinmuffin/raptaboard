@@ -202,8 +202,8 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   It then makes one Key Label (B2) per choice, each with its Radio action. Started from a Deck
   tab's right-click menu on a key ("New radio group…") or from the tree's menu on a topic. Editing
   the group again (adding a choice, renaming one) could open the wizard on the keys it made.
-  Built 2026-12-17 (see Progress): from a Deck tab key's menu. Not yet: starting it from the tree,
-  filling the choices from an enum's names or a chooser's options, and editing a group again.
+  Built 2026-12-17 (see Progress): from a Deck tab key's menu and the tree's menu on a topic, the
+  choices filled from an enum's names or a chooser's options. Not yet: editing a group again.
 
 ### D. Colored borders (conditional style)
 
@@ -553,8 +553,15 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     the problems), `choice_table` (values filled in and kept in step, blank rows) and
     `ui/tests/deck_tabs.rs` (made from the menu around a taken key; a block with one below the deck;
     a row removed; the start moved by clicking the picture; a repeated value and Cancel; no item off the keys).
-  - Not yet: from the tree's menu, choices from an enum's names or a chooser's options, editing a
-    group again, and the Enum widgets' names in the same table (instead of one a line).
+  - From the tree (2026-12-18): a topic's right-click menu has "New radio group…" while a Deck tab
+    is open, starting the wizard on it from the tab's first free key.
+  - Names filled in (2026-12-18): "Use the N names from …" fills the choices, from the first of: an
+    Enum Dropdown or Toggle in the layout listing the topic's states
+    (`enums::listed_states_on`), a string[] topic of names beside it (`modeOptions` for `mode`, the
+    Enum widgets' guess; subscribed while the wizard is open, `radio::names_topics`), or, for a
+    chooser table, its options, the keys then writing its `selected` as a string (`radio::named`).
+  - The Enum widgets' states use the same table (#156).
+  - Not yet: editing a group again.
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 

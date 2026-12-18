@@ -939,3 +939,80 @@ fn clicking_the_wizards_picture_moves_where_the_keys_start() {
         assert_eq!(harness.state().radio_wizard.as_ref().unwrap().start, (c, r));
     }
 }
+
+/// Waits up to 10 s for a button whose label starts with `start`, then
+/// clicks it.
+fn click_when_shown(harness: &mut Harness, start: &str) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while harness.query_by_label_contains(start).is_none() {
+        assert!(std::time::Instant::now() < deadline, "no {start:?}");
+        settle(harness);
+    }
+    harness.get_by_label_contains(start).click();
+    settle(harness);
+}
+
+#[test]
+fn the_tree_starts_a_radio_group_named_from_a_names_topic() {
+    use crate::deck::action::{KeyAction, Kind};
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    open(&mut harness, "Test  (");
+    right_click_row(&mut harness, "mode", 0);
+    harness.get_by_label("New radio group…").click();
+    settle(&mut harness);
+    assert_eq!(
+        harness.state().radio_wizard.as_ref().unwrap().topic,
+        "/Test/mode"
+    );
+    // Its names are in /Test/modeOptions (string[]), read once subscribed.
+    click_when_shown(&mut harness, "Use the 3 names from /Test/modeOptions");
+    assert!(
+        harness.query_by_label_contains("Use the 3 names").is_none(),
+        "used"
+    );
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    let made = &harness.state().layout.tabs[0].grid_layout.containers;
+    let names: Vec<&str> = made.iter().map(|w| w.title.as_str()).collect();
+    assert_eq!(names, ["Stowed", "Intaking", "Shooting"]);
+    let a = KeyAction::of(&made[1]).unwrap();
+    assert_eq!(a.kind, Kind::Radio(nt4::Value::String("Intaking".into())));
+}
+
+#[test]
+fn a_chooser_tables_options_make_keys_writing_its_selected() {
+    use crate::deck::action::KeyAction;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    open_radio_wizard(&mut harness, 0.0, 0.0);
+    wizard_types(&mut harness, "Topic", "/Test/Auto");
+    click_when_shown(&mut harness, "Use the ");
+    let w = harness.state().radio_wizard.as_ref().unwrap();
+    assert_eq!(w.topic, "/Test/Auto/selected");
+    assert_eq!(w.nt_type.as_deref(), Some("string"));
+    let count = w.choices.len();
+    assert!(count >= 2, "the chooser's options");
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    let made = &harness.state().layout.tabs[0].grid_layout.containers;
+    assert_eq!(made.len(), count);
+    assert_eq!(
+        KeyAction::of(&made[0]).unwrap().target(&made[0]),
+        Some("/Test/Auto/selected")
+    );
+}
+
+#[test]
+fn the_trees_radio_group_needs_a_deck_tab_open() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    open(&mut harness, "Test  (");
+    right_click_row(&mut harness, "mode", 0);
+    harness.get_by_label("New radio group…").click();
+    settle(&mut harness);
+    assert!(
+        harness.state().radio_wizard.is_none(),
+        "not on a normal tab"
+    );
+}

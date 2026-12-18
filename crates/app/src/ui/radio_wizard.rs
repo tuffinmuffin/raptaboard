@@ -12,6 +12,7 @@ use eframe::egui::{self, Color32, Sense, Stroke, StrokeKind, Vec2};
 
 use super::DashboardApp;
 use super::deck_settings::{topic_entry, type_choice};
+use crate::deck::action;
 use crate::deck::model::DeckModel;
 use crate::deck::radio::{self, Direction, RadioGroup};
 use crate::widgets::shared::choice_table::{self, Choice};
@@ -53,6 +54,28 @@ impl RadioWizard {
     }
 }
 
+impl DashboardApp {
+    /// Open the Radio wizard on `topic` (from the tree's menu), on the open
+    /// Deck tab from its first key: the keys skip any taken.
+    pub(super) fn open_radio_wizard_on(&mut self, topic: String) {
+        if self.deck_model().is_none() {
+            return;
+        }
+        let cell = f64::from(self.layout.grid_size());
+        let mut wizard = RadioWizard::new(self.current_tab, (0, 0), cell);
+        wizard.topic = topic;
+        self.radio_wizard = Some(wizard);
+    }
+
+    /// The topics the open wizard reads names from, to subscribe.
+    pub(super) fn radio_wizard_topics(&self) -> Vec<String> {
+        self.radio_wizard
+            .as_ref()
+            .map(|w| radio::names_topics(&w.topic, &self.topic_list()))
+            .unwrap_or_default()
+    }
+}
+
 /// The color of a key the wizard will make, in its picture of the deck.
 const NEW_KEY: Color32 = Color32::from_rgb(60, 160, 90);
 
@@ -72,6 +95,28 @@ impl DashboardApp {
             return;
         };
         let topics = self.topic_list();
+        let named = radio::named(&wizard.topic, &self.layout, &topics, |t| {
+            self.nt
+                .client()
+                .and_then(|c| c.topic(t))
+                .and_then(|t| t.value)
+                .map(|v| v.value)
+        })
+        // Not offered once the table already holds them.
+        .filter(|n| {
+            let have: Vec<(String, String)> = wizard
+                .choices
+                .iter()
+                .filter(|c| !c.is_blank())
+                .map(|c| (c.name.clone(), c.value.clone()))
+                .collect();
+            let found: Vec<(String, String)> = n
+                .choices
+                .iter()
+                .map(|(name, v)| (name.clone(), action::value_text(v)))
+                .collect();
+            have != found
+        });
         let grid = &tab.grid_layout;
         let Some(wizard) = &mut self.radio_wizard else {
             return;
@@ -145,6 +190,26 @@ impl DashboardApp {
                     .map(|(_, ty)| ty.as_str())
                     .or(wizard.nt_type.as_deref())
                     == Some("string");
+                if let Some(found) = &named
+                    && ui
+                        .button(format!(
+                            "Use the {} names from {}",
+                            found.choices.len(),
+                            found.from
+                        ))
+                        .on_hover_text("Fill the choices with them, replacing what's there")
+                        .clicked()
+                {
+                    wizard.topic = found.topic.clone();
+                    if found.nt_type.is_some() {
+                        wizard.nt_type = found.nt_type.clone();
+                    }
+                    wizard.choices = found
+                        .choices
+                        .iter()
+                        .map(|(name, value)| Choice::new(name, &action::value_text(value)))
+                        .collect();
+                }
                 ui.add_space(6.0);
                 ui.label("Choices: each a key's name and the value it writes")
                     .on_hover_text(

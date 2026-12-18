@@ -98,6 +98,18 @@ fn selectable_row(
                     }
                 });
             }
+            if let [one] = group.as_slice()
+                && one.field.is_none()
+                && ui
+                    .add_enabled(sel.deck_tab, egui::Button::new("New radio group…"))
+                    .on_hover_text(
+                        "Keys on the open Deck tab, each writing its own value to this topic",
+                    )
+                    .on_disabled_hover_text("Open a Deck tab to add keys to")
+                    .clicked()
+            {
+                sel.radio = Some(one.name.clone());
+            }
             let lists = sel.lists.clone();
             ui.menu_button("Add to list", |ui| {
                 if ui
