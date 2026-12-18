@@ -199,4 +199,103 @@ mod tests {
         w.properties.insert(TITLE_PLACE.into(), "inside_top".into());
         assert_eq!(Label::card_props(&w)[TITLE_PLACE], "inside_top");
     }
+
+    /// What `w` draws on a 128-pixel card: its texts (text, size, color)
+    /// and the colors of the filled rects.
+    fn drawn(w: &WidgetContainer) -> (Vec<(String, f32, Color32)>, Vec<Color32>) {
+        use egui::epaint::Shape;
+        fn walk(shape: Shape, texts: &mut Vec<(String, f32, Color32)>, fills: &mut Vec<Color32>) {
+            match shape {
+                Shape::Vec(v) => v.into_iter().for_each(|s| walk(s, texts, fills)),
+                Shape::Text(t) => {
+                    let format = &t.galley.job.sections[0].format;
+                    texts.push((
+                        t.galley.text().to_owned(),
+                        format.font_id.size,
+                        format.color,
+                    ));
+                }
+                Shape::Rect(r) => fills.push(r.fill),
+                _ => {}
+            }
+        }
+        let ctx = egui::Context::default();
+        let (mut texts, mut fills) = (Vec::new(), Vec::new());
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let rect = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(128.0, 128.0));
+            Label.draw(ui.painter(), ui.visuals(), rect, w, None);
+        });
+        out.textures_delta.clear();
+        for clipped in out.shapes {
+            walk(clipped.shape, &mut texts, &mut fills);
+        }
+        (texts, fills)
+    }
+
+    #[test]
+    fn its_text_fits_the_card_unless_a_size_is_set() {
+        let mut w = new_label("Low", 0.0, 0.0, 128.0);
+        let (texts, _) = drawn(&w);
+        assert_eq!(texts.len(), 1, "the text only, no title bar: {texts:?}");
+        let fitted = texts[0].1;
+        assert!(fitted > 30.0, "large to fit the card: {fitted}");
+        w.properties.insert(FIT_TEXT.into(), false.into());
+        w.properties.insert(props::FONT_SIZE.into(), 20.0.into());
+        let (texts, _) = drawn(&w);
+        assert_eq!((texts[0].0.as_str(), texts[0].1), ("Low", 20.0));
+    }
+
+    #[test]
+    fn a_background_color_fills_the_card_with_ink_to_suit() {
+        let mut w = new_label("Low", 0.0, 0.0, 128.0);
+        let yellow = Color32::from_rgb(250, 220, 0);
+        w.properties
+            .insert(BACKGROUND_COLOR.into(), props::color_json(yellow));
+        let (texts, fills) = drawn(&w);
+        assert!(fills.contains(&yellow), "{fills:?}");
+        assert_eq!(texts[0].2, props::text_color_on(yellow), "dark on yellow");
+        // Cleared (see-through): no fill of its own.
+        w.properties.insert(
+            BACKGROUND_COLOR.into(),
+            props::color_json(Color32::TRANSPARENT),
+        );
+        let (_, fills) = drawn(&w);
+        assert!(!fills.contains(&yellow) && !fills.contains(&Color32::TRANSPARENT));
+    }
+
+    #[test]
+    fn its_settings_turn_fitting_off_and_a_list_draws_no_body() {
+        use egui_kittest::kittest::Queryable;
+        let mut p = Map::new();
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            |ui, p: &mut Map<String, Json>| {
+                egui::Grid::new("label settings").show(ui, |ui| {
+                    let value = ValueInfo {
+                        nt_type: None,
+                        field: None,
+                        topics: &[],
+                    };
+                    Label.settings(ui, p, value);
+                });
+            },
+            p.clone(),
+        );
+        harness.run();
+        assert!(harness.query_by_label("Fit text").is_some());
+        assert!(harness.query_by_label("Background").is_some());
+        harness
+            .get_by_label("The text as large as fits the card")
+            .click();
+        harness.run();
+        p = harness.state().clone();
+        assert_eq!(p[FIT_TEXT], false);
+        // Drawing it in a list: no body (the list shows the name).
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let rect = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 20.0));
+            Label.draw_body(ui.painter(), ui.visuals(), rect, &p, None);
+        });
+        out.textures_delta.clear();
+        assert!(out.shapes.is_empty());
+    }
 }

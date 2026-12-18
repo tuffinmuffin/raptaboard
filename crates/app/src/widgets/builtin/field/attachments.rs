@@ -359,7 +359,7 @@ pub fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(St
                 )
                 .labelled_by(row_name)
                 .changed();
-            if ui.button("✕").on_hover_text("Remove it").clicked() {
+            if ui.button("×").on_hover_text("Remove it").clicked() {
                 remove = Some(i);
             }
         });

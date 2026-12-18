@@ -538,7 +538,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - the topic (typed or picked) and the type to publish it as if nobody has;
   - how the keys go from the key clicked: along the row, down the column, or a block some keys
     wide (filled row by row), skipping taken keys;
-  - the choices, a table of name and value with "+ Add choice" and a ✕ per row (asked for
+  - the choices, a table of name and value with "+ Add choice" and a × per row (asked for
     2026-12-17: typed `name = value` lines weren't clear for students). A new row's value is filled
     in, its name on a string topic or one more than the row above, and kept in step until typed
     over.

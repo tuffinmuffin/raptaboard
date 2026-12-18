@@ -641,7 +641,7 @@ pub fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(St
                 layer.color = Some(color);
                 changed = true;
             }
-            if ui.button("✕").on_hover_text("Remove this layer").clicked() {
+            if ui.button("×").on_hover_text("Remove this layer").clicked() {
                 remove = Some(i);
             }
         });

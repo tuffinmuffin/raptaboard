@@ -1,5 +1,5 @@
 //! A table of choices, a name and a value on each row, with "+ Add choice"
-//! and a 🗑 per row: easier than typing `name = value` lines. A new row's
+//! and a × per row: easier than typing `name = value` lines. A new row's
 //! value is filled in for it, the name itself (for text) or the next number,
 //! and stays in step with the row above until it's typed over. The Radio
 //! wizard's choices (`ui/radio_wizard.rs`); meant for the Enum widgets'
@@ -96,7 +96,7 @@ pub fn values(rows: &[Choice], text_values: bool) -> Vec<(String, Value)> {
         .collect()
 }
 
-/// The table: a row per choice, its name and value boxes and a 🗑, then
+/// The table: a row per choice, its name and value boxes and a ×, then
 /// "+ Add choice" (Enter in the last name adds one too). Values not typed
 /// are filled in ([`fill_values`]). Without `show_values` there's no value
 /// column: each value is its name (a string enum's states). Controls are
@@ -161,7 +161,7 @@ pub fn table(
                         row.value_set = !row.value.trim().is_empty();
                     }
                 }
-                let x = ui.small_button("🗑").on_hover_text("Remove this choice");
+                let x = ui.small_button("×").on_hover_text("Remove this choice");
                 props::name_control(
                     &x,
                     egui::accesskit::Role::Button,
@@ -223,5 +223,32 @@ mod tests {
             [("5".to_owned(), Value::String("5".into()))]
         );
         assert_eq!(values(&rows, false), [("5".to_owned(), Value::Double(5.0))]);
+    }
+
+    #[test]
+    fn the_remove_button_is_in_raptaboards_own_fonts() {
+        // Symbols like ✕ and 🗑 come from the computer's fonts, on demand,
+        // and some computers lack them (an empty box, 2026-12-17). The ×
+        // the remove and close buttons use is in the fonts raptaboard
+        // brings, so it shows everywhere: no system fonts here.
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        crate::widgets::shared::text_style::install_fonts(&ctx);
+        let glyph = |c: char| {
+            ctx.fonts_mut(|f| {
+                let g = f.layout_no_wrap(
+                    c.to_string(),
+                    egui::FontId::proportional(14.0),
+                    egui::Color32::WHITE,
+                );
+                g.rows[0].row.glyphs[0].uv_rect.min
+            })
+        };
+        let missing = glyph('\u{E123}');
+        assert_ne!(glyph('×'), missing);
+        assert_eq!(glyph('✕'), missing, "the check can tell a missing glyph");
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
     }
 }
