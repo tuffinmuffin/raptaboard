@@ -213,7 +213,7 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   3. A radio group's **tint**: a color for all the keys writing one topic, a low-cost cue that they
      belong together. Saved once per topic on the Deck tab (so a group can't have two tints),
      shown and changed in each key's Radio settings, with an opt-out per key. Loose keys and keys
-     in a Group alike; the lit key keeps its green frame over it.
+     in a Group alike; the lit key keeps its green frame over it (done 2026-12-18, see Progress).
   4. Editing a group again: "Edit radio group…" on a Group of Radio keys, or on any Radio key,
      opens the wizard on its choices; saving replaces the keys in one undo step.
 
@@ -583,7 +583,17 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     first place it fits, on the deck if it can (`radio::first_fit`), until a key is clicked in the
     picture. Unticked, the keys are loose and skip taken keys as before.
   - Sample layout: "Deck: radio"'s Low, Mid and High are in a Group, "ArmLevel".
-  - Not yet: the tint (step 3), editing a group again (step 4).
+  - Tint (2026-12-18, plan step 3): `deck/tint.rs`. A Deck tab's `"deck"` object keeps
+    `"radio_tints": {topic: ARGB}`, one per topic, so a group can't have two. Every Radio key
+    writing that topic, loose or in a Group, is drawn with the color over it at `TINT_ALPHA`
+    (80 of 255: the key still reads through) on the deck and the screen, under the lit frame and
+    the missed-press outline. A key opts out with its widget setting `deck_tint: false`. A Radio
+    key's Deck key settings have "Group tint" (Tint, and its color, for the whole group) and,
+    while there is one, "This key" ("Tinted with its group"); Cancel puts the tints back as they
+    were (`DashboardApp::keep_tints`). The wizard's "Tint the keys" (on unless unticked) gives a
+    new group the first `PALETTE` color no group on the tab has, shown in its picture.
+  - Sample layout: the "ArmLevel" group is tinted blue.
+  - Not yet: editing a group again (step 4).
 - **Groups on keys (C8 plan step 1), done 2026-12-18:** `widgets/group.rs` (`KEYS`, `on_keys`,
   `grid_rect`, `child_on_tab`, `draw_key_group`), `deck/model.rs` (`fit_key_groups`, run after
   each grid edit on a Deck tab, and `fit_layout_groups` as a file opens), `deck/keys.rs`

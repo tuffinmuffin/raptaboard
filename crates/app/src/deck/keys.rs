@@ -298,6 +298,9 @@ impl KeyRenderer {
                 );
                 child.set_clip_rect(rect);
                 let _ = card::show(&mut child, rect, &w, &live);
+                if let Some(t) = super::tint::key_tint(tab, &w) {
+                    super::tint::draw_tint(ui.painter(), rect, t);
+                }
                 if is_lit(&w, frame.others) {
                     draw_lit(ui.painter(), rect, 1.0);
                 }
@@ -682,5 +685,51 @@ mod tests {
             assert!(green_in(&lit, column, 0) > 2000);
             assert_eq!(green_in(&dim, column, 0), 0, "key {column} dimmed");
         }
+    }
+
+    /// How many of key (`column`, `row`)'s pixels are mostly blue.
+    fn blue_in(picture: &RgbImage, column: u32, row: u32) -> usize {
+        let mut n = 0;
+        for y in row * 72..(row + 1) * 72 {
+            for x in column * 72..(column + 1) * 72 {
+                let [r, g, b] = picture.get_pixel(x, y).0;
+                n += usize::from(u16::from(b) > u16::from(r.max(g)) + 20);
+            }
+        }
+        n
+    }
+
+    #[test]
+    fn a_radio_groups_tint_is_over_its_keys_unless_one_opts_out() {
+        use crate::deck::tint::{self, KEY_TINT, PALETTE};
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        let radio = |column: f64, value: i64| {
+            let mut w = crate::widgets::builtin::label::new_label("L", column * CELL, 0.0, CELL);
+            w.properties.insert(
+                crate::deck::action::DECK_ACTION.into(),
+                serde_json::json!({"kind": "radio", "value": value, "topic": "/Level"}),
+            );
+            w
+        };
+        let mut out = radio(2.0, 3);
+        out.properties.insert(KEY_TINT.into(), false.into());
+        let mut other = radio(3.0, 1);
+        other.properties.insert(
+            crate::deck::action::DECK_ACTION.into(),
+            serde_json::json!({"kind": "radio", "value": 1, "topic": "/Other"}),
+        );
+        tab.grid_layout.containers = vec![radio(0.0, 1), radio(1.0, 2), out, other];
+        let untinted = draw(&mut KeyRenderer::new(), &tab, Grid::of(Kind::Mk2));
+        assert_eq!(blue_in(&untinted, 0, 0), 0, "no tint yet");
+        let mut tints = serde_json::Map::new();
+        tint::set_tint_in(&mut tints, "/Level", Some(PALETTE[0]));
+        tint::set_tints(&mut tab, tints);
+        let picture = draw(&mut KeyRenderer::new(), &tab, Grid::of(Kind::Mk2));
+        for column in [0, 1] {
+            let n = blue_in(&picture, column, 0);
+            assert!(n > 2500, "key {column} tinted: {n}");
+        }
+        assert_eq!(blue_in(&picture, 2, 0), 0, "opted out");
+        assert_eq!(blue_in(&picture, 3, 0), 0, "another group, no tint");
     }
 }

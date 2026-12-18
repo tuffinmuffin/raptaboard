@@ -620,6 +620,9 @@ impl DashboardApp {
                 continue;
             };
             let rect = view.to_screen(&r).shrink(CELL_GAP);
+            if let Some(t) = crate::deck::tint::key_tint(tab, &w) {
+                crate::deck::tint::draw_tint(painter, rect, t);
+            }
             if keys::is_lit(&w, values) {
                 keys::draw_lit(painter, rect, 1.0);
             }

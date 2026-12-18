@@ -249,6 +249,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `rows` | `group.rs` | Group | the inner grid's rows, which set its square cells' size (1–24; columns: as many as fit) | 2 |
 | `grid_lines` | `group.rs` | Group | `false`: its cells' faint lines hidden | shown |
 | `keys` | `group.rs` | Group | `true` on a Deck tab: its inner cells are the keys under it, `rows` its height in keys, no title (set by the app: `deck::model::fit_key_groups`) | unset |
+| `deck_tint` | `deck/tint.rs` | any widget on a Deck tab | `false`: its Radio key leaves out its group's tint (the tint itself is the Deck tab's `"deck": {"radio_tints": {topic: ARGB}}`) | tinted |
 | `shared` | `group.rs` | Group, List Layout | settings for the widgets inside: any of `period`, `font_size`, the value text's style keys and the title's (`group::SHARED_KEYS`; a List Layout's title keys style its labels) | none |
 | `shared_on` | `group.rs` | Group, List Layout | `true`: `shared` replaces those settings of every widget inside (the usual where `shared` leaves one unset) | off |
 | `use_shared` | `group.rs` | a Group's or List Layout's child | `false`: the widget keeps its own settings while `shared_on` is set | uses them |

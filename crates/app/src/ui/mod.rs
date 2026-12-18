@@ -121,6 +121,9 @@ pub struct DashboardApp {
     editing: Option<Editing>,
     /// The Radio wizard, while it's open (`radio_wizard.rs`).
     radio_wizard: Option<radio_wizard::RadioWizard>,
+    /// A Deck tab's Radio group tints as they were before the open settings
+    /// dialog changed them, by tab: put back on Cancel.
+    tints_before: Option<(usize, serde_json::Map<String, serde_json::Value>)>,
     /// The values widgets show, taken once per each widget's period.
     sampler: Sampler,
     /// Recent values of the series graphs on the open tab show.
@@ -201,6 +204,7 @@ impl DashboardApp {
             history: History::new(&ElasticLayout::default()),
             editing: None,
             radio_wizard: None,
+            tints_before: None,
             sampler: Sampler::default(),
             traces: Traces::default(),
             alert_sound: options.alert_sound,

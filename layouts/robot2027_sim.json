@@ -2379,7 +2379,10 @@
         ]
       },
       "deck": {
-        "model": "mk2"
+        "model": "mk2",
+        "radio_tints": {
+          "/DashTest/ArmLevel": 4282811110
+        }
       }
     },
     {

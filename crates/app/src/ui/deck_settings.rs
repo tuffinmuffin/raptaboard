@@ -27,13 +27,15 @@ const TYPES: [&str; 4] = ["boolean", "double", "int", "string"];
 /// The "Deck key" rows for `widget`'s settings `props`, showing `topic`
 /// (the widget's own, if any). `topics` is the server's, for picking
 /// another topic to write; `deck_tabs` the layout's Deck tabs' names, for
-/// a key that switches the deck to one.
+/// a key that switches the deck to one; `tints` the tab's Radio groups'
+/// tints, which a Radio key's rows change for its whole group.
 pub(super) fn deck_key_rows(
     ui: &mut egui::Ui,
     props: &mut Map<String, Json>,
     widget_type: &str,
     topics: &[(String, String)],
     deck_tabs: &[String],
+    tints: &mut Map<String, Json>,
 ) {
     let current = KeyAction::for_type(widget_type, props);
     let chosen = current.as_ref().map_or("none", |a| a.kind.name());
@@ -74,7 +76,15 @@ pub(super) fn deck_key_rows(
                 action_rows(ui, &mut edited, topics);
             }
             if Some(&edited) != current.as_ref() {
-                save(props, widget_type, Some(edited));
+                save(props, widget_type, Some(edited.clone()));
+            }
+            if matches!(edited.kind, Kind::Radio(_))
+                && let Some(topic) = edited
+                    .topic
+                    .clone()
+                    .or_else(|| props.get("topic").and_then(Json::as_str).map(str::to_owned))
+            {
+                tint_rows(ui, props, &topic, tints);
             }
         });
 }
@@ -90,6 +100,61 @@ fn save(props: &mut Map<String, Json>, widget_type: &str, action: Option<KeyActi
         (None, None) => None,
     };
     props::set_property(props, DECK_ACTION, value);
+}
+
+/// A Radio key's tint rows: its group's (all the keys writing `topic`, kept
+/// in `tints`) and whether this key takes it (in `props`).
+fn tint_rows(
+    ui: &mut egui::Ui,
+    props: &mut Map<String, Json>,
+    topic: &str,
+    tints: &mut Map<String, Json>,
+) {
+    use crate::deck::tint;
+    // The checkboxes are named by their own text.
+    ui.label("Group tint");
+    ui.horizontal(|ui| {
+        let mut color = tint::tint_in(tints, topic);
+        let mut on = color.is_some();
+        if ui
+            .checkbox(&mut on, "Tint")
+            .on_hover_text(
+                "A color over every key writing this topic, so they're seen as one group, on the \
+                 deck and here. Set once for all of them",
+            )
+            .changed()
+        {
+            color = on.then_some(tint::PALETTE[0]);
+        }
+        if let Some(c) = &mut color {
+            let picked = egui::color_picker::color_edit_button_srgba(
+                ui,
+                c,
+                egui::color_picker::Alpha::Opaque,
+            );
+            crate::widgets::shared::props::name_control(
+                &picked,
+                egui::accesskit::Role::ColorWell,
+                "Tint color",
+            );
+        }
+        if color != tint::tint_in(tints, topic) {
+            tint::set_tint_in(tints, topic, color);
+        }
+    });
+    ui.end_row();
+    if tint::tint_in(tints, topic).is_some() {
+        ui.label("This key");
+        let mut takes = tint::key_takes_tint_props(props);
+        if ui
+            .checkbox(&mut takes, "Tinted with its group")
+            .on_hover_text("Off, this key alone shows no tint")
+            .changed()
+        {
+            props::set_property(props, tint::KEY_TINT, (!takes).then_some(false.into()));
+        }
+        ui.end_row();
+    }
 }
 
 /// The "Deck tab" row of a key that switches the deck to `tab`.
