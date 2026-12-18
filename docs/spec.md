@@ -182,7 +182,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `show_tags` | `builtin/field/layers.rs` | Field | draw the field's AprilTags | true |
 | `show_other_objects`, `show_trajectories` (Elastic) | `builtin/field/layers.rs` | Field | a `Field2d` table's other objects: as robots, and as paths (more than 8 poses, or "traj" or "path" in the name) | true, true |
 | `enum_source` | `builtin/enums.rs` | Enum Dropdown, Enum Toggle | where the state names come from: `list`, `topic` (a string[] topic) or `chooser` (the widget's topic is a chooser table); guessed when a widget becomes one | `list` |
-| `enum_values` | `builtin/enums.rs` | Enum Dropdown, Enum Toggle | the listed states, one string per line: a value for a string topic; `3 = Climb` or a name (the next number, from 0) for an int topic | none |
+| `enum_values` | `builtin/enums.rs` | Enum Dropdown, Enum Toggle | the listed states, one string per line: a value for a string topic; `3 = Climb` or a name (the next number, from 0) for an int topic. Edited as a table (`shared/choice_table.rs`): a name per row, and for an int topic its number, filled in until typed over | none |
 | `switches_between` | `builtin/enums.rs` | Enum Toggle | two state names to switch between, like a Toggle Button's off and on (lit on the second; from any other state a click goes to the first); not set, a click steps through every state | not set |
 | `options_topic` | `builtin/enums.rs` | Enum Dropdown, Enum Toggle | the string[] topic of names: values of a string topic, or names of 0, 1, 2 ... for an int topic | none |
 | `sort_options` (Elastic) | `builtin/chooser.rs` | Dropdown Chooser | list the options sorted by name | false |

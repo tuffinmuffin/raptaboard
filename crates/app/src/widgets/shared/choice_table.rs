@@ -98,19 +98,29 @@ pub fn values(rows: &[Choice], text_values: bool) -> Vec<(String, Value)> {
 
 /// The table: a row per choice, its name and value boxes and a 🗑, then
 /// "+ Add choice" (Enter in the last name adds one too). Values not typed
-/// are filled in ([`fill_values`]). Controls are named "Choice 1 name",
+/// are filled in ([`fill_values`]). Without `show_values` there's no value
+/// column: each value is its name (a string enum's states). Controls are
+/// named "Choice 1 name",
 /// "Choice 1 value", "Remove choice 1" and so on for screen readers.
-pub fn table(ui: &mut egui::Ui, id: &str, rows: &mut Vec<Choice>, text_values: bool) {
+pub fn table(
+    ui: &mut egui::Ui,
+    id: &str,
+    rows: &mut Vec<Choice>,
+    text_values: bool,
+    show_values: bool,
+) {
     let focus_id = ui.make_persistent_id((id, "focus"));
     let focus: Option<usize> = ui.data_mut(|d| d.remove_temp(focus_id));
     let mut remove = None;
     let mut add = false;
     egui::Grid::new(id)
-        .num_columns(3)
+        .num_columns(if show_values { 3 } else { 2 })
         .spacing([6.0, 4.0])
         .show(ui, |ui| {
             ui.weak("Name");
-            ui.weak("Value");
+            if show_values {
+                ui.weak("Value");
+            }
             ui.end_row();
             let last = rows.len().saturating_sub(1);
             for (i, row) in rows.iter_mut().enumerate() {
@@ -139,14 +149,17 @@ pub fn table(ui: &mut egui::Ui, id: &str, rows: &mut Vec<Choice>, text_values: b
                 {
                     add = true;
                 }
-                let value = ui.add(egui::TextEdit::singleline(&mut row.value).desired_width(90.0));
-                props::name_control(
-                    &value,
-                    egui::accesskit::Role::TextInput,
-                    &format!("Choice {n} value"),
-                );
-                if value.changed() {
-                    row.value_set = !row.value.trim().is_empty();
+                if show_values {
+                    let value =
+                        ui.add_sized([90.0, 22.0], egui::TextEdit::singleline(&mut row.value));
+                    props::name_control(
+                        &value,
+                        egui::accesskit::Role::TextInput,
+                        &format!("Choice {n} value"),
+                    );
+                    if value.changed() {
+                        row.value_set = !row.value.trim().is_empty();
+                    }
                 }
                 let x = ui.small_button("🗑").on_hover_text("Remove this choice");
                 props::name_control(
@@ -174,7 +187,7 @@ pub fn table(ui: &mut egui::Ui, id: &str, rows: &mut Vec<Choice>, text_values: b
         rows.push(Choice::default());
         ui.data_mut(|d| d.insert_temp(focus_id, rows.len() - 1));
     }
-    fill_values(rows, text_values);
+    fill_values(rows, text_values || !show_values);
 }
 
 #[cfg(test)]

@@ -53,7 +53,7 @@ next state on each click.
 | Setting | What it does |
 | --- | --- |
 | **Names from** | Where the states' names come from: a **list** in the settings, a string array **topic** the robot publishes, or a SendableChooser. raptaboard guesses when the widget is made, and **Guess again** does it over. |
-| **States** | The list, one per line. For a whole-number topic, `3 = Climb`, or just `Climb` for the number after the line before (counting from 0). |
+| **States** | A table, one row per state: **+ Add choice** adds a row and 🗑 removes one. For a whole-number topic each row also has its number, filled in as the one after the row above (counting from 0); type over it to choose another. For a text topic, type each state exactly as robot code sends it. |
 | **Names topic** | The string array topic, when names come from one. |
 | **Switches between** | Enum Toggle only: two states a click goes between, like a Toggle Button's off and on. Left empty, each click steps to the next state. |
 | **Editable** | Off, the widget only shows the state. |

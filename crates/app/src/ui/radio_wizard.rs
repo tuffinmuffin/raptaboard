@@ -151,7 +151,13 @@ impl DashboardApp {
                         "A new row's value is filled in, its name on a string topic or the next \
                          number otherwise; type over it to change it",
                     );
-                choice_table::table(ui, "radio_wizard_choices", &mut wizard.choices, text_values);
+                choice_table::table(
+                    ui,
+                    "radio_wizard_choices",
+                    &mut wizard.choices,
+                    text_values,
+                    true,
+                );
 
                 let group = RadioGroup {
                     topic: wizard.topic.trim().to_owned(),
