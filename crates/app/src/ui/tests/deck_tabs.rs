@@ -186,6 +186,7 @@ fn a_deck_tab_widgets_settings_set_its_key_press() {
             tab: app.current_tab,
             index: 0,
             original,
+            new: false,
         });
         settle(harness);
     };
@@ -295,6 +296,7 @@ fn preview_locked_draws_the_grid_locked_while_a_dialog_is_open() {
         tab: 0,
         index: 0,
         original,
+        new: false,
     });
     settle(&mut harness);
     // On a Deck tab it starts on, as the keys look locked.
@@ -319,6 +321,7 @@ fn preview_locked_draws_the_grid_locked_while_a_dialog_is_open() {
         tab: 0,
         index: 0,
         original,
+        new: false,
     });
     settle(&mut harness);
     assert!(!harness.state().looks_locked());
@@ -386,6 +389,7 @@ fn a_switch_tab_keys_settings_pick_the_deck_tab() {
         tab: 0,
         index: 0,
         original,
+        new: false,
     });
     settle(&mut harness);
     harness.get_by_label("Key press").click();
@@ -454,6 +458,7 @@ fn a_radio_keys_settings_take_its_value() {
         tab: 0,
         index: 0,
         original,
+        new: false,
     });
     settle(&mut harness);
     harness.get_by_label("Key press").click();
@@ -663,4 +668,71 @@ fn a_switch_tab_key_clicked_on_the_screen_opens_its_tab_there_too() {
     choice.follow_robot = Some(false);
     choice.write_to(&mut app.layout);
     assert!(app.unsaved());
+}
+
+#[test]
+fn a_new_label_goes_on_a_key_and_its_settings_open_to_name_it() {
+    use crate::widgets::shared::card::TITLE_PLACE;
+    let robot = Robot::start();
+    // The first key taken, so the label goes in the free one nearest.
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(0.0, 0.0, 1.0))]);
+    let menu = at(&harness, 64.0, 64.0 + 128.0);
+    click_at(
+        &mut harness,
+        menu,
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    harness.get_by_label("New Label").click();
+    settle(&mut harness);
+    {
+        let app = harness.state();
+        let w = &app.layout.tabs[0].grid_layout.containers[1];
+        assert_eq!((w.widget_type.as_str(), w.topic()), ("Label", None));
+        assert_eq!((w.rect.x, w.rect.y), (0.0, 128.0), "on the key clicked");
+        assert!(matches!(
+            app.editing,
+            Some(crate::ui::dialogs::Editing::Widget { index: 1, .. })
+        ));
+    }
+    // No topic, so nothing about one in its settings.
+    assert!(harness.query_by_label("Update period").is_none());
+    assert!(harness.query_by_label("Fit text").is_some());
+    harness.get_by_label("Title").click();
+    settle(&mut harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_label("Title").type_text("Low");
+    settle(&mut harness);
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+    let w = &harness.state().layout.tabs[0].grid_layout.containers[1];
+    assert_eq!(w.title, "Low");
+    // Saved with no title place: the text is the title, so no bar.
+    assert!(!w.properties.contains_key(TITLE_PLACE));
+}
+
+#[test]
+fn cancelling_a_new_labels_settings_takes_it_away() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(0.0, 0.0, 1.0))]);
+    let menu = at(&harness, 64.0 + 128.0, 64.0);
+    click_at(
+        &mut harness,
+        menu,
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    harness.get_by_label("New Label").click();
+    settle(&mut harness);
+    assert_eq!(
+        harness.state().layout.tabs[0].grid_layout.containers.len(),
+        2
+    );
+    harness.get_by_label("Cancel").click();
+    settle(&mut harness);
+    let app = harness.state();
+    assert_eq!(app.layout.tabs[0].grid_layout.containers.len(), 1, "gone");
+    assert!(app.editing.is_none() && app.selected.is_none());
+    // Nothing to undo: the label came and went inside the dialog.
+    assert!(!app.history.can_undo());
 }

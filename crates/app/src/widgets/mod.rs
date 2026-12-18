@@ -284,6 +284,13 @@ pub trait WidgetType: Sync {
         None
     }
 
+    /// Whether this widget shows a topic's value. A Label doesn't: the
+    /// settings dialog then leaves out what it shows, its update period and
+    /// the other types to show it as. Yes by default.
+    fn bound(&self) -> bool {
+        true
+    }
+
     /// How often this widget wants new values when its `period` isn't set,
     /// in seconds: Elastic's 0.06 unless a widget needs more.
     fn default_period(&self) -> f64 {
@@ -421,6 +428,7 @@ pub static TYPES: &[&dyn WidgetType] = &[
     &builtin::chassis_speeds::ChassisSpeeds,
     &builtin::pose3d::Pose3dView,
     &builtin::mechanism::Mechanism2d,
+    &builtin::label::Label,
     // Last: any struct no widget above is made for.
     &builtin::struct_view::StructView,
 ];

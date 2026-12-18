@@ -528,6 +528,7 @@ fn record_docs_screenshots() {
         tab,
         index,
         original,
+        new: false,
     });
     show_tab(&mut harness, "Styles", 1);
     // Title text's Style… comes first, the value text's second.

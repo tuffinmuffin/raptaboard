@@ -110,6 +110,8 @@ pub(super) enum Sender {
 pub(super) struct Requests {
     /// "New List Layout" from the empty grid's menu.
     pub new_list: bool,
+    /// Make a new Label where the menu was opened, and open its settings.
+    pub new_label: bool,
     /// "Pack widgets" from the empty grid's menu.
     pub pack: bool,
     /// "New Group" from the empty grid's menu.
@@ -655,6 +657,15 @@ impl DashboardApp {
                 requests.new_list = true;
             }
             if ui
+                .button("New Label")
+                .on_hover_text(
+                    "Fixed text, bound to no topic: a heading, a note, or a Stream Deck key's name",
+                )
+                .clicked()
+            {
+                requests.new_label = true;
+            }
+            if ui
                 .button("New Group")
                 .on_hover_text("An empty group here: a card with a small grid of its own")
                 .clicked()
@@ -1176,6 +1187,7 @@ impl DashboardApp {
         let before = self.tab().map(|t| grid::items(&t.grid_layout));
         let Requests {
             new_list,
+            new_label,
             pack,
             new_group,
             remove_child,
@@ -1331,6 +1343,23 @@ impl DashboardApp {
         {
             l.children.remove(c);
             self.selected = Some(Item::List(g));
+        }
+        if new_label && let Some(tab) = self.layout.tabs.get_mut(self.current_tab) {
+            // On a Deck tab, on the keys (`grid.room`), not in the parking.
+            let grid = &mut tab.grid_layout;
+            match grid::add_label(grid, self.grid.menu_at, view.cell, self.grid.room) {
+                Some(index) => {
+                    self.selected = Some(Item::Widget(index));
+                    // Straight to its settings, to type the text.
+                    self.editing = Some(super::dialogs::Editing::Widget {
+                        tab: self.current_tab,
+                        index,
+                        original: grid.containers[index].clone(),
+                        new: true,
+                    });
+                }
+                None => self.status = "No free space for a new label".to_owned(),
+            }
         }
         if new_group && let Some(tab) = self.layout.tabs.get_mut(self.current_tab) {
             match grid::add_group(

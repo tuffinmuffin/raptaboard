@@ -218,7 +218,8 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `max_spin` | `builtin/chassis_speeds.rs` | Chassis Speeds, SwerveDrive | the spin drawn as a three-quarter turn, degrees per second | 360 |
 | `fit` | `builtin/mechanism.rs` | Mechanism2d | what the view fits: `mechanism` (the part of the canvas it has used, plus a margin, growing only; a double-click starts it over) or `canvas` (all of `dims`) | `mechanism` |
 | `color_by`, `color_below`, `color_above` | `shared/value_colors.rs` | Text Display, Number Bar, Voltage View, Radial Gauge | color by value: `thresholds` or `gradient` between the two numbers, with `low_color`/`mid_color`/`high_color` | off; 10, 20 |
-| `fit_text` | `builtin/text_display.rs` | Text Display | the text as large as fits the card, instead of `font_size` | off; on for an opened Large Text Display |
+| `fit_text` | `builtin/text_display.rs` | Text Display, Label | the text as large as fits the card, instead of `font_size` | off (Label: on); on for an opened Large Text Display |
+| `background_color` | `builtin/label.rs` | Label | the color behind a Label's text (its title, as no topic is bound), with black or white text to suit unless the text style sets a color | the card's |
 | `true_icon`, `false_icon` (Elastic) | `builtin/boolean_box.rs` | Boolean Box | `None`, `Checkmark`, `X` or `Exclamation Point`, drawn on the state's color in black or white | `None` |
 | `true_image`, `false_image` | `builtin/boolean_box.rs` | Boolean Box | an image's file name in the images folders, in place of an icon, drawn on the state's color (for a plain background, set the color to black or white) | none |
 | `text_backing`, `true_text_color`, `false_text_color` | `builtin/boolean_box.rs` | Boolean Box | a see-through box behind the text; the text's color per state | off; automatic |

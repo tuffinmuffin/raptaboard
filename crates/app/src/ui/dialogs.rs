@@ -16,11 +16,13 @@ use super::DashboardApp;
 #[derive(Debug, Clone)]
 pub(super) enum Editing {
     /// A widget on the grid: its tab, its index in the tab's `containers`,
-    /// and the widget as it was when the dialog opened, for Cancel.
+    /// and the widget as it was when the dialog opened, for Cancel. `new` is
+    /// set for a widget just made to be named (New Label): Cancel removes it.
     Widget {
         tab: usize,
         index: usize,
         original: WidgetContainer,
+        new: bool,
     },
     /// A List Layout: its tab, its index in the tab's `layouts`, and the
     /// list (with its children) as it was, for Cancel. `child` is the child
@@ -356,11 +358,14 @@ impl DashboardApp {
         );
         match close {
             Some(true) => self.editing = None,
-            Some(false) => {
-                if let Some(Editing::Widget { original, .. }) = self.editing.take() {
-                    *widget = original;
+            Some(false) => match self.editing.take() {
+                Some(Editing::Widget { new: true, .. }) => {
+                    self.layout.tabs[tab].grid_layout.containers.remove(index);
+                    self.selected = None;
                 }
-            }
+                Some(Editing::Widget { original, .. }) => *widget = original,
+                _ => {}
+            },
             None => {}
         }
     }

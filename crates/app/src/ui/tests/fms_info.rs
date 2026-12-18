@@ -186,6 +186,7 @@ fn the_sound_picker_offers_each_packs_sound_and_the_built_in_one() {
         tab: 1,
         index: 0,
         original,
+        new: false,
     });
     install_clips(&mut harness);
     settle(&mut harness);
