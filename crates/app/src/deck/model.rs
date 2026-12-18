@@ -7,6 +7,7 @@
 use raptaboard_layout::{GridLayout, Rect, Tab};
 
 use crate::grid::{self, Item};
+use crate::widgets::group;
 
 /// A Stream Deck model a Deck tab can be for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +182,55 @@ pub fn keep_on_deck(
     moved
 }
 
+/// Makes every group on a Deck tab's grid (`grid`, `cell` pixels a key) a
+/// group on keys ([`group::KEYS`]): its inner cells the keys under it, its
+/// rows its height in keys. Returns whether anything changed (nothing, for
+/// groups already so).
+///
+/// ```
+/// use raptaboard::deck::model::fit_key_groups;
+/// use raptaboard::widgets::group::{cells, new_group, on_keys};
+/// use raptaboard_layout::{GridLayout, Rect};
+/// let mut grid = GridLayout::default();
+/// grid.layouts.push(new_group(Rect { x: 0.0, y: 0.0, width: 384.0, height: 128.0 }));
+/// assert!(fit_key_groups(&mut grid, 128.0));
+/// assert!(on_keys(&grid.layouts[0]));
+/// assert_eq!(cells(&grid.layouts[0]), (3, 1));
+/// assert!(!fit_key_groups(&mut grid, 128.0));
+/// ```
+pub fn fit_key_groups(grid: &mut GridLayout, cell: f64) -> bool {
+    let mut changed = false;
+    for l in grid.layouts.iter_mut().filter(|l| group::is_group(l)) {
+        let rows = (l.rect.height / cell).round().max(1.0) as u64;
+        let p = &mut l.properties;
+        if p.get(group::KEYS) != Some(&true.into()) {
+            p.insert(group::KEYS.into(), true.into());
+            changed = true;
+        }
+        if p.get(group::ROWS).and_then(serde_json::Value::as_u64) != Some(rows) {
+            p.insert(group::ROWS.into(), rows.into());
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Puts each of `layout`'s groups right for its tab, as a file is opened:
+/// on keys on Deck tabs ([`fit_key_groups`]), not on keys anywhere else
+/// (a group copied in from a Deck tab by hand).
+pub fn fit_layout_groups(layout: &mut raptaboard_layout::ElasticLayout) {
+    let cell = f64::from(layout.grid_size());
+    for tab in &mut layout.tabs {
+        if tab.deck_model().is_some() {
+            fit_key_groups(&mut tab.grid_layout, cell);
+        } else {
+            for l in &mut tab.grid_layout.layouts {
+                l.properties.remove(group::KEYS);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // Tests written by Claude.
@@ -350,5 +400,36 @@ mod tests {
         let before = grid::items(&g);
         assert_eq!(keep_on_deck(&mut g, &before, mini, CELL), 0);
         assert_eq!(g.containers[0].rect.x, 896.0);
+    }
+
+    #[test]
+    fn groups_are_on_keys_on_deck_tabs_only() {
+        use raptaboard_layout::{ElasticLayout, Tab};
+        let g = || group::new_group(rect(0.0, 0.0, 2.0 * CELL, 2.0 * CELL));
+        let mut deck = Tab::new_deck("Deck", "mk2");
+        deck.grid_layout.layouts.push(g());
+        let mut plain = Tab::new("Pit");
+        let mut copied = g();
+        copied.properties.insert(group::KEYS.into(), true.into());
+        plain.grid_layout.layouts.push(copied);
+        let mut layout = ElasticLayout {
+            tabs: vec![deck, plain],
+            ..Default::default()
+        };
+        fit_layout_groups(&mut layout);
+        let on_deck = &layout.tabs[0].grid_layout.layouts[0];
+        assert!(group::on_keys(on_deck));
+        assert_eq!(group::cells(on_deck), (2, 2));
+        assert!(!group::on_keys(&layout.tabs[1].grid_layout.layouts[0]));
+        // A taller group gets more rows, a key each.
+        let grid = &mut layout.tabs[0].grid_layout;
+        grid.layouts[0].rect.height = 3.0 * CELL;
+        assert!(fit_key_groups(grid, CELL));
+        assert_eq!(group::cells(&grid.layouts[0]), (2, 3));
+        // Lists are left alone.
+        let mut list = g();
+        list.layout_type = crate::widgets::list_layout::TYPE_NAME.into();
+        grid.layouts = vec![list];
+        assert!(!fit_key_groups(grid, CELL));
     }
 }

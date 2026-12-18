@@ -1016,3 +1016,98 @@ fn the_trees_radio_group_needs_a_deck_tab_open() {
         "not on a normal tab"
     );
 }
+
+#[test]
+fn a_group_on_a_deck_tab_is_on_its_keys_and_its_widgets_press_them() {
+    use crate::ui::dialogs::Editing;
+    use crate::widgets::group;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let menu = at(&harness, 64.0, 64.0);
+    click_at(
+        &mut harness,
+        menu,
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    harness.get_by_label("New Group").click();
+    settle(&mut harness);
+    let g = harness.state().layout.tabs[0].grid_layout.layouts[0].clone();
+    assert!(group::on_keys(&g), "made on keys");
+    let (wide, high) = (g.rect.width / 128.0, g.rect.height / 128.0);
+    assert_eq!(group::cells(&g), (wide as u32, high as u32), "a cell a key");
+    // A Toggle Button in its second cell: the key right of the group's first.
+    let mut toggle = widget(
+        "Toggle Button",
+        "/Test/enabled",
+        "boolean",
+        LayoutRect {
+            x: group::INNER_CELL,
+            y: 0.0,
+            width: group::INNER_CELL,
+            height: group::INNER_CELL,
+        },
+    );
+    toggle.title = "In group".into();
+    harness.state_mut().layout.tabs[0].grid_layout.layouts[0].children = vec![toggle.clone()];
+    // Its settings, like a widget's on the tab, give its key a press.
+    harness.state_mut().editing = Some(Editing::List {
+        tab: 0,
+        index: 0,
+        original: Box::new(g.clone()),
+        child: Some((0, toggle)),
+        child_only: true,
+    });
+    settle(&mut harness);
+    assert!(harness.query_by_label("Deck key").is_some());
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+    // The group's own settings speak of keys, not rows.
+    harness.state_mut().editing = Some(Editing::List {
+        tab: 0,
+        index: 0,
+        original: Box::new(g.clone()),
+        child: None,
+        child_only: false,
+    });
+    settle(&mut harness);
+    assert!(harness.query_by_label("Rows").is_none());
+    assert!(
+        harness
+            .query_by_label_contains(&format!("{} keys by {}", wide, high))
+            .is_some()
+    );
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+    // Locked, clicking its key on the screen toggles it once.
+    harness.state_mut().locked = true;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !connected(harness.state())
+        || harness
+            .state()
+            .nt
+            .client()
+            .and_then(|c| c.topic("/Test/enabled"))
+            .and_then(|t| t.value)
+            .is_none()
+    {
+        assert!(Instant::now() < deadline, "never connected");
+        settle(&mut harness);
+    }
+    let key = at(
+        &harness,
+        (g.rect.x + 128.0 + 64.0) as f32,
+        (g.rect.y + 64.0) as f32,
+    );
+    click_at(
+        &mut harness,
+        key,
+        egui::PointerButton::Primary,
+        Modifiers::NONE,
+    );
+    enabled_soon(&mut harness, &robot, true);
+    for _ in 0..3 {
+        settle(&mut harness);
+    }
+    assert_eq!(robot.seen_enabled.get(), Some(true), "toggled once");
+}

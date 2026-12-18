@@ -203,7 +203,18 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   tab's right-click menu on a key ("New radio group…") or from the tree's menu on a topic. Editing
   the group again (adding a choice, renaming one) could open the wizard on the keys it made.
   Built 2026-12-17 (see Progress): from a Deck tab key's menu and the tree's menu on a topic, the
-  choices filled from an enum's names or a chooser's options. Not yet: editing a group again.
+  choices filled from an enum's names or a chooser's options.
+  Planned (decided with the user 2026-12-18), in this order:
+  1. Groups on keys (done 2026-12-18, see Progress): a Group on a Deck tab has a key for each inner
+     cell, so its widgets are drawn and pressed on their own keys; the group shows on screen as
+     an outline joining its keys, never on the deck (no title there: no clean way to show one).
+  2. The wizard can put the keys it makes in a Group (on unless unticked), so they move as one.
+  3. A radio group's **tint**: a color for all the keys writing one topic, a low-cost cue that they
+     belong together. Saved once per topic on the Deck tab (so a group can't have two tints),
+     shown and changed in each key's Radio settings, with an opt-out per key. Loose keys and keys
+     in a Group alike; the lit key keeps its green frame over it.
+  4. Editing a group again: "Edit radio group…" on a Group of Radio keys, or on any Radio key,
+     opens the wizard on its choices; saving replaces the keys in one undo step.
 
 ### D. Colored borders (conditional style)
 
@@ -523,7 +534,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Tests: `ui/tests/deck_tabs.rs` (a momentary key held and let go with the mouse, a Toggle
     Button's key toggling once, no presses unlocked; the keys area black in a light theme).
   - Not yet: lists' and groups' children on keys (presses act on single widgets; a Group's
-    children are drawn on a layer of their own and keep the app's look).
+    children are drawn on a layer of their own and keep the app's look). Groups' done 2026-12-18
+    (see "Groups on keys").
 - **Key Label (B2's first widget), done 2026-12-15:** `widgets/builtin/label.rs` (see B2), the
   grid's "New Label" menu item (`grid::add_label`), and `WidgetType::bound` (false for a widget
   bound to no topic: no topic, "Shows", value or period rows in its settings, nothing to drop on it).
@@ -562,6 +574,25 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     chooser table, its options, the keys then writing its `selected` as a string (`radio::named`).
   - The Enum widgets' states use the same table (#156).
   - Not yet: editing a group again.
+- **Groups on keys (C8 plan step 1), done 2026-12-18:** `widgets/group.rs` (`KEYS`, `on_keys`,
+  `grid_rect`, `child_on_tab`, `draw_key_group`), `deck/model.rs` (`fit_key_groups`, run after
+  each grid edit on a Deck tab, and `fit_layout_groups` as a file opens), `deck/keys.rs`
+  (`KeyWidget`, `key_widgets`, `KeyRenderer::key_widgets_on`) and `ui/deck_out.rs` (presses,
+  checked writes and outlines by `KeyWidget`).
+  - Every Group on a Deck tab is saved with `"keys": true` and `rows` its height in keys: its inner
+    grid is the keys under it, a key a cell, with no title or card. Groups elsewhere lose the flag
+    as a file opens.
+  - On the deck only its widgets are drawn, each on its keys as a widget on the tab is (lit,
+    outlined, dimmed with no robot); a press on one of its keys acts on the widget there, from the
+    deck or the screen. Its widgets' settings have the "Deck key" rows. Lists' children still
+    aren't on keys of their own (a list is drawn whole and not pressed).
+  - On screen the group is an outline round its keys, with the gaps between them tinted; dragging
+    the group moves its widgets together. Its settings say "N keys by M" in place of Rows and Grid
+    lines.
+  - Tests: `group` (the mapping), `deck::model` (on keys on Deck tabs only, rows kept),
+    `deck::keys` (drawn on their keys, lit and outlined, dimmed), `ui/deck_out.rs` (the key
+    pressed), `ui/tests/deck_keys.rs` (a group's Radio keys pressed, lit and outlined on the pretend
+    deck) and `ui/tests/deck_tabs.rs` (New Group on a Deck tab, the settings, a click on the screen).
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 

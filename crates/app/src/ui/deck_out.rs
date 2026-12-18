@@ -21,7 +21,7 @@ use raptaboard_layout::{Tab, WidgetContainer};
 use super::DashboardApp;
 use crate::binding::WidgetValues;
 use crate::deck::action::KeyAction;
-use crate::deck::keys::KeyRenderer;
+use crate::deck::keys::{KeyRenderer, KeyWidget, key_widgets};
 use crate::grid::Item;
 use crate::sampling::Sampler;
 use crate::widgets::{self, group, list_layout};
@@ -54,9 +54,9 @@ pub(super) enum KeySource {
 /// A key's write waiting to be checked (C4).
 #[derive(Debug, Clone)]
 pub(super) struct Written {
-    /// The Deck tab and the widget's index on it.
+    /// The Deck tab and the widget on it.
     tab: usize,
-    widget: usize,
+    widget: KeyWidget,
     /// What was written where, and when.
     topic: String,
     value: Value,
@@ -72,7 +72,7 @@ pub(super) fn missed_writes(
     pending: &mut Vec<Written>,
     values: &HashMap<&str, &Value>,
     now: Instant,
-) -> Vec<(usize, usize)> {
+) -> Vec<(usize, KeyWidget)> {
     let (due, waiting): (Vec<Written>, Vec<Written>) = std::mem::take(pending)
         .into_iter()
         .partition(|w| now >= w.at + CONFIRM_WITHIN);
@@ -105,9 +105,8 @@ pub(super) struct DeckOut {
     started: Option<Instant>,
     /// The last picture sent, so an unchanged one isn't sent again.
     sent: Option<RgbImage>,
-    /// Each widget's ping-pong cycle direction, by its tab and its index on
-    /// the tab.
-    pub(super) backwards: HashMap<(usize, usize), bool>,
+    /// Each widget's ping-pong cycle direction, by its tab and the widget.
+    pub(super) backwards: HashMap<(usize, KeyWidget), bool>,
     /// Momentary keys held down, on the deck or the screen, and the topic
     /// each wrote `true` to.
     held: HashMap<(KeySource, u8), String>,
@@ -122,9 +121,9 @@ pub(super) struct DeckOut {
     /// Presses' writes to check, a write to a topic replacing the one
     /// before (C4).
     pub(super) pending: Vec<Written>,
-    /// Keys whose press didn't take, by Deck tab and widget index, and when
+    /// Keys whose press didn't take, by Deck tab and widget, and when
     /// their outline started.
-    pub(super) missed: HashMap<(usize, usize), Instant>,
+    pub(super) missed: HashMap<(usize, KeyWidget), Instant>,
     /// The key held down on the screen's Deck tab (A6), let go when the
     /// mouse button comes up anywhere.
     pub(super) screen_key: Option<u8>,
@@ -164,43 +163,40 @@ pub(super) fn released_while_away(
 }
 
 /// The widget on `tab` that deck key `key` (0 at the top left, along each
-/// row) is part of, by its index in `containers`, if it's a single widget.
-pub(super) fn widget_at_key(tab: &Tab, keys: Grid, cell: f64, key: u8) -> Option<usize> {
+/// row) is part of: one on the tab, or one in a group on the keys.
+pub(super) fn widget_at_key(tab: &Tab, keys: Grid, cell: f64, key: u8) -> Option<KeyWidget> {
     let (column, row) = (key % keys.columns, key / keys.columns);
     let (x, y) = (
         (f64::from(column) + 0.5) * cell,
         (f64::from(row) + 0.5) * cell,
     );
-    KeyRenderer::on_keys(tab, keys, cell)
+    KeyRenderer::key_widgets_on(tab, keys, cell)
         .into_iter()
-        .find_map(|(item, r)| match item {
-            Item::Widget(i)
-                if (r.x..r.x + r.width).contains(&x) && (r.y..r.y + r.height).contains(&y) =>
-            {
-                Some(i)
-            }
-            _ => None,
+        .rev()
+        .find_map(|(w, r)| {
+            ((r.x..r.x + r.width).contains(&x) && (r.y..r.y + r.height).contains(&y)).then_some(w)
         })
 }
 
 /// The widgets on `tab` that are on the deck `keys`, as they're drawn there:
-/// single widgets, and the children of lists and groups on the keys.
+/// single widgets, groups' widgets, and the children of lists on the keys.
 pub(super) fn on_deck(tab: &Tab, keys: Grid, cell: f64) -> Vec<Cow<'_, WidgetContainer>> {
     let grid = &tab.grid_layout;
-    let mut out = Vec::new();
+    let mut out: Vec<Cow<'_, WidgetContainer>> = KeyRenderer::key_widgets_on(tab, keys, cell)
+        .into_iter()
+        .filter_map(|(w, _)| w.get(grid))
+        .collect();
     for (item, _) in KeyRenderer::on_keys(tab, keys, cell) {
-        match item {
-            Item::Widget(i) => out.extend(grid.containers.get(i).map(Cow::Borrowed)),
-            Item::List(i) => {
-                if let Some(l) = grid.layouts.get(i) {
-                    out.extend(
-                        l.children
-                            .iter()
-                            .filter(|w| !list_layout::is_hidden(w))
-                            .map(|w| group::with_shared(l, w)),
-                    );
-                }
-            }
+        if let Item::List(i) = item
+            && let Some(l) = grid.layouts.get(i)
+            && !group::on_keys(l)
+        {
+            out.extend(
+                l.children
+                    .iter()
+                    .filter(|w| !list_layout::is_hidden(w))
+                    .map(|w| group::with_shared(l, w)),
+            );
         }
     }
     out.retain(|w| widgets::find(&w.widget_type).is_some());
@@ -249,15 +245,20 @@ impl DashboardApp {
     /// value now (a cycle's place, a toggle's), at [`ACTION_PERIOD_S`]; and
     /// the open Deck tab's, so its lit keys show on screen with no deck.
     pub(super) fn deck_action_topics(&self) -> Vec<String> {
-        let open = self
+        let open: Vec<Cow<'_, WidgetContainer>> = self
             .tab()
             .filter(|t| t.deck_model().is_some())
-            .map_or(&[][..], |t| &t.grid_layout.containers[..]);
+            .map_or_else(Vec::new, |t| {
+                key_widgets(t)
+                    .into_iter()
+                    .filter_map(|(w, _)| w.get(&t.grid_layout))
+                    .collect()
+            });
         let mut topics: Vec<String> = self
             .deck_widgets()
             .iter()
+            .chain(&open)
             .map(|w| w.as_ref())
-            .chain(open)
             .filter_map(|w| Some(KeyAction::of(w)?.target(w)?.to_owned()))
             .collect();
         topics.sort();
@@ -313,7 +314,11 @@ impl DashboardApp {
                 let Some(index) = widget_at_key(tab, keys, cell, key) else {
                     return;
                 };
-                let widget = &tab.grid_layout.containers[index];
+                let Some(widget) = index.get(&tab.grid_layout) else {
+                    return;
+                };
+                let widget = widget.into_owned();
+                let widget = &widget;
                 let Some(action) = KeyAction::of(widget) else {
                     return;
                 };
@@ -410,7 +415,7 @@ impl DashboardApp {
 
     /// The keys flashing their missed-press outline on Deck tab `tab`, by
     /// widget index.
-    pub(super) fn missed_keys(&self, tab: usize) -> Vec<usize> {
+    pub(super) fn missed_keys(&self, tab: usize) -> Vec<KeyWidget> {
         self.deck_out
             .missed
             .keys()
@@ -664,6 +669,8 @@ mod tests {
                 vec![widget("parked", "Text Display", at(0.0, 0.0, 1.0, 1.0))],
             ),
         ];
+        // As the app keeps groups on Deck tabs: on keys.
+        crate::deck::model::fit_key_groups(&mut tab.grid_layout, 128.0);
         tab
     }
 
@@ -672,7 +679,7 @@ mod tests {
         let start = Instant::now();
         let written = |widget, topic: &str, value, after_ms| Written {
             tab: 1,
-            widget,
+            widget: KeyWidget::Widget(widget),
             topic: topic.into(),
             value,
             at: start + Duration::from_millis(after_ms),
@@ -691,10 +698,16 @@ mod tests {
         assert_eq!(pending.len(), 4);
         // Due: the replaced and the gone ones missed; the later one waits.
         let due = start + CONFIRM_WITHIN;
-        assert_eq!(missed_writes(&mut pending, &values, due), [(1, 1), (1, 2)]);
+        assert_eq!(
+            missed_writes(&mut pending, &values, due),
+            [(1, KeyWidget::Widget(1)), (1, KeyWidget::Widget(2))]
+        );
         assert_eq!(pending.len(), 1);
         let after = start + CONFIRM_WITHIN + Duration::from_millis(300);
-        assert_eq!(missed_writes(&mut pending, &values, after), [(1, 3)]);
+        assert_eq!(
+            missed_writes(&mut pending, &values, after),
+            [(1, KeyWidget::Widget(3))]
+        );
         assert!(pending.is_empty());
     }
 
@@ -706,7 +719,32 @@ mod tests {
             .map(|w| w.title.clone())
             .collect();
         // Not the unknown type, the hidden child or the parked list's.
-        assert_eq!(titles, ["single", "in list", "in group"]);
+        assert_eq!(titles, ["single", "in group", "in list"]);
+    }
+
+    #[test]
+    fn a_key_in_a_group_presses_the_groups_widget_on_it() {
+        let tab = tab();
+        let mk2 = Grid::of(Kind::Mk2);
+        assert_eq!(
+            widget_at_key(&tab, mk2, 128.0, 0),
+            Some(KeyWidget::Widget(0))
+        );
+        // The group's first key (the tab's fourth) holds its widget.
+        assert_eq!(
+            widget_at_key(&tab, mk2, 128.0, 3),
+            Some(KeyWidget::Child { group: 1, child: 0 })
+        );
+        // Its other keys are empty; the list's widgets aren't on keys.
+        assert_eq!(widget_at_key(&tab, mk2, 128.0, 4), None);
+        assert_eq!(widget_at_key(&tab, mk2, 128.0, 2), None);
+        let child = KeyWidget::Child { group: 1, child: 0 };
+        assert_eq!(child.get(&tab.grid_layout).unwrap().title, "in group");
+        assert!(
+            KeyWidget::Child { group: 1, child: 5 }
+                .get(&tab.grid_layout)
+                .is_none()
+        );
     }
 
     #[test]
@@ -725,9 +763,11 @@ mod tests {
         };
         let picture =
             KeyRenderer::new().draw(&tab, Grid::of(Kind::Mk2), 128.0, &frame, &|_| None, 0.0);
-        // The list's and group's cards aren't black.
+        // The list's card isn't black, nor the group's widget's; the
+        // group itself draws nothing on its empty keys.
         let lit = |x: u32, y: u32| picture.get_pixel(x, y).0 != [0, 0, 0];
         assert!(lit(2 * 72 + 36, 72), "the list");
-        assert!(lit(4 * 72, 72), "the group");
+        assert!(lit(3 * 72 + 36, 36), "the group's widget");
+        assert!(!lit(4 * 72 + 36, 72 + 36), "the group's empty key");
     }
 }
