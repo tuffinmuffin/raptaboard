@@ -113,15 +113,21 @@ fn switch_tab_row(ui: &mut egui::Ui, tab: &mut String, deck_tabs: &[String]) {
     ui.end_row();
 }
 
-/// The rows for the action's topic, its type, and its kind's values.
-fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]) {
-    let name = ui.label("Writes to").id;
+/// A topic typed or picked from the server's `topics` (name, NT type), in
+/// the row labelled `name`; `hint` shows while it's empty. Returns whether
+/// it changed. Shared with the Radio wizard.
+pub(super) fn topic_entry(
+    ui: &mut egui::Ui,
+    name: egui::Id,
+    topic: &mut String,
+    topics: &[(String, String)],
+    hint: &str,
+) -> bool {
     ui.horizontal(|ui| {
-        let mut topic = a.topic.clone().unwrap_or_default();
         let typed = ui
             .add(
-                egui::TextEdit::singleline(&mut topic)
-                    .hint_text("this widget's topic")
+                egui::TextEdit::singleline(topic)
+                    .hint_text(hint)
                     .desired_width(200.0),
             )
             .labelled_by(name)
@@ -134,7 +140,7 @@ fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]
             egui::ScrollArea::vertical().show(ui, |ui| {
                 for (name, ty) in sorted {
                     if ui.button(format!("{name}  ({ty})")).clicked() {
-                        topic = name.clone();
+                        *topic = name.clone();
                         picked = true;
                         ui.close();
                     }
@@ -143,30 +149,46 @@ fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]
         })
         .response
         .on_hover_text("One of the server's topics");
-        if typed || picked {
-            a.topic = (!topic.trim().is_empty()).then(|| topic.trim().to_owned());
-        }
-    });
-    ui.end_row();
+        typed || picked
+    })
+    .inner
+}
 
-    let name = ui.label("If it doesn't exist").id;
-    let shown = a
-        .nt_type
+/// The type to publish a topic as if nobody has (`None`: don't write it),
+/// in the row labelled `name`. Shared with the Radio wizard.
+pub(super) fn type_choice(
+    ui: &mut egui::Ui,
+    name: egui::Id,
+    id: &str,
+    nt_type: &mut Option<String>,
+) {
+    let shown = nt_type
         .as_deref()
         .map_or("don't write".to_owned(), |t| format!("publish it as {t}"));
-    let mut ty = a.nt_type.clone();
-    egui::ComboBox::from_id_salt("deck_key_type")
+    egui::ComboBox::from_id_salt(id)
         .selected_text(shown)
         .show_ui(ui, |ui| {
-            ui.selectable_value(&mut ty, None, "don't write");
+            ui.selectable_value(nt_type, None, "don't write");
             for t in TYPES {
-                ui.selectable_value(&mut ty, Some(t.to_owned()), format!("publish it as {t}"));
+                ui.selectable_value(nt_type, Some(t.to_owned()), format!("publish it as {t}"));
             }
         })
         .response
         .labelled_by(name)
         .on_hover_text("A topic nobody has published yet is published by raptaboard as this type");
-    a.nt_type = ty;
+}
+
+/// The rows for the action's topic, its type, and its kind's values.
+fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]) {
+    let name = ui.label("Writes to").id;
+    let mut topic = a.topic.clone().unwrap_or_default();
+    if topic_entry(ui, name, &mut topic, topics, "this widget's topic") {
+        a.topic = (!topic.trim().is_empty()).then(|| topic.trim().to_owned());
+    }
+    ui.end_row();
+
+    let name = ui.label("If it doesn't exist").id;
+    type_choice(ui, name, "deck_key_type", &mut a.nt_type);
     ui.end_row();
 
     let radio = matches!(a.kind, Kind::Radio(_));

@@ -202,6 +202,8 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   It then makes one Key Label (B2) per choice, each with its Radio action. Started from a Deck
   tab's right-click menu on a key ("New radio group…") or from the tree's menu on a topic. Editing
   the group again (adding a choice, renaming one) could open the wizard on the keys it made.
+  Built 2026-12-17 (see Progress): from a Deck tab key's menu. Not yet: starting it from the tree,
+  filling the choices from an enum's names or a chooser's options, and editing a group again.
 
 ### D. Colored borders (conditional style)
 
@@ -525,6 +527,19 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     a key with no topic), `ui/tests/deck_tabs.rs` (New Label on a key, its settings, the text
     typed), and `every_widget_layout` holds one.
   - Not yet: an icon (E), and the Radio wizard (C8) that makes Labels with Radio actions.
+- **Radio wizard (C8), done 2026-12-17:** `deck/radio.rs` (the rules: `parse_choices`,
+  `free_keys`, `RadioGroup::widgets` and `problem`) and `ui/radio_wizard.rs` (the window). Right-click
+  a key on a Deck tab (unlocked) → "New radio group…": the topic (typed or picked), the type to
+  publish it as if nobody has, the choices one a line (`Low`, or `High = 7`; with no value a key
+  writes its place in the list from 0, or its name on a string topic), and along the row or down the
+  column from the key clicked, skipping taken keys and wrapping. A picture of the deck shows where
+  the keys land; what's missing is said in place of "Make keys". Each key is a Label (B2) with
+  its Radio action naming the topic. One undo step takes the group away.
+  - Tests: `deck::radio` (choices, free keys across and down, the widgets made, the problems) and
+    `ui/tests/deck_tabs.rs` (made from the menu around a taken key; too few keys and Cancel; no item
+    off the keys).
+  - Not yet: from the tree's menu, choices from an enum's names or a chooser's options, editing a
+    group again.
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 
@@ -533,7 +548,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 1. **Spike** (above).
 2. **v1:** A1–A6, B1–B5, B7, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
    robot-side code for A4).
-3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the Radio wizard (C8), the splash (B6), blink (D3), rules for
+3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the Radio wizard's tree start and enum choices (C8), the splash (B6), blink (D3), rules for
    background and tint on all widgets (D4).
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
 

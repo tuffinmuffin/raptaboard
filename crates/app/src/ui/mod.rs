@@ -11,6 +11,7 @@ mod grid_view;
 mod live;
 mod panels;
 mod plugin_tab;
+mod radio_wizard;
 pub mod robot_state_view;
 mod sandbox_panel;
 mod settings_window;
@@ -118,6 +119,8 @@ pub struct DashboardApp {
     history: History,
     /// The widget whose settings dialog is open, if any.
     editing: Option<Editing>,
+    /// The Radio wizard, while it's open (`radio_wizard.rs`).
+    radio_wizard: Option<radio_wizard::RadioWizard>,
     /// The values widgets show, taken once per each widget's period.
     sampler: Sampler,
     /// Recent values of the series graphs on the open tab show.
@@ -197,6 +200,7 @@ impl DashboardApp {
             selected: None,
             history: History::new(&ElasticLayout::default()),
             editing: None,
+            radio_wizard: None,
             sampler: Sampler::default(),
             traces: Traces::default(),
             alert_sound: options.alert_sound,
@@ -698,6 +702,7 @@ impl DashboardApp {
         self.unsaved_dialog(&ctx);
         self.load_problem_dialog(&ctx);
         self.widget_dialog(&ctx);
+        self.radio_wizard_window(&ctx);
         self.gear_windows(&ctx);
         self.content_windows(&ctx);
         let title = format!(
