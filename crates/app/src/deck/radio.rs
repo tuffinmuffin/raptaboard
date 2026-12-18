@@ -340,6 +340,216 @@ fn overlaps(a: &Rect, b: &Rect) -> bool {
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }
 
+/// A Radio group already on a Deck tab: every key writing one topic, to
+/// open in the wizard again ([`existing`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Existing {
+    /// What the wizard starts from: the topic, the type and the choices
+    /// (each key's title and value), in key order (along each row, top to
+    /// bottom).
+    pub group: RadioGroup,
+    /// The keys' widgets, in the same order, to reuse their settings.
+    pub widgets: Vec<WidgetContainer>,
+    /// Each key, (column, row), in the same order.
+    pub keys: Vec<(u8, u8)>,
+    /// The Group holding exactly these keys, by its index in `layouts`.
+    pub holder: Option<usize>,
+    /// Keys on the tab itself, by index in `containers`.
+    pub loose: Vec<usize>,
+    /// Keys inside groups that hold other widgets too: (group, child).
+    pub children: Vec<(usize, usize)>,
+}
+
+impl Existing {
+    /// The key the group starts from: its first.
+    pub fn start(&self) -> (u8, u8) {
+        self.keys.first().copied().unwrap_or((0, 0))
+    }
+
+    /// How its keys go: along a row, down a column, or a block as wide as
+    /// its widest row.
+    pub fn direction(&self) -> Direction {
+        let rows: std::collections::BTreeSet<u8> = self.keys.iter().map(|k| k.1).collect();
+        let cols: std::collections::BTreeSet<u8> = self.keys.iter().map(|k| k.0).collect();
+        if rows.len() <= 1 {
+            Direction::Across
+        } else if cols.len() <= 1 {
+            Direction::Down
+        } else {
+            let widest = rows
+                .iter()
+                .map(|r| self.keys.iter().filter(|k| k.1 == *r).count())
+                .max()
+                .unwrap_or(1);
+            Direction::Block(u8::try_from(widest).unwrap_or(u8::MAX))
+        }
+    }
+}
+
+/// The Radio group writing `topic` on a Deck tab's `grid` (`cell` grid pixels
+/// a key), if any key writes it: its keys on the tab and in groups on keys.
+///
+/// ```
+/// use raptaboard::deck::radio::{existing, Direction};
+/// use raptaboard::widgets::builtin::label::new_label;
+/// let mut grid = raptaboard_layout::GridLayout::default();
+/// for (i, name) in ["High", "Low"].iter().enumerate() {
+///     let mut w = new_label(name, (1 - i) as f64 * 128.0, 0.0, 128.0);
+///     w.properties.insert(
+///         "deck_action".into(),
+///         serde_json::json!({"kind": "radio", "value": i, "topic": "/Arm/Level"}),
+///     );
+///     grid.containers.push(w);
+/// }
+/// let found = existing(&grid, "/Arm/Level", 128.0).unwrap();
+/// // In key order: Low on the first key.
+/// let names: Vec<&str> = found.group.choices.iter().map(|(n, _)| n.as_str()).collect();
+/// assert_eq!(names, ["Low", "High"]);
+/// assert_eq!((found.start(), found.direction()), ((0, 0), Direction::Across));
+/// assert!(existing(&grid, "/Other", 128.0).is_none());
+/// ```
+pub fn existing(grid: &GridLayout, topic: &str, cell: f64) -> Option<Existing> {
+    let is_key = |w: &WidgetContainer| super::tint::radio_topic(w).as_deref() == Some(topic);
+    let key_of = |r: &Rect| {
+        let at = |v: f64| (v / cell).round().clamp(0.0, 255.0) as u8;
+        (at(r.x), at(r.y))
+    };
+    // (key, widget, where it is)
+    let mut found: Vec<((u8, u8), WidgetContainer, Place)> = Vec::new();
+    for (i, w) in grid.containers.iter().enumerate() {
+        if is_key(w) {
+            found.push((key_of(&w.rect), w.clone(), Place::Loose(i)));
+        }
+    }
+    let mut holder = None;
+    for (g, l) in grid.layouts.iter().enumerate() {
+        if !group::on_keys(l) {
+            continue;
+        }
+        let mine: Vec<usize> = (0..l.children.len())
+            .filter(|&c| is_key(&l.children[c]))
+            .collect();
+        if mine.is_empty() {
+            continue;
+        }
+        // The first group holding only its keys is its Group; any other
+        // group's keys are taken out of that group.
+        let held = mine.len() == l.children.len() && holder.is_none();
+        if held {
+            holder = Some(g);
+        }
+        for c in mine {
+            let child = &l.children[c];
+            let place = if held {
+                Place::Held
+            } else {
+                Place::Child(g, c)
+            };
+            found.push((
+                key_of(&group::child_on_tab(l, child.rect)),
+                child.clone(),
+                place,
+            ));
+        }
+    }
+    if found.is_empty() {
+        return None;
+    }
+    found.sort_by_key(|(k, _, _)| (k.1, k.0));
+    let first = KeyAction::of(&found[0].1)?;
+    let mut ex = Existing {
+        group: RadioGroup {
+            topic: topic.to_owned(),
+            nt_type: first.nt_type.clone(),
+            choices: Vec::new(),
+        },
+        widgets: Vec::new(),
+        keys: Vec::new(),
+        holder,
+        loose: Vec::new(),
+        children: Vec::new(),
+    };
+    for (key, w, place) in found {
+        let Some(KeyAction {
+            kind: Kind::Radio(value),
+            ..
+        }) = KeyAction::of(&w)
+        else {
+            continue;
+        };
+        match place {
+            Place::Loose(i) => ex.loose.push(i),
+            Place::Child(g, c) => ex.children.push((g, c)),
+            Place::Held => {}
+        }
+        ex.group.choices.push((w.title.clone(), value));
+        ex.keys.push(key);
+        ex.widgets.push(w);
+    }
+    Some(ex)
+}
+
+/// Where a key of an [`Existing`] group was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Loose(usize),
+    Child(usize, usize),
+    /// In the group holding only its keys.
+    Held,
+}
+
+/// `grid` with `old`'s keys taken out (its Group too, if it has one), so
+/// the keys made in their place can go where they were.
+pub fn without(grid: &GridLayout, old: &Existing) -> GridLayout {
+    let mut grid = grid.clone();
+    let mut loose = old.loose.clone();
+    loose.sort_unstable();
+    for i in loose.into_iter().rev() {
+        if i < grid.containers.len() {
+            grid.containers.remove(i);
+        }
+    }
+    let mut children = old.children.clone();
+    children.sort_unstable();
+    for (g, c) in children.into_iter().rev() {
+        if let Some(l) = grid.layouts.get_mut(g)
+            && c < l.children.len()
+        {
+            l.children.remove(c);
+        }
+    }
+    if let Some(g) = old.holder
+        && g < grid.layouts.len()
+    {
+        grid.layouts.remove(g);
+    }
+    grid
+}
+
+/// Gives each of `made` (keys just made) the settings of the key in `old`
+/// that wrote the same value, if there was one: its widget type and its
+/// settings (a background, a font), with the new title, place and action.
+pub fn reuse_old(made: &mut [WidgetContainer], old: &[WidgetContainer]) {
+    for w in made {
+        let (Some(new), Some(action)) = (KeyAction::of(w), w.properties.get(DECK_ACTION).cloned())
+        else {
+            continue;
+        };
+        let Kind::Radio(value) = &new.kind else {
+            continue;
+        };
+        let Some(was) = old.iter().find(|o| {
+            matches!(KeyAction::of(o), Some(KeyAction { kind: Kind::Radio(v), .. }) if action::same(&v, value))
+        }) else {
+            continue;
+        };
+        let mut properties = was.properties.clone();
+        properties.insert(DECK_ACTION.into(), action);
+        w.widget_type = was.widget_type.clone();
+        w.properties = properties;
+    }
+}
+
 impl RadioGroup {
     /// The group's keys as Labels at `keys` (one per choice, in order),
     /// `cell` grid pixels a key, each with its Radio action.
@@ -602,6 +812,117 @@ mod tests {
                 (group::INNER_CELL, 0.0),
                 (0.0, group::INNER_CELL)
             ]
+        );
+    }
+
+    /// A Radio key writing `value` to `/Level`, titled `name`, at `x`, `y`
+    /// (pixels, inside a group or on the tab).
+    fn level_key(name: &str, value: i64, x: f64, y: f64) -> WidgetContainer {
+        let mut w = label::new_label(name, x, y, 128.0);
+        w.properties.insert(
+            DECK_ACTION.into(),
+            serde_json::json!({"kind": "radio", "value": value, "topic": "/Level", "type": "int"}),
+        );
+        w
+    }
+
+    #[test]
+    fn an_existing_group_is_found_in_key_order_wherever_its_keys_are() {
+        let mut grid = GridLayout::default();
+        // A Group of two keys at (1, 1), a loose key at (0, 2), and a key in a
+        // group holding another widget too, at (3, 0).
+        let held = RadioGroup {
+            topic: "/Level".into(),
+            nt_type: Some("int".into()),
+            choices: vec![("A".into(), Value::Int(1)), ("B".into(), Value::Int(2))],
+        }
+        .in_group(&[(1, 1), (1, 2)], 128.0);
+        let mut mixed = held.clone();
+        mixed.rect.x = 3.0 * 128.0;
+        mixed.rect.y = 0.0;
+        mixed.children = vec![
+            level_key("D", 4, 0.0, 0.0),
+            label::new_label("Other", 0.0, 128.0, 128.0),
+        ];
+        grid.layouts = vec![held, mixed];
+        grid.containers = vec![widget_at(4.0, 2.0, 1.0), level_key("C", 3, 0.0, 256.0)];
+        let found = existing(&grid, "/Level", 128.0).unwrap();
+        let names: Vec<&str> = found
+            .group
+            .choices
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .collect();
+        assert_eq!(names, ["D", "A", "C", "B"], "along each row, top to bottom");
+        assert_eq!(found.keys, [(3, 0), (1, 1), (0, 2), (1, 2)]);
+        assert_eq!(found.group.nt_type.as_deref(), Some("int"));
+        assert_eq!(
+            (found.holder, found.loose.clone(), found.children.clone()),
+            (Some(0), vec![1], vec![(1, 0)])
+        );
+        assert_eq!(found.direction(), Direction::Block(2), "its widest row");
+        // Taken out: the Group, the loose key and the mixed group's key;
+        // the rest stays.
+        let left = without(&grid, &found);
+        assert_eq!(left.layouts.len(), 1);
+        assert_eq!(left.layouts[0].children.len(), 1);
+        assert_eq!(left.layouts[0].children[0].title, "Other");
+        assert_eq!(left.containers.len(), 1);
+        assert!(existing(&left, "/Level", 128.0).is_none());
+    }
+
+    #[test]
+    fn a_groups_layout_is_read_back_and_kept_keys_keep_their_settings() {
+        let down = Existing {
+            group: RadioGroup {
+                topic: "/Level".into(),
+                nt_type: None,
+                choices: vec![],
+            },
+            widgets: vec![],
+            keys: vec![(2, 0), (2, 1)],
+            holder: None,
+            loose: vec![],
+            children: vec![],
+        };
+        assert_eq!(down.direction(), Direction::Down);
+        let block = Existing {
+            keys: vec![(0, 0), (1, 0), (2, 0), (0, 1)],
+            ..down.clone()
+        };
+        assert_eq!(block.direction(), Direction::Block(3));
+        assert_eq!(
+            Existing {
+                keys: vec![],
+                ..down
+            }
+            .start(),
+            (0, 0)
+        );
+        // The key that wrote 2 was a blue Text Display: the new key writing
+        // 2 is too, with its new title and action.
+        let mut old = level_key("Two", 2, 0.0, 0.0);
+        old.widget_type = "Text Display".into();
+        old.properties
+            .insert("background_color".into(), 4282811110u32.into());
+        let group = RadioGroup {
+            topic: "/Level".into(),
+            nt_type: None,
+            choices: vec![
+                ("One".into(), Value::Int(1)),
+                ("Deux".into(), Value::Int(2)),
+            ],
+        };
+        let mut made = group.widgets(&[(0, 0), (1, 0)], 128.0);
+        reuse_old(&mut made, &[old]);
+        assert_eq!(made[0].widget_type, "Label");
+        assert_eq!(made[1].widget_type, "Text Display");
+        assert_eq!(made[1].title, "Deux");
+        assert_eq!(made[1].properties["background_color"], 4282811110u32);
+        // Saved as a JSON number, read back as a double.
+        assert_eq!(
+            KeyAction::of(&made[1]).unwrap().kind,
+            Kind::Radio(Value::Double(2.0))
         );
     }
 }

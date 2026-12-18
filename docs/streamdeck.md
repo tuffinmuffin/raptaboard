@@ -215,7 +215,8 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
      shown and changed in each key's Radio settings, with an opt-out per key. Loose keys and keys
      in a Group alike; the lit key keeps its green frame over it (done 2026-12-18, see Progress).
   4. Editing a group again: "Edit radio group…" on a Group of Radio keys, or on any Radio key,
-     opens the wizard on its choices; saving replaces the keys in one undo step.
+     opens the wizard on its choices; saving replaces the keys in one undo step (done 2026-12-18,
+     see Progress).
 
 ### D. Colored borders (conditional style)
 
@@ -593,7 +594,14 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     were (`DashboardApp::keep_tints`). The wizard's "Tint the keys" (on unless unticked) gives a
     new group the first `PALETTE` color no group on the tab has, shown in its picture.
   - Sample layout: the "ArmLevel" group is tinted blue.
-  - Not yet: editing a group again (step 4).
+  - Editing a group again (2026-12-18, plan step 4): "Edit radio group…" in the menu of a Radio
+    key (on the tab or in a Group), or of a Group whose widgets are all one topic's Radio keys,
+    opens "Edit radio group" on every key writing that topic (`radio::existing`: their choices in
+    key order, along each row from the top, the first key as the start, the layout read back,
+    "In a Group" if a Group holds only them, and the tint). The keys are placed on the tab without
+    the old ones (`radio::without`), so they can go back where they were. "Save keys" replaces them
+    in one undo step: a key keeping its value keeps its widget type and settings (a background,
+    a font: `radio::reuse_old`), the Group keeps its title, and a new topic takes the tint along.
 - **Groups on keys (C8 plan step 1), done 2026-12-18:** `widgets/group.rs` (`KEYS`, `on_keys`,
   `grid_rect`, `child_on_tab`, `draw_key_group`), `deck/model.rs` (`fit_key_groups`, run after
   each grid edit on a Deck tab, and `fit_layout_groups` as a file opens), `deck/keys.rs`
