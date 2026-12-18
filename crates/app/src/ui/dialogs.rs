@@ -122,7 +122,8 @@ pub(super) struct Shared {
 /// note above the settings (in a group). Returns `Some(true)` for Done, `Some(false)` for
 /// Cancel or Esc, `None` while it stays open. Changes are made to `widget`
 /// as they happen; on Cancel the caller puts the original back.
-/// `preview` is the "Preview" checkbox.
+/// `preview` is the "Preview" checkbox. `tints` are the Deck tab's Radio
+/// groups' tints, changed by a Radio key's rows ([`crate::deck::tint`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn widget_window(
     ctx: &egui::Context,
@@ -133,6 +134,7 @@ pub(super) fn widget_window(
     topics: &[(String, String)],
     within: WidgetIn<'_>,
     preview: Preview<'_>,
+    tints: &mut serde_json::Map<String, serde_json::Value>,
 ) -> Option<bool> {
     let mut close = None;
     show_settings(ctx, "widget_settings", heading, |ui| {
@@ -179,6 +181,7 @@ pub(super) fn widget_window(
                     &widget.widget_type,
                     topics,
                     deck_tabs,
+                    tints,
                 );
             }
         }
@@ -337,6 +340,13 @@ impl DashboardApp {
             .into_iter()
             .map(|i| self.layout.tabs[i].name.clone())
             .collect();
+        let mut tints = self
+            .layout
+            .tabs
+            .get(tab)
+            .map(crate::deck::tint::tints)
+            .unwrap_or_default();
+        let tints_were = tints.clone();
         let Some(widget) = self
             .layout
             .tabs
@@ -363,6 +373,7 @@ impl DashboardApp {
                 },
                 deck,
             },
+            &mut tints,
         );
         match close {
             Some(true) => self.editing = None,
@@ -375,6 +386,35 @@ impl DashboardApp {
                 _ => {}
             },
             None => {}
+        }
+        self.keep_tints(tab, tints_were, tints, close);
+    }
+
+    /// Keeps a settings dialog's changes to Deck tab `tab`'s Radio group
+    /// tints (`now`, from `was` before this frame), remembering how they were
+    /// when it first changed them; on Cancel (`close` is `Some(false)`) puts
+    /// those back, and once it closes forgets them.
+    fn keep_tints(
+        &mut self,
+        tab: usize,
+        was: serde_json::Map<String, serde_json::Value>,
+        now: serde_json::Map<String, serde_json::Value>,
+        close: Option<bool>,
+    ) {
+        if now != was {
+            if self.tints_before.is_none() {
+                self.tints_before = Some((tab, was));
+            }
+            if let Some(t) = self.layout.tabs.get_mut(tab) {
+                crate::deck::tint::set_tints(t, now);
+            }
+        }
+        if close.is_some()
+            && let Some((t, before)) = self.tints_before.take()
+            && close == Some(false)
+            && let Some(t) = self.layout.tabs.get_mut(t)
+        {
+            crate::deck::tint::set_tints(t, before);
         }
     }
 
@@ -435,6 +475,13 @@ impl DashboardApp {
                 ),
                 keys: group::controlled_keys(list),
             });
+            let mut tints = self
+                .layout
+                .tabs
+                .get(tab)
+                .map(crate::deck::tint::tints)
+                .unwrap_or_default();
+            let tints_were = tints.clone();
             let Some(widget) = self
                 .layout
                 .tabs
@@ -444,7 +491,7 @@ impl DashboardApp {
             else {
                 return;
             };
-            match widget_window(
+            let close = widget_window(
                 ctx,
                 &heading,
                 widget,
@@ -460,7 +507,19 @@ impl DashboardApp {
                     },
                     deck,
                 },
-            ) {
+                &mut tints,
+            );
+            self.keep_tints(tab, tints_were, tints, close);
+            let Some(widget) = self
+                .layout
+                .tabs
+                .get_mut(tab)
+                .and_then(|t| t.grid_layout.layouts.get_mut(index))
+                .and_then(|l| l.children.get_mut(c))
+            else {
+                return;
+            };
+            match close {
                 Some(true) => self.close_child(),
                 Some(false) => {
                     if let Some(Editing::List {

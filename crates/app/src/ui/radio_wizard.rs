@@ -42,6 +42,10 @@ pub(super) struct RadioWizard {
     /// clicked): the first place the keys fit, until one is clicked in the
     /// picture.
     pub auto_start: bool,
+    /// Whether the group gets a tint (on unless unticked), and its color:
+    /// one no other group on the tab has, until another is picked.
+    pub tinted: bool,
+    pub tint: Option<Color32>,
 }
 
 impl RadioWizard {
@@ -59,6 +63,8 @@ impl RadioWizard {
             wide: 2,
             grouped: true,
             auto_start: false,
+            tinted: true,
+            tint: None,
         }
     }
 }
@@ -128,9 +134,11 @@ impl DashboardApp {
             have != found
         });
         let grid = &tab.grid_layout;
+        let unused_tint = crate::deck::tint::unused_tint(tab);
         let Some(wizard) = &mut self.radio_wizard else {
             return;
         };
+        let tint = *wizard.tint.get_or_insert(unused_tint);
 
         let mut open = true;
         let mut make = None;
@@ -190,6 +198,31 @@ impl DashboardApp {
                                     wizard.direction = Direction::Block(wizard.wide);
                                 }
                             });
+                        });
+                        ui.end_row();
+
+                        // Named by its own text.
+                        ui.label("Tint");
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut wizard.tinted, "Tint the keys")
+                                .on_hover_text(
+                                    "A color over the group's keys, on the deck and here, so \
+                                     they're seen as one; changed later in any key's settings",
+                                );
+                            if wizard.tinted {
+                                let mut color = tint;
+                                let picked = egui::color_picker::color_edit_button_srgba(
+                                    ui,
+                                    &mut color,
+                                    egui::color_picker::Alpha::Opaque,
+                                );
+                                crate::widgets::shared::props::name_control(
+                                    &picked,
+                                    egui::accesskit::Role::ColorWell,
+                                    "Tint color",
+                                );
+                                wizard.tint = Some(color);
+                            }
                         });
                         ui.end_row();
 
@@ -314,6 +347,13 @@ impl DashboardApp {
             });
 
         if let Some(made) = make {
+            if wizard.tinted
+                && let Some(t) = self.layout.tabs.get_mut(wizard.tab)
+            {
+                let mut tints = crate::deck::tint::tints(t);
+                crate::deck::tint::set_tint_in(&mut tints, wizard.topic.trim(), wizard.tint);
+                crate::deck::tint::set_tints(t, tints);
+            }
             let grid = &mut self.layout.tabs[wizard.tab].grid_layout;
             let count = match made {
                 Made::Keys(widgets) => {
@@ -345,7 +385,7 @@ enum Made {
 
 /// A small picture of the deck and its parking area: keys taken in grey,
 /// free keys dark (parking spots only outlined), the keys the group will
-/// get in green with their names, and the key it starts from outlined white.
+/// get in its tint (green with none) with their names, and the key it starts from outlined white.
 /// Clicking or dragging in it moves the start: returns the key pressed.
 fn preview(
     ui: &mut egui::Ui,
@@ -380,6 +420,8 @@ fn preview(
             (clamp(at.x, park.columns), clamp(at.y, park.rows))
         });
     let painter = ui.painter_at(rect);
+    // The new keys' fill: the group's tint, if it has one.
+    let fill = wizard.tint.filter(|_| wizard.tinted).unwrap_or(NEW_KEY);
     for r in 0..park.rows {
         for c in 0..park.columns {
             let min = rect.min + Vec2::new(f32::from(c), f32::from(r)) * (KEY + GAP);
@@ -389,7 +431,7 @@ fn preview(
             let new = keys.and_then(|k| k.iter().position(|&x| x == (c, r)));
             match (new, taken, on_deck) {
                 (Some(_), _, _) => {
-                    painter.rect_filled(key, 4.0, NEW_KEY);
+                    painter.rect_filled(key, 4.0, fill);
                 }
                 (None, true, _) => {
                     painter.rect_filled(key, 4.0, Color32::from_gray(90));
@@ -414,7 +456,7 @@ fn preview(
                     egui::Align2::CENTER_CENTER,
                     name,
                     egui::FontId::proportional(11.0),
-                    Color32::WHITE,
+                    crate::widgets::shared::props::text_color_on(fill),
                 );
             }
             if (c, r) == wizard.start {

@@ -1196,3 +1196,97 @@ fn a_block_in_a_group_reaches_past_the_deck_but_not_the_parking() {
     assert_eq!(crate::widgets::group::cells(g), (2, 2));
     assert_eq!((g.rect.x, g.rect.y), (256.0, 128.0));
 }
+
+#[test]
+fn a_radio_keys_settings_tint_its_whole_group_and_cancel_puts_it_back() {
+    use crate::deck::tint::{self, KEY_TINT, PALETTE};
+    use crate::ui::dialogs::Editing;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let radio = |column: f64, value: i64| {
+        let mut w = crate::widgets::builtin::label::new_label("L", column * 128.0, 0.0, 128.0);
+        w.properties.insert(
+            crate::deck::action::DECK_ACTION.into(),
+            serde_json::json!({"kind": "radio", "value": value, "topic": "/Test/level"}),
+        );
+        w
+    };
+    let open_settings = |harness: &mut Harness| {
+        let app = harness.state_mut();
+        let original = app.layout.tabs[0].grid_layout.containers[0].clone();
+        app.editing = Some(Editing::Widget {
+            tab: 0,
+            index: 0,
+            original,
+            new: false,
+        });
+        settle(harness);
+    };
+    harness.state_mut().layout.tabs[0].grid_layout.containers = vec![radio(0.0, 1), radio(1.0, 2)];
+    open_settings(&mut harness);
+    // No tint yet: only the group's row.
+    assert!(harness.query_by_label("Tinted with its group").is_none());
+    harness.get_by_label("Tint").click();
+    settle(&mut harness);
+    let level_tint = |harness: &Harness| {
+        tint::tint_in(&tint::tints(&harness.state().layout.tabs[0]), "/Test/level")
+    };
+    assert_eq!(level_tint(&harness), Some(PALETTE[0]), "set for the group");
+    // Both keys take it, as the other key's settings would show.
+    let tab = &harness.state().layout.tabs[0];
+    for w in &tab.grid_layout.containers {
+        assert_eq!(tint::key_tint(tab, w), Some(PALETTE[0]));
+    }
+    // This key opts out.
+    harness.get_by_label("Tinted with its group").click();
+    settle(&mut harness);
+    let w = &harness.state().layout.tabs[0].grid_layout.containers[0];
+    assert_eq!(w.properties.get(KEY_TINT), Some(&false.into()));
+    // Cancel: no tint, and the key as it was.
+    harness.get_by_label("Cancel").click();
+    settle(&mut harness);
+    assert_eq!(level_tint(&harness), None);
+    let w = &harness.state().layout.tabs[0].grid_layout.containers[0];
+    assert!(!w.properties.contains_key(KEY_TINT));
+    assert!(harness.state().tints_before.is_none());
+    // Done keeps it.
+    open_settings(&mut harness);
+    harness.get_by_label("Tint").click();
+    settle(&mut harness);
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+    assert_eq!(level_tint(&harness), Some(PALETTE[0]));
+    assert!(harness.state().tints_before.is_none());
+}
+
+#[test]
+fn the_wizard_tints_its_group_in_a_color_no_other_group_has() {
+    use crate::deck::tint::{self, PALETTE};
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let make = |harness: &mut Harness, row: f32, topic: &str| {
+        open_radio_wizard(harness, 0.0, row);
+        wizard_types(harness, "Topic", topic);
+        wizard_types(harness, "Choice 1 name", "A");
+        wizard_types(harness, "Choice 2 name", "B");
+        harness.get_by_label("Make keys").click();
+        settle(harness);
+    };
+    make(&mut harness, 0.0, "/Arm/Level");
+    make(&mut harness, 1.0, "/Arm/Mode");
+    let tints = tint::tints(&harness.state().layout.tabs[0]);
+    assert_eq!(tint::tint_in(&tints, "/Arm/Level"), Some(PALETTE[0]));
+    assert_eq!(tint::tint_in(&tints, "/Arm/Mode"), Some(PALETTE[1]));
+    // Unticked: none.
+    open_radio_wizard(&mut harness, 0.0, 2.0);
+    wizard_types(&mut harness, "Topic", "/Arm/Plain");
+    wizard_types(&mut harness, "Choice 1 name", "A");
+    wizard_types(&mut harness, "Choice 2 name", "B");
+    harness.get_by_label("Tint the keys").click();
+    settle(&mut harness);
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    let tints = tint::tints(&harness.state().layout.tabs[0]);
+    assert_eq!(tint::tint_in(&tints, "/Arm/Plain"), None);
+    assert_eq!(harness.state().layout.tabs[0].grid_layout.layouts.len(), 3);
+}
