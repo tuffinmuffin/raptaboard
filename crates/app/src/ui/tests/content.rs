@@ -431,8 +431,8 @@ fn the_background_check_finds_an_update_and_the_notice_dismisses() {
     settle(&mut harness);
     assert!(harness.state().packs.open);
     harness.get_by_label("Update");
-    // ✕ hides it, and it stays hidden after a restart.
-    harness.get_by_label("✕").click();
+    // × hides it, and it stays hidden after a restart.
+    harness.get_by_label("×").click();
     settle(&mut harness);
     assert!(harness.query_by_label("📦 Content: 1 update").is_none());
     let mut again = harness_with(&dir, &web, public);

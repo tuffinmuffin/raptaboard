@@ -414,6 +414,12 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `let name = ui.label("…").id;` then `.labelled_by(name)` on the control (a ComboBox's
   `.response`), or `props::name_control` for one of several controls in a row. The `props` row
   helpers do it; `settings::tests::every_settings_dialog_names_its_controls` checks every dialog.
+- Symbols in button and label text: raptaboard's own fonts (egui's Ubuntu and Hack, and `media/fonts/`)
+  have few; the rest (⚙, ⊞, 🔔, ✕) come from the computer's fonts on demand (eframe's system font
+  provider), and a computer without them shows an empty box (✕ did on the user's machine,
+  2026-12-17). Close and remove buttons use `×`, which raptaboard's fonts have
+  (`choice_table::tests::the_remove_button_is_in_raptaboards_own_fonts`); prefer such characters or
+  drawn shapes for anything new.
 - NetworkTables is client/server: in code and comments say "server" for the NT side (the robot is
   only the default server; it can be the sim or another host), and keep "robot" for robot code itself.
 - Match Elastic names exactly where robot code depends on them (`.type` strings, `/Elastic/` topics,

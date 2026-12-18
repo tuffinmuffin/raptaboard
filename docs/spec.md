@@ -577,8 +577,8 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   only while the robot isn't enabled and no list is showing (`content::CheckTimer`: a check due
   while enabled waits for the next quiet moment). Failures say nothing (the Content window shows
   why if opened). What it found (`Content::news`: updates to installed packs, and packs never
-  offered) shows as "📦 Content: 1 update · Review · ✕" at the end of the bar's second row, hidden
-  while the robot is enabled. Review opens the Content window; ✕ records each pack's version in
+  offered) shows as "📦 Content: 1 update · Review · ×" at the end of the bar's second row, hidden
+  while the robot is enabled. Review opens the Content window; × records each pack's version in
   `state.json`'s `dismissed`, so only something newer shows it again.
 - **Next:** the `example-widgets` pack (Number and Alerts), then the Doom field. For now its
   `.wasm` files are built here and copied into raptaboard-content by hand. Later (decided with the
