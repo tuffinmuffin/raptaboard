@@ -26,56 +26,55 @@ pub struct RadioGroup {
     pub choices: Vec<(String, Value)>,
 }
 
-/// Which way the keys go from the first: along the row, or down the column.
+/// Which way the keys go from the first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
     /// Left to right, then on to the next row.
     Across,
     /// Top to bottom, then on to the next column.
     Down,
+    /// A block this many keys wide (cut at the deck's edge), filled row by
+    /// row downwards.
+    Block(u8),
 }
 
-/// The choices typed one a line, `label` or `label = value`. A line with no
-/// value writes its own label if `text_values` (a string topic), else its
-/// place in the list, counting from 0 (the usual for an enum): `Low`, `Mid`,
-/// `High` write 0, 1 and 2. Blank lines are skipped.
+/// Whether key (`column`, `row`) is taken, by any part of a widget or list
+/// on `grid`. Keys are `cell` grid pixels square.
 ///
 /// ```
-/// use nt4::Value;
-/// use raptaboard::deck::radio::parse_choices;
-/// let c = parse_choices("Low\nMid\nHigh = 5\n\nAmp = Amp", false);
-/// assert_eq!(c[0], ("Low".to_owned(), Value::Double(0.0)));
-/// assert_eq!(c[2], ("High".to_owned(), Value::Double(5.0)));
-/// assert_eq!(c[3], ("Amp".to_owned(), Value::String("Amp".into())));
-/// let named = parse_choices("Cube\nCone", true);
-/// assert_eq!(named[1], ("Cone".to_owned(), Value::String("Cone".into())));
+/// use raptaboard::deck::radio::taken;
+/// let mut grid = raptaboard_layout::GridLayout::default();
+/// grid.containers.push(raptaboard::widgets::builtin::label::new_label("A", 128.0, 0.0, 128.0));
+/// assert!(taken(&grid, (1, 0), 128.0));
+/// assert!(!taken(&grid, (0, 0), 128.0));
 /// ```
-pub fn parse_choices(text: &str, text_values: bool) -> Vec<(String, Value)> {
-    text.lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .enumerate()
-        .map(|(i, line)| match line.split_once('=') {
-            Some((name, value)) => (name.trim().to_owned(), action::parse_value(value)),
-            None if text_values => (line.to_owned(), Value::String(line.to_owned())),
-            None => (line.to_owned(), Value::Double(i as f64)),
-        })
-        .collect()
+pub fn taken(grid: &GridLayout, (column, row): (u8, u8), cell: f64) -> bool {
+    let key = key_rect(column, row, cell);
+    crate::grid::items(grid)
+        .iter()
+        .any(|(_, rect)| overlaps(rect, &key))
 }
 
 /// The keys for `count` choices on a Deck tab of `model` holding `grid`,
 /// starting at key (`column`, `row`) and going `direction`, past keys that
-/// are taken (by any part of a widget or list), wrapping onto the next row
-/// or column. `None` if there aren't enough free keys from there to the
-/// deck's end. Keys are `cell` grid pixels square.
+/// are taken (by any part of a widget or list). Keys that don't fit on the
+/// deck go in the parking area past it, free spots in reading order, to be
+/// dragged on later: [`off_deck`] counts them. `None` only if even the
+/// parking area is full. Keys are `cell` grid pixels square.
 ///
 /// ```
 /// use raptaboard::deck::model::DeckModel;
-/// use raptaboard::deck::radio::{Direction, free_keys};
-/// let mk2 = DeckModel::of("mk2");
+/// use raptaboard::deck::radio::{Direction, free_keys, off_deck};
+/// let mk2 = DeckModel::of("mk2"); // 5 x 3 keys
 /// let empty = raptaboard_layout::GridLayout::default();
 /// let keys = free_keys(&empty, mk2, (3, 0), Direction::Across, 3, 128.0).unwrap();
 /// assert_eq!(keys, [(3, 0), (4, 0), (0, 1)]);
+/// // A block two keys wide, row by row.
+/// let block = free_keys(&empty, mk2, (3, 1), Direction::Block(2), 4, 128.0).unwrap();
+/// assert_eq!(block, [(3, 1), (4, 1), (3, 2), (4, 2)]);
+/// // Six from the last key: five go past the deck, to drag on later.
+/// let past = free_keys(&empty, mk2, (4, 2), Direction::Across, 6, 128.0).unwrap();
+/// assert_eq!(off_deck(&past, mk2), 5);
 /// ```
 pub fn free_keys(
     grid: &GridLayout,
@@ -85,29 +84,43 @@ pub fn free_keys(
     count: usize,
     cell: f64,
 ) -> Option<Vec<(u8, u8)>> {
-    let taken = |c: u8, r: u8| {
-        let key = key_rect(c, r, cell);
-        crate::grid::items(grid)
-            .into_iter()
-            .any(|(_, rect)| overlaps(&rect, &key))
-    };
+    let free = |&k: &(u8, u8)| !taken(grid, k, cell);
     let (columns, rows) = (model.columns, model.rows);
-    let all: Vec<(u8, u8)> = match direction {
+    let on_deck: Vec<(u8, u8)> = match direction {
         Direction::Across => (0..rows)
             .flat_map(|r| (0..columns).map(move |c| (c, r)))
+            .skip_while(|&k| k != (column, row))
             .collect(),
         Direction::Down => (0..columns)
             .flat_map(|c| (0..rows).map(move |r| (c, r)))
+            .skip_while(|&k| k != (column, row))
             .collect(),
+        Direction::Block(wide) => {
+            let end = column.saturating_add(wide.max(1)).min(columns);
+            (row..rows)
+                .flat_map(|r| (column..end).map(move |c| (c, r)))
+                .collect()
+        }
     };
-    let start = all.iter().position(|&k| k == (column, row))?;
-    let keys: Vec<(u8, u8)> = all[start..]
-        .iter()
-        .copied()
-        .filter(|&(c, r)| !taken(c, r))
+    let park = model.parking();
+    let parking = (0..park.rows)
+        .flat_map(|r| (0..park.columns).map(move |c| (c, r)))
+        .filter(|&(c, r)| c >= columns || r >= rows);
+    let keys: Vec<(u8, u8)> = on_deck
+        .into_iter()
+        .chain(parking)
+        .filter(free)
         .take(count)
         .collect();
     (keys.len() == count).then_some(keys)
+}
+
+/// How many of `keys` are past `model`'s keys, in the parking area: not on
+/// the deck until dragged onto it.
+pub fn off_deck(keys: &[(u8, u8)], model: DeckModel) -> usize {
+    keys.iter()
+        .filter(|&&(c, r)| c >= model.columns || r >= model.rows)
+        .count()
 }
 
 /// Key (`column`, `row`)'s rect, `cell` grid pixels a key.
@@ -214,14 +227,18 @@ mod tests {
         assert_eq!(across, [(0, 0), (3, 0), (4, 0), (1, 1)]);
         let down = free_keys(&grid, mk2, (0, 0), Direction::Down, 3, 128.0).unwrap();
         assert_eq!(down, [(0, 0), (0, 2), (1, 1)]);
-        // Not enough keys left from the last one.
+        // A block 2 wide from (0,0): (1,0) and (0,1) taken.
+        let block = free_keys(&grid, mk2, (0, 0), Direction::Block(2), 3, 128.0).unwrap();
+        assert_eq!(block, [(0, 0), (1, 1), (0, 2)]);
+        // Past the deck's last key, into the parking area (7 x 5) in reading
+        // order: the two columns right of row 0 first.
+        let past = free_keys(&grid, mk2, (4, 2), Direction::Across, 3, 128.0).unwrap();
+        assert_eq!(past, [(4, 2), (5, 0), (6, 0)]);
+        assert_eq!(off_deck(&past, mk2), 2);
+        // The parking area holds 35 - 15 = 20 keys; with (4,2) 21 fit.
+        assert!(free_keys(&grid, mk2, (4, 2), Direction::Across, 21, 128.0).is_some());
         assert_eq!(
-            free_keys(&grid, mk2, (4, 2), Direction::Across, 2, 128.0),
-            None
-        );
-        // A start off the deck.
-        assert_eq!(
-            free_keys(&grid, mk2, (6, 0), Direction::Across, 1, 128.0),
+            free_keys(&grid, mk2, (4, 2), Direction::Across, 22, 128.0),
             None
         );
     }
@@ -231,7 +248,11 @@ mod tests {
         let group = RadioGroup {
             topic: "/Level".into(),
             nt_type: Some("int".into()),
-            choices: parse_choices("Low\nMid\nHigh", false),
+            choices: vec![
+                ("Low".into(), Value::Double(0.0)),
+                ("Mid".into(), Value::Double(1.0)),
+                ("High".into(), Value::Double(2.0)),
+            ],
         };
         assert_eq!(group.problem(), None);
         let made = group.widgets(&[(0, 0), (1, 0), (2, 0)], 128.0);
@@ -251,7 +272,7 @@ mod tests {
         let ok = RadioGroup {
             topic: "/Level".into(),
             nt_type: None,
-            choices: parse_choices("Low", false),
+            choices: vec![("Low".into(), Value::Double(0.0))],
         };
         assert_eq!(ok.problem(), None);
         let empty = RadioGroup {
@@ -260,7 +281,7 @@ mod tests {
         };
         assert_eq!(empty.problem(), Some("Add the choices, one a line"));
         let unnamed = RadioGroup {
-            choices: parse_choices("= 3", false),
+            choices: vec![(String::new(), Value::Double(3.0))],
             ..ok
         };
         assert_eq!(unnamed.problem(), Some("Every choice needs a name"));

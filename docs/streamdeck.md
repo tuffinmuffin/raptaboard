@@ -527,19 +527,28 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     a key with no topic), `ui/tests/deck_tabs.rs` (New Label on a key, its settings, the text
     typed), and `every_widget_layout` holds one.
   - Not yet: an icon (E), and the Radio wizard (C8) that makes Labels with Radio actions.
-- **Radio wizard (C8), done 2026-12-17:** `deck/radio.rs` (the rules: `parse_choices`,
-  `free_keys`, `RadioGroup::widgets` and `problem`) and `ui/radio_wizard.rs` (the window). Right-click
-  a key on a Deck tab (unlocked) → "New radio group…": the topic (typed or picked), the type to
-  publish it as if nobody has, the choices one a line (`Low`, or `High = 7`; with no value a key
-  writes its place in the list from 0, or its name on a string topic), and along the row or down the
-  column from the key clicked, skipping taken keys and wrapping. A picture of the deck shows where
-  the keys land; what's missing is said in place of "Make keys". Each key is a Label (B2) with
-  its Radio action naming the topic. One undo step takes the group away.
-  - Tests: `deck::radio` (choices, free keys across and down, the widgets made, the problems) and
-    `ui/tests/deck_tabs.rs` (made from the menu around a taken key; too few keys and Cancel; no item
-    off the keys).
+- **Radio wizard (C8), done 2026-12-17:** `deck/radio.rs` (the rules: `free_keys`, `off_deck`,
+  `RadioGroup::widgets` and `problem`), `widgets/shared/choice_table.rs` (the choices table) and
+  `ui/radio_wizard.rs` (the window). Right-click a key on a Deck tab (unlocked) → "New radio
+  group…":
+  - the topic (typed or picked) and the type to publish it as if nobody has;
+  - how the keys go from the key clicked: along the row, down the column, or a block some keys
+    wide (filled row by row), skipping taken keys;
+  - the choices, a table of name and value with "+ Add choice" and a ✕ per row (asked for
+    2026-12-17: typed `name = value` lines weren't clear for students). A new row's value is filled
+    in, its name on a string topic or one more than the row above, and kept in step until typed
+    over.
+  - A picture of the deck and its parking area shows where the keys land. Keys that don't fit on
+    the deck go into the parking area past it, to drag on later (asked for 2026-12-17), and the
+    window says how many; only a full parking area stops it. What's missing is said in place of
+    "Make keys". Each key is a Label (B2) with its Radio action naming the topic. One undo step
+    takes the group away.
+  - Tests: `deck::radio` (free keys across, down, in a block and past the deck; the widgets made;
+    the problems), `choice_table` (values filled in and kept in step, blank rows) and
+    `ui/tests/deck_tabs.rs` (made from the menu around a taken key; a block with one parked; a row
+    removed; a repeated value and Cancel; no item off the keys).
   - Not yet: from the tree's menu, choices from an enum's names or a chooser's options, editing a
-    group again.
+    group again, and the Enum widgets' names in the same table (instead of one a line).
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 

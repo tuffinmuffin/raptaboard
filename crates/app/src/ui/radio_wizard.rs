@@ -1,9 +1,10 @@
 //! The Radio wizard (`docs/streamdeck.md` C8): a Radio group's keys made in
 //! one go from a Deck tab's right-click menu ("New radio group…"), instead
 //! of setting up one widget per key by hand. Asks for the topic, the type
-//! to publish it as, the choices and which way the keys go from the key
-//! clicked, shows where they'll land, and makes one Label per choice with
-//! its Radio action. The rules are `deck/radio.rs`.
+//! to publish it as, the choices (a table of names and values) and how the
+//! keys are laid out from the key clicked, shows where they'll land (past
+//! the keys, in the parking area, if they don't all fit), and makes one
+//! Label per choice with its Radio action. The rules are `deck/radio.rs`.
 //!
 //! Written by Claude.
 
@@ -13,8 +14,9 @@ use super::DashboardApp;
 use super::deck_settings::{topic_entry, type_choice};
 use crate::deck::model::DeckModel;
 use crate::deck::radio::{self, Direction, RadioGroup};
+use crate::widgets::shared::choice_table::{self, Choice};
 
-/// The wizard while it's open: what's been typed so far.
+/// The wizard while it's open: what's been entered so far.
 pub(super) struct RadioWizard {
     /// The Deck tab the keys go on.
     pub tab: usize,
@@ -26,14 +28,17 @@ pub(super) struct RadioWizard {
     pub topic: String,
     /// The type to publish the topic as if nobody has.
     pub nt_type: Option<String>,
-    /// The choices, one a line: `label` or `label = value`.
-    pub choices: String,
-    /// Along the row or down the column.
+    /// The choices, a name and value each.
+    pub choices: Vec<Choice>,
+    /// Along the row, down the column, or a block.
     pub direction: Direction,
+    /// How many keys wide a block is.
+    pub wide: u8,
 }
 
 impl RadioWizard {
-    /// A wizard for the Deck tab `tab`, starting at key `start`.
+    /// A wizard for the Deck tab `tab`, starting at key `start`, with two
+    /// empty choices to fill in.
     pub fn new(tab: usize, start: (u8, u8), cell: f64) -> Self {
         RadioWizard {
             tab,
@@ -41,8 +46,9 @@ impl RadioWizard {
             cell,
             topic: String::new(),
             nt_type: None,
-            choices: String::new(),
+            choices: vec![Choice::default(), Choice::default()],
             direction: Direction::Across,
+            wide: 2,
         }
     }
 }
@@ -96,23 +102,9 @@ impl DashboardApp {
                         type_choice(ui, name, "radio_wizard_type", &mut wizard.nt_type);
                         ui.end_row();
 
-                        let name = ui.label("Choices").id;
-                        ui.add(
-                            egui::TextEdit::multiline(&mut wizard.choices)
-                                .hint_text("Low\nMid\nHigh = 2")
-                                .desired_rows(5)
-                                .desired_width(200.0),
-                        )
-                        .labelled_by(name)
-                        .on_hover_text(
-                            "One a line: a key's name, or name = value. With no value a key writes \
-                             its place in the list from 0 (its name on a string topic)",
-                        );
-                        ui.end_row();
-
                         // Each button named by its own text.
                         ui.label("Keys go");
-                        ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
                             ui.radio_value(
                                 &mut wizard.direction,
                                 Direction::Across,
@@ -123,6 +115,26 @@ impl DashboardApp {
                                 Direction::Down,
                                 "down the column",
                             );
+                            ui.horizontal(|ui| {
+                                let block = matches!(wizard.direction, Direction::Block(_));
+                                if ui.radio(block, "a block").clicked() {
+                                    wizard.direction = Direction::Block(wizard.wide);
+                                }
+                                let wide = ui.add_enabled(
+                                    block,
+                                    egui::DragValue::new(&mut wizard.wide)
+                                        .range(1..=model.columns)
+                                        .suffix(" keys wide"),
+                                );
+                                crate::widgets::shared::props::name_control(
+                                    &wide,
+                                    egui::accesskit::Role::SpinButton,
+                                    "Keys wide",
+                                );
+                                if matches!(wizard.direction, Direction::Block(_)) {
+                                    wizard.direction = Direction::Block(wizard.wide);
+                                }
+                            });
                         });
                         ui.end_row();
                     });
@@ -133,10 +145,18 @@ impl DashboardApp {
                     .map(|(_, ty)| ty.as_str())
                     .or(wizard.nt_type.as_deref())
                     == Some("string");
+                ui.add_space(6.0);
+                ui.label("Choices: each a key's name and the value it writes")
+                    .on_hover_text(
+                        "A new row's value is filled in, its name on a string topic or the next \
+                         number otherwise; type over it to change it",
+                    );
+                choice_table::table(ui, "radio_wizard_choices", &mut wizard.choices, text_values);
+
                 let group = RadioGroup {
                     topic: wizard.topic.trim().to_owned(),
                     nt_type: wizard.nt_type.clone(),
-                    choices: radio::parse_choices(&wizard.choices, text_values),
+                    choices: choice_table::values(&wizard.choices, text_values),
                 };
                 let keys = radio::free_keys(
                     grid,
@@ -149,11 +169,19 @@ impl DashboardApp {
                 ui.add_space(6.0);
                 preview(ui, grid, model, wizard, &group, keys.as_deref());
                 let problem = group.problem().or(match keys {
-                    None => Some("Not enough free keys from here to the deck's end"),
+                    None => Some("Not enough free keys, even past the deck's"),
                     Some(_) => None,
                 });
                 if let Some(problem) = problem {
                     ui.colored_label(ui.visuals().warn_fg_color, problem);
+                } else if let Some(keys) = &keys {
+                    let parked = radio::off_deck(keys, model);
+                    if parked > 0 {
+                        ui.label(format!(
+                            "{parked} won't fit on the keys: they go past them, off the deck, \
+                             to drag on later"
+                        ));
+                    }
                 }
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -182,8 +210,9 @@ impl DashboardApp {
     }
 }
 
-/// A small picture of the deck: keys taken in grey, the keys the group will
-/// get in green with their names, the key it starts from outlined.
+/// A small picture of the deck and its parking area: keys taken in grey,
+/// free keys dark (parking spots only outlined), the keys the group will
+/// get in green with their names, and the key it starts from outlined white.
 fn preview(
     ui: &mut egui::Ui,
     grid: &raptaboard_layout::GridLayout,
@@ -192,33 +221,41 @@ fn preview(
     group: &RadioGroup,
     keys: Option<&[(u8, u8)]>,
 ) {
-    const KEY: f32 = 44.0;
+    const KEY: f32 = 40.0;
     const GAP: f32 = 4.0;
+    let park = model.parking();
     let size = Vec2::new(
-        f32::from(model.columns) * (KEY + GAP),
-        f32::from(model.rows) * (KEY + GAP),
+        f32::from(park.columns) * (KEY + GAP),
+        f32::from(park.rows) * (KEY + GAP),
     );
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter_at(rect);
-    // Every free key, to tell the taken ones apart.
-    let free: Vec<(u8, u8)> = (0..model.rows)
-        .flat_map(|r| (0..model.columns).map(move |c| (c, r)))
-        .filter(|&k| {
-            radio::free_keys(grid, model, k, Direction::Across, 1, wizard.cell)
-                .is_some_and(|f| f[0] == k)
-        })
-        .collect();
-    for r in 0..model.rows {
-        for c in 0..model.columns {
+    for r in 0..park.rows {
+        for c in 0..park.columns {
             let min = rect.min + Vec2::new(f32::from(c), f32::from(r)) * (KEY + GAP);
             let key = egui::Rect::from_min_size(min, Vec2::splat(KEY));
+            let on_deck = c < model.columns && r < model.rows;
+            let taken = radio::taken(grid, (c, r), wizard.cell);
             let new = keys.and_then(|k| k.iter().position(|&x| x == (c, r)));
-            let fill = match new {
-                Some(_) => NEW_KEY,
-                None if free.contains(&(c, r)) => Color32::from_gray(25),
-                None => Color32::from_gray(90),
-            };
-            painter.rect_filled(key, 4.0, fill);
+            match (new, taken, on_deck) {
+                (Some(_), _, _) => {
+                    painter.rect_filled(key, 4.0, NEW_KEY);
+                }
+                (None, true, _) => {
+                    painter.rect_filled(key, 4.0, Color32::from_gray(90));
+                }
+                (None, false, true) => {
+                    painter.rect_filled(key, 4.0, Color32::from_gray(25));
+                }
+                (None, false, false) => {
+                    painter.rect_stroke(
+                        key,
+                        4.0,
+                        Stroke::new(1.0, Color32::from_gray(70)),
+                        StrokeKind::Inside,
+                    );
+                }
+            }
             if let Some(i) = new
                 && let Some((name, _)) = group.choices.get(i)
             {
