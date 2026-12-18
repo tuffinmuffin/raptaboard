@@ -35,6 +35,13 @@ pub(super) struct RadioWizard {
     pub direction: Direction,
     /// How many keys wide a block is.
     pub wide: u8,
+    /// Whether the keys go in a Group (on unless unticked): in one piece,
+    /// moved together, joined by an outline on the screen.
+    pub grouped: bool,
+    /// Whether the start is picked for it (opened from the tree, no key
+    /// clicked): the first place the keys fit, until one is clicked in the
+    /// picture.
+    pub auto_start: bool,
 }
 
 impl RadioWizard {
@@ -50,13 +57,15 @@ impl RadioWizard {
             choices: vec![Choice::default(), Choice::default()],
             direction: Direction::Across,
             wide: 2,
+            grouped: true,
+            auto_start: false,
         }
     }
 }
 
 impl DashboardApp {
     /// Open the Radio wizard on `topic` (from the tree's menu), on the open
-    /// Deck tab from its first key: the keys skip any taken.
+    /// Deck tab from the first place its keys fit.
     pub(super) fn open_radio_wizard_on(&mut self, topic: String) {
         if self.deck_model().is_none() {
             return;
@@ -64,6 +73,7 @@ impl DashboardApp {
         let cell = f64::from(self.layout.grid_size());
         let mut wizard = RadioWizard::new(self.current_tab, (0, 0), cell);
         wizard.topic = topic;
+        wizard.auto_start = true;
         self.radio_wizard = Some(wizard);
     }
 
@@ -182,6 +192,15 @@ impl DashboardApp {
                             });
                         });
                         ui.end_row();
+
+                        // Named by its own text.
+                        ui.label("Group");
+                        ui.checkbox(&mut wizard.grouped, "Put the keys in a Group")
+                            .on_hover_text(
+                                "In one piece, so they move together, joined by an outline on \
+                                 the screen (not on the deck)",
+                            );
+                        ui.end_row();
                     });
 
                 let text_values = topics
@@ -229,25 +248,45 @@ impl DashboardApp {
                     nt_type: wizard.nt_type.clone(),
                     choices: choice_table::values(&wizard.choices, text_values),
                 };
-                let keys = radio::free_keys(
-                    grid,
-                    model,
-                    wizard.start,
-                    wizard.direction,
-                    group.choices.len(),
-                    wizard.cell,
-                );
-                ui.add_space(6.0);
-                if let Some(start) = preview(ui, grid, model, wizard, &group, keys.as_deref()) {
-                    wizard.start = start;
+                let count = group.choices.len();
+                if wizard.auto_start {
+                    wizard.start = if wizard.grouped {
+                        radio::first_fit(grid, model, wizard.direction, count, wizard.cell)
+                    } else {
+                        None
+                    }
+                    .unwrap_or((0, 0));
                 }
-                let problem = group.problem().or(match keys {
-                    None => Some("Not enough free keys, even past the deck's"),
-                    Some(_) => None,
-                });
+                let keys = if wizard.grouped {
+                    radio::group_keys(
+                        grid,
+                        model,
+                        wizard.start,
+                        wizard.direction,
+                        count,
+                        wizard.cell,
+                    )
+                } else {
+                    radio::free_keys(
+                        grid,
+                        model,
+                        wizard.start,
+                        wizard.direction,
+                        count,
+                        wizard.cell,
+                    )
+                    .ok_or("Not enough free keys, even past the deck's")
+                };
+                ui.add_space(6.0);
+                if let Some(start) = preview(ui, grid, model, wizard, &group, keys.as_deref().ok())
+                {
+                    wizard.start = start;
+                    wizard.auto_start = false;
+                }
+                let problem = group.problem().or(keys.as_ref().err().copied());
                 if let Some(problem) = problem {
                     ui.colored_label(ui.visuals().warn_fg_color, problem);
-                } else if let Some(keys) = &keys {
+                } else if let Ok(keys) = &keys {
                     let parked = radio::off_deck(keys, model);
                     if parked > 0 {
                         ui.label(format!(
@@ -260,9 +299,13 @@ impl DashboardApp {
                 ui.horizontal(|ui| {
                     let ok = problem.is_none();
                     if ui.add_enabled(ok, egui::Button::new("Make keys")).clicked()
-                        && let Some(keys) = &keys
+                        && let Ok(keys) = &keys
                     {
-                        make = Some(group.widgets(keys, wizard.cell));
+                        make = Some(if wizard.grouped {
+                            Made::Group(Box::new(group.in_group(keys, wizard.cell)))
+                        } else {
+                            Made::Keys(group.widgets(keys, wizard.cell))
+                        });
                     }
                     if ui.button("Cancel").clicked() {
                         cancel = true;
@@ -270,17 +313,34 @@ impl DashboardApp {
                 });
             });
 
-        if let Some(widgets) = make {
-            let tab = wizard.tab;
-            let count = widgets.len();
+        if let Some(made) = make {
+            let grid = &mut self.layout.tabs[wizard.tab].grid_layout;
+            let count = match made {
+                Made::Keys(widgets) => {
+                    let count = widgets.len();
+                    grid.containers.extend(widgets);
+                    self.selected = None;
+                    count
+                }
+                Made::Group(g) => {
+                    let count = g.children.len();
+                    grid.layouts.push(*g);
+                    self.selected = Some(crate::grid::Item::List(grid.layouts.len() - 1));
+                    count
+                }
+            };
             self.status = format!("Made {count} radio keys on {}", wizard.topic.trim());
-            self.layout.tabs[tab].grid_layout.containers.extend(widgets);
-            self.selected = None;
             self.radio_wizard = None;
         } else if cancel || !open {
             self.radio_wizard = None;
         }
     }
+}
+
+/// What "Make keys" makes: loose keys, or a Group holding them.
+enum Made {
+    Keys(Vec<raptaboard_layout::WidgetContainer>),
+    Group(Box<raptaboard_layout::LayoutContainer>),
 }
 
 /// A small picture of the deck and its parking area: keys taken in grey,
@@ -366,6 +426,28 @@ fn preview(
                 );
             }
         }
+    }
+    // In a Group: an outline round the keys, as the screen shows it.
+    if wizard.grouped
+        && let Some(keys) = keys.filter(|k| !k.is_empty())
+    {
+        let corner = |c: u8, r: u8| rect.min + Vec2::new(f32::from(c), f32::from(r)) * (KEY + GAP);
+        let (c0, r0) = (
+            keys.iter().map(|k| k.0).min().unwrap_or(0),
+            keys.iter().map(|k| k.1).min().unwrap_or(0),
+        );
+        let (c1, r1) = (
+            keys.iter().map(|k| k.0).max().unwrap_or(0),
+            keys.iter().map(|k| k.1).max().unwrap_or(0),
+        );
+        let outline = egui::Rect::from_min_max(corner(c0, r0), corner(c1, r1) + Vec2::splat(KEY))
+            .expand(GAP / 2.0);
+        painter.rect_stroke(
+            outline,
+            6.0,
+            Stroke::new(2.0, ui.visuals().selection.stroke.color),
+            StrokeKind::Middle,
+        );
     }
     pressed
 }

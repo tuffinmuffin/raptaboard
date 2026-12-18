@@ -172,7 +172,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   value is replaced within 500 ms outlined, `ui/deck_out.rs` `check_presses`, on the deck and the screen; the
   tab bar's ⊞ green on the deck's tab; locked, clicking a key on the screen's Deck tab presses it,
   `grid_view.rs` `screen_key_input`, `deck_out.rs` `KeySource`, and the keys area is black with `keys::key_visuals`; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings
-  dialog's "Deck key" rows on Deck tabs), `widgets/shared/card.rs`'s `title_place` (B5: the title's bar, inside or hidden, shown once locked; `card::set_editing` from the grid view keeps the bar while unlocked, unless the settings dialog's "Preview" is on: `DashboardApp::looks_locked`), `deck/radio.rs` with `ui/radio_wizard.rs` (C8: a Deck tab key's "New radio group…" makes one Label per choice with its Radio action), Groups on Deck tabs are on keys (`group::KEYS`, kept by `deck::model::fit_key_groups`: a key an inner cell, no title; on the deck only their widgets are drawn, `deck::keys::KeyWidget`/`key_widgets`, and pressed), `deck/choice.rs` (which Deck tab the deck shows: `DeckChoice`, the layout's top-level `"stream_deck"` object, and a
+  dialog's "Deck key" rows on Deck tabs), `widgets/shared/card.rs`'s `title_place` (B5: the title's bar, inside or hidden, shown once locked; `card::set_editing` from the grid view keeps the bar while unlocked, unless the settings dialog's "Preview" is on: `DashboardApp::looks_locked`), `deck/radio.rs` with `ui/radio_wizard.rs` (C8: a Deck tab key's "New radio group…" makes one Label per choice with its Radio action, in a Group unless unticked), Groups on Deck tabs are on keys (`group::KEYS`, kept by `deck::model::fit_key_groups`: a key an inner cell, no title; on the deck only their widgets are drawn, `deck::keys::KeyWidget`/`key_widgets`, and pressed), `deck/choice.rs` (which Deck tab the deck shows: `DeckChoice`, the layout's top-level `"stream_deck"` object, and a
   robot's request by name or number on `/raptaboard/Deck/SelectedTab`) with `ui/deck_select.rs` (the top bar's
   `Deck:` dropdown and "Follow robot", publishing the choice and reading the robot's, `sync_deck_selection` from
   `deck_tick`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
@@ -389,7 +389,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   gauges" (XL: widgets covering several keys, a graph, a mechanism and a gyro, and
   "Setpoint +10", a step), "Deck: mini" (Mini: "→ Driver", one widget
   parked and one past even the parking area, as a model change leaves it) and "Deck: radio" (MK.2: Radio keys
-  Low/Mid/High on `/DashTest/ArmLevel`, Labels whose Radio actions name the topic, "Rejected Write Key", a press the sim overwrites, for the missed-press
+  Low/Mid/High on `/DashTest/ArmLevel`, Labels whose Radio actions name the topic, in a Group on the keys, "Rejected Write Key", a press the sim overwrites, for the missed-press
   outline, and "→ Driver" on the same key as "→ Radio", so it flips between the two); keep them when editing. Its last tab, Overview, is the
   README's and the book introduction's picture (`tabs/overview.png`, taken with the sim in teleop): the Field, a
   Group, a Graph, an X/Y Graph and FMSInfo; keep it last, so the widget pictures still come from the other tabs.

@@ -792,6 +792,9 @@ fn the_radio_wizard_makes_a_label_per_choice_with_its_radio_action() {
     let values: Vec<&str> = rows.iter().map(|(_, v)| v.as_str()).collect();
     assert_eq!(values, ["0", "1", "2"]);
     wizard_types(&mut harness, "Choice 3 value", "7");
+    // Loose keys, skipping the taken one.
+    harness.get_by_label("Put the keys in a Group").click();
+    settle(&mut harness);
     harness.get_by_label("Make keys").click();
     settle(&mut harness);
     let app = harness.state();
@@ -823,6 +826,8 @@ fn a_block_and_keys_past_the_deck_to_drag_on_later() {
     let robot = Robot::start();
     let mut harness = deck_harness(&robot, "mk2", &[]);
     open_radio_wizard(&mut harness, 3.0, 1.0);
+    harness.get_by_label("Put the keys in a Group").click();
+    settle(&mut harness);
     wizard_types(&mut harness, "Topic", "/Arm/Level");
     harness.get_by_label("+ Add choice").click();
     settle(&mut harness);
@@ -973,7 +978,11 @@ fn the_tree_starts_a_radio_group_named_from_a_names_topic() {
     );
     harness.get_by_label("Make keys").click();
     settle(&mut harness);
-    let made = &harness.state().layout.tabs[0].grid_layout.containers;
+    // In a Group named after the topic, from the first key.
+    let g = &harness.state().layout.tabs[0].grid_layout.layouts[0];
+    assert_eq!((g.title.as_str(), g.rect.x, g.rect.y), ("mode", 0.0, 0.0));
+    assert!(crate::widgets::group::on_keys(g));
+    let made = &g.children;
     let names: Vec<&str> = made.iter().map(|w| w.title.as_str()).collect();
     assert_eq!(names, ["Stowed", "Intaking", "Shooting"]);
     let a = KeyAction::of(&made[1]).unwrap();
@@ -995,7 +1004,7 @@ fn a_chooser_tables_options_make_keys_writing_its_selected() {
     assert!(count >= 2, "the chooser's options");
     harness.get_by_label("Make keys").click();
     settle(&mut harness);
-    let made = &harness.state().layout.tabs[0].grid_layout.containers;
+    let made = &harness.state().layout.tabs[0].grid_layout.layouts[0].children;
     assert_eq!(made.len(), count);
     assert_eq!(
         KeyAction::of(&made[0]).unwrap().target(&made[0]),
@@ -1110,4 +1119,80 @@ fn a_group_on_a_deck_tab_is_on_its_keys_and_its_widgets_press_them() {
         settle(&mut harness);
     }
     assert_eq!(robot.seen_enabled.get(), Some(true), "toggled once");
+}
+
+#[test]
+fn the_wizards_keys_go_in_a_group_in_one_piece() {
+    use crate::deck::radio::KEYS_IN_THE_WAY;
+    use crate::grid::Item;
+    use crate::widgets::group;
+    let robot = Robot::start();
+    // Key (2, 0) taken: a row of three from (1, 0) can't be in one piece.
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(2.0, 0.0, 1.0))]);
+    open_radio_wizard(&mut harness, 1.0, 0.0);
+    wizard_types(&mut harness, "Topic", "/Arm/Level");
+    wizard_types(&mut harness, "Choice 1 name", "Low");
+    wizard_types(&mut harness, "Choice 2 name", "Mid");
+    harness.get_by_label("+ Add choice").click();
+    settle(&mut harness);
+    wizard_types(&mut harness, "Choice 3 name", "High");
+    assert!(harness.query_by_label(KEYS_IN_THE_WAY).is_some());
+    // Started on the next row, clicked in the picture: it fits.
+    let picture = harness.get_by_label("Where the keys go").rect();
+    click_at(
+        &mut harness,
+        picture.min + egui::vec2(44.0 + 20.0, 44.0 + 20.0),
+        egui::PointerButton::Primary,
+        Modifiers::NONE,
+    );
+    settle(&mut harness);
+    assert!(harness.query_by_label(KEYS_IN_THE_WAY).is_none());
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    let app = harness.state();
+    let grid = &app.layout.tabs[0].grid_layout;
+    assert_eq!(grid.containers.len(), 1, "no loose keys");
+    let g = &grid.layouts[0];
+    assert_eq!(g.title, "Level");
+    assert_eq!(
+        (g.rect.x, g.rect.y, g.rect.width, g.rect.height),
+        (128.0, 128.0, 384.0, 128.0)
+    );
+    assert!(group::on_keys(g));
+    assert_eq!(group::cells(g), (3, 1));
+    let names: Vec<&str> = g.children.iter().map(|w| w.title.as_str()).collect();
+    assert_eq!(names, ["Low", "Mid", "High"]);
+    assert_eq!(app.selected, Some(Item::List(0)), "selected, to drag");
+}
+
+#[test]
+fn a_block_in_a_group_reaches_past_the_deck_but_not_the_parking() {
+    use crate::deck::radio::NO_ROOM_IN_ONE_PIECE;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mini", &[]);
+    // A Mini is 3 by 2, 5 by 4 with its parking area.
+    open_radio_wizard(&mut harness, 2.0, 1.0);
+    wizard_types(&mut harness, "Topic", "/Arm/Level");
+    for _ in 0..2 {
+        harness.get_by_label("+ Add choice").click();
+        settle(&mut harness);
+    }
+    for (i, name) in ["A", "B", "C", "D"].iter().enumerate() {
+        wizard_types(&mut harness, &format!("Choice {} name", i + 1), name);
+    }
+    // Four along the row from the third column: past the parking area.
+    assert!(harness.query_by_label(NO_ROOM_IN_ONE_PIECE).is_some());
+    harness.get_by_label("a block").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label(NO_ROOM_IN_ONE_PIECE).is_none());
+    assert!(
+        harness
+            .query_by_label_contains("3 won't fit on the keys")
+            .is_some()
+    );
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    let g = &harness.state().layout.tabs[0].grid_layout.layouts[0];
+    assert_eq!(crate::widgets::group::cells(g), (2, 2));
+    assert_eq!((g.rect.x, g.rect.y), (256.0, 128.0));
 }
