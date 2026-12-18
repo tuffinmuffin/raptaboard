@@ -249,7 +249,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `rows` | `group.rs` | Group | the inner grid's rows, which set its square cells' size (1–24; columns: as many as fit) | 2 |
 | `grid_lines` | `group.rs` | Group | `false`: its cells' faint lines hidden | shown |
 | `keys` | `group.rs` | Group | `true` on a Deck tab: its inner cells are the keys under it, `rows` its height in keys, no title (set by the app: `deck::model::fit_key_groups`) | unset |
-| `border_rules` | `shared/border.rs` | any widget | border rules, checked in order: `{"when": "true"/"false"/"equals"/"not_equals"/"between", "value", "min", "max", "topic" (else its own value), "color" (ARGB), "blink"}`; the first that passes colors the border | none |
+| `border_rules` | `shared/border.rs` | any widget | border rules, checked in order: `{"when": "true"/"false"/"equals"/"not_equals"/"less_than"/"at_most"/"greater_than"/"at_least"/"between", "value" (a number for the comparisons), "min", "max", "topic" (else its own value), "color" (ARGB), "blink"}`; the first that passes colors the border | none |
 | `border_default` | `shared/border.rs` | any widget | the border's color when no rule passes (ARGB) | no border |
 | `deck_tint` | `deck/tint.rs` | any widget on a Deck tab | `false`: its Radio key leaves out its group's tint (the tint itself is the Deck tab's `"deck": {"radio_tints": {topic: ARGB}}`) | tinted |
 | `shared` | `group.rs` | Group, List Layout | settings for the widgets inside: any of `period`, `font_size`, the value text's style keys and the title's (`group::SHARED_KEYS`; a List Layout's title keys style its labels) | none |

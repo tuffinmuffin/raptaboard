@@ -7,8 +7,9 @@
 //! it's there.
 //!
 //! Saved in the widget's settings: `border_rules`, a list of
-//! `{"when": "true" | "false" | "equals" | "not_equals" | "between",
-//! "value": "…", "min": a, "max": b, "topic": "/…", "color": ARGB,
+//! `{"when": "true" | "false" | "equals" | "not_equals" | "less_than" |
+//! "at_most" | "greater_than" | "at_least" | "between", "value": "…" (a
+//! number for the comparisons), "min": a, "max": b, "topic": "/…", "color": ARGB,
 //! "blink": true}` (`topic` left out for the widget's own value), and
 //! `border_default`, an ARGB color. On every tab, and on the deck's keys,
 //! where it goes inside a Radio key's lit frame.
@@ -21,6 +22,7 @@ use eframe::egui::{self, Color32, Rect};
 use nt4::Value;
 use serde_json::{Map, Value as Json, json};
 
+use super::format::number_of;
 use super::props;
 use crate::deck::action::{parse_value, same};
 
@@ -51,6 +53,14 @@ pub enum Test {
     Equals(String),
     /// The value isn't this.
     NotEquals(String),
+    /// A number less than this.
+    LessThan(f64),
+    /// A number no more than this.
+    AtMost(f64),
+    /// A number more than this.
+    GreaterThan(f64),
+    /// A number no less than this.
+    AtLeast(f64),
     /// A number from `min` up to, not including, `max`.
     Between(f64, f64),
 }
@@ -63,7 +73,21 @@ impl Test {
             Test::False => "false",
             Test::Equals(_) => "equals",
             Test::NotEquals(_) => "not_equals",
+            Test::LessThan(_) => "less_than",
+            Test::AtMost(_) => "at_most",
+            Test::GreaterThan(_) => "greater_than",
+            Test::AtLeast(_) => "at_least",
             Test::Between(..) => "between",
+        }
+    }
+
+    /// The number a comparison compares with.
+    fn limit_mut(&mut self) -> Option<&mut f64> {
+        match self {
+            Test::LessThan(x) | Test::AtMost(x) | Test::GreaterThan(x) | Test::AtLeast(x) => {
+                Some(x)
+            }
+            _ => None,
         }
     }
 
@@ -78,6 +102,10 @@ impl Test {
     /// assert!(Test::Between(0.0, 1.0).passes(Some(&Value::Double(0.5))));
     /// assert!(!Test::Between(0.0, 1.0).passes(Some(&Value::Double(1.0))));
     /// assert!(!Test::NotEquals("2".into()).passes(None));
+    /// assert!(Test::LessThan(1.5).passes(Some(&Value::Int(1))));
+    /// assert!(!Test::LessThan(1.5).passes(Some(&Value::Double(1.5))));
+    /// assert!(Test::AtLeast(1.5).passes(Some(&Value::Float(1.5))));
+    /// assert!(!Test::GreaterThan(0.0).passes(Some(&Value::String("1".into()))));
     /// ```
     pub fn passes(&self, value: Option<&Value>) -> bool {
         let Some(v) = value else { return false };
@@ -86,9 +114,11 @@ impl Test {
             Test::False => *v == Value::Boolean(false),
             Test::Equals(text) => same(&parse_value(text), v),
             Test::NotEquals(text) => !same(&parse_value(text), v),
-            Test::Between(min, max) => {
-                super::format::number_of(v).is_some_and(|n| *min <= n && n < *max)
-            }
+            Test::LessThan(x) => number_of(v).is_some_and(|n| n < *x),
+            Test::AtMost(x) => number_of(v).is_some_and(|n| n <= *x),
+            Test::GreaterThan(x) => number_of(v).is_some_and(|n| n > *x),
+            Test::AtLeast(x) => number_of(v).is_some_and(|n| n >= *x),
+            Test::Between(min, max) => number_of(v).is_some_and(|n| *min <= n && n < *max),
         }
     }
 }
@@ -122,6 +152,10 @@ impl Rule {
             "false" => Test::False,
             "equals" => Test::Equals(value().unwrap_or_default()),
             "not_equals" => Test::NotEquals(value().unwrap_or_default()),
+            "less_than" => Test::LessThan(number("value").unwrap_or(0.0)),
+            "at_most" => Test::AtMost(number("value").unwrap_or(0.0)),
+            "greater_than" => Test::GreaterThan(number("value").unwrap_or(0.0)),
+            "at_least" => Test::AtLeast(number("value").unwrap_or(0.0)),
             "between" => Test::Between(number("min").unwrap_or(0.0), number("max").unwrap_or(1.0)),
             _ => return None,
         };
@@ -144,6 +178,9 @@ impl Rule {
         match &self.test {
             Test::Equals(v) | Test::NotEquals(v) => {
                 o.insert("value".into(), v.clone().into());
+            }
+            Test::LessThan(x) | Test::AtMost(x) | Test::GreaterThan(x) | Test::AtLeast(x) => {
+                o.insert("value".into(), json!(x));
             }
             Test::Between(min, max) => {
                 o.insert("min".into(), json!(min));
@@ -282,11 +319,15 @@ pub fn draw(
 }
 
 /// The tests offered, by name, in the order shown.
-const TESTS: [(&str, &str); 5] = [
+const TESTS: [(&str, &str); 9] = [
     ("true", "is true"),
     ("false", "is false"),
     ("equals", "equals"),
-    ("not_equals", "isn't"),
+    ("not_equals", "doesn't equal"),
+    ("less_than", "is less than"),
+    ("at_most", "is at most"),
+    ("greater_than", "is more than"),
+    ("at_least", "is at least"),
     ("between", "is from"),
 ];
 
@@ -416,7 +457,7 @@ fn rule_row(
         let label = |name: &str| TESTS.iter().find(|t| t.0 == name).map_or("", |t| t.1);
         let test = egui::ComboBox::from_id_salt(("border_rule_test", n))
             .selected_text(label(picked))
-            .width(70.0)
+            .width(100.0)
             .show_ui(ui, |ui| {
                 for (name, text) in TESTS {
                     ui.selectable_value(&mut picked, name, text);
@@ -425,16 +466,25 @@ fn rule_row(
             .response;
         props::name_control(&test, Role::ComboBox, &format!("Rule {n} test"));
         if picked != rule.test.name() {
-            let kept = match &rule.test {
+            // A value typed or a number set is kept when the test changes.
+            let kept = match &mut rule.test {
                 Test::Equals(v) | Test::NotEquals(v) => v.clone(),
-                _ => String::new(),
+                Test::Between(min, _) => min.to_string(),
+                other => other
+                    .limit_mut()
+                    .map_or_else(String::new, |x| x.to_string()),
             };
+            let number = kept.trim().parse::<f64>().unwrap_or(0.0);
             rule.test = match picked {
                 "true" => Test::True,
                 "false" => Test::False,
                 "equals" => Test::Equals(kept),
                 "not_equals" => Test::NotEquals(kept),
-                _ => Test::Between(0.0, 1.0),
+                "less_than" => Test::LessThan(number),
+                "at_most" => Test::AtMost(number),
+                "greater_than" => Test::GreaterThan(number),
+                "at_least" => Test::AtLeast(number),
+                _ => Test::Between(number, number + 1.0),
             };
         }
         match &mut rule.test {
@@ -454,6 +504,12 @@ fn rule_row(
                 props::name_control(&to, Role::SpinButton, &format!("Rule {n} up to"));
             }
             Test::True | Test::False => {}
+            other => {
+                if let Some(x) = other.limit_mut() {
+                    let set = ui.add(egui::DragValue::new(x).speed(0.1));
+                    props::name_control(&set, Role::SpinButton, &format!("Rule {n} value"));
+                }
+            }
         }
     });
     let color = egui::color_picker::color_edit_button_srgba(
@@ -512,10 +568,38 @@ mod tests {
                 color: red,
                 blink: false,
             },
+            Rule {
+                topic: None,
+                test: Test::LessThan(0.25),
+                color: red,
+                blink: false,
+            },
+            Rule {
+                topic: None,
+                test: Test::AtMost(-3.0),
+                color: red,
+                blink: false,
+            },
+            Rule {
+                topic: None,
+                test: Test::GreaterThan(98.5),
+                color: red,
+                blink: false,
+            },
+            Rule {
+                topic: None,
+                test: Test::AtLeast(12.0),
+                color: red,
+                blink: false,
+            },
         ];
         let mut p = Map::new();
         set_rules(&mut p, &all);
         assert_eq!(rules(&p), all);
+        assert_eq!(
+            p[BORDER_RULES][5],
+            json!({"when": "less_than", "value": 0.25, "color": props::color_json(red)})
+        );
         assert!(has_border(&p));
         // The empty topic, being typed, isn't subscribed.
         assert_eq!(topics(&p), ["/A"]);
@@ -543,5 +627,29 @@ mod tests {
         assert!(!Test::True.passes(Some(&Value::Double(1.0))));
         assert!(!Test::Between(0.0, 1.0).passes(Some(&Value::String("x".into()))));
         assert!(blink_on(0.1) && !blink_on(0.3) && blink_on(0.6));
+    }
+
+    #[test]
+    fn comparisons_pass_numbers_of_any_type_on_the_right_side_and_nothing_else() {
+        let at = |t: &Test, v: Value| t.passes(Some(&v));
+        // A PID's error under a tolerance, read as a float, double or int.
+        let close = Test::LessThan(0.5);
+        assert!(at(&close, Value::Float(0.25)));
+        assert!(at(&close, Value::Double(-3.0)));
+        assert!(at(&close, Value::Int(0)));
+        assert!(!at(&close, Value::Double(0.5)));
+        assert!(at(&Test::AtMost(0.5), Value::Double(0.5)));
+        assert!(!at(&Test::AtMost(0.5), Value::Double(0.51)));
+        let hot = Test::GreaterThan(80.0);
+        assert!(at(&hot, Value::Int(81)));
+        assert!(!at(&hot, Value::Int(80)));
+        assert!(at(&Test::AtLeast(80.0), Value::Int(80)));
+        assert!(!at(&Test::AtLeast(80.0), Value::Float(79.9)));
+        // Not a number: never passes.
+        for t in [&close, &hot] {
+            assert!(!at(t, Value::Boolean(true)));
+            assert!(!at(t, Value::String("1".into())));
+            assert!(!t.passes(None));
+        }
     }
 }

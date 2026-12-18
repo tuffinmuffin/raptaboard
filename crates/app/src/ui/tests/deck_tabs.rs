@@ -1463,6 +1463,14 @@ fn a_widgets_border_rules_are_set_in_its_settings_and_their_topics_subscribed() 
     harness.get_by_label("equals").click();
     settle(&mut harness);
     assert!(harness.query_by_label("Rule 2 value").is_some());
+    // Or a comparison, for a float or int: more than a number.
+    harness.get_by_label("Rule 2 test").click();
+    settle(&mut harness);
+    harness.get_by_label("is more than").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Rule 2 value").is_some());
+    let p = &harness.state().layout.tabs[0].grid_layout.containers[0].properties;
+    assert_eq!(border::rules(p)[1].test, Test::GreaterThan(0.0));
     harness.get_by_label("Remove rule 2").click();
     settle(&mut harness);
     harness.get_by_label("Otherwise a border of").click();
