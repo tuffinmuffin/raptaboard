@@ -56,24 +56,27 @@ pub fn taken(grid: &GridLayout, (column, row): (u8, u8), cell: f64) -> bool {
 }
 
 /// The keys for `count` choices on a Deck tab of `model` holding `grid`,
-/// starting at key (`column`, `row`) and going `direction`, past keys that
-/// are taken (by any part of a widget or list). Keys that don't fit on the
-/// deck go in the parking area past it, free spots in reading order, to be
-/// dragged on later: [`off_deck`] counts them. `None` only if even the
-/// parking area is full. Keys are `cell` grid pixels square.
+/// from key (`column`, `row`) going `direction`, past keys that are taken
+/// (by any part of a widget or list). What doesn't fit on the deck carries
+/// on the same way into the parking area past its edge, to be dragged on
+/// later ([`off_deck`] counts them): rows below the deck for
+/// [`Direction::Across`] and a block, columns to its right for
+/// [`Direction::Down`]. `None` if even that runs out. The start can be in
+/// the parking area too. Keys are `cell` grid pixels square.
 ///
 /// ```
 /// use raptaboard::deck::model::DeckModel;
 /// use raptaboard::deck::radio::{Direction, free_keys, off_deck};
-/// let mk2 = DeckModel::of("mk2"); // 5 x 3 keys
+/// let mk2 = DeckModel::of("mk2"); // 5 x 3 keys, 7 x 5 with its parking area
 /// let empty = raptaboard_layout::GridLayout::default();
 /// let keys = free_keys(&empty, mk2, (3, 0), Direction::Across, 3, 128.0).unwrap();
 /// assert_eq!(keys, [(3, 0), (4, 0), (0, 1)]);
 /// // A block two keys wide, row by row.
 /// let block = free_keys(&empty, mk2, (3, 1), Direction::Block(2), 4, 128.0).unwrap();
 /// assert_eq!(block, [(3, 1), (4, 1), (3, 2), (4, 2)]);
-/// // Six from the last key: five go past the deck, to drag on later.
+/// // Six from the last key: five go on the row below the deck.
 /// let past = free_keys(&empty, mk2, (4, 2), Direction::Across, 6, 128.0).unwrap();
+/// assert_eq!(past[1..], [(0, 3), (1, 3), (2, 3), (3, 3), (4, 3)]);
 /// assert_eq!(off_deck(&past, mk2), 5);
 /// ```
 pub fn free_keys(
@@ -85,33 +88,33 @@ pub fn free_keys(
     cell: f64,
 ) -> Option<Vec<(u8, u8)>> {
     let free = |&k: &(u8, u8)| !taken(grid, k, cell);
-    let (columns, rows) = (model.columns, model.rows);
-    let on_deck: Vec<(u8, u8)> = match direction {
-        Direction::Across => (0..rows)
-            .flat_map(|r| (0..columns).map(move |c| (c, r)))
-            .skip_while(|&k| k != (column, row))
-            .collect(),
-        Direction::Down => (0..columns)
-            .flat_map(|c| (0..rows).map(move |r| (c, r)))
-            .skip_while(|&k| k != (column, row))
-            .collect(),
+    let park = model.parking();
+    // The deck's columns (or rows), or the parking area's past them if the
+    // start is there.
+    let span = |at: u8, deck: u8, all: u8| if at < deck { 0..deck } else { deck..all };
+    let order: Vec<(u8, u8)> = match direction {
+        Direction::Across => {
+            let cols = span(column, model.columns, park.columns);
+            (row..park.rows)
+                .flat_map(|r| cols.clone().map(move |c| (c, r)))
+                .skip_while(|&k| k != (column, row))
+                .collect()
+        }
+        Direction::Down => {
+            let rows = span(row, model.rows, park.rows);
+            (column..park.columns)
+                .flat_map(|c| rows.clone().map(move |r| (c, r)))
+                .skip_while(|&k| k != (column, row))
+                .collect()
+        }
         Direction::Block(wide) => {
-            let end = column.saturating_add(wide.max(1)).min(columns);
-            (row..rows)
+            let end = column.saturating_add(wide.max(1)).min(park.columns);
+            (row..park.rows)
                 .flat_map(|r| (column..end).map(move |c| (c, r)))
                 .collect()
         }
     };
-    let park = model.parking();
-    let parking = (0..park.rows)
-        .flat_map(|r| (0..park.columns).map(move |c| (c, r)))
-        .filter(|&(c, r)| c >= columns || r >= rows);
-    let keys: Vec<(u8, u8)> = on_deck
-        .into_iter()
-        .chain(parking)
-        .filter(free)
-        .take(count)
-        .collect();
+    let keys: Vec<(u8, u8)> = order.into_iter().filter(free).take(count).collect();
     (keys.len() == count).then_some(keys)
 }
 
@@ -230,15 +233,20 @@ mod tests {
         // A block 2 wide from (0,0): (1,0) and (0,1) taken.
         let block = free_keys(&grid, mk2, (0, 0), Direction::Block(2), 3, 128.0).unwrap();
         assert_eq!(block, [(0, 0), (1, 1), (0, 2)]);
-        // Past the deck's last key, into the parking area (7 x 5) in reading
-        // order: the two columns right of row 0 first.
+        // Past the deck's last key: on along the row below it.
         let past = free_keys(&grid, mk2, (4, 2), Direction::Across, 3, 128.0).unwrap();
-        assert_eq!(past, [(4, 2), (5, 0), (6, 0)]);
+        assert_eq!(past, [(4, 2), (0, 3), (1, 3)]);
         assert_eq!(off_deck(&past, mk2), 2);
-        // The parking area holds 35 - 15 = 20 keys; with (4,2) 21 fit.
-        assert!(free_keys(&grid, mk2, (4, 2), Direction::Across, 21, 128.0).is_some());
+        // Down past the deck: the column to its right.
+        let right = free_keys(&grid, mk2, (4, 1), Direction::Down, 3, 128.0).unwrap();
+        assert_eq!(right, [(4, 1), (4, 2), (5, 0)]);
+        // A start in the parking area keeps to it.
+        let parked = free_keys(&grid, mk2, (5, 0), Direction::Across, 3, 128.0).unwrap();
+        assert_eq!(parked, [(5, 0), (6, 0), (5, 1)]);
+        // From (4,2) along the rows: 1 + two rows of 5 below = 11.
+        assert!(free_keys(&grid, mk2, (4, 2), Direction::Across, 11, 128.0).is_some());
         assert_eq!(
-            free_keys(&grid, mk2, (4, 2), Direction::Across, 22, 128.0),
+            free_keys(&grid, mk2, (4, 2), Direction::Across, 12, 128.0),
             None
         );
     }

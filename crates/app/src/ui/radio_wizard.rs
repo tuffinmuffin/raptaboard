@@ -167,7 +167,9 @@ impl DashboardApp {
                     wizard.cell,
                 );
                 ui.add_space(6.0);
-                preview(ui, grid, model, wizard, &group, keys.as_deref());
+                if let Some(start) = preview(ui, grid, model, wizard, &group, keys.as_deref()) {
+                    wizard.start = start;
+                }
                 let problem = group.problem().or(match keys {
                     None => Some("Not enough free keys, even past the deck's"),
                     Some(_) => None,
@@ -213,6 +215,7 @@ impl DashboardApp {
 /// A small picture of the deck and its parking area: keys taken in grey,
 /// free keys dark (parking spots only outlined), the keys the group will
 /// get in green with their names, and the key it starts from outlined white.
+/// Clicking or dragging in it moves the start: returns the key pressed.
 fn preview(
     ui: &mut egui::Ui,
     grid: &raptaboard_layout::GridLayout,
@@ -220,7 +223,7 @@ fn preview(
     wizard: &RadioWizard,
     group: &RadioGroup,
     keys: Option<&[(u8, u8)]>,
-) {
+) -> Option<(u8, u8)> {
     const KEY: f32 = 40.0;
     const GAP: f32 = 4.0;
     let park = model.parking();
@@ -228,7 +231,23 @@ fn preview(
         f32::from(park.columns) * (KEY + GAP),
         f32::from(park.rows) * (KEY + GAP),
     );
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    crate::widgets::shared::props::name_control(
+        &response,
+        egui::accesskit::Role::Image,
+        "Where the keys go",
+    );
+    let response = response
+        .on_hover_text("Click or drag to move where the keys start")
+        .on_hover_cursor(egui::CursorIcon::Grab);
+    let pressed = (response.is_pointer_button_down_on() || response.clicked())
+        .then(|| response.interact_pointer_pos())
+        .flatten()
+        .map(|p| {
+            let at = (p - rect.min) / (KEY + GAP);
+            let clamp = |v: f32, n: u8| (v.max(0.0) as u8).min(n - 1);
+            (clamp(at.x, park.columns), clamp(at.y, park.rows))
+        });
     let painter = ui.painter_at(rect);
     for r in 0..park.rows {
         for c in 0..park.columns {
@@ -277,4 +296,5 @@ fn preview(
             }
         }
     }
+    pressed
 }

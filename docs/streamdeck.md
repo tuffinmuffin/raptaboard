@@ -538,15 +538,17 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     2026-12-17: typed `name = value` lines weren't clear for students). A new row's value is filled
     in, its name on a string topic or one more than the row above, and kept in step until typed
     over.
-  - A picture of the deck and its parking area shows where the keys land. Keys that don't fit on
-    the deck go into the parking area past it, to drag on later (asked for 2026-12-17), and the
-    window says how many; only a full parking area stops it. What's missing is said in place of
-    "Make keys". Each key is a Label (B2) with its Radio action naming the topic. One undo step
-    takes the group away.
+  - A picture of the deck and its parking area shows where the keys land; clicking or dragging in
+    it moves where they start, on the deck or in the parking area (asked for 2026-12-17). Keys that
+    don't fit on the deck carry on the same way past its edge, to drag on later: rows below it
+    along the row or for a block (which keeps its width), columns to its right down the column.
+    The window says how many are off the deck; only running out of parking stops it. What's
+    missing is said in place of "Make keys". Each key is a Label (B2) with its Radio action naming
+    the topic. One undo step takes the group away.
   - Tests: `deck::radio` (free keys across, down, in a block and past the deck; the widgets made;
     the problems), `choice_table` (values filled in and kept in step, blank rows) and
-    `ui/tests/deck_tabs.rs` (made from the menu around a taken key; a block with one parked; a row
-    removed; a repeated value and Cancel; no item off the keys).
+    `ui/tests/deck_tabs.rs` (made from the menu around a taken key; a block with one below the deck;
+    a row removed; the start moved by clicking the picture; a repeated value and Cancel; no item off the keys).
   - Not yet: from the tree's menu, choices from an enum's names or a chooser's options, editing a
     group again, and the Enum widgets' names in the same table (instead of one a line).
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,

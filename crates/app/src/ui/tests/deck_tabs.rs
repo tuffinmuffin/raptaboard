@@ -868,13 +868,13 @@ fn a_block_and_keys_past_the_deck_to_drag_on_later() {
         ("B", 4.0, 1.0),
         ("C", 3.0, 2.0),
         ("D", 4.0, 2.0),
-        ("E", 5.0, 0.0),
+        ("E", 3.0, 3.0),
     ];
     let want: Vec<(String, f64, f64)> = want
         .iter()
         .map(|(n, x, y)| ((*n).to_owned(), *x, *y))
         .collect();
-    assert_eq!(made, want, "E parked right of the deck");
+    assert_eq!(made, want, "E below the block, past the deck");
 }
 
 #[test]
@@ -917,4 +917,25 @@ fn only_a_deck_tabs_keys_offer_a_radio_group() {
     );
     assert!(harness.query_by_label("New Label").is_some());
     assert!(harness.query_by_label("New radio group…").is_none());
+}
+
+#[test]
+fn clicking_the_wizards_picture_moves_where_the_keys_start() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    open_radio_wizard(&mut harness, 3.0, 1.0);
+    let picture = harness.get_by_label("Where the keys go").rect();
+    // Its keys are 40 px with 4 px gaps: the middle of (1, 2), then of (5, 3)
+    // in the parking area.
+    for (c, r) in [(1u8, 2u8), (5, 3)] {
+        let p = picture.min + egui::vec2(f32::from(c) * 44.0 + 20.0, f32::from(r) * 44.0 + 20.0);
+        click_at(
+            &mut harness,
+            p,
+            egui::PointerButton::Primary,
+            Modifiers::NONE,
+        );
+        settle(&mut harness);
+        assert_eq!(harness.state().radio_wizard.as_ref().unwrap().start, (c, r));
+    }
 }

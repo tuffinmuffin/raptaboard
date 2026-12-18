@@ -1,5 +1,5 @@
 //! A table of choices, a name and a value on each row, with "+ Add choice"
-//! and a ✕ per row: easier than typing `name = value` lines. A new row's
+//! and a 🗑 per row: easier than typing `name = value` lines. A new row's
 //! value is filled in for it, the name itself (for text) or the next number,
 //! and stays in step with the row above until it's typed over. The Radio
 //! wizard's choices (`ui/radio_wizard.rs`); meant for the Enum widgets'
@@ -96,7 +96,7 @@ pub fn values(rows: &[Choice], text_values: bool) -> Vec<(String, Value)> {
         .collect()
 }
 
-/// The table: a row per choice, its name and value boxes and a ✕, then
+/// The table: a row per choice, its name and value boxes and a 🗑, then
 /// "+ Add choice" (Enter in the last name adds one too). Values not typed
 /// are filled in ([`fill_values`]). Controls are named "Choice 1 name",
 /// "Choice 1 value", "Remove choice 1" and so on for screen readers.
@@ -115,10 +115,15 @@ pub fn table(ui: &mut egui::Ui, id: &str, rows: &mut Vec<Choice>, text_values: b
             let last = rows.len().saturating_sub(1);
             for (i, row) in rows.iter_mut().enumerate() {
                 let n = i + 1;
-                let name = ui.add(
-                    egui::TextEdit::singleline(&mut row.name)
-                        .hint_text(if i == 0 { "Low" } else { "" })
-                        .desired_width(130.0),
+                // Sized, not desired_width: a grid cell is only as wide as
+                // its column was last frame.
+                let name = ui.add_sized(
+                    [150.0, 22.0],
+                    egui::TextEdit::singleline(&mut row.name).hint_text(if i == 0 {
+                        "Low"
+                    } else {
+                        ""
+                    }),
                 );
                 props::name_control(
                     &name,
@@ -143,7 +148,7 @@ pub fn table(ui: &mut egui::Ui, id: &str, rows: &mut Vec<Choice>, text_values: b
                 if value.changed() {
                     row.value_set = !row.value.trim().is_empty();
                 }
-                let x = ui.small_button("✕").on_hover_text("Remove this choice");
+                let x = ui.small_button("🗑").on_hover_text("Remove this choice");
                 props::name_control(
                     &x,
                     egui::accesskit::Role::Button,
