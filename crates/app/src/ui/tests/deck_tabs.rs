@@ -245,7 +245,26 @@ fn a_deck_tab_widgets_settings_set_its_key_press() {
     harness.get_by_label(&format!("{first}  ({ty})")).click();
     settle(&mut harness);
     let action = KeyAction::of(&harness.state().layout.tabs[0].grid_layout.containers[0]).unwrap();
-    assert_eq!(action.topic, Some(first));
+    assert_eq!(action.topic, Some(first.clone()));
+    // A long list is filtered by typing, as the tree is: the last topic,
+    // past the list's scrolling, typed in capitals and picked with Enter.
+    let (last, _) = topics.last().cloned().unwrap();
+    let part = last.to_uppercase();
+    harness.get_by_label("Pick a topic").click();
+    settle(&mut harness);
+    harness.get_by_label("Filter topics").type_text(&part);
+    settle(&mut harness);
+    assert!(
+        harness
+            .query_by_label(&format!("{first}  ({ty})"))
+            .is_none()
+    );
+    assert!(harness.query_by_label_contains(&last).is_some(), "{last}");
+    harness.key_press(egui::Key::Enter);
+    settle(&mut harness);
+    let action = KeyAction::of(&harness.state().layout.tabs[0].grid_layout.containers[0]).unwrap();
+    assert_eq!(action.topic, Some(last));
+    assert!(harness.query_by_label("Filter topics").is_none(), "closed");
     // A step shows its three numbers.
     harness.get_by_label("Key press").click();
     settle(&mut harness);

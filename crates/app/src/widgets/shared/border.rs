@@ -393,21 +393,11 @@ fn rule_row(
                     .desired_width(150.0),
             );
             props::name_control(&typed, Role::TextInput, &format!("Rule {n} topic"));
-            ui.menu_button("…", |ui| {
-                ui.set_max_height(300.0);
-                let mut sorted: Vec<&(String, String)> = topics.iter().collect();
-                sorted.sort();
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for (name, ty) in sorted {
-                        if ui.button(format!("{name}  ({ty})")).clicked() {
-                            *topic = name.clone();
-                            ui.close();
-                        }
-                    }
-                });
-            })
-            .response
-            .on_hover_text("Pick one of the server's topics");
+            if let Some(name) =
+                props::topic_menu(ui, "…", "Pick one of the server's topics", topics, topic)
+            {
+                *topic = name;
+            }
         }
     });
     // Its test and values.
