@@ -325,6 +325,7 @@ impl DashboardApp {
         // aren't shown as fixes or unsaved changes; the next save writes them.
         let mut layout = layout;
         crate::widgets::upgrade(&mut layout);
+        crate::deck::model::fit_layout_groups(&mut layout);
         self.file.saved = layout.clone();
         self.file.fixes = layout.sanitize();
         self.layout = layout;

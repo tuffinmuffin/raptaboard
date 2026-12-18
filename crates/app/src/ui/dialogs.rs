@@ -103,7 +103,9 @@ pub(super) enum WidgetIn<'a> {
     },
     /// In a List Layout or Group; with the layout's shared settings, if it
     /// has any: a checkbox to use them, a note, and the rows they grey out.
-    Layout(Option<&'a Shared>),
+    /// In a group on a Deck tab's keys, the layout's Deck tabs' names: its
+    /// key can have a press action too.
+    Layout(Option<&'a Shared>, Option<&'a [String]>),
 }
 
 /// A List Layout's or Group's shared settings, as a widget inside's dialog
@@ -138,11 +140,11 @@ pub(super) fn widget_window(
         // them.
         let using = props::flag(&widget.properties, group::USE_SHARED, true);
         let controlled = match &within {
-            WidgetIn::Layout(Some(shared)) if using => shared.keys.as_slice(),
+            WidgetIn::Layout(Some(shared), _) if using => shared.keys.as_slice(),
             _ => &[],
         };
         props::set_controlled(ui.ctx(), controlled);
-        if let WidgetIn::Layout(Some(shared)) = &within {
+        if let WidgetIn::Layout(Some(shared), _) = &within {
             let note = &shared.note;
             let mut using = props::flag(&widget.properties, group::USE_SHARED, true);
             if ui
@@ -160,8 +162,14 @@ pub(super) fn widget_window(
         }
         widget_settings::show(ui, widget, nt_type, field, topics);
         props::set_controlled(ui.ctx(), &[]);
-        if let WidgetIn::Grid { deck_tabs } = within {
-            pin_checkbox(ui, &mut widget.properties);
+        let deck_tabs = match within {
+            WidgetIn::Grid { deck_tabs } => {
+                pin_checkbox(ui, &mut widget.properties);
+                deck_tabs
+            }
+            WidgetIn::Layout(_, deck_tabs) => deck_tabs,
+        };
+        {
             if let Some(deck_tabs) = deck_tabs {
                 ui.add_space(4.0);
                 ui.separator();
@@ -410,6 +418,12 @@ impl DashboardApp {
             let (nt_type, field) = self.value_facts(widget);
             let topics = self.topic_list();
             let heading = format!("{}: {}", list.title, widget.title);
+            let key_tabs: Option<Vec<String>> = (deck && group::on_keys(list)).then(|| {
+                crate::deck::choice::deck_tabs(&self.layout)
+                    .into_iter()
+                    .map(|i| self.layout.tabs[i].name.clone())
+                    .collect()
+            });
             let shared = group::shared_note(list, widget).map(|got| Shared {
                 note: format!(
                     "Set by the {}: {got}.",
@@ -437,7 +451,7 @@ impl DashboardApp {
                 nt_type.as_deref(),
                 field.as_ref(),
                 &topics,
-                WidgetIn::Layout(shared.as_ref()),
+                WidgetIn::Layout(shared.as_ref(), key_tabs.as_deref()),
                 Preview {
                     on: if deck {
                         &mut self.preview_locked_deck

@@ -29,6 +29,12 @@ pub const TYPE_NAME: &str = raptaboard_layout::GROUP_TYPE;
 pub const ROWS: &str = "rows";
 /// Rows unless set.
 pub const DEFAULT_ROWS: u32 = 2;
+/// Whether the group is on a Deck tab's keys (raptaboard's; set for every
+/// group on a Deck tab, [`crate::deck::model::fit_key_groups`]): its inner
+/// cells are then the keys under it, one each, with no title or border, so
+/// each widget inside sits on its own keys and is drawn and pressed there
+/// as a widget on the tab is ([`ROWS`] kept at its height in keys).
+pub const KEYS: &str = "keys";
 /// Whether its inner grid's lines show (raptaboard's; on unless set).
 pub const GRID_LINES: &str = "grid_lines";
 /// Settings for the widgets inside (raptaboard's): an object of widget
@@ -84,6 +90,20 @@ pub fn is_group(layout: &LayoutContainer) -> bool {
     layout.layout_type == TYPE_NAME
 }
 
+/// Whether `layout` is a group on a Deck tab's keys ([`KEYS`]).
+///
+/// ```
+/// use raptaboard::widgets::group::{new_group, on_keys};
+/// use raptaboard_layout::Rect;
+/// let mut g = new_group(Rect { x: 0.0, y: 0.0, width: 256.0, height: 128.0 });
+/// assert!(!on_keys(&g));
+/// g.properties.insert("keys".into(), true.into());
+/// assert!(on_keys(&g));
+/// ```
+pub fn on_keys(layout: &LayoutContainer) -> bool {
+    is_group(layout) && props::flag(&layout.properties, KEYS, false)
+}
+
 /// The inner grid's columns and rows. Rows are as set (2 unless set);
 /// columns are as many square cells as fit across the group's body. Both
 /// are at least enough to hold every widget inside (so a group made too
@@ -109,7 +129,7 @@ pub fn cells(group: &LayoutContainer) -> (u32, u32) {
     let r = group.rect;
     let card = Rect::from_min_size(Pos2::ZERO, egui::vec2(r.width as f32, r.height as f32))
         .shrink(CARD_GAP);
-    let body = body_rect(card);
+    let body = grid_rect(card, group);
     let cell = f64::from(body.height()) / rows;
     let fit = (f64::from(body.width()) / cell.max(1.0)).floor().max(1.0);
     // At least enough for the widgets already inside.
@@ -293,7 +313,7 @@ impl Mapping {
     /// `card`: in the body below the title, as large as fits with square
     /// cells ([`cells`] makes it fill the body), at the body's top left.
     pub fn of(card: Rect, group: &LayoutContainer) -> Mapping {
-        let body = body_rect(card);
+        let body = grid_rect(card, group);
         let (w, h) = inner_area(group);
         let scale = (body.width() / w as f32)
             .min(body.height() / h as f32)
@@ -338,6 +358,62 @@ impl Mapping {
 pub fn body_rect(card: Rect) -> Rect {
     card.with_min_y(card.min.y + card::TITLE_HEIGHT)
         .shrink(card::BODY_MARGIN)
+}
+
+/// Where `group`'s inner grid goes for its card at `card`: the body below
+/// its title, or, on a Deck tab's keys ([`on_keys`]), the whole of its
+/// cells on the tab (the card and the gap around it), so each inner cell
+/// is a key.
+pub fn grid_rect(card: Rect, group: &LayoutContainer) -> Rect {
+    if on_keys(group) {
+        card.expand(CARD_GAP)
+    } else {
+        body_rect(card)
+    }
+}
+
+/// Where `child` (a rectangle inside `group`, in saved inner pixels) is on
+/// the tab, in the tab's pixels: for a group on a Deck tab's keys, the
+/// keys it's on.
+///
+/// ```
+/// use raptaboard::widgets::group::{child_on_tab, new_group, INNER_CELL};
+/// use raptaboard_layout::Rect;
+/// // Three keys by one, at the tab's second column (128-pixel cells).
+/// let mut g = new_group(Rect { x: 128.0, y: 0.0, width: 384.0, height: 128.0 });
+/// g.properties.insert("keys".into(), true.into());
+/// g.properties.insert("rows".into(), 1.into());
+/// let third = Rect { x: 2.0 * INNER_CELL, y: 0.0, width: INNER_CELL, height: INNER_CELL };
+/// let r = child_on_tab(&g, third);
+/// assert_eq!((r.x, r.y, r.width, r.height), (384.0, 0.0, 128.0, 128.0));
+/// ```
+pub fn child_on_tab(group: &LayoutContainer, child: LayoutRect) -> LayoutRect {
+    let r = group.rect;
+    let card = Rect::from_min_size(Pos2::ZERO, egui::vec2(r.width as f32, r.height as f32))
+        .shrink(CARD_GAP);
+    let m = Mapping::of(card, group);
+    let on = m.to_screen(&child);
+    LayoutRect {
+        x: r.x + f64::from(on.min.x),
+        y: r.y + f64::from(on.min.y),
+        width: f64::from(on.width()),
+        height: f64::from(on.height()),
+    }
+}
+
+/// A group on a Deck tab's keys as it's drawn on the screen (on the deck it
+/// isn't drawn at all, only its widgets): its keys joined by a tint in the
+/// gaps between them and an outline around them, so it's clear which keys
+/// belong together. No title: the keys are the deck's, and a title would
+/// take a key.
+fn draw_key_group(painter: &egui::Painter, visuals: &egui::Visuals, card: Rect) {
+    painter.rect(
+        card.expand(CARD_GAP / 2.0),
+        card::CORNER_RADIUS,
+        visuals.selection.bg_fill.gamma_multiply(0.45),
+        egui::Stroke::new(2.0, visuals.selection.stroke.color.gamma_multiply(0.8)),
+        egui::StrokeKind::Middle,
+    );
 }
 
 /// The cells a widget `size` (saved pixels) dropped with the pointer at
@@ -461,10 +537,14 @@ pub fn draw(
     group: &LayoutContainer,
     value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
 ) {
-    card::draw_card(painter, visuals, rect, &group.title, &group.properties);
     let m = Mapping::of(rect, group);
-    draw_grid_lines(painter, visuals, &m, group);
-    let clip = body_rect(rect).intersect(painter.clip_rect());
+    if on_keys(group) {
+        draw_key_group(painter, visuals, rect);
+    } else {
+        card::draw_card(painter, visuals, rect, &group.title, &group.properties);
+        draw_grid_lines(painter, visuals, &m, group);
+    }
+    let clip = grid_rect(rect, group).intersect(painter.clip_rect());
     let inner = painter.with_clip_rect(clip);
     for child in &group.children {
         let child = &*with_shared(group, child);
@@ -495,16 +575,20 @@ pub fn show(
     frame: &crate::widgets::Frame<'_>,
     place: crate::widgets::Place,
 ) -> Vec<(usize, Value)> {
-    card::draw_card(
-        ui.painter(),
-        ui.visuals(),
-        card_rect,
-        &group.title,
-        &group.properties,
-    );
     let m = Mapping::of(card_rect, group);
-    draw_grid_lines(ui.painter(), ui.visuals(), &m, group);
-    let clip = body_rect(card_rect).intersect(ui.clip_rect());
+    if on_keys(group) {
+        draw_key_group(ui.painter(), ui.visuals(), card_rect);
+    } else {
+        card::draw_card(
+            ui.painter(),
+            ui.visuals(),
+            card_rect,
+            &group.title,
+            &group.properties,
+        );
+        draw_grid_lines(ui.painter(), ui.visuals(), &m, group);
+    }
+    let clip = grid_rect(card_rect, group).intersect(ui.clip_rect());
     let mut writes = Vec::new();
     let area = egui::Area::new(layer)
         // The grid's own order, so it can sit just above the grid.
@@ -576,6 +660,9 @@ pub fn settings(ui: &mut egui::Ui, group: &mut LayoutContainer) {
                 &mut group.properties,
                 text_color,
             );
+            if on_keys(group) {
+                return;
+            }
             let most = i64::from(MAX_CELLS);
             let p = &mut group.properties;
             props::whole_row(ui, p, "Rows", ROWS, i64::from(DEFAULT_ROWS), 1..=most);
@@ -589,10 +676,17 @@ pub fn settings(ui: &mut egui::Ui, group: &mut LayoutContainer) {
             );
         });
     let (cols, rows) = cells(group);
-    ui.weak(format!(
-        "{cols} columns by {rows} rows: rows set the cells' size; as many columns as fit across \
-         the group. Double-click a widget in the group for its settings."
-    ));
+    if on_keys(group) {
+        ui.weak(format!(
+            "{cols} keys by {rows}: one widget a key, drawn and pressed as if on the tab. \
+             The title isn't shown on the deck. Double-click a widget in the group for its settings."
+        ));
+    } else {
+        ui.weak(format!(
+            "{cols} columns by {rows} rows: rows set the cells' size; as many columns as fit \
+             across the group. Double-click a widget in the group for its settings."
+        ));
+    }
     ui.add_space(4.0);
     ui.separator();
     ui.strong("Widgets inside");
@@ -986,5 +1080,31 @@ mod tests {
         harness.get_all_by_label("Style…").last().unwrap().click();
         harness.run();
         assert_eq!(fonts(&harness), 2);
+    }
+
+    #[test]
+    fn on_a_decks_keys_each_inner_cell_is_a_key_with_no_title() {
+        let mut g = group_with(&[(0.0, 0.0, 1.0, 1.0)]);
+        g.rect = LayoutRect {
+            x: 0.0,
+            y: 0.0,
+            width: 3.0 * 128.0,
+            height: 2.0 * 128.0,
+        };
+        g.properties.insert(KEYS.into(), true.into());
+        g.properties.insert(ROWS.into(), 2.into());
+        assert_eq!(cells(&g), (3, 2));
+        // At twice the size on screen, an inner cell is two tab cells of 128.
+        let card =
+            Rect::from_min_size(Pos2::new(100.0, 50.0), Vec2::new(768.0, 512.0)).shrink(CARD_GAP);
+        let m = Mapping::of(card, &g);
+        assert_eq!(m.origin, Pos2::new(100.0, 50.0));
+        assert_eq!(m.scale, 2.0);
+        let second = cells_rect(1.0, 1.0, 1.0, 1.0);
+        let on = child_on_tab(&g, second);
+        assert_eq!(
+            (on.x, on.y, on.width, on.height),
+            (128.0, 128.0, 128.0, 128.0)
+        );
     }
 }

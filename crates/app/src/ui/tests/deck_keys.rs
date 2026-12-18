@@ -563,6 +563,51 @@ fn radio_keys_light_the_one_chosen_and_a_press_that_doesnt_take_is_outlined() {
 }
 
 #[test]
+fn a_groups_radio_keys_press_and_light_as_the_tabs_do() {
+    use crate::deck::keys::{LIT, MISSED};
+    use crate::widgets::group;
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_keys(&robot, vec![]);
+    // A group on the second to fourth keys, a level a key.
+    let mut g = group::new_group(LayoutRect {
+        width: 3.0 * 128.0,
+        ..key_rect(1.0)
+    });
+    g.children = (0..3)
+        .map(|i| {
+            with_action(
+                widget("Text Display", "/Test/level", "int", key_rect(i as f64)),
+                json!({"kind": "radio", "value": i + 1}),
+            )
+        })
+        .collect();
+    let deck_tab = &mut app.layout.tabs[1];
+    deck_tab.grid_layout.layouts = vec![g];
+    crate::deck::model::fit_key_groups(&mut deck_tab.grid_layout, 128.0);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/level");
+    // Key 2 is the group's second widget: level 2.
+    press(&fake, Press::Down(2));
+    press(&fake, Press::Up(2));
+    run_until(&ctx, &mut app, &robot, |_| {
+        robot.seen_level.get() == Some(2) && key_pixels(&fake, 2, LIT) > 300
+    });
+    assert_eq!(key_pixels(&fake, 1, LIT) + key_pixels(&fake, 3, LIT), 0);
+    // Key 0, outside the group, is empty: nothing written.
+    press(&fake, Press::Down(0));
+    // Level 3, put back by robot code at once: its key outlined.
+    press(&fake, Press::Down(3));
+    run_until(&ctx, &mut app, &robot, |_| {
+        robot.seen_level.get() == Some(3)
+    });
+    robot.level.set(2);
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_pixels(&fake, 3, MISSED) > 100
+    });
+    assert_eq!(key_pixels(&fake, 2, MISSED), 0);
+}
+
+#[test]
 fn writes_waiting_to_be_checked_are_dropped_with_the_connection() {
     let robot = Robot::start();
     let key = with_action(

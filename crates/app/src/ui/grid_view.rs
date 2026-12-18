@@ -612,18 +612,18 @@ impl DashboardApp {
     ) {
         let Some(tab) = self.tab() else { return };
         let missed = self.missed_keys(self.current_tab);
-        for (item, r) in grid::items(&tab.grid_layout) {
-            let grid::Item::Widget(i) = item else {
-                continue;
-            };
+        for (key_widget, r) in keys::key_widgets(tab) {
             if !deck.holds(r, view.cell) {
                 continue;
             }
+            let Some(w) = key_widget.get(&tab.grid_layout) else {
+                continue;
+            };
             let rect = view.to_screen(&r).shrink(CELL_GAP);
-            if keys::is_lit(&tab.grid_layout.containers[i], values) {
+            if keys::is_lit(&w, values) {
                 keys::draw_lit(painter, rect, 1.0);
             }
-            if missed.contains(&i) {
+            if missed.contains(&key_widget) {
                 keys::draw_missed(painter, rect, 1.0);
             }
         }
@@ -1417,6 +1417,13 @@ impl DashboardApp {
             && let Some(tab) = self.layout.tabs.get_mut(self.current_tab)
         {
             deck_model::keep_on_deck(&mut tab.grid_layout, &before, deck, view.cell);
+        }
+        // Groups on a Deck tab are on its keys, a key an inner cell, even
+        // as they're made or resized.
+        if self.deck_model().is_some()
+            && let Some(tab) = self.layout.tabs.get_mut(self.current_tab)
+        {
+            deck_model::fit_key_groups(&mut tab.grid_layout, view.cell);
         }
         if let Some((item, action)) = menu_action {
             self.selected = Some(item);

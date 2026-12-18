@@ -10,8 +10,9 @@ use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 use image::RgbImage;
 use nt4::Value;
 use raptaboard_deck::Grid;
-use raptaboard_layout::{Rect as LayoutRect, Tab, WidgetContainer};
+use raptaboard_layout::{GridLayout, Rect as LayoutRect, Tab, WidgetContainer};
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use super::action::KeyAction;
@@ -99,6 +100,61 @@ pub fn draw_missed(painter: &egui::Painter, rect: Rect, scale: f32) {
     );
 }
 
+/// A widget on a Deck tab that's on keys of its own: one on the tab, or one
+/// in a group on the keys ([`group::on_keys`]), drawn and pressed the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum KeyWidget {
+    /// The tab's widget `containers[i]`.
+    Widget(usize),
+    /// Widget `child` of the tab's group `layouts[group]`.
+    Child {
+        /// The group's index in the tab's `layouts`.
+        group: usize,
+        /// The widget's index in the group's `children`.
+        child: usize,
+    },
+}
+
+impl KeyWidget {
+    /// The widget in `grid`, as it's shown (a group's shared settings
+    /// applied), if it's still there.
+    pub fn get(self, grid: &GridLayout) -> Option<Cow<'_, WidgetContainer>> {
+        match self {
+            KeyWidget::Widget(i) => grid.containers.get(i).map(Cow::Borrowed),
+            KeyWidget::Child { group: g, child } => {
+                let l = grid.layouts.get(g)?;
+                Some(group::with_shared(l, l.children.get(child)?))
+            }
+        }
+    }
+}
+
+/// Every widget on Deck tab `tab` with keys of its own, wherever it is
+/// (parked too), with where it is on the tab (in the tab's pixels): the
+/// tab's widgets and its groups' widgets ([`group::child_on_tab`]), in
+/// drawing order. Lists, and groups not on keys, are left out.
+pub fn key_widgets(tab: &Tab) -> Vec<(KeyWidget, LayoutRect)> {
+    let grid = &tab.grid_layout;
+    let mut out = Vec::new();
+    for (item, r) in grid::draw_order(grid) {
+        match item {
+            Item::Widget(i) => out.push((KeyWidget::Widget(i), r)),
+            Item::List(g) => {
+                let Some(l) = grid.layouts.get(g).filter(|l| group::on_keys(l)) else {
+                    continue;
+                };
+                for (child, c) in l.children.iter().enumerate() {
+                    out.push((
+                        KeyWidget::Child { group: g, child },
+                        group::child_on_tab(l, c.rect),
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Draws Deck tabs as pictures of the whole deck. It keeps its own egui
 /// context (fonts, textures, widgets' state) from one picture to the next.
 pub struct KeyRenderer {
@@ -111,13 +167,25 @@ pub struct KeyRenderer {
     redraw: Option<std::time::Duration>,
     /// The widgets (by index on the tab) whose last press didn't take,
     /// outlined in the next pictures (C4); set by the caller.
-    pub missed: Vec<usize>,
+    pub missed: Vec<KeyWidget>,
 }
 
 impl Default for KeyRenderer {
     fn default() -> Self {
         KeyRenderer::new()
     }
+}
+
+/// Whether a rectangle on Deck tab `tab` (`cell` pixels a key) is on keys of
+/// both the tab's model and the deck `keys`.
+fn on_deck_keys(tab: &Tab, keys: Grid, cell: f64) -> impl Fn(&LayoutRect) -> bool {
+    let model = DeckModel::of_tab(tab).unwrap_or(DeckModel::of(""));
+    let deck = DeckModel {
+        columns: keys.columns,
+        rows: keys.rows,
+        ..model
+    };
+    move |r| model.holds(*r, cell) && deck.holds(*r, cell)
 }
 
 impl KeyRenderer {
@@ -137,15 +205,20 @@ impl KeyRenderer {
     /// The widgets on `tab` that are on keys of both the tab's model and the
     /// deck `keys`: not parked, and not past a smaller deck's keys.
     pub fn on_keys(tab: &Tab, keys: Grid, cell: f64) -> Vec<(Item, LayoutRect)> {
-        let model = DeckModel::of_tab(tab).unwrap_or(DeckModel::of(""));
-        let deck = DeckModel {
-            columns: keys.columns,
-            rows: keys.rows,
-            ..model
-        };
+        let on = on_deck_keys(tab, keys, cell);
         grid::items(&tab.grid_layout)
             .into_iter()
-            .filter(|(_, r)| model.holds(*r, cell) && deck.holds(*r, cell))
+            .filter(|(_, r)| on(r))
+            .collect()
+    }
+
+    /// The widgets with keys of their own ([`key_widgets`]) that are on keys
+    /// of both the tab's model and the deck `keys`.
+    pub fn key_widgets_on(tab: &Tab, keys: Grid, cell: f64) -> Vec<(KeyWidget, LayoutRect)> {
+        let on = on_deck_keys(tab, keys, cell);
+        key_widgets(tab)
+            .into_iter()
+            .filter(|(_, r)| on(r))
             .collect()
     }
 
@@ -183,58 +256,68 @@ impl KeyRenderer {
         }
         self.frames += 1;
         let shown = KeyRenderer::on_keys(tab, keys, cell);
+        let widgets = KeyRenderer::key_widgets_on(tab, keys, cell);
         let place = Place {
             locked: true,
             ..Default::default()
         };
         let mut out = self.ctx.run_ui(input, |ui| {
             ui.painter().rect_filled(ui.max_rect(), 0.0, Color32::BLACK);
-            for (item, r) in &shown {
-                let rect = Rect::from_min_size(
+            let to_rect = |r: &LayoutRect| {
+                Rect::from_min_size(
                     Pos2::new(r.x as f32, r.y as f32),
                     Vec2::new(r.width as f32, r.height as f32),
                 )
-                .shrink(KEY_GAP);
-                let grid = &tab.grid_layout;
-                match *item {
-                    Item::Widget(i) => {
-                        let Some(w) = grid.containers.get(i) else {
-                            continue;
-                        };
-                        let value = value_of(w);
-                        let live = frame.live(value.as_ref(), place);
-                        let mut child = ui.new_child(
-                            egui::UiBuilder::new()
-                                .max_rect(rect)
-                                .scope_id(egui::Id::unique(("deck_key", i))),
-                        );
-                        child.set_clip_rect(rect);
-                        let _ = card::show(&mut child, rect, w, &live);
-                        if is_lit(w, frame.others) {
-                            draw_lit(ui.painter(), rect, 1.0);
-                        }
-                        if self.missed.contains(&i) {
-                            draw_missed(ui.painter(), rect, 1.0);
-                        }
-                    }
-                    Item::List(i) => {
-                        let Some(l) = grid.layouts.get(i) else {
-                            continue;
-                        };
-                        let (painter, visuals) = (ui.painter(), ui.visuals());
-                        if group::is_group(l) {
-                            group::draw(painter, visuals, rect, l, value_of);
-                        } else {
-                            list_layout::draw(painter, visuals, rect, l, value_of);
-                        }
-                    }
+                .shrink(KEY_GAP)
+            };
+            let grid = &tab.grid_layout;
+            // Lists (and groups not on keys) drawn whole, as on screen.
+            for (item, r) in &shown {
+                let Item::List(i) = *item else { continue };
+                let Some(l) = grid.layouts.get(i).filter(|l| !group::on_keys(l)) else {
+                    continue;
+                };
+                let (painter, visuals) = (ui.painter(), ui.visuals());
+                if group::is_group(l) {
+                    group::draw(painter, visuals, to_rect(r), l, value_of);
+                } else {
+                    list_layout::draw(painter, visuals, to_rect(r), l, value_of);
+                }
+            }
+            for (key_widget, r) in &widgets {
+                let Some(w) = key_widget.get(grid) else {
+                    continue;
+                };
+                let rect = to_rect(r);
+                let value = value_of(&w);
+                let live = frame.live(value.as_ref(), place);
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(rect)
+                        .scope_id(egui::Id::unique(("deck_key", *key_widget))),
+                );
+                child.set_clip_rect(rect);
+                let _ = card::show(&mut child, rect, &w, &live);
+                if is_lit(&w, frame.others) {
+                    draw_lit(ui.painter(), rect, 1.0);
+                }
+                if self.missed.contains(key_widget) {
+                    draw_missed(ui.painter(), rect, 1.0);
                 }
             }
             if !frame.connected {
                 // No robot: every key dimmed and marked, as presses do
                 // nothing (C5).
                 let painter = ui.painter();
-                for (_, r) in &shown {
+                let lists = shown.iter().filter(|(item, _)| match *item {
+                    Item::List(i) => grid.layouts.get(i).is_some_and(|l| !group::on_keys(l)),
+                    Item::Widget(_) => false,
+                });
+                for (_, r) in widgets
+                    .iter()
+                    .map(|(_, r)| ((), r))
+                    .chain(lists.map(|(_, r)| ((), r)))
+                {
                     let rect = Rect::from_min_size(
                         Pos2::new(r.x as f32, r.y as f32),
                         Vec2::new(r.width as f32, r.height as f32),
@@ -430,7 +513,7 @@ mod tests {
             structs: None,
         };
         let mut renderer = KeyRenderer::new();
-        renderer.missed = vec![2];
+        renderer.missed = vec![KeyWidget::Widget(2)];
         let picture = renderer.draw(&tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, 0.0);
         let lit = |column| count_in(&picture, column, 0, LIT);
         let missed = |column| count_in(&picture, column, 0, MISSED);
@@ -483,5 +566,121 @@ mod tests {
         let (bar, hidden) = (green_in(&picture, 0, 0), green_in(&picture, 1, 0));
         // The bar is 24 of the card's 128 points.
         assert!(hidden > bar + 72 * 8, "bar {bar}, hidden {hidden}");
+    }
+
+    /// A group 3 keys wide at the second key of the top row, on keys, with
+    /// `children` (inner rectangles of one cell each, in order).
+    fn key_group(children: Vec<WidgetContainer>) -> raptaboard_layout::LayoutContainer {
+        let mut g = group::new_group(LayoutRect {
+            x: CELL,
+            y: 0.0,
+            width: 3.0 * CELL,
+            height: CELL,
+        });
+        g.children = children
+            .into_iter()
+            .enumerate()
+            .map(|(i, mut w)| {
+                w.rect = LayoutRect {
+                    x: i as f64 * group::INNER_CELL,
+                    y: 0.0,
+                    width: group::INNER_CELL,
+                    height: group::INNER_CELL,
+                };
+                w
+            })
+            .collect();
+        let mut grid = raptaboard_layout::GridLayout {
+            layouts: vec![g],
+            ..Default::default()
+        };
+        crate::deck::model::fit_key_groups(&mut grid, CELL);
+        grid.layouts.remove(0)
+    }
+
+    #[test]
+    fn a_groups_widgets_are_drawn_on_their_own_keys_as_the_tabs_are() {
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        tab.grid_layout.containers = vec![boolean("/alone", 0.0, 0.0)];
+        tab.grid_layout.layouts = vec![key_group(vec![
+            boolean("/a", 0.0, 0.0),
+            boolean("/b", 0.0, 0.0),
+        ])];
+        assert_eq!(
+            key_widgets(&tab)
+                .into_iter()
+                .map(|(w, r)| (w, r.x / CELL, r.width / CELL))
+                .collect::<Vec<_>>(),
+            [
+                (KeyWidget::Widget(0), 0.0, 1.0),
+                (KeyWidget::Child { group: 0, child: 0 }, 1.0, 1.0),
+                (KeyWidget::Child { group: 0, child: 1 }, 2.0, 1.0),
+            ]
+        );
+        let picture = draw(&mut KeyRenderer::new(), &tab, Grid::of(Kind::Mk2));
+        // Each child fills its key just as the widget alone fills its own.
+        let alone = green_in(&picture, 0, 0);
+        assert!(alone > 2000, "{alone}");
+        for column in [1, 2] {
+            let n = green_in(&picture, column, 0);
+            assert!(
+                n.abs_diff(alone) < alone / 20,
+                "key {column}: {n} vs {alone}"
+            );
+        }
+        // The group's empty third key is black: no card, title or border.
+        assert_eq!(count_in(&picture, 3, 0, Color32::BLACK), 72 * 72);
+    }
+
+    #[test]
+    fn a_groups_radio_key_is_lit_and_outlined_on_its_key() {
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        let radio = |value: i64| {
+            let mut w = boolean("/Level", 0.0, 0.0);
+            w.widget_type = "Label".into();
+            w.properties.insert(
+                crate::deck::action::DECK_ACTION.into(),
+                serde_json::json!({"kind": "radio", "value": value, "topic": "/Level"}),
+            );
+            w
+        };
+        tab.grid_layout.layouts = vec![key_group(vec![radio(1), radio(2), radio(3)])];
+        let level = Value::Int(2);
+        let others = HashMap::from([("/Level", &level)]);
+        let traces = Traces::default();
+        let effects = RefCell::new(Vec::new());
+        let frame = Frame {
+            traces: &traces,
+            now_us: 0,
+            others: &others,
+            connected: true,
+            effects: &effects,
+            structs: None,
+        };
+        let mut renderer = KeyRenderer::new();
+        renderer.missed = vec![KeyWidget::Child { group: 0, child: 2 }];
+        let picture = renderer.draw(&tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, 0.0);
+        let lit = |column| count_in(&picture, column, 0, LIT);
+        let missed = |column| count_in(&picture, column, 0, MISSED);
+        // Level 2, the group's second key, is the tab's third.
+        assert!(lit(2) > 600, "{}", lit(2));
+        assert_eq!(lit(1) + lit(3), 0);
+        assert!(missed(3) > 150, "{}", missed(3));
+        assert_eq!(missed(2), 0);
+    }
+
+    #[test]
+    fn with_no_robot_each_of_a_groups_keys_is_dimmed_and_marked() {
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        tab.grid_layout.layouts = vec![key_group(vec![
+            boolean("/a", 0.0, 0.0),
+            boolean("/b", 0.0, 0.0),
+        ])];
+        let lit = draw_connected(&mut KeyRenderer::new(), &tab, Grid::of(Kind::Mk2), true);
+        let dim = draw_connected(&mut KeyRenderer::new(), &tab, Grid::of(Kind::Mk2), false);
+        for column in [1, 2] {
+            assert!(green_in(&lit, column, 0) > 2000);
+            assert_eq!(green_in(&dim, column, 0), 0, "key {column} dimmed");
+        }
     }
 }
