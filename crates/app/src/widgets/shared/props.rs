@@ -361,22 +361,46 @@ pub fn topic_list<'t>(
     if !enter && ui.memory(|m| m.focused().is_none()) {
         typed.request_focus();
     }
-    let mut shown: Vec<&(String, String)> = topics
+    let fitting: Vec<&(String, String)> = topics.iter().filter(|(_, ty)| fits(ty)).collect();
+    let row_text = |(name, ty): &(String, String)| format!("{name}  ({ty})");
+    // The list keeps the size the whole list needs (at most
+    // TOPIC_LIST_HEIGHT high, then scrolling) while filtered: a popup keeps
+    // the size it had, so a list that shrank with the filter stayed small
+    // when the filter was cleared.
+    let spacing = ui.spacing().clone();
+    let row_height = spacing.interact_size.y + spacing.item_spacing.y;
+    let height = (fitting.len().max(1) as f32 * row_height).min(TOPIC_LIST_HEIGHT);
+    let widest = fitting
         .iter()
-        .filter(|(name, ty)| fits(ty) && crate::tree::matches_filter(name, &filter))
+        .map(|t| {
+            egui::WidgetText::from(row_text(t))
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::TextStyle::Button,
+                )
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max);
+    ui.set_min_width(widest + 2.0 * spacing.button_padding.x + spacing.scroll.bar_width + 8.0);
+    let mut shown: Vec<&(String, String)> = fitting
+        .into_iter()
+        .filter(|(name, _)| crate::tree::matches_filter(name, &filter))
         .collect();
     shown.sort();
     let mut picked = enter.then(|| shown.first().copied()).flatten();
-    if shown.is_empty() {
-        ui.weak("No topics match");
-    }
     egui::ScrollArea::vertical()
-        .max_height(TOPIC_LIST_HEIGHT)
+        .auto_shrink([false, false])
+        .max_height(height)
         .show(ui, |ui| {
+            if shown.is_empty() {
+                ui.weak("No topics match");
+            }
             for entry in &shown {
-                let (name, ty) = entry;
                 if ui
-                    .selectable_label(current == name, format!("{name}  ({ty})"))
+                    .selectable_label(current == entry.0, row_text(entry))
                     .clicked()
                 {
                     picked = Some(entry);
@@ -644,5 +668,50 @@ mod tests {
         harness.get_by_label("Filter topics").type_text("elevator");
         harness.run();
         assert!(harness.query_by_label("No topics match").is_some());
+    }
+
+    #[test]
+    fn a_topic_list_grows_back_when_its_filter_is_cleared() {
+        use egui_kittest::kittest::Queryable;
+        let topics: Vec<(String, String)> = (0..40)
+            .map(|i| (format!("/Arm/Motor{i:02}"), "double".to_owned()))
+            .collect();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(600.0, 800.0))
+            .build_ui_state(
+                move |ui, topic: &mut String| {
+                    let label = ui.label("Topic").id;
+                    topic_picker(ui, label, "picker", topic, &topics, |_| true);
+                },
+                String::new(),
+            );
+        // The open popup's height, in points.
+        let popup_height = |harness: &egui_kittest::Harness<'_, String>| {
+            harness.ctx.memory(|m| {
+                let mut heights: Vec<f32> = m
+                    .layer_ids()
+                    .filter(|l| l.order == egui::Order::Foreground && m.areas().is_visible(l))
+                    .filter_map(|l| m.area_rect(l.id))
+                    .map(|r| r.height())
+                    .collect();
+                heights.sort_by(f32::total_cmp);
+                heights.last().copied().unwrap_or(0.0)
+            })
+        };
+        harness.get_by_label("Topic").click();
+        harness.run();
+        let full = popup_height(&harness);
+        assert!(full > 150.0, "{full}");
+        harness.get_by_label("Filter topics").type_text("07");
+        harness.run();
+        // Filtered, it keeps its size, the matches at the top.
+        assert!(popup_height(&harness) >= full - 1.0);
+        for _ in 0..2 {
+            harness.key_press(egui::Key::Backspace);
+            harness.run();
+        }
+        harness.run();
+        let again = popup_height(&harness);
+        assert!(again >= full - 1.0, "{again} back to {full}");
     }
 }
