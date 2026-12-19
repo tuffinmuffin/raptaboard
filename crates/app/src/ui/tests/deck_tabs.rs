@@ -453,6 +453,21 @@ fn the_deck_tab_topic_is_set_in_settings_once_typed() {
     );
     // Undo leaves it: a setting.
     assert!(!harness.state().history.can_undo());
+    // Or picked from the server's string topics, filtered by typing.
+    harness.get_by_label("…").click();
+    settle(&mut harness);
+    assert!(
+        harness.query_by_label_contains("/Test/enabled").is_none(),
+        "a boolean"
+    );
+    harness.get_by_label("Filter topics").type_text("COLOR");
+    settle(&mut harness);
+    harness.key_press(Key::Enter);
+    settle(&mut harness);
+    assert_eq!(
+        DeckChoice::of(&harness.state().layout).topic(),
+        "/Test/color"
+    );
 }
 
 #[test]

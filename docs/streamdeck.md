@@ -640,6 +640,9 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     Stream Deck section, sent at start and on each change (`DashboardApp::set_deck_brightness`;
     `use_deck` sends it to a new deck thread, which keeps it for decks plugged in later). The keys
     were already cleared on exit (the deck thread's drop).
+  - The Stream Deck section's rows (refresh, brightness, the deck tab topic) each on a row of their
+    own: side by side, egui squeezed the topic to 36 points on a small screen. The topic's "…"
+    lists the server's string topics with the filter box (`props::topic_menu`).
   - F6: `raptaboard-deck`'s `list.rs` (`list`, `Listing::report`, `model_name`): each deck's model,
     keys, serial number and firmware (opened for a moment to read it; not while Elgato's app runs),
     and whether Elgato's app runs. `raptaboard deck` and `raptaboard-cli deck` (`cli::run_deck`).
