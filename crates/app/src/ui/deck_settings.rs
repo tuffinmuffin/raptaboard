@@ -197,24 +197,17 @@ pub(super) fn topic_entry(
             )
             .labelled_by(name)
             .changed();
-        let mut picked = false;
-        ui.menu_button("Pick a topic", |ui| {
-            ui.set_max_height(300.0);
-            let mut sorted: Vec<&(String, String)> = topics.iter().collect();
-            sorted.sort();
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                for (name, ty) in sorted {
-                    if ui.button(format!("{name}  ({ty})")).clicked() {
-                        *topic = name.clone();
-                        picked = true;
-                        ui.close();
-                    }
-                }
-            });
-        })
-        .response
-        .on_hover_text("One of the server's topics");
-        typed || picked
+        let picked = props::topic_menu(
+            ui,
+            "Pick a topic",
+            "One of the server's topics",
+            topics,
+            topic,
+        );
+        if let Some(name) = &picked {
+            *topic = name.clone();
+        }
+        typed || picked.is_some()
     })
     .inner
 }

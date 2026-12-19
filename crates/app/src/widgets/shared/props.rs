@@ -306,27 +306,139 @@ pub fn topic_picker(
     } else {
         topic.as_str()
     };
+    let list_id = ui.make_persistent_id(&id);
     egui::ComboBox::from_id_salt(id)
         .selected_text(shown)
         .width(220.0)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show_ui(ui, |ui| {
             if ui.selectable_label(topic.is_empty(), "(none)").clicked() {
                 topic.clear();
                 changed = true;
+                ui.close();
             }
-            for (name, ty) in topics.iter().filter(|(_, ty)| fits(ty)) {
-                if ui
-                    .selectable_label(topic == name, format!("{name}  ({ty})"))
-                    .clicked()
-                {
-                    *topic = name.clone();
-                    changed = true;
-                }
+            if let Some((name, _)) = topic_list(ui, list_id, topics, &fits, topic) {
+                *topic = name.clone();
+                changed = true;
+                ui.close();
             }
         })
         .response
         .labelled_by(label);
     changed
+}
+
+/// The most rows a topic list shows before scrolling, in points high.
+const TOPIC_LIST_HEIGHT: f32 = 300.0;
+
+/// The inside of a topic picker's drop-down or menu: a "Filter topics" box,
+/// focused when it opens, and the server's `topics` (name, NT type) of the
+/// types `fits` says whose names match it (`tree::matches_filter`, as the
+/// tree's filter does), sorted, the `current` one selected. Returns the one
+/// clicked, or the first match on Enter; the caller closes the popup then.
+/// `id` keeps the filter's text between frames. A popup holding it closes
+/// on clicks outside only (`PopupCloseBehavior::CloseOnClickOutside`), so a
+/// click in the box doesn't close it.
+pub fn topic_list<'t>(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    topics: &'t [(String, String)],
+    fits: impl Fn(&str) -> bool,
+    current: &str,
+) -> Option<&'t (String, String)> {
+    let filter_id = id.with("topic_filter");
+    let mut filter: String = ui.data(|d| d.get_temp(filter_id)).unwrap_or_default();
+    let typed = ui.add(
+        egui::TextEdit::singleline(&mut filter)
+            .hint_text("Filter topics")
+            .desired_width(f32::INFINITY),
+    );
+    name_control(&typed, egui::accesskit::Role::SearchInput, "Filter topics");
+    // Enter in the box picks the first match. (The box gives up its focus
+    // on Enter, but still had it when this frame began.)
+    let enter =
+        (typed.has_focus() || typed.lost_focus()) && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    if !enter && ui.memory(|m| m.focused().is_none()) {
+        typed.request_focus();
+    }
+    let fitting: Vec<&(String, String)> = topics.iter().filter(|(_, ty)| fits(ty)).collect();
+    let row_text = |(name, ty): &(String, String)| format!("{name}  ({ty})");
+    // The list keeps the size the whole list needs (at most
+    // TOPIC_LIST_HEIGHT high, then scrolling) while filtered: a popup keeps
+    // the size it had, so a list that shrank with the filter stayed small
+    // when the filter was cleared.
+    let spacing = ui.spacing().clone();
+    let row_height = spacing.interact_size.y + spacing.item_spacing.y;
+    let height = (fitting.len().max(1) as f32 * row_height).min(TOPIC_LIST_HEIGHT);
+    let widest = fitting
+        .iter()
+        .map(|t| {
+            egui::WidgetText::from(row_text(t))
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::TextStyle::Button,
+                )
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max);
+    ui.set_min_width(widest + 2.0 * spacing.button_padding.x + spacing.scroll.bar_width + 8.0);
+    let mut shown: Vec<&(String, String)> = fitting
+        .into_iter()
+        .filter(|(name, _)| crate::tree::matches_filter(name, &filter))
+        .collect();
+    shown.sort();
+    let mut picked = enter.then(|| shown.first().copied()).flatten();
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .max_height(height)
+        .show(ui, |ui| {
+            if shown.is_empty() {
+                ui.weak("No topics match");
+            }
+            for entry in &shown {
+                if ui
+                    .selectable_label(current == entry.0, row_text(entry))
+                    .clicked()
+                {
+                    picked = Some(entry);
+                }
+            }
+        });
+    if picked.is_some() {
+        filter.clear();
+    }
+    ui.data_mut(|d| d.insert_temp(filter_id, filter));
+    picked
+}
+
+/// A button `text` opening a menu of the server's `topics` with a filter
+/// box ([`topic_list`]), for a topic typed in a box beside it. Returns the
+/// topic picked. `hover` is the button's tooltip.
+pub fn topic_menu(
+    ui: &mut egui::Ui,
+    text: &str,
+    hover: &str,
+    topics: &[(String, String)],
+    current: &str,
+) -> Option<String> {
+    let config = egui::containers::menu::MenuConfig::new()
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    let (button, inner) = egui::containers::menu::MenuButton::new(text)
+        .config(config)
+        .ui(ui, |ui| {
+            ui.set_max_width(400.0);
+            let picked =
+                topic_list(ui, ui.scope_id(), topics, |_| true, current).map(|(n, _)| n.clone());
+            if picked.is_some() {
+                ui.close();
+            }
+            picked
+        });
+    button.on_hover_text(hover);
+    inner.and_then(|i| i.inner)
 }
 
 /// Read a color saved by Elastic: a 32-bit ARGB number, such as
@@ -506,5 +618,100 @@ mod tests {
         // Removing a key that isn't there is fine.
         set_property(&mut p, "nothing", None);
         assert!(p.is_empty());
+    }
+
+    #[test]
+    fn a_topic_pickers_list_is_filtered_by_typing_and_keeps_to_its_types() {
+        use egui_kittest::kittest::Queryable;
+        let topics: Vec<(String, String)> = [
+            ("/Drive/Pose", "struct:Pose2d"),
+            ("/Arm/Angle", "double"),
+            ("/Arm/Speed", "double"),
+            ("/Intake/Angle", "double"),
+            ("/Intake/Mode", "string"),
+        ]
+        .iter()
+        .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()))
+        .collect();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(600.0, 500.0))
+            .build_ui_state(
+                move |ui, topic: &mut String| {
+                    let label = ui.label("Topic").id;
+                    topic_picker(ui, label, "picker", topic, &topics, |ty| ty == "double");
+                },
+                String::new(),
+            );
+        let row = |name: &str| format!("{name}  (double)");
+        harness.get_by_label("Topic").click();
+        harness.run();
+        // Only the types it takes, sorted.
+        assert!(harness.query_by_label_contains("/Drive/Pose").is_none());
+        assert!(harness.query_by_label_contains("/Intake/Mode").is_none());
+        // Typed in any case, part of the full name: a click in the box keeps
+        // the list open.
+        harness.get_by_label("Filter topics").click();
+        harness.run();
+        harness.get_by_label("Filter topics").type_text("ANGLE");
+        harness.run();
+        assert!(harness.query_by_label(&row("/Arm/Angle")).is_some());
+        assert!(harness.query_by_label(&row("/Intake/Angle")).is_some());
+        assert!(harness.query_by_label(&row("/Arm/Speed")).is_none());
+        harness.get_by_label(&row("/Intake/Angle")).click();
+        harness.run();
+        assert_eq!(harness.state(), "/Intake/Angle");
+        assert!(harness.query_by_label("Filter topics").is_none(), "closed");
+        // Opened again the filter is empty; nothing matching says so.
+        harness.get_by_label("Topic").click();
+        harness.run();
+        assert!(harness.query_by_label(&row("/Arm/Speed")).is_some());
+        harness.get_by_label("Filter topics").type_text("elevator");
+        harness.run();
+        assert!(harness.query_by_label("No topics match").is_some());
+    }
+
+    #[test]
+    fn a_topic_list_grows_back_when_its_filter_is_cleared() {
+        use egui_kittest::kittest::Queryable;
+        let topics: Vec<(String, String)> = (0..40)
+            .map(|i| (format!("/Arm/Motor{i:02}"), "double".to_owned()))
+            .collect();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(600.0, 800.0))
+            .build_ui_state(
+                move |ui, topic: &mut String| {
+                    let label = ui.label("Topic").id;
+                    topic_picker(ui, label, "picker", topic, &topics, |_| true);
+                },
+                String::new(),
+            );
+        // The open popup's height, in points.
+        let popup_height = |harness: &egui_kittest::Harness<'_, String>| {
+            harness.ctx.memory(|m| {
+                let mut heights: Vec<f32> = m
+                    .layer_ids()
+                    .filter(|l| l.order == egui::Order::Foreground && m.areas().is_visible(l))
+                    .filter_map(|l| m.area_rect(l.id))
+                    .map(|r| r.height())
+                    .collect();
+                heights.sort_by(f32::total_cmp);
+                heights.last().copied().unwrap_or(0.0)
+            })
+        };
+        harness.get_by_label("Topic").click();
+        harness.run();
+        let full = popup_height(&harness);
+        assert!(full > 150.0, "{full}");
+        harness.get_by_label("Filter topics").type_text("07");
+        harness.run();
+        // Filtered, it keeps its size, the matches at the top.
+        assert!(popup_height(&harness) >= full - 1.0);
+        for _ in 0..2 {
+            harness.key_press(egui::Key::Backspace);
+            harness.run();
+        }
+        harness.run();
+        let again = popup_height(&harness);
+        assert!(again >= full - 1.0, "{again} back to {full}");
     }
 }

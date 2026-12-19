@@ -61,6 +61,21 @@ pub struct Folder {
     pub table_type: Option<String>,
 }
 
+/// Whether a topic named `name` passes the filter text `filter`: its full
+/// name contains it, ignoring case and spaces around it. Empty passes every
+/// topic. The tree's filter and every topic picker's (`props::topic_list`).
+///
+/// ```
+/// use raptaboard::tree::matches_filter;
+/// assert!(matches_filter("/Arm/Angle", "arm/ang"));
+/// assert!(matches_filter("/Arm/Angle", " "));
+/// assert!(!matches_filter("/Arm/Angle", "intake"));
+/// ```
+pub fn matches_filter(name: &str, filter: &str) -> bool {
+    let filter = filter.trim();
+    filter.is_empty() || name.to_lowercase().contains(&filter.to_lowercase())
+}
+
 impl Folder {
     /// Build the tree from a list of topics.
     ///
@@ -100,7 +115,7 @@ impl Folder {
             if !show_metadata && parts.iter().any(|p| path::is_metadata(p)) {
                 continue;
             }
-            if !filter.is_empty() && !topic.name.to_lowercase().contains(&filter) {
+            if !matches_filter(&topic.name, &filter) {
                 continue;
             }
             let mut folder = &mut root;
