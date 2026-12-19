@@ -1422,3 +1422,75 @@ fn loose_radio_keys_edited_onto_another_topic_take_their_tint_along() {
     );
     assert!(harness.query_by_label("Edit radio group…").is_none());
 }
+
+#[test]
+fn a_widgets_border_rules_are_set_in_its_settings_and_their_topics_subscribed() {
+    use crate::ui::dialogs::Editing;
+    use crate::widgets::shared::border::{self, Test};
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let label = crate::widgets::builtin::label::new_label("Intake", 0.0, 0.0, 128.0);
+    harness.state_mut().layout.tabs[0].grid_layout.containers = vec![label.clone()];
+    harness.state_mut().editing = Some(Editing::Widget {
+        tab: 0,
+        index: 0,
+        original: label,
+        new: false,
+    });
+    settle(&mut harness);
+    harness.get_by_label("Border").click();
+    settle(&mut harness);
+    harness.get_by_label("+ Add rule").click();
+    settle(&mut harness);
+    // Read from a topic, and true by default.
+    harness.get_by_label("Rule 1 reads").click();
+    settle(&mut harness);
+    harness.get_by_label("topic").click();
+    settle(&mut harness);
+    harness.get_by_label("Rule 1 topic").click();
+    settle(&mut harness);
+    harness
+        .get_by_label("Rule 1 topic")
+        .type_text("/Test/enabled");
+    settle(&mut harness);
+    harness.get_by_label("Rule 1 blinks").click();
+    settle(&mut harness);
+    // A second rule: its own value equal to 3; then removed.
+    harness.get_by_label("+ Add rule").click();
+    settle(&mut harness);
+    harness.get_by_label("Rule 2 test").click();
+    settle(&mut harness);
+    harness.get_by_label("equals").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Rule 2 value").is_some());
+    // Or a comparison, for a float or int: more than a number.
+    harness.get_by_label("Rule 2 test").click();
+    settle(&mut harness);
+    harness.get_by_label("is more than").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Rule 2 value").is_some());
+    let p = &harness.state().layout.tabs[0].grid_layout.containers[0].properties;
+    assert_eq!(border::rules(p)[1].test, Test::GreaterThan(0.0));
+    harness.get_by_label("Remove rule 2").click();
+    settle(&mut harness);
+    harness.get_by_label("Otherwise a border of").click();
+    settle(&mut harness);
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+    let app = harness.state();
+    let p = &app.layout.tabs[0].grid_layout.containers[0].properties;
+    let rules = border::rules(p);
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0].topic.as_deref(), Some("/Test/enabled"));
+    assert_eq!(rules[0].test, Test::True);
+    assert!(rules[0].blink);
+    assert!(p.contains_key(border::BORDER_DEFAULT));
+    // The Label has no topic, but its rule's topic is subscribed.
+    let topics = app.nt.topics();
+    let wanted: Vec<String> = app
+        .tab_topics(&topics)
+        .into_iter()
+        .flat_map(|(_, t)| t)
+        .collect();
+    assert!(wanted.contains(&"/Test/enabled".to_owned()), "{wanted:?}");
+}
