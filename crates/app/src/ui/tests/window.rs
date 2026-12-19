@@ -754,3 +754,39 @@ fn a_widget_in_a_group_shows_what_the_group_sets_greyed_until_it_opts_out() {
     let saved = &harness.state().layout.tabs[0].grid_layout.layouts[index].children[0];
     assert_eq!(saved.properties[group::USE_SHARED], false);
 }
+
+#[test]
+fn every_stream_deck_setting_fits_in_the_settings_window() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    // A small laptop screen's window, as the user's was.
+    harness.set_size(egui::vec2(560.0, 900.0));
+    settle(&mut harness);
+    harness.get_by_label("⚙").click();
+    settle(&mut harness);
+    let window = harness
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::unique("settings_window")))
+        .expect("the Settings window");
+    // Inside the window, which egui keeps on the screen: beside the
+    // refresh, the deck tab topic was squeezed against its edge.
+    for (role, label) in [
+        (egui::accesskit::Role::TextInput, "Deck tab topic"),
+        (egui::accesskit::Role::Slider, "Brightness"),
+        (
+            egui::accesskit::Role::SpinButton,
+            "Stream Deck refresh, milliseconds",
+        ),
+    ] {
+        let rect = harness.get_by_role_and_label(role, label).rect();
+        assert!(
+            window.contains_rect(rect),
+            "{label} at {rect:?}, outside {window:?}"
+        );
+    }
+    // Wide enough to read the topic: egui squeezed it to 36 points.
+    let topic = harness
+        .get_by_role_and_label(egui::accesskit::Role::TextInput, "Deck tab topic")
+        .rect();
+    assert!(topic.width() >= 200.0, "{topic:?}");
+}

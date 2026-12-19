@@ -201,7 +201,6 @@ impl DashboardApp {
                     "Stream Deck refresh, milliseconds",
                 )
             });
-            self.deck_topic_row(ui);
         });
         ui.horizontal(|ui| {
             let name = ui.label("Brightness").id;
@@ -218,6 +217,9 @@ impl DashboardApp {
                 self.set_deck_brightness(percent);
             }
         });
+        // On a row of its own: beside the refresh, egui squeezed it against
+        // the window's edge on a small screen.
+        self.deck_topic_row(ui);
         ui.separator();
         ui.strong("Content packs");
         ui.horizontal(|ui| {
