@@ -7,7 +7,9 @@ settings dialog's Import… copies images. PNG, JPEG and SVG.
 
 ## Built in
 
-These are built into raptaboard, so they're always offered even with no images folder:
+These are built into raptaboard, so they're always offered even with no images folder. The ones
+after Test are for FRC robots' mechanisms and modes, made for Stream Deck keys (a Label's icon,
+`docs/streamdeck.md` E1), in light colors that read on a key's black and on a light card:
 
 | File | What |
 | --- | --- |
@@ -21,6 +23,25 @@ These are built into raptaboard, so they're always offered even with no images f
 | `auto.svg` | the robot thinking, a brain in a thought bubble: Autonomous |
 | `teleop.svg` | a game controller: Teleop |
 | `test.svg` | a clipboard with a pencil writing: Test |
+| `alliance-blue.svg` | a robot from above in blue bumpers: the blue alliance |
+| `alliance-red.svg` | a robot from above in red bumpers: the red alliance |
+| `arm.svg` | an arm on its pivot, raised, with a gripper |
+| `climber.svg` | a hook over a bar pulling the robot up |
+| `elevator.svg` | a carriage between two rails, up and down |
+| `field-relative.svg` | the field from above, the arrow downfield whichever way the robot faces |
+| `intake.svg` | rollers pulling a game piece into the robot |
+| `manual.svg` | a joystick: the driver in control |
+| `no-robot.svg` | a faded robot and a question mark: nothing connected |
+| `piece-in.svg` | a game piece going into the robot |
+| `piece-out.svg` | a game piece leaving the robot |
+| `robot-relative.svg` | the robot from above, the arrow out of its front |
+| `shooter.svg` | a flywheel launching a game piece |
+| `speed-1.svg` | speed 1 of 3: one of three chevrons lit |
+| `speed-2.svg` | speed 2 of 3 |
+| `speed-3.svg` | speed 3 of 3: all three lit |
+| `vision-locked.svg` | an AprilTag in green corner marks: vision has a target |
+| `vision-lost.svg` | red corner marks around a question mark: vision lost |
+| `wrist.svg` | a joint turning the end of an arm, both ways |
 
 They're examples to show the feature and a starting place for your own. They were drawn by hand
 for raptaboard (Team 3200, Raptacon) and are dedicated to the public

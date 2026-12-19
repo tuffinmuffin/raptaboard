@@ -315,7 +315,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   with `tap_burst`, mouse on another widget; a Windows touchscreen laptop worked without issues, tested by the
   user 2026-11-22), `format.rs` (number and
   enum text, `EnumDisplay`), `alert_sign.rs` (alert level colors and signs, for the widget, tab marks
-  and history), `props.rs` (period, font size, colors; topic pickers: `topic_list`, the "Filter topics" box and
+  and history), `image_pick.rs` (an image drawn in a rectangle, the Import… button and the image picker row: the
+  Boolean Box's pictures and the Label's `icon`), `props.rs` (period, font size, colors; topic pickers: `topic_list`, the "Filter topics" box and
   the server's topics matching it, by the tree's rule `tree::matches_filter`, used in every topic drop-down and
   menu (`topic_picker`, `topic_menu`; their popups close on clicks outside only, so the box can be clicked)), `sound_pick.rs` (the sound dropdown:
   built-in and installed packs' sounds), `value_colors.rs` (color by value: thresholds or a gradient), `scale.rs` (bars' and gauges' shared settings,

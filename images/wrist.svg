@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Wrist: a joint turning the end of an arm, both ways. raptaboard, CC0 (see README.md). -->
+  <line x1="6" y1="54" x2="28" y2="36" stroke="#B0BEC5" stroke-width="8" stroke-linecap="round"/>
+  <line x1="30" y1="34" x2="50" y2="22" stroke="#FFA000" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="29" cy="35" r="6" fill="#ECEFF1" stroke="#546E7A" stroke-width="2"/>
+  <path d="M33 11 A24 24 0 0 1 53 37" fill="none" stroke="#66BB6A" stroke-width="4" stroke-linecap="round"/>
+  <path d="M38 6 L32 11 L38 16" fill="none" stroke="#66BB6A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M47 36 L53 41 L58 35" fill="none" stroke="#66BB6A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

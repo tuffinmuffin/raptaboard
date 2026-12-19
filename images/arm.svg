@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Arm: a link on a pivot, raised, with a gripper at its end. raptaboard, CC0 (see README.md). -->
+  <rect x="6" y="50" width="30" height="8" rx="2" fill="#78909C"/>
+  <path d="M14 50 L21 36 L28 50 Z" fill="#90A4AE"/>
+  <line x1="21" y1="38" x2="48" y2="14" stroke="#B0BEC5" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="21" cy="38" r="5" fill="#ECEFF1" stroke="#546E7A" stroke-width="2"/>
+  <g fill="none" stroke="#FFA000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M47 10 L55 6 L60 12"/>
+    <path d="M52 17 L58 22 L56 29"/>
+  </g>
+  <path d="M38 52 A20 20 0 0 0 44 36" fill="none" stroke="#66BB6A" stroke-width="3" stroke-linecap="round"/>
+  <path d="M40 38 L44 34 L48 39" fill="none" stroke="#66BB6A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -18,9 +18,9 @@ use nt4::Value;
 use serde_json::{Map, Value as Json};
 
 use crate::images;
-use crate::widgets::shared::card;
 use crate::widgets::shared::props::{self, set_property};
 use crate::widgets::shared::text_style::{self, Family, TextStyle};
+use crate::widgets::shared::{card, image_pick};
 use crate::widgets::{ValueInfo, WidgetType};
 
 /// Color when true, as an ARGB number (Elastic).
@@ -210,27 +210,6 @@ pub fn look(
     })
 }
 
-/// Draw the image named `name` (in the images folders) in `rect`, as big
-/// as fits with its shape kept; or say it isn't there.
-fn draw_image(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, name: &str) {
-    let Some(path) = images::find(name, &images::default_folders()) else {
-        return card::draw_message(painter, visuals, rect, &format!("no image {name}"));
-    };
-    // Still being read: nothing yet (a repaint comes when it's ready).
-    let Some(texture) = images::texture(painter.ctx(), &path) else {
-        return;
-    };
-    let [w, h] = texture.size().map(|n| n as f32);
-    let scale = (rect.width() / w).min(rect.height() / h);
-    let fitted = Rect::from_center_size(rect.center(), egui::vec2(w, h) * scale);
-    painter.image(
-        texture.id(),
-        fitted,
-        Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        Color32::WHITE,
-    );
-}
-
 /// Draw `icon` centered in `rect`, as big as fits, in `color`.
 fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
     let size = rect.width().min(rect.height()) * 0.8;
@@ -359,21 +338,8 @@ fn picture_row(
                  images. Below the line: images in the images folders (images/ where \
                  raptaboard starts, beside the program, and ~/.raptaboard/images/).",
             );
-        if ui
-            .button("Import…")
-            .on_hover_text("Pick a PNG, JPEG or SVG; it's copied into ~/.raptaboard/images/")
-            .clicked()
-            && let Some(from) = rfd::FileDialog::new()
-                .add_filter("Image", &images::EXTENSIONS)
-                .pick_file()
-            && let Some(into) = images::import_folder()
-        {
-            match images::import(&from, &into) {
-                Ok(name) => picked = Picture::Image(name),
-                Err(why) => {
-                    ui.ctx().data_mut(|d| d.insert_temp(id, why));
-                }
-            }
+        if let Some(name) = image_pick::import_button(ui, id) {
+            picked = Picture::Image(name);
         }
         if picked != current {
             set_picture(props, icon_key, image_key, &picked);
@@ -381,11 +347,7 @@ fn picture_row(
     });
     ui.end_row();
     // An import that failed says why, under the row.
-    if let Some(why) = ui.ctx().data(|d| d.get_temp::<String>(id)) {
-        ui.label("");
-        ui.colored_label(ui.visuals().warn_fg_color, why);
-        ui.end_row();
-    }
+    image_pick::import_problem_row(ui, id);
 }
 
 impl WidgetType for BooleanBox {
@@ -427,7 +389,7 @@ impl WidgetType for BooleanBox {
             draw_icon(painter, icon_rect, icon, color);
         }
         if let Some(name) = &look.image {
-            draw_image(painter, visuals, icon_rect.shrink(4.0), name);
+            image_pick::draw(painter, visuals, icon_rect.shrink(4.0), name);
         }
         if let Some((text, color)) = look.text {
             // Its colors are its own settings (true and false text color).

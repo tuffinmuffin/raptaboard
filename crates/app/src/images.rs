@@ -26,19 +26,38 @@ pub const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "svg"];
 
 /// The icons built into raptaboard, by file name: drawn for it and
 /// dedicated to the public domain (CC0; see the repo's `images/README.md`).
-pub const BUILT_IN: [(&str, &[u8]); 10] = [
+pub const BUILT_IN: [(&str, &[u8]); 29] = [
+    (
+        "alliance-blue.svg",
+        include_bytes!("../../../images/alliance-blue.svg"),
+    ),
+    (
+        "alliance-red.svg",
+        include_bytes!("../../../images/alliance-red.svg"),
+    ),
+    ("arm.svg", include_bytes!("../../../images/arm.svg")),
     ("armed.svg", include_bytes!("../../../images/armed.svg")),
     ("auto.svg", include_bytes!("../../../images/auto.svg")),
     (
         "checkmark.svg",
         include_bytes!("../../../images/checkmark.svg"),
     ),
+    ("climber.svg", include_bytes!("../../../images/climber.svg")),
     (
         "disabled.svg",
         include_bytes!("../../../images/disabled.svg"),
     ),
+    (
+        "elevator.svg",
+        include_bytes!("../../../images/elevator.svg"),
+    ),
     ("estop.svg", include_bytes!("../../../images/estop.svg")),
-    ("motor.svg", include_bytes!("../../../images/motor.svg")),
+    (
+        "field-relative.svg",
+        include_bytes!("../../../images/field-relative.svg"),
+    ),
+    ("intake.svg", include_bytes!("../../../images/intake.svg")),
+    ("manual.svg", include_bytes!("../../../images/manual.svg")),
     (
         "motor-off.svg",
         include_bytes!("../../../images/motor-off.svg"),
@@ -47,8 +66,38 @@ pub const BUILT_IN: [(&str, &[u8]); 10] = [
         "motor-on.svg",
         include_bytes!("../../../images/motor-on.svg"),
     ),
+    ("motor.svg", include_bytes!("../../../images/motor.svg")),
+    (
+        "no-robot.svg",
+        include_bytes!("../../../images/no-robot.svg"),
+    ),
+    (
+        "piece-in.svg",
+        include_bytes!("../../../images/piece-in.svg"),
+    ),
+    (
+        "piece-out.svg",
+        include_bytes!("../../../images/piece-out.svg"),
+    ),
+    (
+        "robot-relative.svg",
+        include_bytes!("../../../images/robot-relative.svg"),
+    ),
+    ("shooter.svg", include_bytes!("../../../images/shooter.svg")),
+    ("speed-1.svg", include_bytes!("../../../images/speed-1.svg")),
+    ("speed-2.svg", include_bytes!("../../../images/speed-2.svg")),
+    ("speed-3.svg", include_bytes!("../../../images/speed-3.svg")),
     ("teleop.svg", include_bytes!("../../../images/teleop.svg")),
     ("test.svg", include_bytes!("../../../images/test.svg")),
+    (
+        "vision-locked.svg",
+        include_bytes!("../../../images/vision-locked.svg"),
+    ),
+    (
+        "vision-lost.svg",
+        include_bytes!("../../../images/vision-lost.svg"),
+    ),
+    ("wrist.svg", include_bytes!("../../../images/wrist.svg")),
 ];
 
 /// The widest an image is made into a texture, pixels (shown on a card,
@@ -380,24 +429,15 @@ mod tests {
         let folders = [a.clone(), b.clone()];
         // Name order, any case; a name in both folders once; the built-in
         // icons too.
-        assert_eq!(
-            available(&folders),
-            [
-                "arm.jpeg",
-                "armed.svg",
-                "auto.svg",
-                "checkmark.svg",
-                "disabled.svg",
-                "Down.JPG",
-                "estop.svg",
-                "motor-off.svg",
-                "motor-on.svg",
-                "motor.svg",
-                "ready.png",
-                "teleop.svg",
-                "test.svg"
-            ]
-        );
+        let listed = available(&folders);
+        let mut sorted = listed.clone();
+        sorted.sort_by_key(|n| n.to_lowercase());
+        assert_eq!(listed, sorted);
+        let (built_in, theirs): (Vec<&String>, Vec<&String>) = listed
+            .iter()
+            .partition(|n| BUILT_IN.iter().any(|(b, _)| b == n));
+        assert_eq!(theirs, ["arm.jpeg", "Down.JPG", "ready.png"]);
+        assert_eq!(built_in.len(), BUILT_IN.len());
         assert_eq!(
             find("ready.png", &folders),
             Some(Source::File(a.join("ready.png")))
@@ -415,21 +455,9 @@ mod tests {
     fn the_built_in_icons_draw_and_a_folders_file_takes_their_place() {
         // With no folders at all, the built-in ones are there.
         let none: [PathBuf; 0] = [];
-        assert_eq!(
-            available(&none),
-            [
-                "armed.svg",
-                "auto.svg",
-                "checkmark.svg",
-                "disabled.svg",
-                "estop.svg",
-                "motor-off.svg",
-                "motor-on.svg",
-                "motor.svg",
-                "teleop.svg",
-                "test.svg"
-            ]
-        );
+        let mut names: Vec<&str> = BUILT_IN.iter().map(|(n, _)| *n).collect();
+        names.sort();
+        assert_eq!(available(&none), names);
         for (name, _) in BUILT_IN {
             let Some(Source::BuiltIn(found, bytes)) = find(name, &none) else {
                 panic!("{name} isn't built in");
