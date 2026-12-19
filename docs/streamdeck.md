@@ -631,9 +631,12 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   in groups and on the deck's keys), the rules' topics subscribed with the tab's (`ui/live.rs`
   `tab_topics`, Labels too).
   - Saved as `border_rules`, a list of `{"when": "true" | "false" | "equals" | "not_equals" |
-    "between", "value", "min", "max", "topic", "color", "blink"}` (no `topic`: the widget's own
-    value), and `border_default`, the color when none passes. The first passing rule wins; a
-    missing value passes nothing; numbers of any type compare as numbers (`action::same`).
+    "less_than" | "at_most" | "greater_than" | "at_least" | "between", "value", "min", "max",
+    "topic", "color", "blink"}` (no `topic`: the widget's own value), and `border_default`, the
+    color when none passes. The first passing rule wins; a missing value passes nothing; numbers
+    of any type compare as numbers (equals within a billionth, `action::same`). The comparisons
+    (added at the user's request, for floats and ints: a PID's error under a tolerance, a
+    temperature over a limit) pass numbers only.
   - Width `border::WIDTH`, 6 px on a 72 px key (10.7 grid pixels), inside the card; a blinking
     rule shows for the first half of each half second (`BLINK_HZ` 2), asking for repaints.
   - On a Radio key the border goes inside the lit frame's place, lit or not, so the selection
