@@ -212,7 +212,7 @@ impl DashboardApp {
         ui.horizontal(|ui| {
             let name = ui.label("Deck tab topic").id;
             let response = ui
-                .add(egui::TextEdit::singleline(&mut topic).desired_width(260.0))
+                .add(egui::TextEdit::singleline(&mut topic).desired_width(230.0))
                 .labelled_by(name)
                 .on_hover_text(
                     "The string topic the deck's tab is published on, and robot code writes \
@@ -221,7 +221,24 @@ impl DashboardApp {
             if response.has_focus() {
                 ui.data_mut(|d| d.insert_temp(id, topic.clone()));
             }
-            if response.lost_focus() {
+            // Or one of the server's string topics, found by typing part of
+            // its name.
+            let strings: Vec<(String, String)> = self
+                .topic_list()
+                .into_iter()
+                .filter(|(_, ty)| ty == "string")
+                .collect();
+            let picked = crate::widgets::shared::props::topic_menu(
+                ui,
+                "…",
+                "Pick one of the server's string topics",
+                &strings,
+                &topic,
+            );
+            if let Some(name) = &picked {
+                topic = name.clone();
+            }
+            if response.lost_focus() || picked.is_some() {
                 ui.data_mut(|d| d.remove::<String>(id));
                 let topic = topic.trim();
                 choice.topic =

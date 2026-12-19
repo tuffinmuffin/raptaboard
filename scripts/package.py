@@ -317,6 +317,7 @@ def package_linux(ver: str, out: Path) -> None:
     shutil.copy(ICONS / "raptaboard.png", stage)
     shutil.copy(PACKAGING / "linux" / "raptaboard.desktop", stage)
     shutil.copy(PACKAGING / "linux" / "install.sh", stage)
+    shutil.copy(PACKAGING / "linux" / "40-streamdeck.rules", stage)
     (stage / "install.sh").chmod(0o755)
     add_docs(stage, ver)
     tar = out / f"{name}.tar.gz"

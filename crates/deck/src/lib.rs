@@ -11,6 +11,7 @@ pub mod device;
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 pub mod hid;
+pub mod list;
 mod thread;
 
 pub use device::{Device, Found, Gone, Press, Usb};

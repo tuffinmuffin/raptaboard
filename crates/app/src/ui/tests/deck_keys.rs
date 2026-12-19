@@ -653,3 +653,46 @@ fn an_answer_is_stamped_after_the_robot_write_it_answers() {
         chosen_on_server(&seen).as_deref() == Some("Driver deck")
     });
 }
+
+/// Runs frames until `done`, for up to 10 s.
+fn wait_for(harness: &mut Harness, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out");
+        harness.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn the_decks_brightness_is_set_at_start_and_from_the_settings_window() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    // The saved brightness reaches a deck plugged in later.
+    let fake = Fake::shared(false);
+    harness.state_mut().set_deck_brightness(40);
+    harness
+        .state_mut()
+        .use_deck(Deck::start_with(FakeUsb::opener(&fake), FAST, || {}));
+    fake.lock().unwrap().plugged = true;
+    wait_for(&mut harness, || fake.lock().unwrap().brightness == Some(40));
+    // ⚙ Settings: the Stream Deck section's slider, turned up a step.
+    harness.get_by_label("⚙").click();
+    settle(&mut harness);
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::Slider, "Brightness")
+        .focus();
+    settle(&mut harness);
+    harness.key_press(egui::Key::ArrowRight);
+    settle(&mut harness);
+    let now = harness.state().deck_out.brightness;
+    assert!(now > 40, "{now}");
+    wait_for(&mut harness, || {
+        fake.lock().unwrap().brightness == Some(now)
+    });
+    // Kept with the other settings.
+    assert_eq!(
+        harness.state().current_settings(None).deck_brightness,
+        Some(now)
+    );
+}

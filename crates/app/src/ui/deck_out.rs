@@ -136,14 +136,19 @@ pub(super) struct DeckOut {
     /// its values, in milliseconds (the `deck_refresh_ms` setting): with
     /// the window hidden nothing else asks for one when a value changes.
     pub(super) refresh_ms: u32,
+    /// The deck's screen brightness, 0 to 100 percent (the
+    /// `deck_brightness` setting), sent to the deck thread when it starts
+    /// and whenever it changes.
+    pub(super) brightness: u8,
 }
 
 impl DeckOut {
     /// Nothing connected yet, looking at the deck's values at least every
-    /// `ms` milliseconds once one is.
-    pub(super) fn refreshing_every(ms: u32) -> DeckOut {
+    /// `ms` milliseconds once one is, at `brightness` percent.
+    pub(super) fn with_settings(ms: u32, brightness: u8) -> DeckOut {
         DeckOut {
             refresh_ms: ms,
+            brightness: brightness.min(100),
             ..DeckOut::default()
         }
     }
@@ -208,12 +213,22 @@ impl DashboardApp {
     /// happens at the deck, to redraw.
     pub fn start_deck(&mut self, ctx: &egui::Context) {
         let ctx = ctx.clone();
-        self.deck_out.deck = Some(Deck::start(move || ctx.request_repaint()));
+        self.use_deck(Deck::start(move || ctx.request_repaint()));
     }
 
-    /// Uses `deck` (a pretend one, in tests) as the deck.
-    #[cfg(test)]
+    /// Sets the deck's brightness, 0 to 100 percent: now, on the deck if one
+    /// is open, and for decks plugged in later.
+    pub(super) fn set_deck_brightness(&mut self, percent: u8) {
+        self.deck_out.brightness = percent.min(100);
+        if let Some(deck) = &self.deck_out.deck {
+            deck.set_brightness(self.deck_out.brightness);
+        }
+    }
+
+    /// Uses `deck` (a pretend one, in tests) as the deck, at the set
+    /// brightness.
     pub(super) fn use_deck(&mut self, deck: Deck) {
+        deck.set_brightness(self.deck_out.brightness);
         self.deck_out.deck = Some(deck);
     }
 
