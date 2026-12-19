@@ -50,7 +50,9 @@ What goes on a tab, and how to arrange it, is in [Layouts](layouts.md).
 
 The tree lists every topic the server has, in folders, with their values for the folders you
 open. **Filter topics** narrows it to names containing what you type; **Show metadata** also lists
-the topics that describe others (`.type`, `.schema`). WPILib structs show their fields.
+the topics that describe others (`.type`, `.schema`). WPILib structs show their fields. Every
+list of topics in a widget's settings has the same **Filter topics** box at its top: type part
+of a name, then click the topic, or press Enter for the first one listed.
 
 Drag a topic onto the grid to make a widget for it, or right-click it for **Add to grid**, **Add
 as** (any widget type that can show it), **Add to list** and **Add to group**. [Widgets](widgets.md) has the rest.

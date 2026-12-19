@@ -616,16 +616,16 @@ pub fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(St
             let r = egui::ComboBox::from_id_salt(("layer topic", i))
                 .selected_text(shown)
                 .width(260.0)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .show_ui(ui, |ui| {
-                    for (name, ty) in topics.iter().filter(|(_, ty)| layer.kind.takes(ty)) {
-                        if ui
-                            .selectable_label(layer.topic == *name, format!("{name}  ({ty})"))
-                            .clicked()
-                        {
-                            layer.topic = name.clone();
-                            layer.data_type = ty.clone();
-                            changed = true;
-                        }
+                    let id = ui.make_persistent_id(("layer topic", i));
+                    let fits = |ty: &str| layer.kind.takes(ty);
+                    if let Some((name, ty)) = props::topic_list(ui, id, topics, fits, &layer.topic)
+                    {
+                        layer.topic = name.clone();
+                        layer.data_type = ty.clone();
+                        changed = true;
+                        ui.close();
                     }
                 })
                 .response;

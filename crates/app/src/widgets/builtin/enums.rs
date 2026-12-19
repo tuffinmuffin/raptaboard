@@ -328,17 +328,20 @@ fn enum_settings(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
         Source::Topic => {
             let row_name = ui.label("Names topic").id;
             let mut name = props::text(p, OPTIONS_TOPIC, "").to_owned();
+            let shown = if name.is_empty() {
+                "(pick a string[] topic)".to_owned()
+            } else {
+                name.clone()
+            };
             egui::ComboBox::from_id_salt("options_topic")
-                .selected_text(if name.is_empty() {
-                    "(pick a string[] topic)"
-                } else {
-                    &name
-                })
+                .selected_text(shown)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .show_ui(ui, |ui| {
-                    for (topic, ty) in value.topics {
-                        if ty == "string[]" {
-                            ui.selectable_value(&mut name, topic.clone(), topic);
-                        }
+                    let id = ui.make_persistent_id("options_topic");
+                    let fits = |ty: &str| ty == "string[]";
+                    if let Some((topic, _)) = props::topic_list(ui, id, value.topics, fits, &name) {
+                        name = topic.clone();
+                        ui.close();
                     }
                 })
                 .response
