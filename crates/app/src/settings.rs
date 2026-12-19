@@ -29,6 +29,7 @@
 //! content_check_minutes = 60 # check for content updates this often; 0 for never
 //! content_prereleases = false # the official source's pre-release packs too
 //! deck_refresh_ms = 250 # a Stream Deck's values looked at at least this often, ms
+//! deck_brightness = 70 # a Stream Deck's screen brightness, percent
 //! layout = "/Users/me/layouts/match.json"
 //! tab = "Teleoperated"
 //! tab_index = 0
@@ -105,6 +106,9 @@ pub struct Settings {
     /// on its keys, also with the window hidden.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deck_refresh_ms: Option<u32>,
+    /// A Stream Deck's screen brightness, 0 to 100 percent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deck_brightness: Option<u8>,
     /// The layout file to open at start: the one last opened or saved.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
@@ -154,6 +158,7 @@ pub fn defaults() -> Settings {
         content_check_minutes: Some(60),
         content_prereleases: Some(false),
         deck_refresh_ms: Some(DEFAULT_DECK_REFRESH_MS),
+        deck_brightness: Some(raptaboard_deck::DEFAULT_BRIGHTNESS),
         layout: None,
         tab: None,
         tab_index: None,
@@ -210,6 +215,7 @@ impl Settings {
             content_check_minutes: self.content_check_minutes.or(lower.content_check_minutes),
             content_prereleases: self.content_prereleases.or(lower.content_prereleases),
             deck_refresh_ms: self.deck_refresh_ms.or(lower.deck_refresh_ms),
+            deck_brightness: self.deck_brightness.or(lower.deck_brightness),
             layout: self.layout.or(lower.layout),
             tab: self.tab.or(lower.tab),
             tab_index: self.tab_index.or(lower.tab_index),
@@ -361,6 +367,7 @@ impl Tracker {
         note!(content_check_minutes);
         note!(content_prereleases);
         note!(deck_refresh_ms);
+        note!(deck_brightness);
         note!(layout);
         note!(tab);
         note!(tab_index);

@@ -266,6 +266,9 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   machine.
 - **F5** Deck brightness in settings. On exit, clear the keys (or show the raptaboard logo).
 - **F6** Debug: `raptaboard-cli deck` lists connected decks (model, serial number, firmware).
+- Built 2026-12-19 (see Progress), F4–F6. Still to check on real machines: the udev rule on a Linux
+  computer with a deck, and whether macOS ever asks for Input Monitoring (it hasn't on the test
+  Mac so far).
 
 ### G. Doom on the deck (Easter egg)
 
@@ -425,7 +428,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     clearing on stop.
   - Coverage: `lib.rs` 100%, `thread.rs` 97%. `hid.rs`, the real USB, is only partly covered in
     CI (opening USB and scanning); the rest needs a deck, through an ignored test and the examples.
-  - F6 (`raptaboard-cli deck`) comes with the app wiring.
+  - F6 (`raptaboard-cli deck`): done 2026-12-19, see Device handling.
 - **Deck tabs (A1, A2, A5), done 2026-12-13:** `crates/app/src/deck/model.rs`, the tab bar's menus
   and the grid view (A1 above has what's built, the parking area included).
   - Tests: the models, clamping and `keep_on_deck`, the tab actions, the layout format, and UI tests
@@ -626,6 +629,26 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     `deck::keys` (drawn on their keys, lit and outlined, dimmed), `ui/deck_out.rs` (the key
     pressed), `ui/tests/deck_keys.rs` (a group's Radio keys pressed, lit and outlined on the pretend
     deck) and `ui/tests/deck_tabs.rs` (New Group on a Deck tab, the settings, a click on the screen).
+- **Device handling (F4–F6), done 2026-12-19:**
+  - F4: `packaging/linux/40-streamdeck.rules` (vendor 0fd9, `TAG+="uaccess"`: the person at the
+    computer, no group to join), in the Linux `.tar.gz` (`scripts/package.py`). `install.sh` stays
+    per-user and asks before adding it with sudo (`/etc/udev/rules.d/`, then reloads udev); with no
+    terminal, or a "no", it prints the command instead; `--uninstall` asks to remove it.
+    `raptaboard-cli deck` mentions the rule on Linux when no deck is found.
+  - F5: `deck_brightness` (percent, default `raptaboard_deck::DEFAULT_BRIGHTNESS`, 70) in
+    settings.toml (the computer's, like `deck_refresh_ms`), a "Brightness" slider in ⚙ Settings'
+    Stream Deck section, sent at start and on each change (`DashboardApp::set_deck_brightness`;
+    `use_deck` sends it to a new deck thread, which keeps it for decks plugged in later). The keys
+    were already cleared on exit (the deck thread's drop).
+  - F6: `raptaboard-deck`'s `list.rs` (`list`, `Listing::report`, `model_name`): each deck's model,
+    keys, serial number and firmware (opened for a moment to read it; not while Elgato's app runs),
+    and whether Elgato's app runs. `raptaboard deck` and `raptaboard-cli deck` (`cli::run_deck`).
+    A deck raptaboard has open may not open a second time, depending on the system (not tried yet
+    with a deck): its firmware then says why.
+  - Tests: `list::tests` (on the fake: listed, Elgato's app, refused open, none), `cli` (the
+    command), and `ui/tests/deck_keys.rs` (the saved brightness reaching a deck plugged in later, and
+    the slider's change reaching the deck and the settings). The rule and installer were tried by
+    hand: `install.sh` with no terminal in a scratch home (no deck or Linux here).
 - **Border rules (D), done 2026-12-18:** `widgets/shared/border.rs` (`Rule`, `Test`, `rules`,
   `set_rules`, `border`, `draw`, `settings`), drawn by `card::show` for every widget (on the screen,
   in groups and on the deck's keys), the rules' topics subscribed with the tab's (`ui/live.rs`

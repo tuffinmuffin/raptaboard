@@ -157,7 +157,10 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   Linux builds need `libudev-dev`; Elgato's app found with `sysinfo` and `is_elgato_app`), and `thread.rs`'s tests use a
   fake, so the thread is tested in CI without a deck (`Timing` made short there). `lib.rs` has `Grid` (a model's keys)
   and `tiles` (the deck's picture cut into keys); `fake.rs` is the pretend deck (feature `fake`), for the thread's
-  tests and the app's. `hid::tests::a_real_deck_takes_pictures_and_reads` is ignored: run it
+  tests and the app's; `list.rs` lists the decks for `raptaboard-cli deck` (`cli::run_deck`, F6).
+  The deck's brightness is the settings file's `deck_brightness` (⚙ Settings' slider, F5); Linux
+  packages carry `packaging/linux/40-streamdeck.rules`, which `install.sh` offers with sudo (F4).
+  `hid::tests::a_real_deck_takes_pictures_and_reads` is ignored: run it
   with a deck plugged in. Examples for a real deck: `probe` (times key pictures, shows presses) and `watch` (the deck
   thread's events while unplugging), `cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first.
   In the app, `deck/` so far: `deck/model.rs` (Deck tabs' models, `DeckModel`/`MODELS`, and `keep_on_deck`,

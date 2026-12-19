@@ -597,6 +597,8 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   remove them, with each one's packs and errors (the official source first, never removed).
   The command line could then add and remove sources too (`raptaboard packs sources` only lists
   them for now).
+- **`deck`** (2026-12-19, `docs/streamdeck.md` F6): `raptaboard deck` and `raptaboard-cli deck` list
+  the Stream Decks plugged in (model, keys, serial number, firmware) and whether Elgato's app runs.
 - **Command line** (done 2026-11-23; `packs_cli.rs`): `raptaboard packs list | install <id>… |
   update [<id>…] | remove <id>… | sources` works without opening the window, on the same packs
   folder and checks, and exits non-zero if anything wasn't done. `install` installs or reinstalls

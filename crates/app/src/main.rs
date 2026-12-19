@@ -41,6 +41,9 @@ fn main() -> eframe::Result {
     for note in &loaded.notes {
         eprintln!("raptaboard: {note}");
     }
+    if let Some(cli::Command::Deck) = command {
+        std::process::exit(cli::run_deck("raptaboard"));
+    }
     if let Some(cli::Command::Packs(packs)) = command {
         let sources = loaded.settings.content_sources.clone().unwrap_or_default();
         let prereleases = loaded.settings.content_prereleases.unwrap_or(false);

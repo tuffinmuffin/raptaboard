@@ -16,7 +16,7 @@
 
 use clap::Parser;
 use raptaboard::cli::Command;
-use raptaboard::{packs_cli, settings};
+use raptaboard::{cli, packs_cli, settings};
 
 /// What can be given on the command line.
 #[derive(Debug, Parser)]
@@ -55,6 +55,7 @@ fn main() {
             home.as_deref(),
             &mut packs_cli::ask_terminal,
         ),
+        Command::Deck => cli::run_deck("raptaboard-cli"),
         // It opens a window, which this console program doesn't.
         Command::Plugin(_) => {
             eprintln!(
@@ -83,6 +84,8 @@ mod tests {
                 ids: vec!["fan-clips".into()]
             })
         );
+        let args = Args::try_parse_from(["raptaboard-cli", "deck"]).unwrap();
+        assert_eq!(args.command, Command::Deck);
         // A command is needed: it never opens the dashboard.
         assert!(Args::try_parse_from(["raptaboard-cli"]).is_err());
         assert!(Args::try_parse_from(["raptaboard-cli", "layout.json"]).is_err());

@@ -18,6 +18,8 @@ Windows (zip):        unzip anywhere (a USB stick is fine) and run raptaboard.ex
 macOS:                move raptaboard.app to Applications and open it.
 Linux:                run ./install.sh to add it to your applications menu,
                       or run ./raptaboard straight from this folder.
+                      install.sh also offers the Stream Deck rule (with sudo),
+                      which Linux needs before raptaboard can use a deck.
 
 These builds aren't signed yet, so the first start asks first:
 

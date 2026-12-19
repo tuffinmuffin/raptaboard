@@ -203,6 +203,21 @@ impl DashboardApp {
             });
             self.deck_topic_row(ui);
         });
+        ui.horizontal(|ui| {
+            let name = ui.label("Brightness").id;
+            let mut percent = self.deck_out.brightness;
+            let changed = ui
+                .add(egui::Slider::new(&mut percent, 0..=100).suffix(" %"))
+                .labelled_by(name)
+                .on_hover_text(
+                    "The deck's screen brightness. Lower is easier on the eyes in a dark \
+                     pit; full is easiest to read under bright arena lights.",
+                )
+                .changed();
+            if changed {
+                self.set_deck_brightness(percent);
+            }
+        });
         ui.separator();
         ui.strong("Content packs");
         ui.horizontal(|ui| {

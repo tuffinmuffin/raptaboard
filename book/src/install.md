@@ -20,5 +20,9 @@ These builds aren't signed yet, so the first start asks first:
 - **Windows:** at "Windows protected your PC", click "More info", then "Run anyway".
 - **macOS:** right-click raptaboard.app, choose Open, then Open again.
 
+On Linux, `install.sh` also offers to add a rule (`40-streamdeck.rules`, with sudo) that lets
+raptaboard use an Elgato Stream Deck; without it, only root can. `raptaboard-cli deck` lists the
+decks raptaboard can see.
+
 Each package has a README.txt with first steps. To build raptaboard yourself, see
 [Building from source](dev/building.md).
