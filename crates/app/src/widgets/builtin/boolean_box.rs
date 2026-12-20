@@ -618,6 +618,8 @@ mod tests {
     fn picture_harness(p: Map<String, Json>) -> egui_kittest::Harness<'static, Map<String, Json>> {
         egui_kittest::Harness::builder()
             .with_size(egui::vec2(700.0, 700.0))
+            // Opening the picker reads its pictures in the background.
+            .with_max_steps(40)
             .build_ui_state(
                 |ui, p: &mut Map<String, Json>| {
                     egui::Grid::new("pictures").show(ui, |ui| {
@@ -648,12 +650,25 @@ mod tests {
         // Picked, the list closes; open again for an image, which clears
         // the icon.
         assert!(harness.query_by_label("intake.svg").is_none());
+        // Too many to see at once: the filter finds it.
         harness.get_by_label("Picture when true").click();
         harness.run();
+        harness.get_by_label("Filter pictures").type_text("INTAKE");
+        harness.run();
+        assert!(harness.query_by_label("motor.svg").is_none());
+        assert!(harness.query_by_label("Checkmark").is_none());
+        assert!(harness.query_by_label("intake-deploy.svg").is_some());
         harness.get_by_label("intake.svg").click();
         harness.run();
         assert_eq!(harness.state()[TRUE_IMAGE], "intake.svg");
         assert!(!harness.state().contains_key(TRUE_ICON));
+        // Opened again, the filter is empty; a filter matching nothing says so.
+        harness.get_by_label("Picture when true").click();
+        harness.run();
+        assert!(harness.query_by_label("Checkmark").is_some());
+        harness.get_by_label("Filter pictures").type_text("zzz");
+        harness.run();
+        assert!(harness.query_by_label("No pictures match").is_some());
     }
 
     #[test]

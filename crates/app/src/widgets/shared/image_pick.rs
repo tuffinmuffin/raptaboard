@@ -107,6 +107,8 @@ impl<'a> Choice<'a, String> {
 const THUMB: f32 = 48.0;
 /// A tile: its picture and its name below.
 const TILE: egui::Vec2 = egui::vec2(72.0, 70.0);
+/// The height of the picker's grid, in points (then it scrolls).
+const PICKER_HEIGHT: f32 = 470.0;
 /// Tiles in a row of the picker.
 const TILES_PER_ROW: usize = 6;
 /// The dark square under each picture: raptaboard's icons are light, for
@@ -162,25 +164,88 @@ pub fn picker<T: PartialEq + Clone>(
             egui::Stroke::NONE,
         ));
     }
-    egui::Popup::from_toggle_button_response(&response)
+    let filter_id = response.id.with("picture filter");
+    let open_id = response.id.with("picker open");
+    let was_open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);
+    let shown = egui::Popup::from_toggle_button_response(&response)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-            ui.set_width(TILE.x * TILES_PER_ROW as f32 + 4.0 * (TILES_PER_ROW - 1) as f32);
+            let width = TILE.x * TILES_PER_ROW as f32 + 4.0 * (TILES_PER_ROW - 1) as f32;
+            ui.set_width(width + ui.spacing().scroll.bar_width + 4.0);
+            let mut filter: String = if was_open {
+                ui.data(|d| d.get_temp(filter_id)).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            // Sections with no heading ("(none)") sit above the grid, beside
+            // the filter box, so they're always in view.
+            let (top, grid): (Vec<_>, Vec<_>) = sections.iter().partition(|(h, _, _)| h.is_empty());
+            let mut typed = None;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                for choice in top.iter().flat_map(|(_, _, c)| c) {
+                    if tile(ui, choice, *picked == choice.value).clicked() {
+                        *picked = choice.value.clone();
+                        ui.close();
+                    }
+                }
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut filter)
+                        .hint_text("Filter pictures")
+                        .desired_width(f32::INFINITY),
+                );
+                props::name_control(
+                    &field,
+                    egui::accesskit::Role::SearchInput,
+                    "Filter pictures",
+                );
+                typed = Some(field);
+            });
+            let typed = typed.expect("the filter box was added");
+            // Enter picks the first match (the box gives up its focus on
+            // Enter, but still had it when this frame began).
+            let enter = (typed.has_focus() || typed.lost_focus())
+                && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if !enter && ui.memory(|m| m.focused().is_none()) {
+                typed.request_focus();
+            }
+            let matching = |c: &&Choice<'_, T>| crate::tree::matches_filter(&c.name, &filter);
+            let in_grid = || grid.iter().flat_map(|(_, _, c)| c);
+            if enter && let Some(first) = in_grid().find(matching) {
+                *picked = first.value.clone();
+                ui.close();
+            }
+            // A fixed height, so the list doesn't shrink as it's filtered.
             egui::ScrollArea::vertical()
-                .max_height(560.0)
+                .auto_shrink([false, false])
+                .max_height(PICKER_HEIGHT)
+                .min_scrolled_height(PICKER_HEIGHT)
                 .show(ui, |ui| {
-                    for (heading, empty, choices) in sections {
+                    let mut any = false;
+                    for (heading, empty, choices) in &grid {
+                        let shown: Vec<_> = choices.iter().filter(matching).collect();
+                        // While filtering, sections with no match are left out.
+                        if shown.is_empty() && (!filter.trim().is_empty() || empty.is_empty()) {
+                            continue;
+                        }
+                        any |= !shown.is_empty();
                         if !heading.is_empty() {
                             ui.weak(*heading);
                         }
-                        if choices.is_empty() {
+                        if shown.is_empty() {
                             ui.weak(*empty);
                         }
-                        for row in choices.chunks(TILES_PER_ROW) {
+                        for row in shown.chunks(TILES_PER_ROW) {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
                                 for choice in row {
-                                    if tile(ui, choice, *picked == choice.value).clicked() {
+                                    let selected = *picked == choice.value;
+                                    let tile = tile(ui, choice, selected);
+                                    // Just opened: the picked one in view.
+                                    if selected && !was_open {
+                                        tile.scroll_to_me(Some(egui::Align::Center));
+                                    }
+                                    if tile.clicked() {
                                         *picked = choice.value.clone();
                                         ui.close();
                                     }
@@ -189,8 +254,13 @@ pub fn picker<T: PartialEq + Clone>(
                         }
                         ui.add_space(4.0);
                     }
+                    if !any {
+                        ui.weak("No pictures match");
+                    }
                 });
+            ui.data_mut(|d| d.insert_temp(filter_id, filter));
         });
+    ui.data_mut(|d| d.insert_temp(open_id, shown.is_some()));
     response
 }
 

@@ -307,19 +307,23 @@ mod tests {
     fn its_settings_turn_fitting_off_and_a_list_draws_no_body() {
         use egui_kittest::kittest::Queryable;
         let mut p = Map::new();
-        let mut harness = egui_kittest::Harness::new_ui_state(
-            |ui, p: &mut Map<String, Json>| {
-                egui::Grid::new("label settings").show(ui, |ui| {
-                    let value = ValueInfo {
-                        nt_type: None,
-                        field: None,
-                        topics: &[],
-                    };
-                    Label.settings(ui, p, value);
-                });
-            },
-            p.clone(),
-        );
+        // Opening the picker reads its pictures in the background: frames
+        // until they're all in.
+        let mut harness = egui_kittest::Harness::builder()
+            .with_max_steps(40)
+            .build_ui_state(
+                |ui, p: &mut Map<String, Json>| {
+                    egui::Grid::new("label settings").show(ui, |ui| {
+                        let value = ValueInfo {
+                            nt_type: None,
+                            field: None,
+                            topics: &[],
+                        };
+                        Label.settings(ui, p, value);
+                    });
+                },
+                p.clone(),
+            );
         harness.run();
         assert!(harness.query_by_label("Fit text").is_some());
         assert!(harness.query_by_label("Background").is_some());
@@ -331,9 +335,14 @@ mod tests {
         // An icon: one of the built-in ones, then none again.
         harness.get_by_label("Icon").click();
         harness.run();
-        harness.get_by_label("intake.svg").click();
+        harness
+            .get_by_label("Filter pictures")
+            .type_text("intake-r");
         harness.run();
-        assert_eq!(icon(harness.state()), Some("intake.svg"));
+        // Enter picks the first match.
+        harness.key_press(egui::Key::Enter);
+        harness.run();
+        assert_eq!(icon(harness.state()), Some("intake-retract.svg"));
         harness.get_by_label("Icon").click();
         harness.run();
         harness.get_by_label("(none)").click();

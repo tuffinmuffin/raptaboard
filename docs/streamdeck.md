@@ -247,8 +247,8 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   even stroke reads well at 72 px. Bundle the whole pack or a curated subset, depending on binary
   size (check against the 0.5.1 size work). Record its source and license in `images/README.md`
   and the credits screen.
-- **E3** Icon picker: search by name, preview, tint. (Previews built 2026-12-20 with E1: the picker
-  is a grid of pictures; search and tint still to do.) SVGs are tinted by replacing `currentColor`
+- **E3** Icon picker: search by name, preview, tint. (Preview and search built 2026-12-20 with E1:
+  the picker is a grid of pictures with a "Filter pictures" box; tint still to do.) SVGs are tinted by replacing `currentColor`
   (Tabler icons use it).
 - **E4** Built-in names stay stable (layouts save file names). Pack icons are namespaced, for
   example `tabler/arrow-up.svg`, so they can't collide with user images.
@@ -644,11 +644,18 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     button and the picture picker (`picker`: a button with the picked picture, opening a grid of
     tiles, each picture on a dark square as on a key, in sections "Built in" and "Your images"),
     shared with the Boolean Box, whose drawn icons are tiles too.
+  - 23 more (2026-12-20, asked for by the user): `elevator-up`/`-down`, `arm-up`/`-down`,
+    `intake-deploy`/`-retract` (up and out arrows green, down and in cyan); health faces
+    `face-happy`, `face-ok`, `face-worried`, `face-sad`, `face-broken`; `auto-speed`; `enable`,
+    `disable`; and subsystems: `drivetrain`, `turret`, `indexer`, `hopper`, `leds`, `pneumatics`,
+    `gyro`, `beam-break`, `battery`. 52 built in.
+  - The picker's "Filter pictures" box (by name, as the topic lists; Enter picks the first), with
+    "(none)" beside it; it opens scrolled to the picked picture.
   - A file in an images folder that's the same as a built-in one (raptaboard's own `images/`,
     when it's started in its repo) stays under "Built in" (`images::built_in_and_external`).
   - Tests: `images` (every built-in icon decodes square, with see-through corners; the lists follow
     `BUILT_IN`, a built-in's copy in a folder stays built in), `label` (picking an icon and none),
-    `boolean_box` (the picker's tiles: drawn icons and every built-in, picking each kind), `deck::keys` (an icon on a key, filling it
+    `boolean_box` (the picker's tiles: drawn icons and every built-in, picking each kind, the filter), `deck::keys` (an icon on a key, filling it
     alone and above text, through the CPU renderer).
 - **Device handling (F4–F6), done 2026-12-19:**
   - F4: `packaging/linux/40-streamdeck.rules` (vendor 0fd9, `TAG+="uaccess"`: the person at the

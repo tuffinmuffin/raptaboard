@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- LEDs: a strip of colored lights, shining. raptaboard, CC0 (see README.md). -->
+  <rect x="4" y="30" width="56" height="14" rx="4" fill="#546E7A"/>
+  <circle cx="13" cy="37" r="4.5" fill="#EF5350"/><circle cx="25" cy="37" r="4.5" fill="#66BB6A"/><circle cx="39" cy="37" r="4.5" fill="#29B6F6"/><circle cx="51" cy="37" r="4.5" fill="#FDD835"/>
+  <g stroke="#FFD54F" stroke-width="3" stroke-linecap="round"><line x1="13" y1="24" x2="13" y2="16"/><line x1="25" y1="24" x2="25" y2="12"/><line x1="39" y1="24" x2="39" y2="12"/><line x1="51" y1="24" x2="51" y2="16"/></g>
+</svg>

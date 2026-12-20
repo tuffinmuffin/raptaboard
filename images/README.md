@@ -42,6 +42,29 @@ after Test are for FRC robots' mechanisms and modes, made for Stream Deck keys (
 | `vision-locked.svg` | an AprilTag in green corner marks: vision has a target |
 | `vision-lost.svg` | red corner marks around a question mark: vision lost |
 | `wrist.svg` | a joint turning the end of an arm, both ways |
+| `elevator-up.svg` | the elevator's carriage at the top, an arrow up |
+| `elevator-down.svg` | the elevator's carriage at the bottom, an arrow down |
+| `arm-up.svg` | the arm raised, an arrow up |
+| `arm-down.svg` | the arm lowered, an arrow down |
+| `intake-deploy.svg` | the intake's rollers out past the frame, an arrow out |
+| `intake-retract.svg` | the intake's rollers in at the frame, an arrow in |
+| `face-happy.svg` | a green happy face: healthy |
+| `face-ok.svg` | a yellow straight face: working, watch it |
+| `face-worried.svg` | an orange worried face: a warning |
+| `face-sad.svg` | a red sad face with a tear: something's wrong |
+| `face-broken.svg` | a grey cracked face with crossed-out eyes: broken |
+| `auto-speed.svg` | a speedometer with an A: speed chosen automatically |
+| `enable.svg` | a green power symbol: enable, on |
+| `disable.svg` | a red power symbol struck through: disable, off |
+| `drivetrain.svg` | a chassis from above with four wheels |
+| `turret.svg` | a barrel on a turning base |
+| `indexer.svg` | game pieces in a line in a channel, moving up |
+| `hopper.svg` | a bin holding game pieces |
+| `leds.svg` | a strip of colored lights |
+| `pneumatics.svg` | an air tank with a pressure gauge |
+| `gyro.svg` | gimbal rings around a center |
+| `beam-break.svg` | a sensor's beam broken by a game piece |
+| `battery.svg` | a battery, mostly charged |
 
 They're examples to show the feature and a starting place for your own. They were drawn by hand
 for raptaboard (Team 3200, Raptacon) and are dedicated to the public

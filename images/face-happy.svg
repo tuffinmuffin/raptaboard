@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Happy face, green: healthy, all good. raptaboard, CC0 (see README.md). -->
+  <circle cx="32" cy="32" r="27" fill="#66BB6A" stroke="#ECEFF1" stroke-width="2"/>
+  <g fill="#263238"><circle cx="23" cy="26" r="3.6"/><circle cx="41" cy="26" r="3.6"/></g>
+  <path d="M19 37 Q32 51 45 37" fill="none" stroke="#263238" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

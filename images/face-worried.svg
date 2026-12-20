@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Worried face, orange: a warning. raptaboard, CC0 (see README.md). -->
+  <circle cx="32" cy="32" r="27" fill="#FFA000" stroke="#ECEFF1" stroke-width="2"/>
+  <g fill="#263238"><circle cx="23" cy="26" r="3.6"/><circle cx="41" cy="26" r="3.6"/></g>
+  <path d="M17 20 L27 17 M47 20 L37 17" fill="none" stroke="#263238" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M19 44 Q25.5 38 32 44 Q38.5 50 45 44" fill="none" stroke="#263238" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

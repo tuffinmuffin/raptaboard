@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Pneumatics: an air tank with a pressure gauge. raptaboard, CC0 (see README.md). -->
+  <rect x="4" y="26" width="40" height="28" rx="14" fill="#90A4AE" stroke="#CFD8DC" stroke-width="2"/>
+  <path d="M38 26 V18 H40" fill="none" stroke="#B0BEC5" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="49" cy="16" r="11" fill="#ECEFF1" stroke="#78909C" stroke-width="3"/>
+  <line x1="49" y1="16" x2="55" y2="10" stroke="#EF5350" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="49" cy="16" r="2" fill="#263238"/>
+</svg>

@@ -26,7 +26,7 @@ pub const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "svg"];
 
 /// The icons built into raptaboard, by file name: drawn for it and
 /// dedicated to the public domain (CC0; see the repo's `images/README.md`).
-pub const BUILT_IN: [(&str, &[u8]); 29] = [
+pub const BUILT_IN: [(&str, &[u8]); 52] = [
     (
         "alliance-blue.svg",
         include_bytes!("../../../images/alliance-blue.svg"),
@@ -35,28 +35,85 @@ pub const BUILT_IN: [(&str, &[u8]); 29] = [
         "alliance-red.svg",
         include_bytes!("../../../images/alliance-red.svg"),
     ),
+    (
+        "arm-down.svg",
+        include_bytes!("../../../images/arm-down.svg"),
+    ),
+    ("arm-up.svg", include_bytes!("../../../images/arm-up.svg")),
     ("arm.svg", include_bytes!("../../../images/arm.svg")),
     ("armed.svg", include_bytes!("../../../images/armed.svg")),
+    (
+        "auto-speed.svg",
+        include_bytes!("../../../images/auto-speed.svg"),
+    ),
     ("auto.svg", include_bytes!("../../../images/auto.svg")),
+    ("battery.svg", include_bytes!("../../../images/battery.svg")),
+    (
+        "beam-break.svg",
+        include_bytes!("../../../images/beam-break.svg"),
+    ),
     (
         "checkmark.svg",
         include_bytes!("../../../images/checkmark.svg"),
     ),
     ("climber.svg", include_bytes!("../../../images/climber.svg")),
+    ("disable.svg", include_bytes!("../../../images/disable.svg")),
     (
         "disabled.svg",
         include_bytes!("../../../images/disabled.svg"),
     ),
     (
+        "drivetrain.svg",
+        include_bytes!("../../../images/drivetrain.svg"),
+    ),
+    (
+        "elevator-down.svg",
+        include_bytes!("../../../images/elevator-down.svg"),
+    ),
+    (
+        "elevator-up.svg",
+        include_bytes!("../../../images/elevator-up.svg"),
+    ),
+    (
         "elevator.svg",
         include_bytes!("../../../images/elevator.svg"),
     ),
+    ("enable.svg", include_bytes!("../../../images/enable.svg")),
     ("estop.svg", include_bytes!("../../../images/estop.svg")),
+    (
+        "face-broken.svg",
+        include_bytes!("../../../images/face-broken.svg"),
+    ),
+    (
+        "face-happy.svg",
+        include_bytes!("../../../images/face-happy.svg"),
+    ),
+    ("face-ok.svg", include_bytes!("../../../images/face-ok.svg")),
+    (
+        "face-sad.svg",
+        include_bytes!("../../../images/face-sad.svg"),
+    ),
+    (
+        "face-worried.svg",
+        include_bytes!("../../../images/face-worried.svg"),
+    ),
     (
         "field-relative.svg",
         include_bytes!("../../../images/field-relative.svg"),
     ),
+    ("gyro.svg", include_bytes!("../../../images/gyro.svg")),
+    ("hopper.svg", include_bytes!("../../../images/hopper.svg")),
+    ("indexer.svg", include_bytes!("../../../images/indexer.svg")),
+    (
+        "intake-deploy.svg",
+        include_bytes!("../../../images/intake-deploy.svg"),
+    ),
+    (
+        "intake-retract.svg",
+        include_bytes!("../../../images/intake-retract.svg"),
+    ),
     ("intake.svg", include_bytes!("../../../images/intake.svg")),
+    ("leds.svg", include_bytes!("../../../images/leds.svg")),
     ("manual.svg", include_bytes!("../../../images/manual.svg")),
     (
         "motor-off.svg",
@@ -80,6 +137,10 @@ pub const BUILT_IN: [(&str, &[u8]); 29] = [
         include_bytes!("../../../images/piece-out.svg"),
     ),
     (
+        "pneumatics.svg",
+        include_bytes!("../../../images/pneumatics.svg"),
+    ),
+    (
         "robot-relative.svg",
         include_bytes!("../../../images/robot-relative.svg"),
     ),
@@ -89,6 +150,7 @@ pub const BUILT_IN: [(&str, &[u8]); 29] = [
     ("speed-3.svg", include_bytes!("../../../images/speed-3.svg")),
     ("teleop.svg", include_bytes!("../../../images/teleop.svg")),
     ("test.svg", include_bytes!("../../../images/test.svg")),
+    ("turret.svg", include_bytes!("../../../images/turret.svg")),
     (
         "vision-locked.svg",
         include_bytes!("../../../images/vision-locked.svg"),
