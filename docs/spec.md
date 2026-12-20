@@ -1370,7 +1370,7 @@ raptaboard is meant to rest in, apart from feature requests.
      from a hard link named "<tab> - raptaboard" in `~/.raptaboard/windows/`
      (`ProcessLaunch::named_in`, `named_program`; made again at each launch, the folder emptied at
      start so no old version lingers; the program as it's named if the link can't be made).
-     `PRIVACY.md` mentions the folder.
+     A working file, not something kept: `PRIVACY.md` doesn't list it (the user, 2026-12-20).
      The window process: `DashboardApp::new_window` and `ui/window_mode.rs` (no tab bar, tree or
      settings bar; content packs' plugins and sounds loaded, but no update checks or offers; no
      state sounds, the main window's; no settings saved); its native window from
