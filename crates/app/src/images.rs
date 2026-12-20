@@ -26,7 +26,7 @@ pub const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "svg"];
 
 /// The icons built into raptaboard, by file name: drawn for it and
 /// dedicated to the public domain (CC0; see the repo's `images/README.md`).
-pub const BUILT_IN: [(&str, &[u8]); 66] = [
+pub const BUILT_IN: [(&str, &[u8]); 68] = [
     (
         "alliance-blue.svg",
         include_bytes!("../../../images/alliance-blue.svg"),
@@ -122,6 +122,14 @@ pub const BUILT_IN: [(&str, &[u8]); 66] = [
         include_bytes!("../../../images/field-relative.svg"),
     ),
     ("gyro.svg", include_bytes!("../../../images/gyro.svg")),
+    (
+        "heading-locked.svg",
+        include_bytes!("../../../images/heading-locked.svg"),
+    ),
+    (
+        "heading-unlocked.svg",
+        include_bytes!("../../../images/heading-unlocked.svg"),
+    ),
     ("hopper.svg", include_bytes!("../../../images/hopper.svg")),
     ("indexer.svg", include_bytes!("../../../images/indexer.svg")),
     (

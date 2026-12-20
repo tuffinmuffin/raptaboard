@@ -79,6 +79,8 @@ after Test are for FRC robots' mechanisms and modes, made for Stream Deck keys (
 | `swerve-locked.svg` | the wheels in an X with a padlock: locked in place |
 | `swerve-module.svg` | one swerve module, its wheel turning on its steering axis |
 | `swerve-zero.svg` | a module's wheel lined up on its zero mark: calibrating one wheel |
+| `heading-locked.svg` | a compass with the heading arrow held, a closed padlock: heading locked |
+| `heading-unlocked.svg` | the heading arrow turned free, an open padlock: heading unlocked |
 
 They're examples to show the feature and a starting place for your own. They were drawn by hand
 for raptaboard (Team 3200, Raptacon) and are dedicated to the public

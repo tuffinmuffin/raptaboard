@@ -313,6 +313,8 @@ pub const MEDIA: &[MediaCredit] = &[
             "swerve-locked.svg",
             "swerve-module.svg",
             "swerve-zero.svg",
+            "heading-locked.svg",
+            "heading-unlocked.svg",
         ],
         what: "icons for Boolean Boxes and Labels (Stream Deck keys), and the FMSInfo \
                widget's robot states",
