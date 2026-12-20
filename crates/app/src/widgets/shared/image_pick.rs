@@ -65,10 +65,199 @@ pub fn import_problem_row(ui: &mut egui::Ui, id: egui::Id) {
     }
 }
 
-/// The hover text of a picker's list.
-pub const PICKER_HELP: &str = "Built in: raptaboard's own icons. Below the line: images in the \
+/// The hover text of a picker.
+pub const PICKER_HELP: &str = "Built in: raptaboard's own icons. Your images: those in the \
      images folders (images/ where raptaboard starts, beside the program, and \
      ~/.raptaboard/images/).";
+
+/// How a picker's tile draws its small picture.
+pub enum Thumb<'a> {
+    /// Nothing (the "(none)" tile).
+    Blank,
+    /// The image of this name, built in or from the images folders.
+    Image(&'a str),
+    /// Drawn by the widget itself in the rectangle given, in this color
+    /// (the Boolean Box's own icons).
+    Drawn(&'a dyn Fn(&egui::Painter, Rect, Color32)),
+}
+
+/// One picture a picker offers: the value it sets, its name, and its
+/// small picture.
+pub struct Choice<'a, T> {
+    /// What picking it sets.
+    pub value: T,
+    /// Its name: the tile's text, and what screen readers and tests find.
+    pub name: String,
+    /// Its small picture.
+    pub thumb: Thumb<'a>,
+}
+
+impl<'a> Choice<'a, String> {
+    /// A choice of the image named `name`, setting that name.
+    pub fn image(name: &'a str) -> Self {
+        Choice {
+            value: name.to_owned(),
+            name: name.to_owned(),
+            thumb: Thumb::Image(name),
+        }
+    }
+}
+
+/// The side of a tile's picture, in points.
+const THUMB: f32 = 48.0;
+/// A tile: its picture and its name below.
+const TILE: egui::Vec2 = egui::vec2(72.0, 70.0);
+/// Tiles in a row of the picker.
+const TILES_PER_ROW: usize = 6;
+/// The dark square under each picture: raptaboard's icons are light, for
+/// the dark Stream Deck keys, so they're shown on what they'll be drawn on.
+const BACKING: Color32 = Color32::from_gray(32);
+
+/// A picture picker: a button showing the picked picture and its name,
+/// opening a grid of tiles in `sections` (a heading, then its choices; a
+/// section with none says `empty`). Picking a tile sets `picked`. Returns
+/// the button's response, for naming it with `labelled_by`.
+pub fn picker<T: PartialEq + Clone>(
+    ui: &mut egui::Ui,
+    picked: &mut T,
+    sections: &[(&str, &str, Vec<Choice<'_, T>>)],
+) -> egui::Response {
+    let all = || sections.iter().flat_map(|(_, _, c)| c);
+    let current = all().find(|c| c.value == *picked);
+    let name = current.map_or("(none)", |c| c.name.as_str()).to_owned();
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(190.0, 30.0), egui::Sense::click());
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), &name));
+    if ui.is_rect_visible(rect) {
+        let look = ui.style().interact(&response);
+        let painter = ui.painter();
+        painter.rect(
+            rect,
+            look.corner_radius,
+            look.weak_bg_fill,
+            look.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
+        let thumb = Rect::from_min_size(rect.min + egui::vec2(4.0, 3.0), egui::vec2(24.0, 24.0));
+        if let Some(c) = current {
+            draw_thumb(painter, ui.visuals(), thumb, &c.thumb);
+        }
+        let arrow = rect.right() - 12.0;
+        let text = egui::WidgetText::from(name.as_str()).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Truncate),
+            arrow - thumb.right() - 12.0,
+            egui::TextStyle::Button,
+        );
+        let at = egui::pos2(thumb.right() + 6.0, rect.center().y - text.size().y / 2.0);
+        painter.galley(at, text, look.text_color());
+        let c = egui::pos2(arrow, rect.center().y);
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                c + egui::vec2(-5.0, -3.0),
+                c + egui::vec2(5.0, -3.0),
+                c + egui::vec2(0.0, 3.0),
+            ],
+            look.fg_stroke.color,
+            egui::Stroke::NONE,
+        ));
+    }
+    egui::Popup::from_toggle_button_response(&response)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_width(TILE.x * TILES_PER_ROW as f32 + 4.0 * (TILES_PER_ROW - 1) as f32);
+            egui::ScrollArea::vertical()
+                .max_height(560.0)
+                .show(ui, |ui| {
+                    for (heading, empty, choices) in sections {
+                        if !heading.is_empty() {
+                            ui.weak(*heading);
+                        }
+                        if choices.is_empty() {
+                            ui.weak(*empty);
+                        }
+                        for row in choices.chunks(TILES_PER_ROW) {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                for choice in row {
+                                    if tile(ui, choice, *picked == choice.value).clicked() {
+                                        *picked = choice.value.clone();
+                                        ui.close();
+                                    }
+                                }
+                            });
+                        }
+                        ui.add_space(4.0);
+                    }
+                });
+        });
+    response
+}
+
+/// One tile of a picker: the picture on its dark square, the name under
+/// it (without `.svg` and the like; the whole name on hover).
+fn tile<T>(ui: &mut egui::Ui, choice: &Choice<'_, T>, selected: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(TILE, egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, &choice.name)
+    });
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.visuals();
+        let painter = ui.painter();
+        if selected {
+            painter.rect_filled(rect, 4.0, visuals.selection.bg_fill);
+        } else if response.hovered() {
+            painter.rect_filled(rect, 4.0, visuals.widgets.hovered.weak_bg_fill);
+        }
+        let thumb = Rect::from_center_size(
+            egui::pos2(rect.center().x, rect.top() + 4.0 + THUMB / 2.0),
+            egui::vec2(THUMB, THUMB),
+        );
+        draw_thumb(painter, visuals, thumb, &choice.thumb);
+        let short = choice
+            .name
+            .rsplit_once('.')
+            .filter(|(_, ext)| images::is_image_name(&format!("x.{ext}")))
+            .map_or(choice.name.as_str(), |(stem, _)| stem);
+        let text = egui::WidgetText::from(short).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Truncate),
+            rect.width() - 4.0,
+            egui::TextStyle::Small,
+        );
+        let at = egui::pos2(rect.center().x - text.size().x / 2.0, thumb.bottom() + 3.0);
+        let color = if selected {
+            visuals.selection.stroke.color
+        } else {
+            visuals.text_color()
+        };
+        painter.galley(at, text, color);
+    }
+    response.on_hover_text(&choice.name)
+}
+
+/// A tile's picture in `rect`, on its dark square.
+fn draw_thumb(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, thumb: &Thumb<'_>) {
+    match thumb {
+        Thumb::Blank => {
+            // An empty square, struck through.
+            let r = rect.shrink(rect.width() * 0.15);
+            let stroke = egui::Stroke::new(1.5, visuals.weak_text_color());
+            painter.rect_stroke(r, 4.0, stroke, egui::StrokeKind::Inside);
+            painter.line_segment([r.left_bottom(), r.right_top()], stroke);
+        }
+        Thumb::Image(name) => {
+            painter.rect_filled(rect, 4.0, BACKING);
+            if images::find(name, &images::default_folders()).is_some() {
+                draw(painter, visuals, rect.shrink(2.0), name);
+            }
+        }
+        Thumb::Drawn(paint) => {
+            painter.rect_filled(rect, 4.0, BACKING);
+            paint(painter, rect.shrink(4.0), Color32::WHITE);
+        }
+    }
+}
 
 /// A settings grid row `label` picking an image for setting `key`: none,
 /// a built-in icon, or one of the images folders', with Import….
@@ -79,27 +268,29 @@ pub fn image_row(ui: &mut egui::Ui, p: &mut Map<String, Json>, label: &str, key:
         let current = props::text(p, key, "").trim().to_owned();
         let mut picked = current.clone();
         let (built_in, external) = images::built_in_and_external(&images::default_folders());
-        egui::ComboBox::from_id_salt(key)
-            .selected_text(if picked.is_empty() { "(none)" } else { &picked })
-            .width(170.0)
-            .height(420.0)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut picked, String::new(), "(none)");
-                ui.weak("Built in");
-                for name in &built_in {
-                    ui.selectable_value(&mut picked, name.clone(), name);
-                }
-                ui.separator();
-                if external.is_empty() {
-                    ui.weak("No images of your own yet: Import… adds one");
-                }
-                for name in &external {
-                    ui.selectable_value(&mut picked, name.clone(), name);
-                }
-            })
-            .response
-            .labelled_by(row_name)
-            .on_hover_text(PICKER_HELP);
+        let none = Choice {
+            value: String::new(),
+            name: "(none)".to_owned(),
+            thumb: Thumb::Blank,
+        };
+        let sections = [
+            ("", "", vec![none]),
+            (
+                "Built in",
+                "",
+                built_in.iter().map(|n| Choice::image(n)).collect(),
+            ),
+            (
+                "Your images",
+                "None yet: Import… adds one",
+                external.iter().map(|n| Choice::image(n)).collect(),
+            ),
+        ];
+        ui.push_id(key, |ui| {
+            picker(ui, &mut picked, &sections)
+                .labelled_by(row_name)
+                .on_hover_text(PICKER_HELP);
+        });
         if let Some(name) = import_button(ui, id) {
             picked = name;
         }

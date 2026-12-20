@@ -143,8 +143,13 @@ impl Source {
     }
 }
 
-/// Whether a file named `name` is an image type.
-fn is_image_name(name: &str) -> bool {
+/// Whether a file named `name` is an image type (PNG, JPEG or SVG).
+///
+/// ```
+/// assert!(raptaboard::images::is_image_name("intake.svg"));
+/// assert!(!raptaboard::images::is_image_name("notes.txt"));
+/// ```
+pub fn is_image_name(name: &str) -> bool {
     Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
@@ -212,13 +217,20 @@ pub fn available(folders: &[PathBuf]) -> Vec<String> {
 
 /// The images offered, in two groups: the built-in ones (less any a
 /// folder's file of the same name replaces), and the files in `folders`,
-/// each in name order.
+/// each in name order. A folder's file that's the same as the built-in one
+/// of its name (raptaboard's own `images/` folder, when it's started in its
+/// repo) stays built in.
 pub fn built_in_and_external(folders: &[PathBuf]) -> (Vec<String>, Vec<String>) {
     let built: Vec<&str> = BUILT_IN.iter().map(|(n, _)| *n).collect();
     let all = available(folders);
     let external: Vec<String> = all
         .iter()
-        .filter(|n| matches!(find(n, folders), Some(Source::File(_))))
+        .filter(|n| match find(n, folders) {
+            Some(Source::File(path)) => !BUILT_IN
+                .iter()
+                .any(|(b, bytes)| b == n && std::fs::read(&path).is_ok_and(|f| f == *bytes)),
+            _ => false,
+        })
         .cloned()
         .collect();
     let built_in = built
@@ -505,6 +517,13 @@ mod tests {
         assert_eq!(external, ["mine.png", "motor.svg"]);
         assert!(!built.contains(&"motor.svg".to_owned()));
         assert!(built.contains(&"armed.svg".to_owned()));
+        // A copy of a built-in one (raptaboard's own images/ folder, started
+        // in its repo) stays built in.
+        let (name, bytes) = BUILT_IN[1];
+        std::fs::write(dir.join(name), bytes).unwrap();
+        let (built, external) = built_in_and_external(std::slice::from_ref(&dir));
+        assert_eq!(external, ["mine.png", "motor.svg"]);
+        assert!(built.contains(&name.to_owned()));
     }
 
     #[test]
