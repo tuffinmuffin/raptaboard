@@ -1345,13 +1345,15 @@ raptaboard is meant to rest in, apart from feature requests.
    editable too).
    Decided with the user 2026-12-20, built 2026-12-20 (`ui/pop_out.rs`):
    - Saved in the layout: a popped-out tab has `"window": {"x", "y", "width", "height"}` (points;
-     `x`/`y` once placed; the width and height are its grid's, not counting its bar; `"bar": false`
-     when its bar is hidden;
+     `x`/`y` once placed; the width and height are its grid's, not counting its bar; `"locked": true`
+     when the window is locked;
      `raptaboard_layout::Tab::window`), so the windows come back with the layout. Setting it isn't
      undoable (`History::set_everywhere`, by the tab's name: undoing an edit doesn't close or move a
      window) but is a change to save.
-   - Editing follows the main window's lock (unlocked, a pop-out edits like the main grid; nothing
-     drags between windows); a widget's settings dialog opens in the window it was opened from.
+   - Each window has its own lock (the user, 2026-12-20), starting as the main window's when popped
+     out and swapped into `DashboardApp::locked` while the window draws; unlocked, a pop-out edits
+     like the main grid (nothing drags between windows); a widget's settings dialog opens in the
+     window it was opened from.
    - The main window goes on as before (the user, 2026-12-20): its tabs work normally and it can
      show a popped-out tab too, a second view with its own scrolling and selection (each window's
      grid ids include its `GridState::view`, as egui's memory is shared between windows). The tab
@@ -1362,9 +1364,12 @@ raptaboard is meant to rest in, apart from feature requests.
      when it opens (egui re-sends a changed builder's position, fighting a drag), then read back
      from the window each frame (`remember_window`). Headless, egui draws it inside the main
      window (`ui/tests/pop_out.rs`).
-   - Its bar: Size (the grid 1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for pictures), Save
-     picture… (a viewport screenshot cropped to the grid, `save_grid_picture`, taken a frame after
-     the click so a bar shown over the grid is gone), Hide bar (just the grid; the bar shows over it
-     while the pointer is at the window's top edge, with Show bar), Close (as closing the window).
+   - Its bar: locked, only the 🔒 button (unlocks); unlocked, the tab's name, Size (the grid
+     1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for pictures), 🔓 Unlocked (locks) and Close
+     (as closing the window).
+   - Save picture… is in the main window's tab menu (the user, 2026-12-20: pictures are of tabs,
+     taken in the main window; `ui/tab_picture.rs`): it shows the tab, waits two frames, takes a
+     viewport screenshot and crops it to the grid (`save_grid_picture`, in physical pixels, so 2×
+     on a Retina screen).
    - The tabs on screen (`shown_tabs`: the open one and the popped-out ones) are subscribed and
      their graphs recorded (`tab_topics`, `record_traces`).

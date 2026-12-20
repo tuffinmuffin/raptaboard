@@ -152,7 +152,7 @@ fn a_layout_with_a_popped_out_tab_opens_its_window() {
         y: Some(60.0),
         width: 640.0,
         height: 400.0,
-        bar: true,
+        locked: false,
     }));
     app.file.saved = app.layout.clone();
     app.history = History::new(&app.layout);
@@ -169,23 +169,58 @@ fn a_layout_with_a_popped_out_tab_opens_its_window() {
 }
 
 #[test]
-fn a_pop_outs_bar_hides_and_comes_back_at_its_top_edge() {
+fn a_pop_out_has_its_own_lock_and_locked_shows_only_the_lock() {
     let robot = Robot::start();
     let mut harness = pop_out_harness(&robot);
+    // Popped out from an unlocked main window: unlocked, with its full bar.
     tab_menu(&mut harness, "Pit", "Pop out");
-    harness.get_by_label("Hide bar").click();
+    assert!(harness.query_by_label("Size").is_some());
+    // Its lock button (after the main window's).
+    harness
+        .get_all_by_label("🔓 Unlocked")
+        .last()
+        .expect("the window's lock")
+        .click();
     settle(&mut harness);
-    let window = harness.state().layout.tabs[1].window().unwrap();
-    assert!(!window.bar, "hidden, and saved so");
-    // Just the grid, until the pointer comes to the window's top edge.
-    harness.hover_at(harness.state().pop_outs["Pit"].grid_seen().center());
-    settle(&mut harness);
+    let app = harness.state();
+    assert!(
+        app.layout.tabs[1].window().unwrap().locked,
+        "locked, and saved so"
+    );
+    assert!(!app.locked, "the main window stays unlocked");
+    // Locked: only the lock's button in its bar.
     assert!(harness.query_by_label("Size").is_none());
-    let top = harness.state().pop_outs["Pit"].grid_seen().center_top();
-    harness.hover_at(top + egui::vec2(0.0, 4.0));
+    assert!(harness.query_by_label("Close").is_none());
+    harness.get_by_label("🔒").click();
     settle(&mut harness);
-    harness.get_by_label("Show bar").click();
+    assert!(!harness.state().layout.tabs[1].window().unwrap().locked);
+    assert!(harness.query_by_label("Size").is_some());
+}
+
+#[test]
+fn a_tabs_picture_shows_the_tab_then_is_taken() {
+    let robot = Robot::start();
+    let mut harness = pop_out_harness(&robot);
+    let dir = std::env::temp_dir().join(format!("raptaboard-tab-picture-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("pit.png");
+    harness.state_mut().picture_of(1, path.clone());
+    // The tab shows in the main window first.
+    harness.step();
+    assert_eq!(harness.state().current_tab, 1);
+    assert!(harness.state().pictures.pending());
     settle(&mut harness);
-    assert!(harness.state().layout.tabs[1].window().unwrap().bar);
-    assert!(harness.query_by_label("Hide bar").is_some());
+    assert!(
+        !harness.state().pictures.pending(),
+        "the picture was asked for"
+    );
+    // Where the harness can draw (a GPU), the picture is the grid's size.
+    if path.exists() {
+        let grid = harness.state().grid.visible;
+        let saved = image::open(&path).unwrap();
+        let ppp = harness.ctx.pixels_per_point();
+        assert_eq!(saved.width(), (grid.width() * ppp).round() as u32);
+        assert!(harness.state().status.starts_with("Saved a picture"));
+    }
+    std::fs::remove_dir_all(&dir).ok();
 }

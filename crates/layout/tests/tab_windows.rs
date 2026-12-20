@@ -12,7 +12,7 @@ fn a_tabs_window_survives_saving_and_opening() {
         y: Some(30.6),
         width: 1280.0,
         height: 720.0,
-        bar: false,
+        locked: true,
     };
     layout.tabs[1].set_window(Some(at));
     let text = serde_json::to_string(&layout).unwrap();
@@ -35,12 +35,12 @@ fn a_window_not_placed_yet_has_only_a_size() {
         y: Some(5.0),
         width: 800.0,
         height: 600.0,
-        bar: true,
+        locked: false,
     }));
     let saved = &tab.extra["window"];
     assert!(saved.get("x").is_none() && saved.get("y").is_none());
-    // A bar shown isn't written: only a hidden one.
-    assert!(saved.get("bar").is_none());
+    // Unlocked isn't written: only locked.
+    assert!(saved.get("locked").is_none());
     assert_eq!(tab.window().map(|w| (w.x, w.width)), Some((None, 800.0)));
 }
 
@@ -60,7 +60,7 @@ fn a_window_with_no_usable_size_is_ignored() {
         y: None,
         width: 640.0,
         height: 480.0,
-        bar: true,
+        locked: false,
     }));
     deck.set_window(None);
     assert_eq!(deck.deck_model(), Some("mk2"));

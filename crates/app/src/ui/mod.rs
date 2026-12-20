@@ -18,6 +18,7 @@ mod sandbox_panel;
 mod settings_window;
 mod state;
 mod style;
+mod tab_picture;
 mod taps;
 mod tree_panel;
 
@@ -175,6 +176,8 @@ pub struct DashboardApp {
     /// The popped-out tab whose window the settings dialog was opened from
     /// (by name), if it wasn't the main window.
     editing_window: Option<String>,
+    /// A picture of a tab asked for from its menu, and how the last went.
+    pictures: tab_picture::TabPictures,
 }
 
 impl DashboardApp {
@@ -247,6 +250,7 @@ impl DashboardApp {
             ),
             pop_outs: HashMap::new(),
             editing_window: None,
+            pictures: Default::default(),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -788,6 +792,8 @@ impl DashboardApp {
                 egui::CentralPanel::default().show(ui, |ui| self.grid(ui, &values, now));
             }
         }
+        // A picture of the tab, asked for from its menu.
+        self.take_tab_picture(&ctx);
         // The tabs in windows of their own.
         self.pop_out_windows(&ctx, &values, now);
         let next_value = self.sampler.finish_frame(now);

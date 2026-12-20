@@ -8,16 +8,15 @@
 //! was and its size), so it opens in its window again next time. Each
 //! window is an egui viewport drawn with the main window's grid code: while
 //! it draws, its own grid state (scroll, drags, what's visible) and
-//! selection take the main window's place. Locked or not follows the main
-//! window. The window's bar sets its grid to an exact size (for pictures)
-//! and saves a picture of the grid. Headless (tests), egui draws the window
-//! inside the main one.
+//! selection, and its lock, take the main window's place. Each window has
+//! a lock of its own, saved with it: locked, its bar is only the lock's
+//! button; unlocked, the bar also sets the grid to an exact size (a
+//! screen's) and closes the window. Headless (tests), egui draws the
+//! window inside the main one.
 //!
 //! Written by Claude.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use eframe::egui;
@@ -28,13 +27,6 @@ use super::state::GridState;
 use crate::grid::Item;
 use crate::{edit, layout_file};
 use nt4::Value;
-
-/// How near the window's top edge the pointer brings a hidden bar back, in
-/// points.
-const REVEAL: f32 = 24.0;
-
-/// The bar's height before it has been drawn, in points.
-const BAR_GUESS: f32 = 30.0;
 
 /// A new pop-out's grid size when the main window's isn't known, in points.
 const NEW_SIZE: egui::Vec2 = egui::vec2(1024.0, 768.0);
@@ -79,17 +71,8 @@ pub(super) struct PopOut {
     /// The bar's height when last shown, in points: with the bar shown,
     /// the window is the grid's size plus this.
     bar_height: f32,
-    /// A picture to take this frame, and where to save it: asked for a
-    /// frame after the click, so a bar shown over the grid is gone.
-    capture: Option<PathBuf>,
     /// Whether its window has opened (it's given its place and size then).
     opened: bool,
-    /// Where the hidden bar was shown over the grid last frame, if it was.
-    overlay: Option<egui::Rect>,
-    /// What became of the last "Save picture…", once known, for the bar.
-    picture: Arc<Mutex<Option<String>>>,
-    /// The bar's last message.
-    message: String,
 }
 
 #[cfg(test)]
@@ -148,7 +131,8 @@ impl DashboardApp {
                 y: None,
                 width: size.x,
                 height: size.y,
-                bar: true,
+                // As the main window is when it pops out.
+                locked: self.locked,
             }),
         );
         let name = &self.layout.tabs[tab].name;
@@ -220,8 +204,7 @@ impl DashboardApp {
             // Its place and size only when it opens: given every frame, egui
             // would move the window back while it's being dragged.
             if !state.opened {
-                let bar = if window.bar { state.bar_height } else { 0.0 };
-                let size = egui::vec2(window.width, window.height + bar);
+                let size = egui::vec2(window.width, window.height + state.bar_height);
                 builder = builder
                     .with_inner_size(size)
                     .with_icon(crate::app_icon::window_icon());
@@ -259,26 +242,19 @@ impl DashboardApp {
         std::mem::swap(&mut self.grid, &mut state.grid);
         std::mem::swap(&mut self.selected, &mut state.selected);
         let mut asked = Asked::Nothing;
-        let bar_shown = self
+        // Its own lock in the main window's place.
+        let window_locked = self
             .layout
             .tabs
             .get(tab)
             .and_then(|t| t.window())
-            .is_none_or(|w| w.bar);
-        // A picture asked for last frame: taken now, with no bar over the
-        // grid.
-        let capture = state.capture.take();
-        if let Some(path) = &capture {
-            self.save_picture(&ctx, path.clone(), state);
-        }
-        let area = ui.max_rect();
-        if bar_shown {
-            let bar = egui::Panel::top(("pop-out bar", tab))
-                .show(ui, |ui| self.pop_out_bar(ui, tab, state, true));
-            state.bar_height = bar.response.rect.height();
-            if bar.inner {
-                asked = Asked::PutBack;
-            }
+            .is_some_and(|w| w.locked);
+        let main_locked = std::mem::replace(&mut self.locked, window_locked);
+        let bar =
+            egui::Panel::top(("pop-out bar", tab)).show(ui, |ui| self.pop_out_bar(ui, tab, state));
+        state.bar_height = bar.response.rect.height();
+        if bar.inner {
+            asked = Asked::PutBack;
         }
         // Its own shortcuts (a native window has its own keyboard; drawn
         // inside the main window, the main window's take them).
@@ -305,58 +281,42 @@ impl DashboardApp {
         if !was_editing && self.editing.is_some() {
             self.editing_window = name;
         }
-        // The bar hidden: it shows over the grid while the pointer is at the
-        // window's top edge (or on it, or in one of its menus).
-        if !bar_shown && capture.is_none() {
-            let pointer = ctx.input(|i| i.pointer.hover_pos());
-            let near = pointer.is_some_and(|p| {
-                area.contains(p)
-                    && (p.y <= area.top() + REVEAL || state.overlay.is_some_and(|r| r.contains(p)))
-            });
-            if near || (state.overlay.is_some() && egui::Popup::is_any_open(&ctx)) {
-                let shown = egui::Area::new(egui::Id::unique(("pop-out bar over", tab)))
-                    .order(egui::Order::Foreground)
-                    .fixed_pos(area.left_top())
-                    .show(&ctx, |ui| {
-                        egui::Frame::popup(ui.style())
-                            .show(ui, |ui| self.pop_out_bar(ui, tab, state, false))
-                            .inner
-                    });
-                state.overlay = Some(shown.response.rect);
-                if shown.inner {
-                    asked = Asked::PutBack;
-                }
-            } else {
-                state.overlay = None;
-            }
-        }
         if !embedded {
             if ctx.input(|i| i.viewport().close_requested()) {
                 asked = Asked::PutBack;
             }
-            let bar = if bar_shown { state.bar_height } else { 0.0 };
-            self.remember_window(&ctx, tab, bar);
+            self.remember_window(&ctx, tab, state.bar_height);
         }
+        // Locked or unlocked from its bar: kept with its window.
+        if self.locked != window_locked
+            && let Some(mut window) = self.layout.tabs.get(tab).and_then(|t| t.window())
+        {
+            window.locked = self.locked;
+            self.set_tab_window(tab, Some(window));
+        }
+        self.locked = main_locked;
         std::mem::swap(&mut self.grid, &mut state.grid);
         std::mem::swap(&mut self.selected, &mut state.selected);
         self.current_tab = main_tab.min(self.layout.tabs.len().saturating_sub(1));
         asked
     }
 
-    /// The window's bar: the tab's name, the Size menu, Save picture… and
-    /// Close (the tab back in the main window). True when it's to go back.
-    fn pop_out_bar(
-        &mut self,
-        ui: &mut egui::Ui,
-        tab: usize,
-        state: &mut PopOut,
-        bar_shown: bool,
-    ) -> bool {
-        let mut back = false;
-        if let Some(done) = state.picture.lock().ok().and_then(|mut p| p.take()) {
-            state.message = done;
-        }
+    /// The window's bar. Locked, only its lock's button; unlocked, the
+    /// tab's name, the Size menu, the lock and Close (the tab back in the
+    /// main window only). True when it's to close.
+    fn pop_out_bar(&mut self, ui: &mut egui::Ui, tab: usize, state: &PopOut) -> bool {
+        let mut close = false;
         ui.horizontal(|ui| {
+            if self.locked {
+                if ui
+                    .button("🔒")
+                    .on_hover_text("Locked: click to unlock this window")
+                    .clicked()
+                {
+                    self.toggle_pop_out_lock();
+                }
+                return;
+            }
             let name = self
                 .layout
                 .tabs
@@ -370,11 +330,10 @@ impl DashboardApp {
                 for (w, h) in SIZES {
                     if ui
                         .button(format!("{w:.0} × {h:.0}"))
-                        .on_hover_text("The grid this size, for pictures and screens of that size")
+                        .on_hover_text("The grid this size, for a screen of that size")
                         .clicked()
                     {
-                        let bar = if bar_shown { state.bar_height } else { 0.0 };
-                        self.resize_pop_out(ui.ctx(), tab, egui::vec2(w, h), bar);
+                        self.resize_pop_out(ui.ctx(), tab, egui::vec2(w, h), state.bar_height);
                         ui.close();
                     }
                 }
@@ -386,40 +345,32 @@ impl DashboardApp {
                 shown.y.round()
             ));
             if ui
-                .button("Save picture…")
-                .on_hover_text("Save the grid as a PNG picture")
-                .clicked()
-                && let Some(path) = rfd::FileDialog::new()
-                    .add_filter("PNG picture", &["png"])
-                    .set_file_name(format!("{}.png", picture_name(&name)))
-                    .save_file()
-            {
-                state.capture = Some(path);
-                ui.ctx().request_repaint();
-            }
-            let (label, hint) = if bar_shown {
-                (
-                    "Hide bar",
-                    "Just the grid: the bar shows again at the window's top edge",
+                .button("🔓 Unlocked")
+                .on_hover_text(
+                    "Lock this window for driving: only the lock's button stays in its bar",
                 )
-            } else {
-                ("Show bar", "Keep this bar above the grid")
-            };
-            if ui.button(label).on_hover_text(hint).clicked() {
-                self.show_pop_out_bar(ui.ctx(), tab, !bar_shown, state.bar_height);
+                .clicked()
+            {
+                self.toggle_pop_out_lock();
             }
             if ui
                 .button("Close")
-                .on_hover_text("Close this window: the tab shows in the main window again")
+                .on_hover_text("Close this window: the tab stays in the main window")
                 .clicked()
             {
-                back = true;
-            }
-            if !state.message.is_empty() {
-                ui.weak(&state.message);
+                close = true;
             }
         });
-        back
+        close
+    }
+
+    /// Locks or unlocks the window being drawn (its lock is in
+    /// `self.locked` while it draws), dropping any drag or pick.
+    fn toggle_pop_out_lock(&mut self) {
+        self.locked = !self.locked;
+        self.grid.drag = None;
+        self.grid.child_drag = None;
+        self.selected = None;
     }
 
     /// Makes tab `tab`'s grid `size` points: the window, that plus its bar.
@@ -434,41 +385,6 @@ impl DashboardApp {
             size.x,
             size.y + bar,
         )));
-    }
-
-    /// Shows or hides tab `tab`'s window's bar, keeping its grid's size:
-    /// the window grows or shrinks by the bar (`bar` points high).
-    fn show_pop_out_bar(&mut self, ctx: &egui::Context, tab: usize, show: bool, bar: f32) {
-        let Some(mut window) = self.layout.tabs.get(tab).and_then(|t| t.window()) else {
-            return;
-        };
-        window.bar = show;
-        self.set_tab_window(tab, Some(window));
-        let bar = if show { bar.max(BAR_GUESS) } else { 0.0 };
-        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
-            window.width,
-            window.height + bar,
-        )));
-    }
-
-    /// Asks for a picture of this window and saves its grid at `path` when
-    /// it comes, saying how it went in the window's bar.
-    fn save_picture(&self, ctx: &egui::Context, path: PathBuf, state: &PopOut) {
-        let grid = self.grid.visible;
-        let pixels_per_point = ctx.pixels_per_point();
-        let done = state.picture.clone();
-        let repaint = ctx.clone();
-        let callback = egui::ScreenshotCallback::new(move |image| {
-            let said = match save_grid_picture(&image, grid, pixels_per_point, &path) {
-                Ok(()) => format!("Saved {}", path.display()),
-                Err(why) => format!("The picture wasn't saved: {why}"),
-            };
-            if let Ok(mut slot) = done.lock() {
-                *slot = Some(said);
-            }
-            repaint.request_repaint();
-        });
-        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(callback));
     }
 
     /// Keeps the window's place and its grid's size in the layout when the
@@ -486,7 +402,7 @@ impl DashboardApp {
             y: Some(outer.min.y),
             width: inner.width(),
             height: (inner.height() - bar).max(1.0),
-            bar: saved.bar,
+            locked: saved.locked,
         };
         // Whole points, as saved: no change for a fraction of one.
         let moved = |a: Option<f32>, b: Option<f32>| match (a, b) {
@@ -506,93 +422,4 @@ impl DashboardApp {
 /// The viewport of the window for the tab called `name`.
 fn viewport_id(name: &str) -> egui::ViewportId {
     egui::ViewportId::from_hash_of(("pop-out", name))
-}
-
-/// A file name for a picture of the tab called `name`: its letters and
-/// numbers, the rest as dashes.
-///
-/// ```ignore
-/// assert_eq!(picture_name("Deck: driver"), "Deck-driver");
-/// ```
-fn picture_name(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars() {
-        if c.is_alphanumeric() {
-            out.push(c);
-        } else if !out.ends_with('-') && !out.is_empty() {
-            out.push('-');
-        }
-    }
-    let out = out.trim_end_matches('-').to_owned();
-    if out.is_empty() {
-        "tab".to_owned()
-    } else {
-        out
-    }
-}
-
-/// Saves the part of `image` (a window's picture, `pixels_per_point`
-/// pixels a point) under `grid` (in points) as a PNG at `path`.
-fn save_grid_picture(
-    image: &egui::ColorImage,
-    grid: egui::Rect,
-    pixels_per_point: f32,
-    path: &Path,
-) -> Result<(), String> {
-    let [width, height] = image.size;
-    let px = |v: f32, most: usize| ((v * pixels_per_point).round().max(0.0) as usize).min(most);
-    let (left, top) = (px(grid.left(), width), px(grid.top(), height));
-    let (right, bottom) = (px(grid.right(), width), px(grid.bottom(), height));
-    if right <= left || bottom <= top {
-        return Err("the grid wasn't on screen".to_owned());
-    }
-    let (w, h) = (right - left, bottom - top);
-    let mut rgba = Vec::with_capacity(w * h * 4);
-    for y in top..bottom {
-        for pixel in &image.pixels[y * width + left..y * width + right] {
-            rgba.extend_from_slice(&pixel.to_srgba_unmultiplied());
-        }
-    }
-    let picture = image::RgbaImage::from_raw(w as u32, h as u32, rgba)
-        .ok_or_else(|| "the picture came out the wrong size".to_owned())?;
-    picture
-        .save_with_format(path, image::ImageFormat::Png)
-        .map_err(|e| e.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    // Tests written by Claude.
-    use super::*;
-
-    #[test]
-    fn a_picture_name_keeps_letters_and_numbers() {
-        assert_eq!(picture_name("Deck: driver"), "Deck-driver");
-        assert_eq!(picture_name("Pit 2"), "Pit-2");
-        assert_eq!(picture_name("::"), "tab");
-    }
-
-    #[test]
-    fn a_saved_picture_is_the_grids_part_of_the_window() {
-        // A 6 by 4 pixel window at 2 pixels a point: red, with the grid's
-        // part (points 1..2 across, 1..2 down) blue.
-        let mut image = egui::ColorImage::filled([6, 4], egui::Color32::RED);
-        for y in 2..4 {
-            for x in 2..4 {
-                image.pixels[y * 6 + x] = egui::Color32::BLUE;
-            }
-        }
-        let dir = std::env::temp_dir().join(format!("raptaboard-picture-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("grid.png");
-        let grid = egui::Rect::from_min_max(egui::pos2(1.0, 1.0), egui::pos2(2.0, 2.0));
-        save_grid_picture(&image, grid, 2.0, &path).unwrap();
-        let saved = image::open(&path).unwrap().to_rgba8();
-        assert_eq!(saved.dimensions(), (2, 2));
-        assert!(saved.pixels().all(|p| p.0 == [0, 0, 255, 255]));
-        // A grid off the picture saves nothing.
-        let off = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(1.0, 1.0));
-        assert!(save_grid_picture(&image, off, 2.0, &dir.join("off.png")).is_err());
-        std::fs::remove_dir_all(&dir).ok();
-    }
 }

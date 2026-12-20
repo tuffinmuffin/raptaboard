@@ -271,6 +271,8 @@ impl DashboardApp {
         let alert_marks = self.tab_marks(values);
         // A tab to pop out (true) or put back (false), from its menu.
         let mut pop: Option<(usize, bool)> = None;
+        // A tab to save a picture of, from its menu.
+        let mut picture: Option<usize> = None;
         ui.horizontal(|ui| {
             // Each tab's place, and a tab being dragged along the bar (and
             // whether it was let go this frame), for moving it.
@@ -380,6 +382,13 @@ impl DashboardApp {
                         self.current_tab = i;
                         action = Some(TabAction::MoveRight);
                     }
+                    if ui
+                        .button("Save picture…")
+                        .on_hover_text("Save this tab's grid as a PNG picture")
+                        .clicked()
+                    {
+                        picture = Some(i);
+                    }
                     if popped {
                         if ui.button("Show its window").clicked() {
                             self.focus_pop_out(ui.ctx(), i);
@@ -465,6 +474,9 @@ impl DashboardApp {
                 });
             }
         });
+        if let Some(tab) = picture {
+            self.ask_tab_picture(tab);
+        }
         match pop {
             Some((tab, true)) => self.pop_out(tab),
             Some((tab, false)) => self.put_back(tab),

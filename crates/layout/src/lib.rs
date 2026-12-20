@@ -235,9 +235,10 @@ pub struct TabWindow {
     pub width: f32,
     /// The height of the window's inside.
     pub height: f32,
-    /// Whether the window shows its bar (its name, size and picture
-    /// buttons) above the grid. Saved only when hidden, as `"bar": false`.
-    pub bar: bool,
+    /// Whether the window is locked, for driving (each window has its own
+    /// lock; locked, its bar is only the lock's button). Saved only when
+    /// locked, as `"locked": true`.
+    pub locked: bool,
 }
 
 impl Tab {
@@ -250,7 +251,7 @@ impl Tab {
     /// use raptaboard_layout::{Tab, TabWindow};
     /// let mut tab = Tab::new("Pit");
     /// assert_eq!(tab.window(), None);
-    /// let at = TabWindow { x: Some(40.0), y: Some(60.0), width: 1280.0, height: 720.0, bar: true };
+    /// let at = TabWindow { x: Some(40.0), y: Some(60.0), width: 1280.0, height: 720.0, locked: false };
     /// tab.set_window(Some(at));
     /// assert_eq!(tab.window(), Some(at));
     /// tab.set_window(None); // back in the main window
@@ -265,7 +266,7 @@ impl Tab {
             y: number("y").filter(|n| n.is_finite()),
             width: size("width")?,
             height: size("height")?,
-            bar: w.get("bar").and_then(Value::as_bool).unwrap_or(true),
+            locked: w.get("locked").and_then(Value::as_bool).unwrap_or(false),
         })
     }
 
@@ -288,8 +289,8 @@ impl Tab {
         }
         put("width", w.width);
         put("height", w.height);
-        if !w.bar {
-            map.insert("bar".into(), Value::Bool(false));
+        if w.locked {
+            map.insert("locked".into(), Value::Bool(true));
         }
         self.extra.insert(WINDOW_KEY.into(), Value::Object(map));
     }
