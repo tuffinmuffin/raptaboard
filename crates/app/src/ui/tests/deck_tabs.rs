@@ -1528,3 +1528,166 @@ fn a_widgets_border_rules_are_set_in_its_settings_and_their_topics_subscribed() 
         .collect();
     assert!(wanted.contains(&"/Test/enabled".to_owned()), "{wanted:?}");
 }
+
+/// A Deck tab with an Enum Toggle on the `/Test/Auto` chooser on its first
+/// key.
+fn enum_key_harness(robot: &Robot) -> Harness {
+    let mut harness = deck_harness(robot, "mk2", &[]);
+    let mut toggle = widget("Enum Toggle", "/Test/Auto", "", keys(0.0, 0.0, 1.0));
+    toggle
+        .properties
+        .insert("enum_source".into(), serde_json::json!("chooser"));
+    let app = harness.state_mut();
+    app.layout.tabs[0].grid_layout.containers.push(toggle);
+    app.file.saved = app.layout.clone();
+    app.history = History::new(&app.layout);
+    settle(&mut harness);
+    harness
+}
+
+/// Runs frames until `done`, for up to 10 s.
+fn settle_until(harness: &mut Harness, what: &str, done: impl Fn(&mut Harness) -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !done(harness) {
+        assert!(std::time::Instant::now() < deadline, "no {what}");
+        settle(harness);
+    }
+}
+
+#[test]
+fn an_enum_keys_settings_step_its_names_or_fill_a_cycle_with_them() {
+    use crate::deck::action::{KeyAction, Kind};
+    use crate::ui::dialogs::Editing;
+    let robot = Robot::start();
+    let mut harness = enum_key_harness(&robot);
+    let app = harness.state_mut();
+    let original = app.layout.tabs[0].grid_layout.containers[0].clone();
+    app.editing = Some(Editing::Widget {
+        tab: 0,
+        index: 0,
+        original,
+        new: false,
+    });
+    settle(&mut harness);
+    // By default its key steps to the next name, which the dialog lists.
+    let saved =
+        |h: &Harness| KeyAction::of(&h.state().layout.tabs[0].grid_layout.containers[0]).unwrap();
+    assert_eq!(saved(&harness).kind, Kind::CycleEnum);
+    settle_until(&mut harness, "names", |h| {
+        h.query_by_label("Left, Middle, Right").is_some()
+    });
+    // A cycle filled from the enum writes where the chooser is picked.
+    harness.get_by_label("Key press").click();
+    settle(&mut harness);
+    harness.get_by_label("Cycle through values").click();
+    settle(&mut harness);
+    harness.get_by_label("Fill from the enum").click();
+    settle(&mut harness);
+    let a = saved(&harness);
+    let text = |s: &str| nt4::Value::String(s.into());
+    assert_eq!(
+        a.kind,
+        Kind::Cycle {
+            values: vec![text("Left"), text("Middle"), text("Right")],
+            ping_pong: false
+        }
+    );
+    assert_eq!(a.topic.as_deref(), Some("/Test/Auto/selected"));
+    assert_eq!(a.nt_type.as_deref(), Some("string"));
+    // The values box shows them.
+    assert_eq!(
+        harness.get_by_label("Values").value().as_deref(),
+        Some("Left, Middle, Right")
+    );
+    // Back to the default: saved as nothing.
+    harness.get_by_label("Key press").click();
+    settle(&mut harness);
+    harness.get_by_label("Next name (from its enum)").click();
+    settle(&mut harness);
+    let w = &harness.state().layout.tabs[0].grid_layout.containers[0];
+    assert!(!w.properties.contains_key(crate::deck::action::DECK_ACTION));
+}
+
+#[test]
+fn only_an_enums_key_offers_its_next_name() {
+    use crate::ui::dialogs::Editing;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(0.0, 0.0, 1.0))]);
+    let app = harness.state_mut();
+    let original = app.layout.tabs[0].grid_layout.containers[0].clone();
+    app.editing = Some(Editing::Widget {
+        tab: 0,
+        index: 0,
+        original,
+        new: false,
+    });
+    settle(&mut harness);
+    harness.get_by_label("Key press").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Cycle through values").is_some());
+    assert!(
+        harness
+            .query_by_label("Next name (from its enum)")
+            .is_none()
+    );
+    assert!(harness.query_by_label("Fill from the enum").is_none());
+}
+
+#[test]
+fn an_enum_keys_menu_makes_radio_keys_from_its_names() {
+    use crate::deck::action::KeyAction;
+    let robot = Robot::start();
+    let mut harness = enum_key_harness(&robot);
+    // Its title bar: unlocked, its body takes clicks as the widget's own.
+    let menu = at(&harness, 64.0, 8.0);
+    click_at(
+        &mut harness,
+        menu,
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    harness.get_by_label("Radio keys from its names…").click();
+    settle(&mut harness);
+    // Filled with the chooser's options once they're known, written to its
+    // `selected`.
+    settle_until(&mut harness, "names filled", |h| {
+        h.state()
+            .radio_wizard
+            .as_ref()
+            .is_some_and(|w| w.choices.iter().filter(|c| !c.is_blank()).count() == 3)
+    });
+    let w = harness.state().radio_wizard.as_ref().unwrap();
+    assert_eq!(w.topic, "/Test/Auto/selected");
+    assert_eq!(w.nt_type.as_deref(), Some("string"));
+    harness.get_by_label("Make keys").click();
+    settle(&mut harness);
+    let made = &harness.state().layout.tabs[0].grid_layout.layouts[0].children;
+    let names: Vec<&str> = made.iter().map(|w| w.title.as_str()).collect();
+    assert_eq!(names, ["Left", "Middle", "Right"]);
+    assert_eq!(
+        KeyAction::of(&made[2]).unwrap().target(&made[2]),
+        Some("/Test/Auto/selected")
+    );
+}
+
+#[test]
+fn only_an_enums_key_has_radio_keys_from_its_names() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(0.0, 0.0, 1.0))]);
+    let menu = at(&harness, 64.0, 64.0);
+    click_at(
+        &mut harness,
+        menu,
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    assert!(
+        harness.query_by_label_contains("Duplicate").is_some(),
+        "its menu"
+    );
+    assert!(
+        harness
+            .query_by_label("Radio keys from its names…")
+            .is_none()
+    );
+}

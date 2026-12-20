@@ -171,7 +171,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   own, scaled to the keys' pixels, on the CPU), `ui/deck_out.rs` (the deck thread, `start_deck` from `main.rs`; the
   active Deck tab drawn for it each frame, at most 30 a second, sent when changed, its topics subscribed;
   `ui/tests/deck_keys.rs` runs it on the fake deck, presses included), `deck/action.rs` (keys' press actions,
-  `KeyAction`, saved as a widget's `deck_action`; Radio keys lit by `deck/keys.rs` `is_lit`, and a press whose
+  `KeyAction`, saved as a widget's `deck_action`; an Enum Toggle's or Enum Dropdown's key steps to its
+  next name by default, C7, `Kind::CycleEnum`/`enum_step`, with "Fill from the enum" for a Cycle and
+  "Radio keys from its names…" in its key's menu; Radio keys lit by `deck/keys.rs` `is_lit`, and a press whose
   value is replaced within 500 ms outlined, `ui/deck_out.rs` `check_presses`, on the deck and the screen; the
   tab bar's ⊞ green on the deck's tab; locked, clicking a key on the screen's Deck tab presses it,
   `grid_view.rs` `screen_key_input`, `deck_out.rs` `KeySource`, and the keys area is black with `keys::key_visuals`; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings

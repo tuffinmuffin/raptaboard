@@ -42,6 +42,10 @@ pub(super) struct RadioWizard {
     /// clicked): the first place the keys fit, until one is clicked in the
     /// picture.
     pub auto_start: bool,
+    /// Fill the choices with the names found for the topic as soon as
+    /// they're known, as "Use the … names" does (opened from an enum
+    /// widget's key, C7).
+    pub fill_names: bool,
     /// Whether the group gets a tint (on unless unticked), and its color:
     /// one no other group on the tab has, until another is picked.
     pub tinted: bool,
@@ -66,6 +70,7 @@ impl RadioWizard {
             wide: 2,
             grouped: true,
             auto_start: false,
+            fill_names: false,
             tinted: true,
             tint: None,
             editing: None,
@@ -96,6 +101,7 @@ impl RadioWizard {
             },
             grouped: old.holder.is_some(),
             auto_start: false,
+            fill_names: false,
             tinted: tint.is_some(),
             tint,
             editing: Some(old.group.topic.clone()),
@@ -135,7 +141,7 @@ impl DashboardApp {
     pub(super) fn radio_wizard_topics(&self) -> Vec<String> {
         self.radio_wizard
             .as_ref()
-            .map(|w| radio::names_topics(&w.topic, &self.topic_list()))
+            .map(|w| radio::names_topics(&w.topic, &self.layout, &self.topic_list()))
             .unwrap_or_default()
     }
 }
@@ -305,14 +311,15 @@ impl DashboardApp {
                 .or(wizard.nt_type.as_deref())
                 == Some("string");
             if let Some(found) = &named
-                && ui
-                    .button(format!(
-                        "Use the {} names from {}",
-                        found.choices.len(),
-                        found.from
-                    ))
-                    .on_hover_text("Fill the choices with them, replacing what's there")
-                    .clicked()
+                && (std::mem::take(&mut wizard.fill_names)
+                    || ui
+                        .button(format!(
+                            "Use the {} names from {}",
+                            found.choices.len(),
+                            found.from
+                        ))
+                        .on_hover_text("Fill the choices with them, replacing what's there")
+                        .clicked())
             {
                 wizard.topic = found.topic.clone();
                 if found.nt_type.is_some() {

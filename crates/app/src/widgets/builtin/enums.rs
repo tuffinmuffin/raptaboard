@@ -31,6 +31,8 @@
 //! fields aren't sent (that would rewrite the robot's struct); a Text
 //! Display shows their names.
 
+use std::collections::HashMap;
+
 use eframe::egui::{self, Color32, CornerRadius, CursorIcon, Rect, Sense};
 use nt4::{NtType, Value};
 use raptaboard_layout::WidgetContainer;
@@ -117,21 +119,31 @@ fn value_lines(p: &Map<String, Json>) -> Vec<&str> {
 
 /// What `widget` shows now, or why it can't show anything.
 fn shown(widget: &WidgetContainer, live: &Live<'_>) -> Result<Shown, &'static str> {
+    shown_from(widget, live.value, live.frame.others)
+}
+
+/// What `widget` shows with `value` its topic's value and `others` every
+/// other topic's (the options topic's, the chooser's), or why it can't.
+fn shown_from(
+    widget: &WidgetContainer,
+    value: Option<&Value>,
+    others: &HashMap<&str, &Value>,
+) -> Result<Shown, &'static str> {
     let p = &widget.properties;
-    let whole = is_whole(widget, live.value);
+    let whole = is_whole(widget, value);
     let editable = props::flag(p, props::EDITABLE, true);
     let states = match source_of(p) {
         Source::List => listed_states(&value_lines(p), whole),
         Source::Topic => {
             let topic = props::text(p, OPTIONS_TOPIC, "");
-            match live.frame.others.get(topic) {
+            match others.get(topic) {
                 Some(Value::StringArray(names)) => named_states(names, whole),
                 _ => return Err("no names yet (from the options topic)"),
             }
         }
         Source::Chooser => {
             let table = widget.topic().unwrap_or_default();
-            let c = Chooser::read(table, live.frame.others);
+            let c = Chooser::read(table, others);
             let pick = if editable { c.pick() } else { c.robot_pick() };
             let states = named_states(&c.options, false);
             let current = pick.and_then(|p| c.options.iter().position(|o| o == p));
@@ -146,13 +158,80 @@ fn shown(widget: &WidgetContainer, live: &Live<'_>) -> Result<Shown, &'static st
     if states.is_empty() {
         return Err("no states: list them in its settings");
     }
-    let (current, unnamed) = locate(&states, live.value);
+    let (current, unnamed) = locate(&states, value);
     Ok(Shown {
         states,
         current,
         unnamed,
         chooser: None,
     })
+}
+
+/// Whether widgets of type `widget_type` are enum widgets (Enum Dropdown,
+/// Enum Toggle): states with names, from a list, a topic or a chooser.
+pub fn is_enum(widget_type: &str) -> bool {
+    matches!(widget_type, "Enum Dropdown" | "Enum Toggle")
+}
+
+/// The topics an enum widget needs besides its own to know its states:
+/// its options topic, or its chooser table's topics.
+pub fn states_topics(widget: &WidgetContainer) -> Vec<String> {
+    enum_topics(&widget.properties)
+}
+
+/// An enum `widget`'s states now, each a name and the value sent for it,
+/// with `value` its topic's value and `others` other topics' (its options
+/// topic's, its chooser's); or why there are none.
+///
+/// ```
+/// use std::collections::HashMap;
+/// use raptaboard::widgets::builtin::enums::states_now;
+/// let w: raptaboard_layout::WidgetContainer = serde_json::from_value(serde_json::json!({
+///     "title": "Arm", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+///     "type": "Enum Toggle",
+///     "properties": {"topic": "/Arm/level", "data_type": "int", "enum_values": ["Low", "High"]}
+/// })).unwrap();
+/// let states = states_now(&w, None, &HashMap::new()).unwrap();
+/// assert_eq!(states[1], ("High".to_owned(), nt4::Value::Int(1)));
+/// ```
+pub fn states_now(
+    widget: &WidgetContainer,
+    value: Option<&Value>,
+    others: &HashMap<&str, &Value>,
+) -> Result<Vec<(String, Value)>, &'static str> {
+    let s = shown_from(widget, value, others)?;
+    Ok(s.states.into_iter().map(|s| (s.name, s.value)).collect())
+}
+
+/// Where an enum `widget` sends a state, and the type to publish it as if
+/// nobody has: a chooser table's `selected` (text, which the dashboard
+/// publishes), else its own topic (only if the server has it).
+pub fn sends_to(widget: &WidgetContainer) -> Option<(String, Option<NtType>)> {
+    let topic = widget.topic()?;
+    Some(match enum_sends_to(&widget.properties) {
+        Some((key, ty)) => (chooser_table::under(topic, key), Some(ty)),
+        None => (topic.to_owned(), None),
+    })
+}
+
+/// What a press on an enum `widget`'s Stream Deck key sends, as a click on
+/// it does: the next state (wrapping round), or for an Enum Toggle that
+/// switches between two states, the other of those. `None` if it sends
+/// nothing (no states yet, not editable, or a chooser's pick again).
+pub fn next_on_key(
+    widget: &WidgetContainer,
+    value: Option<&Value>,
+    others: &HashMap<&str, &Value>,
+) -> Option<Value> {
+    if !props::flag(&widget.properties, props::EDITABLE, true) {
+        return None;
+    }
+    let s = shown_from(widget, value, others).ok()?;
+    let target = match pair(&widget.properties, &s) {
+        Some((a, b)) => pair_target(s.current, a, b),
+        None => next_state(s.current, s.states.len()),
+    };
+    send_state(&s, target)
 }
 
 /// The text shown for the current state.
@@ -185,13 +264,13 @@ fn send_state(s: &Shown, i: usize) -> Option<Value> {
     Some(state.value.clone())
 }
 
-/// The states an Enum Dropdown or Enum Toggle in `layout` lists for
-/// `topic` (names from its settings, not a topic or chooser), with that
-/// widget's title: for the Radio wizard to name its keys the same. The
-/// first such widget, on any tab or in any list.
+/// The Enum Dropdowns and Enum Toggles in `layout` on `topic`, with their
+/// names from anywhere (a list, a string[] topic, a chooser), on any tab
+/// or in any list, in order: for the Radio wizard to name its keys the
+/// same ([`states_now`] reads their states).
 ///
 /// ```
-/// use raptaboard::widgets::builtin::enums::listed_states_on;
+/// use raptaboard::widgets::builtin::enums::widgets_on;
 /// let layout: raptaboard_layout::ElasticLayout = serde_json::from_value(serde_json::json!({
 ///     "version": 1.0, "grid_size": 128,
 ///     "tabs": [{"name": "A", "grid_layout": {"layouts": [], "containers": [{
@@ -200,16 +279,13 @@ fn send_state(s: &Shown, i: usize) -> Option<Value> {
 ///         "properties": {"topic": "/Arm/level", "data_type": "int", "enum_values": ["Low", "5 = High"]}
 ///     }]}}]
 /// })).unwrap();
-/// let (title, states) = listed_states_on("/Arm/level", &layout).unwrap();
-/// assert_eq!((title.as_str(), states[1].name.as_str()), ("Arm", "High"));
-/// assert_eq!(states[1].value, nt4::Value::Int(5));
+/// assert_eq!(widgets_on("/Arm/level", &layout)[0].title, "Arm");
+/// assert!(widgets_on("/Arm/other", &layout).is_empty());
 /// ```
-pub fn listed_states_on(
+pub fn widgets_on<'a>(
     topic: &str,
-    layout: &raptaboard_layout::ElasticLayout,
-) -> Option<(String, Vec<State>)> {
-    let enum_type =
-        |w: &&WidgetContainer| matches!(w.widget_type.as_str(), "Enum Dropdown" | "Enum Toggle");
+    layout: &'a raptaboard_layout::ElasticLayout,
+) -> Vec<&'a WidgetContainer> {
     layout
         .tabs
         .iter()
@@ -219,13 +295,8 @@ pub fn listed_states_on(
                 .iter()
                 .chain(grid.layouts.iter().flat_map(|l| l.children.iter()))
         })
-        .filter(enum_type)
-        .filter(|w| w.topic() == Some(topic) && source_of(&w.properties) == Source::List)
-        .find_map(|w| {
-            let whole = props::text(&w.properties, props::DATA_TYPE, "") == "int";
-            let states = listed_states(&value_lines(&w.properties), whole);
-            (!states.is_empty()).then(|| (w.title.clone(), states))
-        })
+        .filter(|w| is_enum(&w.widget_type) && w.topic() == Some(topic))
+        .collect()
 }
 
 /// The help under the "States" table, for an int topic (`whole`) or a

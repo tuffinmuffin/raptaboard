@@ -10,11 +10,13 @@ use crate::deck::action::{self, DECK_ACTION, KeyAction, Kind};
 use crate::widgets::shared::props;
 
 /// The choices in the "Key press" box: a saved kind's name and its label.
-const CHOICES: [(&str, &str); 8] = [
+/// `cycle_enum` is offered on enum widgets only.
+const CHOICES: [(&str, &str); 9] = [
     ("none", "Nothing"),
     ("toggle", "Toggle"),
     ("set", "Set a value"),
     ("cycle", "Cycle through values"),
+    ("cycle_enum", "Next name (from its enum)"),
     ("step", "Step up or down"),
     ("momentary", "Momentary (true while held)"),
     ("radio", "Radio (one of a group)"),
@@ -24,19 +26,40 @@ const CHOICES: [(&str, &str); 8] = [
 /// Types a topic that doesn't exist yet can be published as (C3).
 const TYPES: [&str; 4] = ["boolean", "double", "int", "string"];
 
+/// What a key's rows need from the rest of the layout.
+pub(super) struct DeckKey<'a> {
+    /// The layout's Deck tabs' names, for a key that switches the deck to
+    /// one.
+    pub tabs: &'a [String],
+    /// An enum widget's states now (C7), for "Fill from the enum" and the
+    /// names a "Next name" key steps through; `None` on other widgets.
+    pub enum_states: Option<EnumStates>,
+}
+
+/// An enum widget's states now, and where it writes them.
+pub(super) struct EnumStates {
+    /// Each state's name and the value written for it, in order (empty
+    /// before the names have arrived).
+    pub states: Vec<(String, nt4::Value)>,
+    /// Where the widget writes, if it isn't its own topic (a chooser's
+    /// `selected`), and the type to publish it as.
+    pub sends_to: Option<(String, String)>,
+}
+
 /// The "Deck key" rows for `widget`'s settings `props`, showing `topic`
 /// (the widget's own, if any). `topics` is the server's, for picking
-/// another topic to write; `deck_tabs` the layout's Deck tabs' names, for
-/// a key that switches the deck to one; `tints` the tab's Radio groups'
+/// another topic to write; `key` the rest of the layout's facts the rows
+/// use (Deck tabs, an enum's names); `tints` the tab's Radio groups'
 /// tints, which a Radio key's rows change for its whole group.
 pub(super) fn deck_key_rows(
     ui: &mut egui::Ui,
     props: &mut Map<String, Json>,
     widget_type: &str,
     topics: &[(String, String)],
-    deck_tabs: &[String],
+    key: &DeckKey<'_>,
     tints: &mut Map<String, Json>,
 ) {
+    let has_enum = action::has_enum(widget_type);
     let current = KeyAction::for_type(widget_type, props);
     let chosen = current.as_ref().map_or("none", |a| a.kind.name());
     let mut picked = chosen;
@@ -51,7 +74,9 @@ pub(super) fn deck_key_rows(
                 .selected_text(label(picked))
                 .show_ui(ui, |ui| {
                     for (kind, text) in CHOICES {
-                        ui.selectable_value(&mut picked, kind, text);
+                        if kind != "cycle_enum" || has_enum || chosen == kind {
+                            ui.selectable_value(&mut picked, kind, text);
+                        }
                     }
                 })
                 .response
@@ -59,10 +84,19 @@ pub(super) fn deck_key_rows(
                 .on_hover_text("What pressing this widget's key on the Stream Deck writes");
             ui.end_row();
             if picked != chosen {
+                // A "Next name" key writes where its enum does: no topic of
+                // its own.
+                let keep = picked != "cycle_enum";
                 let new = Kind::named(picked).map(|kind| KeyAction {
                     kind,
-                    topic: current.as_ref().and_then(|a| a.topic.clone()),
-                    nt_type: current.as_ref().and_then(|a| a.nt_type.clone()),
+                    topic: current
+                        .as_ref()
+                        .and_then(|a| a.topic.clone())
+                        .filter(|_| keep),
+                    nt_type: current
+                        .as_ref()
+                        .and_then(|a| a.nt_type.clone())
+                        .filter(|_| keep),
                 });
                 save(props, widget_type, new);
                 return;
@@ -70,10 +104,10 @@ pub(super) fn deck_key_rows(
             let Some(mut edited) = current.clone() else {
                 return;
             };
-            if let Kind::SwitchTab(tab) = &mut edited.kind {
-                switch_tab_row(ui, tab, deck_tabs);
-            } else {
-                action_rows(ui, &mut edited, topics);
+            match &mut edited.kind {
+                Kind::SwitchTab(tab) => switch_tab_row(ui, tab, key.tabs),
+                Kind::CycleEnum => enum_names_row(ui, key.enum_states.as_ref()),
+                _ => action_rows(ui, &mut edited, topics, key.enum_states.as_ref()),
             }
             if Some(&edited) != current.as_ref() {
                 save(props, widget_type, Some(edited.clone()));
@@ -157,6 +191,25 @@ fn tint_rows(
     }
 }
 
+/// The "Names" row of a key stepping through its enum's names (C7): what
+/// it steps through now, as they come from the robot.
+fn enum_names_row(ui: &mut egui::Ui, states: Option<&EnumStates>) {
+    ui.label("Names");
+    let names: Vec<&str> = states
+        .map(|s| s.states.iter().map(|(n, _)| n.as_str()).collect())
+        .unwrap_or_default();
+    let text = if names.is_empty() {
+        "none yet: they come from the widget's enum".to_owned()
+    } else {
+        names.join(", ")
+    };
+    ui.weak(text).on_hover_text(
+        "A press writes the next one, as clicking the widget does, from wherever the widget \
+         gets its names now",
+    );
+    ui.end_row();
+}
+
 /// The "Deck tab" row of a key that switches the deck to `tab`.
 fn switch_tab_row(ui: &mut egui::Ui, tab: &mut String, deck_tabs: &[String]) {
     let name = ui.label("Deck tab").id;
@@ -237,7 +290,13 @@ pub(super) fn type_choice(
 }
 
 /// The rows for the action's topic, its type, and its kind's values.
-fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]) {
+/// `enum_states` are an enum widget's, for "Fill from the enum".
+fn action_rows(
+    ui: &mut egui::Ui,
+    a: &mut KeyAction,
+    topics: &[(String, String)],
+    enum_states: Option<&EnumStates>,
+) {
     let name = ui.label("Writes to").id;
     let mut topic = a.topic.clone().unwrap_or_default();
     if topic_entry(ui, name, &mut topic, topics, "this widget's topic") {
@@ -297,8 +356,34 @@ fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]
                     *values = parsed;
                 }
             }
-            ui.data_mut(|d| d.insert_temp(id, text));
             ui.end_row();
+            if let Some(e) = enum_states {
+                ui.label("");
+                if ui
+                    .add_enabled(
+                        !e.states.is_empty(),
+                        egui::Button::new("Fill from the enum"),
+                    )
+                    .on_hover_text(
+                        "The enum's names now, in order. They stay as they are here if the \
+                         robot's list changes later: \"Next name\" follows it",
+                    )
+                    .clicked()
+                {
+                    *values = e.states.iter().map(|(_, v)| v.clone()).collect();
+                    text = values
+                        .iter()
+                        .map(action::value_text)
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    if let Some((topic, ty)) = &e.sends_to {
+                        a.topic = Some(topic.clone());
+                        a.nt_type = Some(ty.clone());
+                    }
+                }
+                ui.end_row();
+            }
+            ui.data_mut(|d| d.insert_temp(id, text));
             ui.label("");
             ui.checkbox(ping_pong, "Turn back at the ends")
                 .on_hover_text("Off, it goes back to the first value after the last");
@@ -318,6 +403,6 @@ fn action_rows(ui: &mut egui::Ui, a: &mut KeyAction, topics: &[(String, String)]
                 ui.end_row();
             }
         }
-        Kind::Toggle | Kind::Momentary | Kind::SwitchTab(_) => {}
+        Kind::Toggle | Kind::Momentary | Kind::SwitchTab(_) | Kind::CycleEnum => {}
     }
 }

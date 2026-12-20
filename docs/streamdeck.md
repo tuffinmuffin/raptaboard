@@ -185,7 +185,7 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   - Check whether nt4-rs keeps unsent writes across a reconnect. If it does, clear them when the
     connection drops.
 - **C6** Later: a separate long-press action (held > 500 ms).
-- **C7** Later (asked for 2026-12-13; enums are a common thing to control): **enum widgets as
+- **C7** Done (asked for 2026-12-13; enums are a common thing to control): **enum widgets as
   outputs on keys.**
   - **Cycle its values:** Enum Toggle and Enum Dropdown keys get a press action that steps through
     the enum's own names, from wherever the widget gets them (`enum_source`: its list, a string[]
@@ -199,6 +199,10 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     - the key shows the next value small under the current one, so a press is predictable.
   - Enum Toggle is the first widget to get a default press action this way, as Toggle Button and
     Toggle Switch toggle by default.
+  - Built 2026-12-20 (see Progress). Decided with the user: both Enum Toggle and Enum Dropdown keys
+    step to the next name by default; picking among several is the Radio wizard filled from the
+    enum (a key menu item) and "Fill from the enum" for a plain Cycle; no backward step on a
+    long-press, and no next name shown on the key, for now.
 - **C8** Later (asked for 2026-12-14, after building one by hand): a **Radio wizard**. Making a
   Radio group now means one widget per key, each set up the same way in its settings with only the
   value and title changed: hard to get right. The wizard asks once for:
@@ -744,6 +748,30 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   `deck::splash` (the icon splits, every model's size, the gear turns, the pop, the reveal, the
   fade, the sign's place) and `ui/tests/deck_keys.rs` (the splash then the tab, a press ending it,
   no Deck tab keeping it, the sign with no robot).
+- **Enums on keys (C7), done 2026-12-20:** `deck/action.rs` `Kind::CycleEnum` (saved as
+  `"cycle_enum"`, with no topic or values of its own), the default for Enum Toggle and Enum Dropdown
+  (`has_enum`, beside `TOGGLES`); `enum_step` (where it writes and what: the next state as a click
+  on the widget picks it, or for an Enum Toggle switching between two, the other; a chooser's
+  `selected` as text) and `enum_choices` (the states now), over `widgets/builtin/enums.rs`'s
+  `states_now`, `states_topics`, `sends_to` and `next_on_key`. `ui/deck_out.rs`: a press on such a
+  key writes through `enum_step` (watched for being replaced, `write_pending`), and the topics the
+  names come from are subscribed with the key's (`action_topics`).
+  - Settings (`ui/deck_settings.rs`): "Next name (from its enum)" in "Key press", offered on enum
+    widgets only, showing the names it steps through now; a Cycle on an enum widget has "Fill from
+    the enum" (its names' values now, and for a chooser its `selected` as text). The dialog gets the
+    names through `DeckKey`/`EnumStates` (`ui/dialogs.rs` `enum_states`).
+  - Radio keys: an enum widget's key menu on a Deck tab has "Radio keys from its names…"
+    (`grid_view.rs` `enum_radio_button`), opening the Radio wizard on its topic, filled with its
+    names as soon as they're known (`RadioWizard::fill_names`). `radio::named` and `names_topics`
+    now read an enum widget's names from wherever it gets them (`enums::widgets_on`, replacing
+    `listed_states_on`), not only a list.
+  - Unlocked, an Enum Toggle's body takes clicks as the widget's own (as a toggle's does): its menu
+    opens from its title bar.
+  - Tests: `deck::action` (the default, saving, a list, a names topic growing, a chooser, switching
+    between two, watch-only), `deck::radio` (naming from a names topic), `ui/tests/deck_keys.rs`
+    (presses on the fake deck stepping a names topic round and a chooser's `selected`) and
+    `ui/tests/deck_tabs.rs` (the settings' names, Fill, back to the default; offered only on enums;
+    the menu's Radio keys from a chooser's options).
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 
@@ -752,7 +780,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 1. **Spike** (above).
 2. **v1:** A1–A6, B1–B5, B7, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1). Done.
 3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the Radio wizard's tree start and enum choices (C8), the splash (B6), blink (D3), rules for
-   background and tint on all widgets (D4). The splash (B6) done 2026-12-20.
+   background and tint on all widgets (D4). The splash (B6) and enums on keys (C7) done 2026-12-20.
    Then the book chapter (with robot-side code for A4), once all the deck features are done so it
    isn't written twice (the user, 2026-12-20), and `streamdeck-support` merged into `main`.
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
