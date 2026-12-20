@@ -30,7 +30,8 @@ stream_deck_rule() {
         sudo install -m 644 "$here/40-streamdeck.rules" "$rule" &&
             sudo udevadm control --reload-rules &&
             sudo udevadm trigger --attr-match=idVendor=0fd9 &&
-            echo "Stream Deck rule added: plug the deck in again if it's in already." &&
+            sudo udevadm trigger --subsystem-match=hidraw &&
+            echo "Stream Deck rule added. If raptaboard doesn't find a deck that's plugged in, plug it in again." &&
             return 0
         echo "The Stream Deck rule wasn't added."
     fi
