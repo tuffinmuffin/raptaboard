@@ -284,7 +284,7 @@ impl DashboardApp {
     }
 
     /// The window's bar: the tab's name, the Size menu, Save picture… and
-    /// putting the tab back. True when it's to go back.
+    /// Close (the tab back in the main window). True when it's to go back.
     fn pop_out_bar(&mut self, ui: &mut egui::Ui, tab: usize, state: &mut PopOut) -> bool {
         let mut back = false;
         if let Some(done) = state.picture.lock().ok().and_then(|mut p| p.take()) {
@@ -330,8 +330,8 @@ impl DashboardApp {
                 self.save_picture(ui.ctx(), path, state);
             }
             if ui
-                .button("Back to the main window")
-                .on_hover_text("Close this window and show the tab in the main window")
+                .button("Close")
+                .on_hover_text("Close this window: the tab shows in the main window again")
                 .clicked()
             {
                 back = true;

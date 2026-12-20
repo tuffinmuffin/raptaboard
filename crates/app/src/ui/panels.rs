@@ -385,7 +385,11 @@ impl DashboardApp {
                         action = Some(TabAction::MoveRight);
                     }
                     if popped {
-                        if ui.button("Back to the main window").clicked() {
+                        if ui
+                            .button("Close its window")
+                            .on_hover_text("The tab shows in the main window again")
+                            .clicked()
+                        {
                             pop = Some((i, false));
                         }
                     } else if ui

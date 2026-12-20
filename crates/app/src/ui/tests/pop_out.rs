@@ -77,8 +77,8 @@ fn a_tab_pops_out_into_its_own_window_and_goes_back() {
     let topics = wanted(&harness);
     assert!(topics.contains(&"/Test/number".to_owned()));
     assert!(topics.contains(&"/Test/count".to_owned()));
-    // Its bar puts it back, and the main window shows it.
-    harness.get_by_label("Back to the main window").click();
+    // Its bar's Close puts it back, and the main window shows it.
+    harness.get_by_label("Close").click();
     settle(&mut harness);
     let app = harness.state();
     assert_eq!(app.layout.tabs[1].window(), None);

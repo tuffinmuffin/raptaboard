@@ -61,8 +61,8 @@ Its bar has:
   screen of that size or pictures that come out the same each time.
 - **Save picture…**: saves the grid (not the bar) as a PNG. On a high-resolution screen the
   picture has more pixels than the size says (twice as many each way on a Retina Mac).
-- **Back to the main window**: closes the window and shows the tab in the main window again. So
-  does closing the window.
+- **Close**: closes the window and shows the tab in the main window again, as closing the window
+  does. Right-click its tab → Close its window does the same from the main window.
 
 Where each window was, and its size, are saved with the layout: open the layout again and its tabs
 come back in their windows.

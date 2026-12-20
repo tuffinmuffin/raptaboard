@@ -1361,7 +1361,7 @@ raptaboard is meant to rest in, apart from feature requests.
      from the window each frame (`remember_window`). Headless, egui draws it inside the main
      window (`ui/tests/pop_out.rs`).
    - Its bar: Size (the grid 1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for pictures), Save
-     picture… (a viewport screenshot cropped to the grid, `save_grid_picture`), Back to the main
-     window (as closing it does).
+     picture… (a viewport screenshot cropped to the grid, `save_grid_picture`), Close (the tab back
+     in the main window, as closing the window does; the tab's menu has Close its window).
    - The tabs on screen (`shown_tabs`: the open one and the popped-out ones) are subscribed and
      their graphs recorded (`tab_topics`, `record_traces`).
