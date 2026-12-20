@@ -26,10 +26,8 @@ use crate::widgets::{Frame, Place, group, list_layout};
 /// (`ui::style::CELL_GAP`).
 const KEY_GAP: f32 = 4.0;
 
-/// The mark on keys while NetworkTables isn't connected.
-pub const NO_ROBOT: &str = "no robot";
-
-/// How dark keys are made while NetworkTables isn't connected, 0 to 255.
+/// How dark keys are made while NetworkTables isn't connected, 0 to 255
+/// (the deck's sign over them says why: `deck::splash::disconnected`).
 const NO_ROBOT_DIM: u8 = 170;
 
 /// A lit key's frame (a Radio key whose topic holds its value, C2): green.
@@ -319,8 +317,8 @@ impl KeyRenderer {
                 }
             }
             if !frame.connected {
-                // No robot: every key dimmed and marked, as presses do
-                // nothing (C5).
+                // No robot: every key dimmed, as presses do nothing (C5);
+                // the deck's sign over them says why (`deck::splash`).
                 let painter = ui.painter();
                 let lists = shown.iter().filter(|(item, _)| match *item {
                     Item::List(i) => grid.layouts.get(i).is_some_and(|l| !group::on_keys(l)),
@@ -336,13 +334,6 @@ impl KeyRenderer {
                         Vec2::new(r.width as f32, r.height as f32),
                     );
                     painter.rect_filled(rect, 0.0, Color32::from_black_alpha(NO_ROBOT_DIM));
-                    painter.text(
-                        rect.center_bottom() - Vec2::new(0.0, 10.0),
-                        egui::Align2::CENTER_BOTTOM,
-                        NO_ROBOT,
-                        egui::FontId::proportional(20.0),
-                        Color32::from_gray(200),
-                    );
                 }
             }
         });
@@ -683,7 +674,7 @@ mod tests {
     }
 
     #[test]
-    fn with_no_robot_each_of_a_groups_keys_is_dimmed_and_marked() {
+    fn with_no_robot_each_of_a_groups_keys_is_dimmed() {
         let mut tab = Tab::new_deck("Deck", "mk2");
         tab.grid_layout.layouts = vec![key_group(vec![
             boolean("/a", 0.0, 0.0),
