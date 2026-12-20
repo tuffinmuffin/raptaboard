@@ -354,6 +354,12 @@ fn a_tabs_picture_shows_the_tab_then_is_taken() {
     harness.step();
     assert_eq!(harness.state().current_tab, 1);
     assert!(harness.state().pictures.pending());
+    // The screenshot needs a GPU (the harness draws it with wgpu): without
+    // one (Linux CI), the rest is left out.
+    if !has_gpu() {
+        std::fs::remove_dir_all(&dir).ok();
+        return;
+    }
     settle(&mut harness);
     assert!(
         !harness.state().pictures.pending(),
@@ -368,4 +374,15 @@ fn a_tabs_picture_shows_the_tab_then_is_taken() {
         assert!(harness.state().status.starts_with("Saved a picture"));
     }
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Whether wgpu finds a graphics adapter here (none on Linux CI).
+fn has_gpu() -> bool {
+    std::panic::catch_unwind(|| {
+        egui_kittest::wgpu::create_render_state(
+            egui_kittest::wgpu::default_wgpu_setup(),
+            Default::default(),
+        )
+    })
+    .is_ok()
 }
