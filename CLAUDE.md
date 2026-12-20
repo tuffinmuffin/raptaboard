@@ -355,7 +355,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `"window"` in the layout), drawn as an egui immediate viewport by the main grid code with the window's own
   `GridState` (its `view` keeps its egui ids apart: the main window can show the same tab) and selection
   swapped in; the tab bar's mark and menu (`panels.rs`); each window's own lock (`"locked"`, swapped in while it draws;
-  locked, its bar is only the 🔒 button; unlocked, Size presets and Close); `ui/tab_picture.rs` the tab menu's
+  locked, no bar, a 🔒 button over the top left corner while the pointer is there; unlocked, Size presets and Close); `ui/tab_picture.rs` the tab menu's
   Save picture… (a grid-only PNG from a viewport screenshot); `shown_tabs` (the open tab and the popped-out ones) for subscriptions and
   traces; `ui/tests/pop_out.rs` (headless, egui draws the window inside the main one).
 - `layouts/robot2027_sim.json`: a layout for trying widgets against the robot-2027 sim

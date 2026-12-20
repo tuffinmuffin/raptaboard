@@ -58,8 +58,9 @@ too, each window scrolled and picked on its own. The tab gets a small window sig
 and its right-click menu has **Show its window** and **Close its window**. The window works like
 the main grid, and a widget's settings open in the window you opened them from.
 
-Each window has a lock of its own, starting as the main window's is. Locked, its bar is only the
-🔒 button, so the grid has the window nearly to itself; click it to unlock. Unlocked, its bar has:
+Each window has a lock of its own, starting as the main window's is. Locked, it has no bar: the
+grid has the whole window. Move the pointer to its top left corner and a 🔒 button shows there;
+click it to unlock. Unlocked, its bar has:
 
 - **Size**: makes the grid exactly 1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for a
   screen of that size or pictures that come out the same each time.

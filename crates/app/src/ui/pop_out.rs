@@ -9,9 +9,10 @@
 //! window is an egui viewport drawn with the main window's grid code: while
 //! it draws, its own grid state (scroll, drags, what's visible) and
 //! selection, and its lock, take the main window's place. Each window has
-//! a lock of its own, saved with it: locked, its bar is only the lock's
-//! button; unlocked, the bar also sets the grid to an exact size (a
-//! screen's) and closes the window. Headless (tests), egui draws the
+//! a lock of its own, saved with it: locked, it has no bar, only a lock
+//! button over the grid's top left corner while the pointer is there;
+//! unlocked, its bar also sets the grid to an exact size (a screen's) and
+//! closes the window. Headless (tests), egui draws the
 //! window inside the main one.
 //!
 //! Written by Claude.
@@ -30,6 +31,10 @@ use nt4::Value;
 
 /// A new pop-out's grid size when the main window's isn't known, in points.
 const NEW_SIZE: egui::Vec2 = egui::vec2(1024.0, 768.0);
+
+/// A locked window's corner where the pointer shows its lock's button, in
+/// points from the window's top left.
+const CORNER: egui::Vec2 = egui::vec2(64.0, 48.0);
 
 /// The grid sizes the window's Size menu offers, in points: the sizes of
 /// common screens and pictures.
@@ -250,11 +255,17 @@ impl DashboardApp {
             .and_then(|t| t.window())
             .is_some_and(|w| w.locked);
         let main_locked = std::mem::replace(&mut self.locked, window_locked);
-        let bar =
-            egui::Panel::top(("pop-out bar", tab)).show(ui, |ui| self.pop_out_bar(ui, tab, state));
-        state.bar_height = bar.response.rect.height();
-        if bar.inner {
-            asked = Asked::PutBack;
+        let whole = ui.max_rect();
+        if window_locked {
+            // No bar: the grid has the whole window.
+            state.bar_height = 0.0;
+        } else {
+            let bar = egui::Panel::top(("pop-out bar", tab))
+                .show(ui, |ui| self.pop_out_bar(ui, tab, state));
+            state.bar_height = bar.response.rect.height();
+            if bar.inner {
+                asked = Asked::PutBack;
+            }
         }
         // Its own shortcuts (a native window has its own keyboard; drawn
         // inside the main window, the main window's take them).
@@ -281,6 +292,9 @@ impl DashboardApp {
         if !was_editing && self.editing.is_some() {
             self.editing_window = name;
         }
+        if window_locked {
+            self.locked_corner(&ctx, tab, whole);
+        }
         if !embedded {
             if ctx.input(|i| i.viewport().close_requested()) {
                 asked = Asked::PutBack;
@@ -301,13 +315,20 @@ impl DashboardApp {
         asked
     }
 
-    /// The window's bar. Locked, only its lock's button; unlocked, the
-    /// tab's name, the Size menu, the lock and Close (the tab back in the
-    /// main window only). True when it's to close.
-    fn pop_out_bar(&mut self, ui: &mut egui::Ui, tab: usize, state: &PopOut) -> bool {
-        let mut close = false;
-        ui.horizontal(|ui| {
-            if self.locked {
+    /// A locked window's lock button, over the grid's top left corner
+    /// while the pointer is there (`whole` is the window's rectangle).
+    fn locked_corner(&mut self, ctx: &egui::Context, tab: usize, whole: egui::Rect) {
+        let corner = egui::Rect::from_min_size(whole.min, CORNER);
+        let near = ctx
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|p| corner.contains(p));
+        if !near {
+            return;
+        }
+        egui::Area::new(egui::Id::unique(("pop-out lock", tab)))
+            .order(egui::Order::Foreground)
+            .fixed_pos(whole.min + egui::vec2(4.0, 4.0))
+            .show(ctx, |ui| {
                 if ui
                     .button("🔒")
                     .on_hover_text("Locked: click to unlock this window")
@@ -315,8 +336,15 @@ impl DashboardApp {
                 {
                     self.toggle_pop_out_lock();
                 }
-                return;
-            }
+            });
+    }
+
+    /// An unlocked window's bar: the tab's name, the Size menu, the lock
+    /// and Close (the tab back in the main window only). True when it's to
+    /// close.
+    fn pop_out_bar(&mut self, ui: &mut egui::Ui, tab: usize, state: &PopOut) -> bool {
+        let mut close = false;
+        ui.horizontal(|ui| {
             let name = self
                 .layout
                 .tabs
@@ -347,7 +375,7 @@ impl DashboardApp {
             if ui
                 .button("🔓 Unlocked")
                 .on_hover_text(
-                    "Lock this window for driving: only the lock's button stays in its bar",
+                    "Lock this window for driving: no bar, the lock's button shows at the top left corner when the pointer is there",
                 )
                 .clicked()
             {

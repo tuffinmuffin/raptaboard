@@ -1364,7 +1364,8 @@ raptaboard is meant to rest in, apart from feature requests.
      when it opens (egui re-sends a changed builder's position, fighting a drag), then read back
      from the window each frame (`remember_window`). Headless, egui draws it inside the main
      window (`ui/tests/pop_out.rs`).
-   - Its bar: locked, only the 🔒 button (unlocks); unlocked, the tab's name, Size (the grid
+   - Its bar: locked, none (the user, 2026-12-20: as much screen as possible), only a 🔒 button
+     over the top left corner while the pointer is there (`CORNER`, unlocks); unlocked, the tab's name, Size (the grid
      1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for pictures), 🔓 Unlocked (locks) and Close
      (as closing the window).
    - Save picture… is in the main window's tab menu (the user, 2026-12-20: pictures are of tabs,

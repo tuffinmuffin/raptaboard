@@ -169,7 +169,7 @@ fn a_layout_with_a_popped_out_tab_opens_its_window() {
 }
 
 #[test]
-fn a_pop_out_has_its_own_lock_and_locked_shows_only_the_lock() {
+fn a_pop_out_has_its_own_lock_and_locked_has_no_bar() {
     let robot = Robot::start();
     let mut harness = pop_out_harness(&robot);
     // Popped out from an unlocked main window: unlocked, with its full bar.
@@ -188,9 +188,17 @@ fn a_pop_out_has_its_own_lock_and_locked_shows_only_the_lock() {
         "locked, and saved so"
     );
     assert!(!app.locked, "the main window stays unlocked");
-    // Locked: only the lock's button in its bar.
+    // Locked: no bar, and the lock shows only with the pointer at the
+    // window's top left corner.
     assert!(harness.query_by_label("Size").is_none());
     assert!(harness.query_by_label("Close").is_none());
+    assert!(
+        harness.query_by_label("🔒").is_none(),
+        "hidden till pointed at"
+    );
+    let corner = harness.state().pop_outs["Pit"].grid_seen().min;
+    harness.hover_at(corner + egui::vec2(2.0, 2.0));
+    settle(&mut harness);
     harness.get_by_label("🔒").click();
     settle(&mut harness);
     assert!(!harness.state().layout.tabs[1].window().unwrap().locked);
