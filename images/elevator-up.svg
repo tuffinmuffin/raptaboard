@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Elevator up: the carriage at the top of its rails, an arrow up. raptaboard, CC0 (see README.md). -->
+  <g stroke="#B0BEC5" stroke-width="5" stroke-linecap="round"><line x1="14" y1="5" x2="14" y2="59"/><line x1="38" y1="5" x2="38" y2="59"/></g>
+  <rect x="9" y="8" width="34" height="16" rx="3" fill="#FFA000" stroke="#FFD54F" stroke-width="2"/>
+  <path d="M53 56 V10 M45 18 L53 10 L61 18" fill="none" stroke="#66BB6A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

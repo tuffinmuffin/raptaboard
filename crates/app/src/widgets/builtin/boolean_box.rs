@@ -19,6 +19,7 @@ use serde_json::{Map, Value as Json};
 
 use crate::images;
 use crate::widgets::shared::card;
+use crate::widgets::shared::image_pick::{self, Choice, Thumb};
 use crate::widgets::shared::props::{self, set_property};
 use crate::widgets::shared::text_style::{self, Family, TextStyle};
 use crate::widgets::{ValueInfo, WidgetType};
@@ -210,27 +211,6 @@ pub fn look(
     })
 }
 
-/// Draw the image named `name` (in the images folders) in `rect`, as big
-/// as fits with its shape kept; or say it isn't there.
-fn draw_image(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, name: &str) {
-    let Some(path) = images::find(name, &images::default_folders()) else {
-        return card::draw_message(painter, visuals, rect, &format!("no image {name}"));
-    };
-    // Still being read: nothing yet (a repaint comes when it's ready).
-    let Some(texture) = images::texture(painter.ctx(), &path) else {
-        return;
-    };
-    let [w, h] = texture.size().map(|n| n as f32);
-    let scale = (rect.width() / w).min(rect.height() / h);
-    let fitted = Rect::from_center_size(rect.center(), egui::vec2(w, h) * scale);
-    painter.image(
-        texture.id(),
-        fitted,
-        Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        Color32::WHITE,
-    );
-}
-
 /// Draw `icon` centered in `rect`, as big as fits, in `color`.
 fn draw_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
     let size = rect.width().min(rect.height()) * 0.8;
@@ -278,17 +258,6 @@ enum Picture {
     Image(String),
 }
 
-impl Picture {
-    /// Its name in the list.
-    fn label(&self) -> String {
-        match self {
-            Picture::None => "(none)".to_owned(),
-            Picture::Icon(i) => i.key().to_owned(),
-            Picture::Image(name) => name.clone(),
-        }
-    }
-}
-
 /// The picture `p` sets with `icon_key` and `image_key` (an image wins, as
 /// drawn).
 fn picture_of(p: &Map<String, Json>, icon_key: &str, image_key: &str) -> Picture {
@@ -330,50 +299,51 @@ fn picture_row(
         let current = picture_of(props, icon_key, image_key);
         let mut picked = current.clone();
         let (built_in, external) = images::built_in_and_external(&images::default_folders());
-        egui::ComboBox::from_id_salt(image_key)
-            .selected_text(picked.label())
-            .width(170.0)
-            // Tall enough for the built-in pictures and a few of the team's.
-            .height(420.0)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(&mut picked, Picture::None, "(none)");
-                ui.weak("Built in");
-                for icon in Icon::ALL {
-                    ui.selectable_value(&mut picked, Picture::Icon(icon), icon.key());
-                }
-                for name in &built_in {
-                    ui.selectable_value(&mut picked, Picture::Image(name.clone()), name);
-                }
-                ui.separator();
-                if external.is_empty() {
-                    ui.weak("No images of your own yet: Import… adds one");
-                }
-                for name in &external {
-                    ui.selectable_value(&mut picked, Picture::Image(name.clone()), name);
-                }
-            })
-            .response
-            .labelled_by(row_name)
-            .on_hover_text(
-                "Built in: Elastic's icons (drawn in the state's color) and raptaboard's \
-                 images. Below the line: images in the images folders (images/ where \
-                 raptaboard starts, beside the program, and ~/.raptaboard/images/).",
-            );
-        if ui
-            .button("Import…")
-            .on_hover_text("Pick a PNG, JPEG or SVG; it's copied into ~/.raptaboard/images/")
-            .clicked()
-            && let Some(from) = rfd::FileDialog::new()
-                .add_filter("Image", &images::EXTENSIONS)
-                .pick_file()
-            && let Some(into) = images::import_folder()
-        {
-            match images::import(&from, &into) {
-                Ok(name) => picked = Picture::Image(name),
-                Err(why) => {
-                    ui.ctx().data_mut(|d| d.insert_temp(id, why));
-                }
+        let drawers: Vec<_> = Icon::ALL
+            .map(|icon| move |p: &egui::Painter, r: Rect, c: Color32| draw_icon(p, r, icon, c))
+            .into_iter()
+            .collect();
+        fn image(n: &str) -> Choice<'_, Picture> {
+            Choice {
+                value: Picture::Image(n.to_owned()),
+                name: n.to_owned(),
+                thumb: Thumb::Image(n),
             }
+        }
+        let none = Choice {
+            value: Picture::None,
+            name: "(none)".to_owned(),
+            thumb: Thumb::Blank,
+        };
+        let drawn = Icon::ALL.iter().zip(&drawers).map(|(icon, draw)| Choice {
+            value: Picture::Icon(*icon),
+            name: icon.key().to_owned(),
+            thumb: Thumb::Drawn(draw),
+        });
+        let sections = [
+            ("", "", vec![none]),
+            (
+                "Built in",
+                "",
+                drawn.chain(built_in.iter().map(|n| image(n))).collect(),
+            ),
+            (
+                "Your images",
+                "None yet: Import… adds one",
+                external.iter().map(|n| image(n)).collect(),
+            ),
+        ];
+        ui.push_id(image_key, |ui| {
+            image_pick::picker(ui, &mut picked, &sections)
+                .labelled_by(row_name)
+                .on_hover_text(
+                    "Built in: Elastic's icons (drawn in the state's color) and raptaboard's \
+                     images. Your images: those in the images folders (images/ where \
+                     raptaboard starts, beside the program, and ~/.raptaboard/images/).",
+                );
+        });
+        if let Some(name) = image_pick::import_button(ui, id) {
+            picked = Picture::Image(name);
         }
         if picked != current {
             set_picture(props, icon_key, image_key, &picked);
@@ -381,11 +351,7 @@ fn picture_row(
     });
     ui.end_row();
     // An import that failed says why, under the row.
-    if let Some(why) = ui.ctx().data(|d| d.get_temp::<String>(id)) {
-        ui.label("");
-        ui.colored_label(ui.visuals().warn_fg_color, why);
-        ui.end_row();
-    }
+    image_pick::import_problem_row(ui, id);
 }
 
 impl WidgetType for BooleanBox {
@@ -427,7 +393,7 @@ impl WidgetType for BooleanBox {
             draw_icon(painter, icon_rect, icon, color);
         }
         if let Some(name) = &look.image {
-            draw_image(painter, visuals, icon_rect.shrink(4.0), name);
+            image_pick::draw(painter, visuals, icon_rect.shrink(4.0), name);
         }
         if let Some((text, color)) = look.text {
             // Its colors are its own settings (true and false text color).
@@ -646,6 +612,82 @@ mod tests {
             picture_of(&both, TRUE_ICON, TRUE_IMAGE),
             Picture::Image("a.png".into())
         );
+    }
+
+    /// A harness showing `picture_row` for the true state, on `p`.
+    fn picture_harness(p: Map<String, Json>) -> egui_kittest::Harness<'static, Map<String, Json>> {
+        egui_kittest::Harness::builder()
+            .with_size(egui::vec2(700.0, 700.0))
+            // Opening the picker reads its pictures in the background.
+            .with_max_steps(40)
+            .build_ui_state(
+                |ui, p: &mut Map<String, Json>| {
+                    egui::Grid::new("pictures").show(ui, |ui| {
+                        picture_row(ui, p, "Picture when true", TRUE_ICON, TRUE_IMAGE);
+                    });
+                },
+                p,
+            )
+    }
+
+    #[test]
+    fn the_picture_picker_shows_tiles_for_drawn_icons_and_images() {
+        use egui_kittest::kittest::Queryable;
+        let mut harness = picture_harness(Map::new());
+        harness.run();
+        harness.get_by_label("Picture when true").click();
+        harness.run();
+        // Elastic's drawn icons, then every built-in image, each a tile.
+        for name in ["(none)", "Checkmark", "X", "Exclamation Point"]
+            .into_iter()
+            .chain(images::BUILT_IN.iter().map(|(n, _)| *n))
+        {
+            assert!(harness.query_by_label(name).is_some(), "no tile {name}");
+        }
+        harness.get_by_label("Checkmark").click();
+        harness.run();
+        assert_eq!(harness.state()[TRUE_ICON], "Checkmark");
+        // Picked, the list closes; open again for an image, which clears
+        // the icon.
+        assert!(harness.query_by_label("intake.svg").is_none());
+        // Too many to see at once: the filter finds it.
+        harness.get_by_label("Picture when true").click();
+        harness.run();
+        harness.get_by_label("Filter pictures").type_text("INTAKE");
+        harness.run();
+        assert!(harness.query_by_label("motor.svg").is_none());
+        assert!(harness.query_by_label("Checkmark").is_none());
+        assert!(harness.query_by_label("intake-deploy.svg").is_some());
+        harness.get_by_label("intake.svg").click();
+        harness.run();
+        assert_eq!(harness.state()[TRUE_IMAGE], "intake.svg");
+        assert!(!harness.state().contains_key(TRUE_ICON));
+        // Opened again, the filter is empty; a filter matching nothing says so.
+        harness.get_by_label("Picture when true").click();
+        harness.run();
+        assert!(harness.query_by_label("Checkmark").is_some());
+        harness.get_by_label("Filter pictures").type_text("zzz");
+        harness.run();
+        assert!(harness.query_by_label("No pictures match").is_some());
+    }
+
+    #[test]
+    #[ignore = "writes a picture of the picker for a look by eye; needs a GPU"]
+    fn picture_of_the_picker() {
+        use egui_kittest::kittest::Queryable;
+        let mut harness = picture_harness(props(serde_json::json!({"true_image": "intake.svg"})));
+        if std::env::var("PICKER_LIGHT").is_ok() {
+            harness.ctx.set_theme(egui::Theme::Light);
+        }
+        harness.run();
+        harness.get_by_label("Picture when true").click();
+        for _ in 0..30 {
+            harness.run();
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        let image = harness.render().expect("render");
+        let out = std::env::var("PICKER_PNG").unwrap_or("picker.png".into());
+        image.save(out).unwrap();
     }
 
     #[test]

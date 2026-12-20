@@ -10,7 +10,7 @@ set). It's the usual widget for a boolean dragged from the tree.
 | Setting | What it does |
 | --- | --- |
 | **When true**, **When false** | The color for each state. **Clear** makes it see-through. |
-| **Picture when true**, **Picture when false** | Nothing, a built-in icon (Checkmark, X, Exclamation Point), or an image of your own, drawn over the color. **Import…** adds a PNG, JPEG or SVG to your images folder. |
+| **Picture when true**, **Picture when false** | Nothing, a built-in icon (Checkmark, X, Exclamation Point, and raptaboard's pictures: mechanisms up and down, health faces, subsystems, alliance colors and more), or an image of your own, drawn over the color. The list shows each picture; point at one for its file name, or type in **Filter pictures** to find one by name. **Import…** adds a PNG, JPEG or SVG to your images folder. |
 | **Text** | **Write text over the color**: **Text when true** and **Text when false**, their colors (black or white, whichever reads, unless set), and **Text backing**, a see-through box behind the text so it reads over any color. |
 | **Text** (size) | The text's size and [style](../widgets.md#text-style): font, bold and italic. |
 

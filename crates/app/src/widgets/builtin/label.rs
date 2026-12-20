@@ -4,8 +4,10 @@
 //! on any tab, and for naming a Stream Deck key ("Low", "Mid", "High" on a
 //! Radio group's keys), where showing a value would only repeat the topic.
 //!
-//! Settings: `fit_text` (on unless set off), the text's style and size, and
-//! `background_color`. With no title place set, the card has no title bar
+//! Settings: `fit_text` (on unless set off), the text's style and size,
+//! `background_color`, and `icon`: a picture (built in, like `intake.svg`,
+//! or from the images folders) filling the key, or above the text if it
+//! has any. With no title place set, the card has no title bar
 //! (the text is the title), but while editing unlocked it has one, to drag.
 //!
 //! Written by Claude.
@@ -17,6 +19,7 @@ use serde_json::{Map, Value as Json};
 
 use crate::widgets::builtin::text_display::FIT_TEXT;
 use crate::widgets::shared::card::{self, TITLE_PLACE};
+use crate::widgets::shared::image_pick;
 use crate::widgets::shared::props;
 use crate::widgets::shared::text_style::{self, Family, TextStyle};
 use crate::widgets::{ValueInfo, WidgetType};
@@ -28,10 +31,19 @@ pub const TYPE_NAME: &str = "Label";
 /// set, or if cleared).
 pub const BACKGROUND_COLOR: &str = "background_color";
 
+/// A picture on the Label (raptaboard's): an image's file name, built in
+/// (`intake.svg`) or in the images folders ([`crate::images`]).
+pub const ICON: &str = "icon";
+
+/// The share of the card's height an icon takes when there's text too,
+/// the text under it.
+const ICON_SHARE: f32 = 0.68;
+
 /// A Label's setting keys.
-pub const KEYS: [&str; 7] = [
+pub const KEYS: [&str; 8] = [
     FIT_TEXT,
     BACKGROUND_COLOR,
+    ICON,
     props::FONT_SIZE,
     text_style::VALUE_STYLE_KEYS[0],
     text_style::VALUE_STYLE_KEYS[1],
@@ -74,6 +86,18 @@ pub fn new_label(text: &str, x: f64, y: f64, cell: f64) -> WidgetContainer {
         properties: Map::new(),
         extra: Default::default(),
     }
+}
+
+/// The icon a Label with settings `p` shows, if any.
+///
+/// ```
+/// use raptaboard::widgets::builtin::label::icon;
+/// let p = serde_json::json!({"icon": "intake.svg"});
+/// assert_eq!(icon(p.as_object().unwrap()), Some("intake.svg"));
+/// assert_eq!(icon(&serde_json::Map::new()), None);
+/// ```
+pub fn icon(p: &Map<String, Json>) -> Option<&str> {
+    Some(props::text(p, ICON, "").trim()).filter(|n| !n.is_empty())
 }
 
 /// The Label widget.
@@ -122,7 +146,22 @@ impl WidgetType for Label {
         }
         let style = TextStyle::read(&widget.properties, text_style::VALUE);
         let ink = style.color_or(background.map_or(visuals.text_color(), props::text_color_on));
+        let icon = icon(&widget.properties);
         card::draw_clipped(painter, body, |painter, body| {
+            // An icon fills the card, or its top part above the text.
+            let body = match icon {
+                Some(name) if widget.title.trim().is_empty() => {
+                    // The icons leave their own margin.
+                    image_pick::draw(painter, visuals, body.shrink(1.0), name);
+                    return;
+                }
+                Some(name) => {
+                    let (top, bottom) = body.split_top_bottom_at_fraction(ICON_SHARE);
+                    image_pick::draw(painter, visuals, top.shrink(1.0), name);
+                    bottom
+                }
+                None => body,
+            };
             if fits(&widget.properties) {
                 card::draw_fitted_styled(painter, body, &widget.title, ink, &style, Family::Sans);
             } else {
@@ -172,6 +211,7 @@ impl WidgetType for Label {
             text_style::text_row(ui, p, Some(props::DEFAULT_FONT_SIZE), Family::Sans, true);
         }
         props::color_row_clearable(ui, p, "Background", BACKGROUND_COLOR, Color32::TRANSPARENT);
+        image_pick::image_row(ui, p, "Icon", ICON);
     }
 
     fn setting_keys(&self) -> &'static [&'static str] {
@@ -267,19 +307,23 @@ mod tests {
     fn its_settings_turn_fitting_off_and_a_list_draws_no_body() {
         use egui_kittest::kittest::Queryable;
         let mut p = Map::new();
-        let mut harness = egui_kittest::Harness::new_ui_state(
-            |ui, p: &mut Map<String, Json>| {
-                egui::Grid::new("label settings").show(ui, |ui| {
-                    let value = ValueInfo {
-                        nt_type: None,
-                        field: None,
-                        topics: &[],
-                    };
-                    Label.settings(ui, p, value);
-                });
-            },
-            p.clone(),
-        );
+        // Opening the picker reads its pictures in the background: frames
+        // until they're all in.
+        let mut harness = egui_kittest::Harness::builder()
+            .with_max_steps(40)
+            .build_ui_state(
+                |ui, p: &mut Map<String, Json>| {
+                    egui::Grid::new("label settings").show(ui, |ui| {
+                        let value = ValueInfo {
+                            nt_type: None,
+                            field: None,
+                            topics: &[],
+                        };
+                        Label.settings(ui, p, value);
+                    });
+                },
+                p.clone(),
+            );
         harness.run();
         assert!(harness.query_by_label("Fit text").is_some());
         assert!(harness.query_by_label("Background").is_some());
@@ -287,8 +331,24 @@ mod tests {
             .get_by_label("The text as large as fits the card")
             .click();
         harness.run();
+        assert_eq!(harness.state()[FIT_TEXT], false);
+        // An icon: one of the built-in ones, then none again.
+        harness.get_by_label("Icon").click();
+        harness.run();
+        harness
+            .get_by_label("Filter pictures")
+            .type_text("intake-r");
+        harness.run();
+        // Enter picks the first match.
+        harness.key_press(egui::Key::Enter);
+        harness.run();
+        assert_eq!(icon(harness.state()), Some("intake-retract.svg"));
+        harness.get_by_label("Icon").click();
+        harness.run();
+        harness.get_by_label("(none)").click();
+        harness.run();
+        assert_eq!(icon(harness.state()), None);
         p = harness.state().clone();
-        assert_eq!(p[FIT_TEXT], false);
         // Drawing it in a list: no body (the list shows the name).
         let ctx = egui::Context::default();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Beam break: a sensor's beam broken by a game piece. raptaboard, CC0 (see README.md). -->
+  <rect x="4" y="20" width="10" height="24" rx="2" fill="#78909C" stroke="#CFD8DC" stroke-width="2"/>
+  <rect x="50" y="20" width="10" height="24" rx="2" fill="#78909C" stroke="#CFD8DC" stroke-width="2"/>
+  <path d="M14 32 H22 M42 32 H50" stroke="#EF5350" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="10" fill="#FFA000" stroke="#FFD54F" stroke-width="2"/>
+</svg>

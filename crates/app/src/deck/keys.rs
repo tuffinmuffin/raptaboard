@@ -800,4 +800,62 @@ mod tests {
         assert!(count_in(&at(&tab, 0.1), 0, 0, red) > 300);
         assert_eq!(count_in(&at(&tab, 0.35), 0, 0, red), 0);
     }
+
+    #[test]
+    fn a_labels_icon_fills_its_key_or_sits_above_its_text() {
+        use crate::widgets::builtin::label::{ICON, new_label};
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        let mut alone = new_label("", 0.0, 0.0, CELL);
+        alone
+            .properties
+            .insert(ICON.into(), "alliance-red.svg".into());
+        let mut with_text = new_label("RED", CELL, 0.0, CELL);
+        with_text
+            .properties
+            .insert(ICON.into(), "alliance-red.svg".into());
+        tab.grid_layout.containers = vec![alone, with_text];
+        let others = HashMap::new();
+        let traces = Traces::default();
+        let effects = RefCell::new(Vec::new());
+        let frame = Frame {
+            traces: &traces,
+            now_us: 0,
+            others: &others,
+            connected: true,
+            effects: &effects,
+            structs: None,
+        };
+        // Red: the icon's bumpers (#E53935), much redder than green or blue.
+        let red_rows = |p: &RgbImage, column: u32| -> Vec<u32> {
+            (0..72)
+                .filter(|y| {
+                    (column * 72..(column + 1) * 72).any(|x| {
+                        let [r, g, b] = p.get_pixel(x, *y).0;
+                        r > 180 && g < 90 && b < 90
+                    })
+                })
+                .collect()
+        };
+        let mut renderer = KeyRenderer::new();
+        // The icon is read on a thread of its own: drawn once it's in.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let picture = loop {
+            let p = renderer.draw(&tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, 0.0);
+            if !red_rows(&p, 0).is_empty() && !red_rows(&p, 1).is_empty() {
+                break p;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the icon never showed"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        // Alone, it fills most of the key; with text, it keeps to the top
+        // two thirds, smaller, the text below it.
+        let alone = red_rows(&picture, 0);
+        assert!(alone.len() > 40, "{alone:?}");
+        let with_text = red_rows(&picture, 1);
+        assert!(*with_text.last().unwrap() < 52, "{with_text:?}");
+        assert!(with_text.len() + 8 < alone.len(), "{with_text:?}");
+    }
 }

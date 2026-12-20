@@ -242,11 +242,13 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   intake, shooter, arm, elevator, climber, wrist; game piece in, game piece out; vision locked,
   vision lost; field relative, robot relative; auto, manual; speed 1/2/3; red alliance, blue
   alliance; and a "no robot" mark.
+- Built 2026-12-19 (see Progress): the 19 above (auto was there), and the Label's `icon`.
 - **E2** General icons: bundle [Tabler Icons](https://tabler.io/icons) (MIT, about 5,900 SVG). Its
   even stroke reads well at 72 px. Bundle the whole pack or a curated subset, depending on binary
   size (check against the 0.5.1 size work). Record its source and license in `images/README.md`
   and the credits screen.
-- **E3** Icon picker: search by name, preview, tint. SVGs are tinted by replacing `currentColor`
+- **E3** Icon picker: search by name, preview, tint. (Preview and search built 2026-12-20 with E1:
+  the picker is a grid of pictures with a "Filter pictures" box; tint still to do.) SVGs are tinted by replacing `currentColor`
   (Tabler icons use it).
 - **E4** Built-in names stay stable (layouts save file names). Pack icons are namespaced, for
   example `tabler/arrow-up.svg`, so they can't collide with user images.
@@ -629,6 +631,37 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     `deck::keys` (drawn on their keys, lit and outlined, dimmed), `ui/deck_out.rs` (the key
     pressed), `ui/tests/deck_keys.rs` (a group's Radio keys pressed, lit and outlined on the pretend
     deck) and `ui/tests/deck_tabs.rs` (New Group on a Deck tab, the settings, a click on the screen).
+- **FRC icons (E1), done 2026-12-19:** 19 new built-in SVGs in `images/` (CC0, drawn for
+  raptaboard, 64 by 64 like the others): `intake`, `shooter`, `arm`, `elevator`, `climber`,
+  `wrist`, `piece-in`, `piece-out`, `vision-locked`, `vision-lost`, `field-relative`,
+  `robot-relative`, `manual`, `speed-1` to `speed-3`, `alliance-red`, `alliance-blue`, `no-robot`
+  (`auto.svg` was there already). Drawn in light greys and bright accents, as the first set's
+  dark greys hardly show on a key's black; checked at 72 and 144 px on black.
+  - In `images::BUILT_IN`, the credits' MEDIA list and `images/README.md`; offered by every image
+    picker (the Boolean Box's pictures too).
+  - The Label's `icon` (B2's "optional icon"): fills the card with no text, or takes its top two
+    thirds above the text. `widgets/shared/image_pick.rs` now holds drawing an image, the Import…
+    button and the picture picker (`picker`: a button with the picked picture, opening a grid of
+    tiles, each picture on a dark square as on a key, in sections "Built in" and "Your images"),
+    shared with the Boolean Box, whose drawn icons are tiles too.
+  - 23 more (2026-12-20, asked for by the user): `elevator-up`/`-down`, `arm-up`/`-down`,
+    `intake-deploy`/`-retract` (up and out arrows green, down and in cyan); health faces
+    `face-happy`, `face-ok`, `face-worried`, `face-sad`, `face-broken`; `auto-speed`; `enable`,
+    `disable`; and subsystems: `drivetrain`, `turret`, `indexer`, `hopper`, `leds`, `pneumatics`,
+    `gyro`, `beam-break`, `battery`.
+  - 14 more (2026-12-20): `beam-clear`; calibration states `calibrate`, `calibrating`,
+    `calibrated`, `calibration-failed` (for the calibration helpers to come); swerve:
+    `swerve-fl`/`-fr`/`-bl`/`-br` (one module lit, for calibrating each wheel), `swerve-aligned`,
+    `swerve-turning`, `swerve-locked` (X stance), `swerve-module`, `swerve-zero`; and
+    `heading-locked`, `heading-unlocked` (a compass and a padlock). 68 built in.
+  - The picker's "Filter pictures" box (by name, as the topic lists; Enter picks the first), with
+    "(none)" beside it; it opens scrolled to the picked picture.
+  - A file in an images folder that's the same as a built-in one (raptaboard's own `images/`,
+    when it's started in its repo) stays under "Built in" (`images::built_in_and_external`).
+  - Tests: `images` (every built-in icon decodes square, with see-through corners; the lists follow
+    `BUILT_IN`, a built-in's copy in a folder stays built in), `label` (picking an icon and none),
+    `boolean_box` (the picker's tiles: drawn icons and every built-in, picking each kind, the filter), `deck::keys` (an icon on a key, filling it
+    alone and above text, through the CPU renderer).
 - **Device handling (F4–F6), done 2026-12-19:**
   - F4: `packaging/linux/40-streamdeck.rules` (vendor 0fd9, `TAG+="uaccess"`: the person at the
     computer, no group to join), in the Linux `.tar.gz` (`scripts/package.py`). `install.sh` stays

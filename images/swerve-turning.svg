@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Swerve turning: the wheels turning to their angles, a turning arrow. raptaboard, CC0 (see README.md). -->
+  <rect x="9" y="7" width="46" height="50" rx="5" fill="none" stroke="#B0BEC5" stroke-width="3"/>
+  <path d="M27 12 L32 7.5 L37 12" fill="none" stroke="#66BB6A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="12" y="10" width="16" height="16" rx="3" fill="#546E7A"/>
+  <rect x="17.25" y="12" width="5.5" height="12" rx="1.5" fill="#FFA000" transform="rotate(35 20 18)"/>
+  <rect x="36" y="10" width="16" height="16" rx="3" fill="#546E7A"/>
+  <rect x="41.25" y="12" width="5.5" height="12" rx="1.5" fill="#FFA000" transform="rotate(35 44 18)"/>
+  <rect x="12" y="38" width="16" height="16" rx="3" fill="#546E7A"/>
+  <rect x="17.25" y="40" width="5.5" height="12" rx="1.5" fill="#FFA000" transform="rotate(35 20 46)"/>
+  <rect x="36" y="38" width="16" height="16" rx="3" fill="#546E7A"/>
+  <rect x="41.25" y="40" width="5.5" height="12" rx="1.5" fill="#FFA000" transform="rotate(35 44 46)"/>
+  <path d="M39 32 A7 7 0 1 1 32 25" fill="none" stroke="#FFA000" stroke-width="3" stroke-linecap="round"/>
+  <path d="M29 21.5 L32.5 25 L29 28.5" fill="none" stroke="#FFA000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

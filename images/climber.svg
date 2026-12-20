@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Climber: a hook over a bar, pulling the robot up. raptaboard, CC0 (see README.md). -->
+  <line x1="4" y1="10" x2="60" y2="10" stroke="#B0BEC5" stroke-width="5" stroke-linecap="round"/>
+  <path d="M24 34 V16 Q24 5 32 5 Q40 5 40 13" fill="none" stroke="#FFA000" stroke-width="5" stroke-linecap="round"/>
+  <rect x="12" y="34" width="24" height="20" rx="5" fill="#90A4AE"/>
+  <circle cx="19" cy="42" r="2.6" fill="#263238"/>
+  <circle cx="29" cy="42" r="2.6" fill="#263238"/>
+  <path d="M51 52 V24 M45 30 L51 24 L57 30" fill="none" stroke="#66BB6A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

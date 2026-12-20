@@ -12,6 +12,7 @@ pub mod card;
 pub mod choice_table;
 pub mod entry;
 pub mod format;
+pub mod image_pick;
 pub mod pointer;
 pub mod props;
 pub mod robot_view;
