@@ -43,8 +43,38 @@ Unlocked, a tab can be changed:
 - **Move** it by dragging it along the bar, or right-click → Move left, Move right.
 - **Close** it with right-click → Close.
 - **Add** one with the **+** after the last tab.
+- **Pop out** it into a window of its own with right-click → Pop out (see below).
+- **Save a picture** of it with right-click → Save picture…: the grid (not the bars) as a PNG. On a
+  high-resolution screen the picture has more pixels than the window's size in points (twice as
+  many each way on a Retina Mac).
 
 What goes on a tab, and how to arrange it, is in [Layouts](layouts.md).
+
+### A tab in its own window
+
+A tab popped out gets a window of its own, to put on another screen: a pit display, or a coach's
+monitor. Each such window has its own button on the taskbar (its own icon in the Dock on a Mac),
+named for its tab ("Pit - raptaboard"), so it can be picked, moved and minimized like a program of
+its own. The main
+window goes on as before: its tabs work as always, and it can show the same tab too. The tab gets
+a small window sign in the tab bar, and its right-click menu has **Show its window** and **Close
+its window**.
+
+The window works like the main grid: unlocked, widgets can be moved, resized and edited there,
+and the main window gets the changes. Undo (Ctrl+Z) and Save (Ctrl+S) in the window are the main
+window's, as the layout is kept there. Closing the main window closes the tabs' windows too.
+
+Each window has a lock of its own, starting as the main window's is. Locked, it has no bar: the
+grid has the whole window. Move the pointer to its top left corner and a 🔒 button shows there;
+click it to unlock. Unlocked, its bar has:
+
+- **Size**: makes the grid exactly 1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for a
+  screen of that size or pictures that come out the same each time.
+- **🔓 Unlocked**: locks the window.
+- **Close**: closes the window, as closing it does. The tab stays in the main window.
+
+Where each window was, its size and its lock are saved with the layout: open the layout again
+and its tabs come back in their windows.
 
 ## The tree
 

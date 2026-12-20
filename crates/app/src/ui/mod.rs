@@ -11,14 +11,19 @@ mod grid_view;
 mod live;
 mod panels;
 mod plugin_tab;
+pub mod pop_out;
 mod radio_wizard;
 pub mod robot_state_view;
 mod sandbox_panel;
 mod settings_window;
 mod state;
 mod style;
+mod tab_picture;
 mod taps;
 mod tree_panel;
+mod window_mode;
+
+pub use window_mode::window_viewport;
 
 #[cfg(test)]
 mod tests;
@@ -168,6 +173,18 @@ pub struct DashboardApp {
     sandbox: Option<sandbox_panel::SandboxView>,
     /// The Stream Deck, and what's drawn for it.
     deck_out: deck_out::DeckOut,
+    /// Each popped-out tab's window, by the tab's name (where they are is
+    /// in the layout: `Tab::window`).
+    pop_outs: HashMap<String, pop_out::PopOut>,
+    /// Starts popped-out tabs' windows (none at all unless set: see
+    /// [`DashboardApp::launch_windows_with`]).
+    launcher: Box<dyn pop_out::Launch>,
+    /// The NetworkTables server's host as last found (for tabs' windows).
+    server_host: Option<String>,
+    /// Set when this is a tab's own window (`raptaboard window`).
+    window_mode: Option<window_mode::WindowMode>,
+    /// A picture of a tab asked for from its menu, and how the last went.
+    pictures: tab_picture::TabPictures,
 }
 
 impl DashboardApp {
@@ -238,6 +255,11 @@ impl DashboardApp {
                 options.deck_refresh_ms,
                 options.deck_brightness,
             ),
+            pop_outs: HashMap::new(),
+            launcher: Box::new(pop_out::NoLaunch),
+            server_host: None,
+            window_mode: None,
+            pictures: Default::default(),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -266,6 +288,12 @@ impl DashboardApp {
         };
         app.settings = settings::Tracker::new(options.store, start);
         Ok(app)
+    }
+
+    /// Starts popped-out tabs' windows with `launcher` (the program run
+    /// again, [`pop_out::ProcessLaunch`], in the real app).
+    pub fn launch_windows_with(&mut self, launcher: Box<dyn pop_out::Launch>) {
+        self.launcher = launcher;
     }
 
     /// The settings as the app has them now. `window` is the window's size
@@ -658,6 +686,11 @@ impl DashboardApp {
     /// [`eframe::App::ui`] so tests can run frames without an
     /// [`eframe::Frame`].
     fn show(&mut self, ui: &mut egui::Ui) {
+        // A tab's own window draws only its tab.
+        if self.is_window() {
+            self.show_window(ui);
+            return;
+        }
         // Pointer and touch events, when RAPTABOARD_LOG_INPUT is set.
         crate::input_log::log_frame(ui.ctx());
         // The sound pickers in settings dialogs list the installed packs'.
@@ -766,6 +799,10 @@ impl DashboardApp {
                 egui::CentralPanel::default().show(ui, |ui| self.grid(ui, &values, now));
             }
         }
+        // A picture of the tab, asked for from its menu.
+        self.take_tab_picture(&ctx);
+        // The tabs in windows of their own.
+        self.pop_out_windows(&ctx);
         let next_value = self.sampler.finish_frame(now);
         let closing = ctx.input(|i| i.viewport().close_requested());
         let now = self.current_settings(settings::window_of(&ctx));

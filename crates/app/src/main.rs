@@ -63,6 +63,14 @@ fn main() -> eframe::Result {
                 .join(raptaboard::plugins::DATA_DIR_NAME),
         );
     }
+    if let Some(cli::Command::Window) = command {
+        let mut options = StartupOptions::from(loaded);
+        options.content_dir = home.as_deref().map(|h| {
+            h.join(settings::DIR_NAME)
+                .join(raptaboard::content::DIR_NAME)
+        });
+        return run_window(options);
+    }
     let sandbox = match command {
         Some(cli::Command::Plugin(cli::PluginCommand::Dev { folder, topic })) => {
             Some(open_sandbox(&folder, topic.as_deref(), address_given))
@@ -109,9 +117,70 @@ fn main() -> eframe::Result {
             let mut app = raptaboard::ui::DashboardApp::new(options)?;
             match sandbox {
                 Some(sandbox) => app.open_sandbox(sandbox),
-                // A Stream Deck shows the layout's Deck tab.
-                None => app.start_deck(&cc.egui_ctx),
+                None => {
+                    // A Stream Deck shows the layout's Deck tab.
+                    app.start_deck(&cc.egui_ctx);
+                    // Popped-out tabs open as programs of their own.
+                    app.launch_windows_with(Box::new(window_launch(
+                        plugins.clone(),
+                        home.as_deref(),
+                    )));
+                }
             }
+            Ok(Box::new(app))
+        }),
+    )
+}
+
+/// How popped-out tabs' windows start: this program run again, on macOS
+/// under each tab's name (the Dock's and menu bar's name for it).
+fn window_launch(
+    plugins: Vec<std::path::PathBuf>,
+    home: Option<&std::path::Path>,
+) -> raptaboard::ui::pop_out::ProcessLaunch {
+    use raptaboard::ui::pop_out::{NAMES_DIR, ProcessLaunch};
+    let launch = ProcessLaunch::new(plugins);
+    match home {
+        Some(home) if cfg!(target_os = "macos") => {
+            launch.named_in(home.join(settings::DIR_NAME).join(NAMES_DIR))
+        }
+        _ => launch,
+    }
+}
+
+/// A popped-out tab's window (`raptaboard window`, started by the main
+/// window): what to show comes on standard input, and when that ends (the
+/// main window closed) this program ends too.
+fn run_window(options: StartupOptions) -> eframe::Result {
+    use raptaboard::window_link;
+    let mut input = std::io::BufReader::new(std::io::stdin());
+    let Ok(showing) = window_link::first_showing(&mut input) else {
+        eprintln!("raptaboard: `raptaboard window` is started by the main window");
+        std::process::exit(2);
+    };
+    // Its own button on the Windows taskbar, apart from the main window's.
+    raptaboard_win_console::set_app_id(&window_link::app_id(&showing.tab));
+    let native = eframe::NativeOptions {
+        viewport: raptaboard::ui::window_viewport(&showing),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "raptaboard window",
+        native,
+        Box::new(move |cc| {
+            let wake = cc.egui_ctx.clone();
+            let from = window_link::receive(
+                Box::new(input),
+                Box::new(move || wake.request_repaint()),
+                // The main window is gone: so is this one.
+                Box::new(|| std::process::exit(0)),
+            );
+            let app = raptaboard::ui::DashboardApp::new_window(
+                options,
+                showing,
+                Box::new(std::io::stdout()),
+                from,
+            )?;
             Ok(Box::new(app))
         }),
     )

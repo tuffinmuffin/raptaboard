@@ -37,3 +37,4 @@ pub mod types;
 pub mod ui;
 pub mod upgrade;
 pub mod widgets;
+pub mod window_link;

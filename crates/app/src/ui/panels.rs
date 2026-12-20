@@ -145,6 +145,7 @@ impl DashboardApp {
                 resolve(self.address.mode, self.address.team, &self.address.custom)
             };
             self.nt.set_target(host.as_deref(), self.address.port);
+            self.server_host = host;
             ui.separator();
             let no_team = self.address.mode == AddressMode::TeamNumber && self.address.team == 0;
             status_label(ui, &self.nt.status(), no_team);
@@ -269,6 +270,10 @@ impl DashboardApp {
             })
             .collect();
         let alert_marks = self.tab_marks(values);
+        // A tab to pop out (true) or put back (false), from its menu.
+        let mut pop: Option<(usize, bool)> = None;
+        // A tab to save a picture of, from its menu.
+        let mut picture: Option<usize> = None;
         ui.horizontal(|ui| {
             // Each tab's place, and a tab being dragged along the bar (and
             // whether it was let go this frame), for moving it.
@@ -298,11 +303,16 @@ impl DashboardApp {
                 let marked = has_picked[i] && self.current_tab != i;
                 let alert = alert_marks[i];
                 let deck = self.layout.tabs.get(i).and_then(DeckModel::of_tab);
+                let popped = self.popped_out(i);
                 let mut text = if marked {
                     format!("{name} ●")
                 } else {
                     name.clone()
                 };
+                // In a window of its own: room for its mark.
+                if popped {
+                    text = format!("{}{text}", super::pop_out::MARK_ROOM);
+                }
                 // Room after the name for the alert's sign.
                 if alert.is_some() {
                     text.push_str("     ");
@@ -320,6 +330,9 @@ impl DashboardApp {
                 if let Some(level) = alert {
                     hint = format!("{hint}\nHas an active {}", level.name(1));
                 }
+                if popped {
+                    hint = format!("{hint}\nAlso in a window of its own");
+                }
                 if let Some(deck) = deck {
                     hint = format!("{hint}\nDeck tab: {}", deck.name);
                     if on_deck {
@@ -332,6 +345,10 @@ impl DashboardApp {
                 rects.push(tab.rect);
                 if let Some(level) = alert {
                     alert_sign::draw_badge(ui.painter(), level, tab.rect, 4.0);
+                }
+                if popped {
+                    let color = ui.style().interact(&tab).text_color();
+                    super::pop_out::draw_mark(ui.painter(), tab.rect, color);
                 }
                 if tab.clicked() {
                     action = Some(TabAction::Select(i));
@@ -365,6 +382,31 @@ impl DashboardApp {
                     {
                         self.current_tab = i;
                         action = Some(TabAction::MoveRight);
+                    }
+                    if ui
+                        .button("Save picture…")
+                        .on_hover_text("Save this tab's grid as a PNG picture")
+                        .clicked()
+                    {
+                        picture = Some(i);
+                    }
+                    if popped {
+                        if ui.button("Show its window").clicked() {
+                            self.focus_pop_out(i);
+                        }
+                        if ui
+                            .button("Close its window")
+                            .on_hover_text("The tab shows in the main window again")
+                            .clicked()
+                        {
+                            pop = Some((i, false));
+                        }
+                    } else if ui
+                        .button("Pop out")
+                        .on_hover_text("Show this tab in a window of its own, for another screen")
+                        .clicked()
+                    {
+                        pop = Some((i, true));
                     }
                     if let Some(deck) = deck {
                         ui.menu_button("Deck model", |ui| {
@@ -433,6 +475,14 @@ impl DashboardApp {
                 });
             }
         });
+        if let Some(tab) = picture {
+            self.ask_tab_picture(tab);
+        }
+        match pop {
+            Some((tab, true)) => self.pop_out(tab),
+            Some((tab, false)) => self.put_back(tab),
+            None => {}
+        }
         action
     }
 }

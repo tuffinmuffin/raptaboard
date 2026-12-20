@@ -1342,4 +1342,54 @@ raptaboard is meant to rest in, apart from feature requests.
    (`ctx.show_viewport_deferred`), each its own native window; the Deck tab renderer
    (`deck/keys.rs`) already draws a tab without the main window's grid, so much of it is a
    question of which tab each window shows, saving where they were, and input (locked only, or
-   editable too). Not planned in detail yet.
+   editable too).
+   Decided with the user 2026-12-20, built 2026-12-20 (`ui/pop_out.rs`):
+   - Saved in the layout: a popped-out tab has `"window": {"x", "y", "width", "height"}` (points;
+     `x`/`y` once placed; the width and height are its grid's, not counting its bar; `"locked": true`
+     when the window is locked;
+     `raptaboard_layout::Tab::window`), so the windows come back with the layout. Setting it isn't
+     undoable (`History::set_everywhere`, by the tab's name: undoing an edit doesn't close or move a
+     window) but is a change to save.
+   - Each window is a program of its own (the user, 2026-12-20: its own taskbar button or Dock
+     icon, managed like a separate app): the main window runs itself again as `raptaboard window`
+     (`pop_out::ProcessLaunch`, a hidden subcommand, passing its `--plugin` folders) and talks to it
+     in lines of JSON over the window's standard input and output (`window_link`: `ToWindow::Show`
+     with the whole layout, the tab's name, the server's host and port and the sound, sent first
+     and again whenever any of it changes; `ToWindow::Focus`; back `FromWindow::Tab` (its edits,
+     taken as edits in the main window, undoable there), `Window` (moved, resized, locked),
+     `Undo`/`Redo`/`Save` (Ctrl+Z/Ctrl+S there: the main window keeps the layout and its history)
+     and `Close`). The main window keeps the layout; a window holds back a layout sent mid-drag or
+     with a dialog open, and sends its edits once they're done. When the main window closes or
+     stops, the windows' input ends and they exit (`window_link::receive`'s `ended`). A window that
+     stops puts its tab back. On Windows, separate programs would still share raptaboard's taskbar
+     button, so each window sets its own AppUserModelID before it opens
+     (`raptaboard_win_console::set_app_id`, `Raptacon.raptaboard.Window.<name>`; the user allowed
+     this second unsafe call, beside `attach_parent`, 2026-12-20); on Linux (Wayland) its own app id.
+     Named for its tab (the user, 2026-12-20): the window title "<tab> - raptaboard" everywhere, and
+     on macOS, where the Dock and menu bar name a program by its file, the window's program runs
+     from a hard link named "<tab> - raptaboard" in `~/.raptaboard/windows/`
+     (`ProcessLaunch::named_in`, `named_program`; made again at each launch, the folder emptied at
+     start so no old version lingers; the program as it's named if the link can't be made).
+     A working file, not something kept: `PRIVACY.md` doesn't list it (the user, 2026-12-20).
+     The window process: `DashboardApp::new_window` and `ui/window_mode.rs` (no tab bar, tree or
+     settings bar; content packs' plugins and sounds loaded, but no update checks or offers; no
+     state sounds, the main window's; no settings saved); its native window from
+     `ui::window_viewport` (title "<tab> - raptaboard", the saved size and place).
+   - Each window has its own lock (the user, 2026-12-20), starting as the main window's when popped
+     out; unlocked, a pop-out edits like the main grid (nothing drags between windows).
+   - The main window goes on as before (the user, 2026-12-20): its tabs work normally and it can
+     show a popped-out tab too. The tab has a drawn window sign (`pop_out::draw_mark`; raptaboard's
+     fonts have no such symbol) and Show its window / Close its window in its menu.
+   - Tests (`ui/tests/pop_out.rs`) run the window as a second headless app linked by real pipes
+     (`PipeLaunch`); `window_link`'s tests the messages. Tried by hand on macOS 2026-12-20 (its own
+     Dock icon; it exits when the main window does).
+   - Its bar: locked, none (the user, 2026-12-20: as much screen as possible), only a 🔒 button
+     over the top left corner while the pointer is there (`CORNER`, unlocks); unlocked, the tab's name, Size (the grid
+     1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for pictures), 🔓 Unlocked (locks) and Close
+     (as closing the window).
+   - Save picture… is in the main window's tab menu (the user, 2026-12-20: pictures are of tabs,
+     taken in the main window; `ui/tab_picture.rs`): it shows the tab, waits two frames, takes a
+     viewport screenshot and crops it to the grid (`save_grid_picture`, in physical pixels, so 2×
+     on a Retina screen).
+   - Each window subscribes to its own tab's topics and records its own graphs; the main window
+     only its open tab's, as before.

@@ -63,6 +63,11 @@ fn main() {
             );
             2
         }
+        // Started only by the main window.
+        Command::Window => {
+            eprintln!("raptaboard-cli: tabs' windows are started by raptaboard");
+            2
+        }
     };
     std::process::exit(code);
 }

@@ -351,6 +351,18 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `widgets::for_topic`; struct fields use Elastic's `struct_meta`, read with
   `types::structs::field_value`); widgets can be selected, duplicated, deleted and edited (settings dialog),
   with undo; next is List Layout editing.
+- Pop-out tabs (`docs/spec.md` milestone 7): a tab in a window of its own (`Tab::window`, `"window"` in the
+  layout), each window a program of its own (`raptaboard window`, a hidden subcommand: its own taskbar button
+  or Dock icon). `window_link.rs` (no egui) the messages, lines of JSON over the window's stdin/stdout;
+  `ui/pop_out.rs` the main window's side (`Launch`/`ProcessLaunch` start windows, `pop_out_windows` keeps them
+  in step and takes their edits, place, lock, undo/redo/save and close; the tab bar's mark and menu are in
+  `panels.rs`); `ui/window_mode.rs` the window's (`DashboardApp::new_window`, `show_window`: one tab, its own
+  lock, locked with no bar and a 🔒 over the top left corner while the pointer is there, unlocked Size presets
+  and Close); `main.rs` `run_window`. The window exits when its input ends (the main window closed). On
+  Windows each window sets its own AppUserModelID (`raptaboard_win_console::set_app_id`, the crate's second
+  unsafe call); on macOS it runs from a hard link named "<tab> - raptaboard" in `~/.raptaboard/windows/`
+  (`ProcessLaunch::named_in`), the Dock's name for it. `ui/tab_picture.rs` the tab menu's Save picture… (a grid-only PNG from a viewport
+  screenshot). `ui/tests/pop_out.rs` runs a window as a second headless app over real pipes (`PipeLaunch`).
 - `layouts/robot2027_sim.json`: a layout for trying widgets against the robot-2027 sim
   (`cargo run -p raptaboard -- --address sim layouts/robot2027_sim.json`). Its `/DashTest/`
   topics come from robot-2027's `utils/dashboard_test_topics.py` (sim only), on robot-2027's
