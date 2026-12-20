@@ -648,7 +648,11 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     `intake-deploy`/`-retract` (up and out arrows green, down and in cyan); health faces
     `face-happy`, `face-ok`, `face-worried`, `face-sad`, `face-broken`; `auto-speed`; `enable`,
     `disable`; and subsystems: `drivetrain`, `turret`, `indexer`, `hopper`, `leds`, `pneumatics`,
-    `gyro`, `beam-break`, `battery`. 52 built in.
+    `gyro`, `beam-break`, `battery`.
+  - 14 more (2026-12-20): `beam-clear`; calibration states `calibrate`, `calibrating`,
+    `calibrated`, `calibration-failed` (for the calibration helpers to come); swerve:
+    `swerve-fl`/`-fr`/`-bl`/`-br` (one module lit, for calibrating each wheel), `swerve-aligned`,
+    `swerve-turning`, `swerve-locked` (X stance), `swerve-module`, `swerve-zero`. 66 built in.
   - The picker's "Filter pictures" box (by name, as the topic lists; Enter picks the first), with
     "(none)" beside it; it opens scrolled to the picked picture.
   - A file in an images folder that's the same as a built-in one (raptaboard's own `images/`,

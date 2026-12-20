@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Swerve locked: the wheels in an X, held in place, a padlock. raptaboard, CC0 (see README.md). -->
+  <rect x="9" y="7" width="46" height="50" rx="5" fill="none" stroke="#B0BEC5" stroke-width="3"/>
+  <path d="M27 12 L32 7.5 L37 12" fill="none" stroke="#66BB6A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="12" y="10" width="16" height="16" rx="3" fill="#546E7A"/>
+  <rect x="17.25" y="12" width="5.5" height="12" rx="1.5" fill="#EF5350" transform="rotate(-45 20 18)"/>
+  <rect x="36" y="10" width="16" height="16" rx="3" fill="#546E7A"/>
+  <rect x="41.25" y="12" width="5.5" height="12" rx="1.5" fill="#EF5350" transform="rotate(45 44 18)"/>
+  <rect x="12" y="38" width="16" height="16" rx="3" fill="#546E7A"/>
+  <rect x="17.25" y="40" width="5.5" height="12" rx="1.5" fill="#EF5350" transform="rotate(45 20 46)"/>
+  <rect x="36" y="38" width="16" height="16" rx="3" fill="#546E7A"/>
+  <rect x="41.25" y="40" width="5.5" height="12" rx="1.5" fill="#EF5350" transform="rotate(-45 44 46)"/>
+  <path d="M28 31 V28 A4 4 0 0 1 36 28 V31" fill="none" stroke="#ECEFF1" stroke-width="2.5"/>
+  <rect x="26" y="30" width="12" height="9" rx="2" fill="#ECEFF1"/>
+  <circle cx="32" cy="34.5" r="1.6" fill="#263238"/>
+</svg>

@@ -65,6 +65,20 @@ after Test are for FRC robots' mechanisms and modes, made for Stream Deck keys (
 | `gyro.svg` | gimbal rings around a center |
 | `beam-break.svg` | a sensor's beam broken by a game piece |
 | `battery.svg` | a battery, mostly charged |
+| `beam-clear.svg` | a sensor's beam unbroken: nothing in the way |
+| `calibrate.svg` | a scale, its pointer on the zero mark: calibrate |
+| `calibrating.svg` | the scale's pointer moving, circling arrows: calibrating |
+| `calibrated.svg` | the pointer on zero and a green check: calibrated |
+| `calibration-failed.svg` | the pointer off zero and a red X: calibration failed |
+| `swerve-fl.svg` | a swerve chassis, the front left module lit |
+| `swerve-fr.svg` | the front right module lit |
+| `swerve-bl.svg` | the back left module lit |
+| `swerve-br.svg` | the back right module lit |
+| `swerve-aligned.svg` | all four wheels straight ahead: in position |
+| `swerve-turning.svg` | the wheels turning to their angles |
+| `swerve-locked.svg` | the wheels in an X with a padlock: locked in place |
+| `swerve-module.svg` | one swerve module, its wheel turning on its steering axis |
+| `swerve-zero.svg` | a module's wheel lined up on its zero mark: calibrating one wheel |
 
 They're examples to show the feature and a starting place for your own. They were drawn by hand
 for raptaboard (Team 3200, Raptacon) and are dedicated to the public

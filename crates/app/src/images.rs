@@ -26,7 +26,7 @@ pub const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "svg"];
 
 /// The icons built into raptaboard, by file name: drawn for it and
 /// dedicated to the public domain (CC0; see the repo's `images/README.md`).
-pub const BUILT_IN: [(&str, &[u8]); 52] = [
+pub const BUILT_IN: [(&str, &[u8]); 66] = [
     (
         "alliance-blue.svg",
         include_bytes!("../../../images/alliance-blue.svg"),
@@ -51,6 +51,26 @@ pub const BUILT_IN: [(&str, &[u8]); 52] = [
     (
         "beam-break.svg",
         include_bytes!("../../../images/beam-break.svg"),
+    ),
+    (
+        "beam-clear.svg",
+        include_bytes!("../../../images/beam-clear.svg"),
+    ),
+    (
+        "calibrate.svg",
+        include_bytes!("../../../images/calibrate.svg"),
+    ),
+    (
+        "calibrated.svg",
+        include_bytes!("../../../images/calibrated.svg"),
+    ),
+    (
+        "calibrating.svg",
+        include_bytes!("../../../images/calibrating.svg"),
+    ),
+    (
+        "calibration-failed.svg",
+        include_bytes!("../../../images/calibration-failed.svg"),
     ),
     (
         "checkmark.svg",
@@ -148,6 +168,42 @@ pub const BUILT_IN: [(&str, &[u8]); 52] = [
     ("speed-1.svg", include_bytes!("../../../images/speed-1.svg")),
     ("speed-2.svg", include_bytes!("../../../images/speed-2.svg")),
     ("speed-3.svg", include_bytes!("../../../images/speed-3.svg")),
+    (
+        "swerve-aligned.svg",
+        include_bytes!("../../../images/swerve-aligned.svg"),
+    ),
+    (
+        "swerve-bl.svg",
+        include_bytes!("../../../images/swerve-bl.svg"),
+    ),
+    (
+        "swerve-br.svg",
+        include_bytes!("../../../images/swerve-br.svg"),
+    ),
+    (
+        "swerve-fl.svg",
+        include_bytes!("../../../images/swerve-fl.svg"),
+    ),
+    (
+        "swerve-fr.svg",
+        include_bytes!("../../../images/swerve-fr.svg"),
+    ),
+    (
+        "swerve-locked.svg",
+        include_bytes!("../../../images/swerve-locked.svg"),
+    ),
+    (
+        "swerve-module.svg",
+        include_bytes!("../../../images/swerve-module.svg"),
+    ),
+    (
+        "swerve-turning.svg",
+        include_bytes!("../../../images/swerve-turning.svg"),
+    ),
+    (
+        "swerve-zero.svg",
+        include_bytes!("../../../images/swerve-zero.svg"),
+    ),
     ("teleop.svg", include_bytes!("../../../images/teleop.svg")),
     ("test.svg", include_bytes!("../../../images/test.svg")),
     ("turret.svg", include_bytes!("../../../images/turret.svg")),
