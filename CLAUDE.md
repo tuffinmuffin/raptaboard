@@ -360,7 +360,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   lock, locked with no bar and a 🔒 over the top left corner while the pointer is there, unlocked Size presets
   and Close); `main.rs` `run_window`. The window exits when its input ends (the main window closed). On
   Windows each window sets its own AppUserModelID (`raptaboard_win_console::set_app_id`, the crate's second
-  unsafe call). `ui/tab_picture.rs` the tab menu's Save picture… (a grid-only PNG from a viewport
+  unsafe call); on macOS it runs from a hard link named "<tab> - raptaboard" in `~/.raptaboard/windows/`
+  (`ProcessLaunch::named_in`), the Dock's name for it. `ui/tab_picture.rs` the tab menu's Save picture… (a grid-only PNG from a viewport
   screenshot). `ui/tests/pop_out.rs` runs a window as a second headless app over real pipes (`PipeLaunch`).
 - `layouts/robot2027_sim.json`: a layout for trying widgets against the robot-2027 sim
   (`cargo run -p raptaboard -- --address sim layouts/robot2027_sim.json`). Its `/DashTest/`

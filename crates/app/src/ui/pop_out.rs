@@ -71,18 +71,84 @@ pub trait Launch {
 pub struct ProcessLaunch {
     /// Plugin folders given with `--plugin`, given to each window too.
     plugins: Vec<std::path::PathBuf>,
+    /// Where each window's program gets a name of its own (see
+    /// [`ProcessLaunch::named_in`]); `None` to run it as it's named.
+    names: Option<std::path::PathBuf>,
 }
+
+/// The folder in `.raptaboard` for windows' program names
+/// ([`ProcessLaunch::named_in`]).
+pub const NAMES_DIR: &str = "windows";
 
 impl ProcessLaunch {
     /// Windows started with the same `--plugin` folders as this program.
     pub fn new(plugins: Vec<std::path::PathBuf>) -> Self {
-        ProcessLaunch { plugins }
+        ProcessLaunch {
+            plugins,
+            names: None,
+        }
+    }
+
+    /// Each window's program run under its tab's name, "Pit - raptaboard"
+    /// (macOS names a program in the Dock and its menu bar by its file),
+    /// from a hard link to it in `dir` (another name for the same file, no
+    /// copy). The folder is emptied now: links from an earlier run would
+    /// keep an old version of the program on disk.
+    pub fn named_in(mut self, dir: std::path::PathBuf) -> Self {
+        if let Ok(old) = std::fs::read_dir(&dir) {
+            for entry in old.flatten() {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+        self.names = Some(dir);
+        self
+    }
+}
+
+/// The file name of the program for the tab called `tab`'s window:
+/// "<tab> - raptaboard", without characters a file name can't have.
+pub fn window_program_name(tab: &str) -> String {
+    let tab: String = tab
+        .chars()
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+        .take(80)
+        .collect();
+    let tab = tab.trim();
+    if tab.is_empty() {
+        "raptaboard window".to_owned()
+    } else {
+        format!("{tab} - raptaboard")
+    }
+}
+
+/// `program` under the name for `tab`'s window, a hard link in `dir`
+/// (made again each time, so it's this version of the program), or
+/// `program` itself if the link can't be made (`dir` on another disk).
+pub fn named_program(
+    program: &std::path::Path,
+    dir: &std::path::Path,
+    tab: &str,
+) -> std::path::PathBuf {
+    let link = dir.join(window_program_name(tab));
+    let made = std::fs::create_dir_all(dir).and_then(|()| {
+        let _ = std::fs::remove_file(&link);
+        std::fs::hard_link(program, &link)
+    });
+    match made {
+        Ok(()) => link,
+        Err(_) => program.to_path_buf(),
     }
 }
 
 impl Launch for ProcessLaunch {
-    fn launch(&self, _tab: &str) -> std::io::Result<Launched> {
-        let mut command = std::process::Command::new(std::env::current_exe()?);
+    fn launch(&self, tab: &str) -> std::io::Result<Launched> {
+        let mut program = std::env::current_exe()?;
+        if let Some(dir) = &self.names {
+            program = named_program(&program, dir, tab);
+        }
+        let mut command = std::process::Command::new(program);
         for folder in &self.plugins {
             command.arg("--plugin").arg(folder);
         }
@@ -344,5 +410,43 @@ impl DashboardApp {
     /// The index of the tab called `name`.
     fn tab_named(&self, name: &str) -> Option<usize> {
         self.layout.tabs.iter().position(|t| t.name == name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Tests written by Claude.
+    use super::*;
+
+    #[test]
+    fn a_windows_program_is_named_for_its_tab() {
+        assert_eq!(window_program_name("Pit"), "Pit - raptaboard");
+        assert_eq!(window_program_name("A/B: c?"), "AB c - raptaboard");
+        assert_eq!(window_program_name(" / "), "raptaboard window");
+        assert!(window_program_name(&"x".repeat(300)).len() < 100);
+    }
+
+    #[test]
+    fn the_named_program_is_a_link_made_again_each_time() {
+        let dir = std::env::temp_dir().join(format!("raptaboard-names-{}", std::process::id()));
+        let program = dir.join("program");
+        let names = dir.join("windows");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&program, b"one").unwrap();
+        let named = named_program(&program, &names, "Pit");
+        assert_eq!(named, names.join("Pit - raptaboard"));
+        assert_eq!(std::fs::read(&named).unwrap(), b"one");
+        // A new version of the program: the link follows it.
+        std::fs::remove_file(&program).unwrap();
+        std::fs::write(&program, b"two").unwrap();
+        let named = named_program(&program, &names, "Pit");
+        assert_eq!(std::fs::read(&named).unwrap(), b"two");
+        // The next run starts with the folder empty.
+        let _ = ProcessLaunch::new(Vec::new()).named_in(names.clone());
+        assert!(!named.exists());
+        // No link possible: the program as it's named.
+        let missing = dir.join("not there");
+        assert_eq!(named_program(&missing, &names, "Pit"), missing);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

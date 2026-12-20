@@ -1,6 +1,6 @@
 # raptaboard privacy policy
 
-Last updated: November 26, 2026
+Last updated: December 20, 2026
 
 raptaboard is a driver dashboard for FIRST Robotics Competition robots, made by Team 3200
 (Raptacon). This policy covers the raptaboard app, from the Microsoft Store or from GitHub. It's
@@ -25,7 +25,9 @@ pack only when you choose it. These requests send nothing about you, and are cov
 ## What it keeps on your computer
 
 Its settings, the content packs you install and what plugins save, in a `.raptaboard` folder in
-your home folder, and the layouts you save, where you save them. None of it is sent anywhere. To
+your home folder, and the layouts you save, where you save them. On a Mac, a tab popped out into
+a window of its own runs raptaboard under the tab's name, from a link to the program in that
+folder (`windows`; emptied each time raptaboard starts). None of it is sent anywhere. To
 remove it, delete the `.raptaboard` folder.
 
 ## Microsoft Store

@@ -1365,6 +1365,12 @@ raptaboard is meant to rest in, apart from feature requests.
      button, so each window sets its own AppUserModelID before it opens
      (`raptaboard_win_console::set_app_id`, `Raptacon.raptaboard.Window.<name>`; the user allowed
      this second unsafe call, beside `attach_parent`, 2026-12-20); on Linux (Wayland) its own app id.
+     Named for its tab (the user, 2026-12-20): the window title "<tab> - raptaboard" everywhere, and
+     on macOS, where the Dock and menu bar name a program by its file, the window's program runs
+     from a hard link named "<tab> - raptaboard" in `~/.raptaboard/windows/`
+     (`ProcessLaunch::named_in`, `named_program`; made again at each launch, the folder emptied at
+     start so no old version lingers; the program as it's named if the link can't be made).
+     `PRIVACY.md` mentions the folder.
      The window process: `DashboardApp::new_window` and `ui/window_mode.rs` (no tab bar, tree or
      settings bar; content packs' plugins and sounds loaded, but no update checks or offers; no
      state sounds, the main window's; no settings saved); its native window from

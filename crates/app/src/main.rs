@@ -121,14 +121,31 @@ fn main() -> eframe::Result {
                     // A Stream Deck shows the layout's Deck tab.
                     app.start_deck(&cc.egui_ctx);
                     // Popped-out tabs open as programs of their own.
-                    app.launch_windows_with(Box::new(raptaboard::ui::pop_out::ProcessLaunch::new(
+                    app.launch_windows_with(Box::new(window_launch(
                         plugins.clone(),
+                        home.as_deref(),
                     )));
                 }
             }
             Ok(Box::new(app))
         }),
     )
+}
+
+/// How popped-out tabs' windows start: this program run again, on macOS
+/// under each tab's name (the Dock's and menu bar's name for it).
+fn window_launch(
+    plugins: Vec<std::path::PathBuf>,
+    home: Option<&std::path::Path>,
+) -> raptaboard::ui::pop_out::ProcessLaunch {
+    use raptaboard::ui::pop_out::{NAMES_DIR, ProcessLaunch};
+    let launch = ProcessLaunch::new(plugins);
+    match home {
+        Some(home) if cfg!(target_os = "macos") => {
+            launch.named_in(home.join(settings::DIR_NAME).join(NAMES_DIR))
+        }
+        _ => launch,
+    }
 }
 
 /// A popped-out tab's window (`raptaboard window`, started by the main

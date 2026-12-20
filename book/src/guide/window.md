@@ -54,7 +54,8 @@ What goes on a tab, and how to arrange it, is in [Layouts](layouts.md).
 
 A tab popped out gets a window of its own, to put on another screen: a pit display, or a coach's
 monitor. Each such window has its own button on the taskbar (its own icon in the Dock on a Mac),
-named for its tab, so it can be picked, moved and minimized like a program of its own. The main
+named for its tab ("Pit - raptaboard"), so it can be picked, moved and minimized like a program of
+its own. The main
 window goes on as before: its tabs work as always, and it can show the same tab too. The tab gets
 a small window sign in the tab bar, and its right-click menu has **Show its window** and **Close
 its window**.
