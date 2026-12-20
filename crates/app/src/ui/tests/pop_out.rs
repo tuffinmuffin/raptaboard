@@ -1,9 +1,14 @@
-//! Pop-out tabs: a tab in a window of its own (drawn inside the main window
-//! here, as egui does without a native window per viewport).
+//! Pop-out tabs: a tab in a window of its own. The window is a program of
+//! its own in the app; here it's a second app, headless, linked to the main
+//! one by pipes as the program is ([`PipeLaunch`]).
 
 // Tests written by Claude.
 
 use super::*;
+use crate::ui::pop_out::{Launch, Launched};
+use crate::window_link::{self, ToWindow};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// Tabs "Main" (a Text Display on `/Test/count`) and "Pit" (one on
 /// `/Test/number`), the main window showing Main.
@@ -30,6 +35,96 @@ fn pop_out_harness(robot: &Robot) -> Harness {
     app.locked = false;
     settle(&mut harness);
     harness
+}
+
+/// The window ends of a window the main window started: its input and
+/// output.
+type WindowEnds = (String, std::io::PipeReader, std::io::PipeWriter);
+
+/// Starts windows as pipes, keeping the window's ends for the test to make
+/// a window from ([`window_harness`]).
+#[derive(Clone, Default)]
+struct PipeLaunch(Arc<Mutex<Vec<WindowEnds>>>);
+
+impl Launch for PipeLaunch {
+    fn launch(&self, tab: &str) -> std::io::Result<Launched> {
+        let (window_in, to) = std::io::pipe()?;
+        let (from, window_out) = std::io::pipe()?;
+        self.0
+            .lock()
+            .unwrap()
+            .push((tab.to_owned(), window_in, window_out));
+        Ok(Launched {
+            to: Box::new(to),
+            from: Box::new(from),
+            child: None,
+        })
+    }
+}
+
+impl PipeLaunch {
+    /// The names of the tabs whose windows were started, in order.
+    fn started(&self) -> Vec<String> {
+        self.0.lock().unwrap().iter().map(|w| w.0.clone()).collect()
+    }
+}
+
+/// The main window of [`pop_out_harness`], starting windows with the
+/// launcher returned.
+fn main_harness(robot: &Robot) -> (Harness, PipeLaunch) {
+    let mut harness = pop_out_harness(robot);
+    let launch = PipeLaunch::default();
+    harness
+        .state_mut()
+        .launch_windows_with(Box::new(launch.clone()));
+    (harness, launch)
+}
+
+/// A tab's own window: the app as `raptaboard window` runs it, for the
+/// window the main window started last, connected to the robot. The flag
+/// turns true when the main window has gone (its input ended).
+fn window_harness(launch: &PipeLaunch) -> (Harness, Arc<AtomicBool>) {
+    let (_, input, output) = launch.0.lock().unwrap().pop().expect("a window started");
+    let mut input = std::io::BufReader::new(input);
+    let showing = window_link::first_showing(&mut input).expect("told what to show");
+    let gone = Arc::new(AtomicBool::new(false));
+    let flag = gone.clone();
+    let from = window_link::receive::<ToWindow>(
+        Box::new(input),
+        Box::new(|| {}),
+        Box::new(move || flag.store(true, Ordering::SeqCst)),
+    );
+    let mut app =
+        DashboardApp::new_window(StartupOptions::default(), showing, Box::new(output), from)
+            .expect("the window starts");
+    app.sound = crate::sound::Sound::silent();
+    let mut harness = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(1000.0, 700.0))
+        .allow_missing_glyphs()
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(|ui, app: &mut DashboardApp| app.show(ui), app);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !connected(harness.state()) {
+        assert!(Instant::now() < deadline, "the window never connected");
+        harness.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    settle(&mut harness);
+    (harness, gone)
+}
+
+/// Frames of both windows until `done` (messages cross on threads), for
+/// up to 10 s.
+fn pump(main: &mut Harness, window: &mut Harness, done: impl Fn(&Harness, &Harness) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !done(main, window) {
+        assert!(Instant::now() < deadline, "the windows never agreed");
+        main.step();
+        window.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    main.step();
+    window.step();
 }
 
 /// The tab bar's tab `name` (a popped-out tab's window also shows its
@@ -61,148 +156,190 @@ fn wanted(harness: &Harness) -> Vec<String> {
 }
 
 #[test]
-fn a_tab_pops_out_into_its_own_window_and_goes_back() {
+fn a_tab_pops_out_into_a_window_of_its_own_and_goes_back() {
     let robot = Robot::start();
-    let mut harness = pop_out_harness(&robot);
-    assert!(!wanted(&harness).contains(&"/Test/number".to_owned()));
-    tab_menu(&mut harness, "Pit", "Pop out");
-    let app = harness.state();
+    let (mut main, launch) = main_harness(&robot);
+    tab_menu(&mut main, "Pit", "Pop out");
+    let app = main.state();
     let window = app.layout.tabs[1].window().expect("Pit has a window");
     // The size of the main window's grid.
     assert!(window.width > 500.0 && window.height > 500.0);
     assert_eq!(app.current_tab, 0, "the main window keeps its tab");
-    // Its window draws its grid, with its own grid state, and its topics
-    // are asked for beside the open tab's.
-    assert!(app.pop_outs["Pit"].grid_seen().is_positive());
-    let topics = wanted(&harness);
-    assert!(topics.contains(&"/Test/number".to_owned()));
-    assert!(topics.contains(&"/Test/count".to_owned()));
-    // Its bar's Close closes it; the main window stays as it was.
-    harness.get_by_label("Close").click();
-    settle(&mut harness);
-    let app = harness.state();
+    assert_eq!(launch.started(), vec!["Pit".to_owned()]);
+    // The window shows Pit alone: no tab bar, its topics asked for there;
+    // the main window goes on showing Main.
+    let (mut window, main_gone) = window_harness(&launch);
+    assert_eq!(window.state().current_tab, 1);
+    assert!(window.state().grid.visible.is_positive());
+    assert!(window.query_by_label_contains("Main").is_none());
+    assert!(wanted(&window).contains(&"/Test/number".to_owned()));
+    assert!(!wanted(&main).contains(&"/Test/number".to_owned()));
+    // Its bar's Close: the tab goes back, and the window's input ends.
+    window.get_by_label("Close").click();
+    pump(&mut main, &mut window, |m, _| m.state().pop_outs.is_empty());
+    let app = main.state();
     assert_eq!(app.layout.tabs[1].window(), None);
     assert_eq!(app.current_tab, 0);
-    assert!(app.pop_outs.is_empty());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !main_gone.load(Ordering::SeqCst) {
+        assert!(Instant::now() < deadline, "the window's input never ended");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]
-fn the_main_window_goes_on_as_before_beside_a_pop_out() {
+fn closing_the_main_window_closes_the_tabs_windows() {
     let robot = Robot::start();
-    let mut harness = pop_out_harness(&robot);
-    // Popping out the open tab: the main window still shows it.
-    tab_menu(&mut harness, "Main", "Pop out");
-    let app = harness.state();
-    assert_eq!(app.current_tab, 0);
-    assert!(
-        app.grid.visible.is_positive(),
-        "the main window draws its grid"
-    );
-    assert!(app.pop_outs["Main"].grid_seen().is_positive());
-    assert_eq!(app.shown_tabs(), vec![0]);
-    // Clicking a popped-out tab shows it in the main window too: two views,
-    // each scrolled and picked on its own. (Here the window is drawn over
-    // the tab bar, so not from the bar.)
-    harness.state_mut().pop_out(1);
-    harness
-        .state_mut()
-        .run_tab_action(crate::tabs::TabAction::Select(1));
-    settle(&mut harness);
-    let app = harness.state();
-    assert_eq!(app.current_tab, 1);
-    assert_eq!(app.shown_tabs(), vec![1, 0]);
-    assert!(app.pop_outs["Pit"].grid_seen().is_positive());
-    assert!(app.grid.visible.is_positive());
+    let (mut main, launch) = main_harness(&robot);
+    tab_menu(&mut main, "Pit", "Pop out");
+    let (_window, main_gone) = window_harness(&launch);
+    assert!(!main_gone.load(Ordering::SeqCst));
+    drop(main);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !main_gone.load(Ordering::SeqCst) {
+        assert!(Instant::now() < deadline, "the window's input never ended");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]
-fn a_popped_out_tab_is_saved_and_undo_leaves_its_window() {
+fn edits_cross_between_the_windows_and_undo_is_the_main_windows() {
     let robot = Robot::start();
-    let mut harness = pop_out_harness(&robot);
-    tab_menu(&mut harness, "Pit", "Pop out");
-    // A change to save, like moving a window.
-    assert!(harness.state().unsaved());
-    let text = serde_json::to_string(&harness.state().layout).unwrap();
-    let opened: ElasticLayout = serde_json::from_str(&text).unwrap();
-    assert!(opened.tabs[1].window().is_some());
-    // An edit, then undoing it: the window stays.
-    harness
-        .state_mut()
-        .run_tab_action(crate::tabs::TabAction::New);
-    settle(&mut harness);
-    assert_eq!(harness.state().layout.tabs.len(), 3);
-    let app = harness.state_mut();
-    assert!(app.history.undo(&mut app.layout));
-    settle(&mut harness);
-    let app = harness.state();
-    assert_eq!(app.layout.tabs.len(), 2);
+    let (mut main, launch) = main_harness(&robot);
+    tab_menu(&mut main, "Pit", "Pop out");
+    let (mut window, _) = window_harness(&launch);
+    // An edit in the window reaches the main window, as an edit there.
+    window.state_mut().layout.tabs[1]
+        .grid_layout
+        .containers
+        .clear();
+    pump(&mut main, &mut window, |m, _| {
+        m.state().layout.tabs[1].grid_layout.containers.is_empty()
+    });
+    assert!(main.state().layout.tabs[1].window().is_some());
+    // Undo in the window is the main window's: the widget comes back to both.
+    window.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    pump(&mut main, &mut window, |m, w| {
+        m.state().layout.tabs[1].grid_layout.containers.len() == 1
+            && w.state().layout.tabs[1].grid_layout.containers.len() == 1
+    });
     assert!(
-        app.layout.tabs[1].window().is_some(),
+        main.state().layout.tabs[1].window().is_some(),
         "undo closed the window"
     );
+    // An edit in the main window reaches the window.
+    main.state_mut().layout.tabs[1].grid_layout.containers[0].title = "Renamed".into();
+    pump(&mut main, &mut window, |_, w| {
+        w.state().layout.tabs[1].grid_layout.containers[0].title == "Renamed"
+    });
 }
 
 #[test]
-fn a_layout_with_a_popped_out_tab_opens_its_window() {
+fn a_popped_out_tab_is_saved_and_ctrl_s_in_its_window_saves() {
     let robot = Robot::start();
-    let mut harness = pop_out_harness(&robot);
-    let app = harness.state_mut();
+    let (mut main, launch) = main_harness(&robot);
+    tab_menu(&mut main, "Pit", "Pop out");
+    // A change to save, like moving a window.
+    assert!(main.state().unsaved());
+    let dir = std::env::temp_dir().join(format!("raptaboard-pop-out-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("layout.json");
+    main.state_mut().file.path = Some(path.clone());
+    let (mut window, _) = window_harness(&launch);
+    window.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    pump(&mut main, &mut window, |m, _| !m.state().unsaved());
+    let saved = crate::layout_file::load(&path).unwrap();
+    assert!(saved.tabs[1].window().is_some());
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_layout_with_a_popped_out_tab_opens_its_window_where_it_was() {
+    let robot = Robot::start();
+    let (mut main, launch) = main_harness(&robot);
+    let app = main.state_mut();
     app.layout.tabs[1].set_window(Some(raptaboard_layout::TabWindow {
         x: Some(40.0),
         y: Some(60.0),
         width: 640.0,
         height: 400.0,
-        locked: false,
+        locked: true,
     }));
     app.file.saved = app.layout.clone();
     app.history = History::new(&app.layout);
-    settle(&mut harness);
-    assert!(harness.state().pop_outs.contains_key("Pit"));
-    // Its Size menu makes its grid an exact size, for pictures.
-    harness.get_by_label("Size").click();
-    settle(&mut harness);
-    harness.get_by_label("1280 × 720").click();
-    settle(&mut harness);
-    let window = harness.state().layout.tabs[1].window().unwrap();
-    assert_eq!((window.width, window.height), (1280.0, 720.0));
-    assert_eq!((window.x, window.y), (Some(40.0), Some(60.0)));
+    settle(&mut main);
+    assert_eq!(launch.started(), vec!["Pit".to_owned()]);
+    // Its native window: the tab's name, its grid's size (no bar: locked),
+    // where it was.
+    let showing = {
+        let ends = launch.0.lock().unwrap();
+        let mut input = std::io::BufReader::new(ends[0].1.try_clone().unwrap());
+        window_link::first_showing(&mut input).unwrap()
+    };
+    let viewport = crate::ui::window_viewport(&showing);
+    assert_eq!(viewport.title.as_deref(), Some("Pit - raptaboard"));
+    assert_eq!(viewport.inner_size, Some(egui::vec2(640.0, 400.0)));
+    assert_eq!(viewport.position, Some(egui::pos2(40.0, 60.0)));
 }
 
 #[test]
-fn a_pop_out_has_its_own_lock_and_locked_has_no_bar() {
+fn a_window_has_its_own_lock_and_locked_has_no_bar() {
     let robot = Robot::start();
-    let mut harness = pop_out_harness(&robot);
-    // Popped out from an unlocked main window: unlocked, with its full bar.
-    tab_menu(&mut harness, "Pit", "Pop out");
-    assert!(harness.query_by_label("Size").is_some());
-    // Its lock button (after the main window's).
-    harness
-        .get_all_by_label("🔓 Unlocked")
-        .last()
-        .expect("the window's lock")
-        .click();
-    settle(&mut harness);
-    let app = harness.state();
-    assert!(
-        app.layout.tabs[1].window().unwrap().locked,
-        "locked, and saved so"
-    );
-    assert!(!app.locked, "the main window stays unlocked");
+    let (mut main, launch) = main_harness(&robot);
+    // Popped out from an unlocked main window: unlocked, with its bar.
+    tab_menu(&mut main, "Pit", "Pop out");
+    let (mut window, _) = window_harness(&launch);
+    assert!(window.query_by_label("Size").is_some());
+    // Its Size menu makes its grid an exact size, for pictures.
+    window.get_by_label("Size").click();
+    settle(&mut window);
+    window.get_by_label("1280 × 720").click();
+    pump(&mut main, &mut window, |m, _| {
+        m.state().layout.tabs[1]
+            .window()
+            .is_some_and(|w| (w.width, w.height) == (1280.0, 720.0))
+    });
+    window.get_by_label("🔓 Unlocked").click();
+    pump(&mut main, &mut window, |m, _| {
+        m.state().layout.tabs[1].window().unwrap().locked
+    });
+    assert!(!main.state().locked, "the main window stays unlocked");
     // Locked: no bar, and the lock shows only with the pointer at the
     // window's top left corner.
-    assert!(harness.query_by_label("Size").is_none());
-    assert!(harness.query_by_label("Close").is_none());
+    assert!(window.query_by_label("Size").is_none());
+    assert!(window.query_by_label("Close").is_none());
     assert!(
-        harness.query_by_label("🔒").is_none(),
+        window.query_by_label("🔒").is_none(),
         "hidden till pointed at"
     );
-    let corner = harness.state().pop_outs["Pit"].grid_seen().min;
-    harness.hover_at(corner + egui::vec2(2.0, 2.0));
-    settle(&mut harness);
-    harness.get_by_label("🔒").click();
-    settle(&mut harness);
-    assert!(!harness.state().layout.tabs[1].window().unwrap().locked);
-    assert!(harness.query_by_label("Size").is_some());
+    let corner = window.state().grid.visible.min;
+    window.hover_at(corner + egui::vec2(2.0, 2.0));
+    settle(&mut window);
+    window.get_by_label("🔒").click();
+    pump(&mut main, &mut window, |m, _| {
+        !m.state().layout.tabs[1].window().unwrap().locked
+    });
+    assert!(window.query_by_label("Size").is_some());
+}
+
+#[test]
+fn show_its_window_asks_the_window_to_come_forward() {
+    let robot = Robot::start();
+    let (mut main, launch) = main_harness(&robot);
+    tab_menu(&mut main, "Pit", "Pop out");
+    let ends = launch.0.lock().unwrap().pop().unwrap();
+    tab_menu(&mut main, "Pit", "Show its window");
+    let mut input = std::io::BufReader::new(ends.1);
+    let mut line = String::new();
+    // The first Show, then the Focus.
+    use std::io::BufRead;
+    input.read_line(&mut line).unwrap();
+    line.clear();
+    input.read_line(&mut line).unwrap();
+    assert_eq!(
+        serde_json::from_str::<ToWindow>(&line).unwrap(),
+        ToWindow::Focus
+    );
 }
 
 #[test]

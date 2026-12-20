@@ -75,6 +75,10 @@ pub enum Command {
     /// List the Stream Decks plugged in: model, keys, serial number and
     /// firmware, and whether Elgato's Stream Deck app is running.
     Deck,
+    /// A popped-out tab's window, started by the main window (which sends
+    /// it what to show on its input): not for typing.
+    #[command(hide = true)]
+    Window,
 }
 
 /// Runs `deck`: prints the Stream Decks plugged in. Returns the exit code:

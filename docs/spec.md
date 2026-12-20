@@ -1350,20 +1350,33 @@ raptaboard is meant to rest in, apart from feature requests.
      `raptaboard_layout::Tab::window`), so the windows come back with the layout. Setting it isn't
      undoable (`History::set_everywhere`, by the tab's name: undoing an edit doesn't close or move a
      window) but is a change to save.
+   - Each window is a program of its own (the user, 2026-12-20: its own taskbar button or Dock
+     icon, managed like a separate app): the main window runs itself again as `raptaboard window`
+     (`pop_out::ProcessLaunch`, a hidden subcommand, passing its `--plugin` folders) and talks to it
+     in lines of JSON over the window's standard input and output (`window_link`: `ToWindow::Show`
+     with the whole layout, the tab's name, the server's host and port and the sound, sent first
+     and again whenever any of it changes; `ToWindow::Focus`; back `FromWindow::Tab` (its edits,
+     taken as edits in the main window, undoable there), `Window` (moved, resized, locked),
+     `Undo`/`Redo`/`Save` (Ctrl+Z/Ctrl+S there: the main window keeps the layout and its history)
+     and `Close`). The main window keeps the layout; a window holds back a layout sent mid-drag or
+     with a dialog open, and sends its edits once they're done. When the main window closes or
+     stops, the windows' input ends and they exit (`window_link::receive`'s `ended`). A window that
+     stops puts its tab back. On Windows, separate programs would still share raptaboard's taskbar
+     button, so each window sets its own AppUserModelID before it opens
+     (`raptaboard_win_console::set_app_id`, `Raptacon.raptaboard.Window.<name>`; the user allowed
+     this second unsafe call, beside `attach_parent`, 2026-12-20); on Linux (Wayland) its own app id.
+     The window process: `DashboardApp::new_window` and `ui/window_mode.rs` (no tab bar, tree or
+     settings bar; content packs' plugins and sounds loaded, but no update checks or offers; no
+     state sounds, the main window's; no settings saved); its native window from
+     `ui::window_viewport` (title "<tab> - raptaboard", the saved size and place).
    - Each window has its own lock (the user, 2026-12-20), starting as the main window's when popped
-     out and swapped into `DashboardApp::locked` while the window draws; unlocked, a pop-out edits
-     like the main grid (nothing drags between windows); a widget's settings dialog opens in the
-     window it was opened from.
+     out; unlocked, a pop-out edits like the main grid (nothing drags between windows).
    - The main window goes on as before (the user, 2026-12-20): its tabs work normally and it can
-     show a popped-out tab too, a second view with its own scrolling and selection (each window's
-     grid ids include its `GridState::view`, as egui's memory is shared between windows). The tab
-     has a drawn window sign (`pop_out::draw_mark`; raptaboard's fonts have no such symbol) and
-     Show its window / Close its window in its menu.
-   - Each window: an immediate viewport (`ctx.show_viewport_immediate`) drawn by the main grid code
-     with its own `GridState` and selection swapped in (`PopOut`); its place and size given only
-     when it opens (egui re-sends a changed builder's position, fighting a drag), then read back
-     from the window each frame (`remember_window`). Headless, egui draws it inside the main
-     window (`ui/tests/pop_out.rs`).
+     show a popped-out tab too. The tab has a drawn window sign (`pop_out::draw_mark`; raptaboard's
+     fonts have no such symbol) and Show its window / Close its window in its menu.
+   - Tests (`ui/tests/pop_out.rs`) run the window as a second headless app linked by real pipes
+     (`PipeLaunch`); `window_link`'s tests the messages. Tried by hand on macOS 2026-12-20 (its own
+     Dock icon; it exits when the main window does).
    - Its bar: locked, none (the user, 2026-12-20: as much screen as possible), only a 🔒 button
      over the top left corner while the pointer is there (`CORNER`, unlocks); unlocked, the tab's name, Size (the grid
      1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for pictures), 🔓 Unlocked (locks) and Close
@@ -1372,5 +1385,5 @@ raptaboard is meant to rest in, apart from feature requests.
      taken in the main window; `ui/tab_picture.rs`): it shows the tab, waits two frames, takes a
      viewport screenshot and crops it to the grid (`save_grid_picture`, in physical pixels, so 2×
      on a Retina screen).
-   - The tabs on screen (`shown_tabs`: the open one and the popped-out ones) are subscribed and
-     their graphs recorded (`tab_topics`, `record_traces`).
+   - Each window subscribes to its own tab's topics and records its own graphs; the main window
+     only its open tab's, as before.

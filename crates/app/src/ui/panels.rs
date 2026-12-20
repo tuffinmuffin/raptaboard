@@ -145,6 +145,7 @@ impl DashboardApp {
                 resolve(self.address.mode, self.address.team, &self.address.custom)
             };
             self.nt.set_target(host.as_deref(), self.address.port);
+            self.server_host = host;
             ui.separator();
             let no_team = self.address.mode == AddressMode::TeamNumber && self.address.team == 0;
             status_label(ui, &self.nt.status(), no_team);
@@ -391,7 +392,7 @@ impl DashboardApp {
                     }
                     if popped {
                         if ui.button("Show its window").clicked() {
-                            self.focus_pop_out(ui.ctx(), i);
+                            self.focus_pop_out(i);
                         }
                         if ui
                             .button("Close its window")

@@ -12,6 +12,10 @@ default-run = "raptaboard"
 
 [dependencies]
 eframe = "0.37.0"
+# raptaboard's few Windows calls that need unsafe code, in a crate of their
+# own (it does nothing elsewhere): a release build joining the terminal it
+# was started from, and a tab's window getting its own taskbar button.
+raptaboard-win-console.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
@@ -43,11 +47,6 @@ tungstenite = { version = "0.30.0", default-features = false, features = ["hands
 
 [lints]
 workspace = true
-
-# A Windows release build joins the terminal it was started from to print
-# (`raptaboard packs …`): the one unsafe call, in a crate of its own.
-[target.'cfg(windows)'.dependencies]
-raptaboard-win-console.workspace = true
 
 # Puts the icon into the Windows program (build.rs).
 [target.'cfg(windows)'.build-dependencies]

@@ -225,7 +225,7 @@ pub const WINDOW_KEY: &str = "window";
 /// Where a tab popped out into a window of its own is shown, in points
 /// (pixels before the screen's scaling): the window's top left corner on
 /// the screens (if known yet) and the size of its inside.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TabWindow {
     /// The window's left edge, from the left of the main screen.
     pub x: Option<f32>,

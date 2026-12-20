@@ -283,7 +283,7 @@ impl DashboardApp {
             content = content.max(offset + seen + Vec2::splat(cell));
         }
         let mut scroll = egui::ScrollArea::both()
-            .id_salt(("grid", tab, self.grid.view))
+            .id_salt(("grid", tab))
             .auto_shrink([false, false]);
         scroll = if self.locked {
             // Locked for driving: the grid stays where it is, so a stray
@@ -447,7 +447,7 @@ impl DashboardApp {
             // Over everything on the grid, groups' layers too.
             let top = painter.clone().with_layer_id(egui::LayerId::new(
                 egui::Order::Foreground,
-                egui::Id::unique(("grid_drag_preview", self.grid.view)),
+                egui::Id::unique("grid_drag_preview"),
             ));
             self.drag_preview(&top, ui.visuals(), view, &value_of);
             self.child_drag_preview(ui, &top, view, &value_of, &mut requests);
@@ -463,7 +463,7 @@ impl DashboardApp {
         }
         let top = painter.clone().with_layer_id(egui::LayerId::new(
             egui::Order::Foreground,
-            egui::Id::unique(("grid_drag_preview", self.grid.view)),
+            egui::Id::unique("grid_drag_preview"),
         ));
         self.tree_drop(ui, &top, view, &mut requests);
         // Unlocked, any click on a widget finds it in the tree, whatever the
@@ -1045,9 +1045,7 @@ impl DashboardApp {
         };
         let base = ui.layer_id();
         let clip = painter.clip_rect();
-        // The tab, and which window's grid this is (a tab can show in the
-        // main window and its own at once).
-        let tab_id = (self.current_tab, self.grid.view);
+        let tab_id = self.current_tab;
         // The layers above the grid's, bottom to top, named by their place
         // in that stack. egui keeps layers in the order it first saw them,
         // and these are first seen bottom to top; but it moves a layer that
@@ -1055,7 +1053,7 @@ impl DashboardApp {
         // each frame every one of them asks, and none passes the others.
         let mut stacked = Vec::new();
         let mut next_layer = |ctx: &egui::Context| {
-            let id = egui::Id::unique(("grid_layer", tab_id.1, stacked.len()));
+            let id = egui::Id::unique(("grid_layer", stacked.len()));
             let layer = egui::LayerId::new(base.order, id);
             ctx.set_sublayer(base, layer);
             stacked.push(layer);

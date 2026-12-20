@@ -53,10 +53,15 @@ What goes on a tab, and how to arrange it, is in [Layouts](layouts.md).
 ### A tab in its own window
 
 A tab popped out gets a window of its own, to put on another screen: a pit display, or a coach's
-monitor. The main window goes on as before: its tabs work as always, and it can show the same tab
-too, each window scrolled and picked on its own. The tab gets a small window sign in the tab bar,
-and its right-click menu has **Show its window** and **Close its window**. The window works like
-the main grid, and a widget's settings open in the window you opened them from.
+monitor. Each such window has its own button on the taskbar (its own icon in the Dock on a Mac),
+named for its tab, so it can be picked, moved and minimized like a program of its own. The main
+window goes on as before: its tabs work as always, and it can show the same tab too. The tab gets
+a small window sign in the tab bar, and its right-click menu has **Show its window** and **Close
+its window**.
+
+The window works like the main grid: unlocked, widgets can be moved, resized and edited there,
+and the main window gets the changes. Undo (Ctrl+Z) and Save (Ctrl+S) in the window are the main
+window's, as the layout is kept there. Closing the main window closes the tabs' windows too.
 
 Each window has a lock of its own, starting as the main window's is. Locked, it has no bar: the
 grid has the whole window. Move the pointer to its top left corner and a 🔒 button shows there;
