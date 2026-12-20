@@ -172,6 +172,9 @@ pub struct DashboardApp {
     /// Each popped-out tab's window state, by the tab's name (where they
     /// are is in the layout: `Tab::window`).
     pop_outs: HashMap<String, pop_out::PopOut>,
+    /// The popped-out tab whose window the settings dialog was opened from
+    /// (by name), if it wasn't the main window.
+    editing_window: Option<String>,
 }
 
 impl DashboardApp {
@@ -243,6 +246,7 @@ impl DashboardApp {
                 options.deck_brightness,
             ),
             pop_outs: HashMap::new(),
+            editing_window: None,
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -715,8 +719,18 @@ impl DashboardApp {
         self.close_dialog(&ctx);
         self.unsaved_dialog(&ctx);
         self.load_problem_dialog(&ctx);
-        // A popped-out tab's widget settings show in its own window.
-        if !self.editing_tab().is_some_and(|t| self.popped_out(t)) {
+        // A widget's settings show in the window they were opened from.
+        if self.editing.is_none() {
+            self.editing_window = None;
+        }
+        let in_pop_out = self.editing_window.as_ref().is_some_and(|name| {
+            self.layout
+                .tabs
+                .iter()
+                .any(|t| &t.name == name && t.window().is_some())
+        });
+        if !in_pop_out {
+            self.editing_window = None;
             self.widget_dialog(&ctx);
         }
         self.radio_wizard_window(&ctx);
@@ -767,11 +781,6 @@ impl DashboardApp {
         self.record_traces(&topics);
         let now = Instant::now();
         match self.tab_plugin() {
-            // The open tab is in its own window (every tab is, or a
-            // shortcut or undo came to it): say so here.
-            _ if self.popped_out(self.current_tab) => {
-                egui::CentralPanel::default().show(ui, |ui| self.popped_out_here(ui));
-            }
             Some(ty) => {
                 egui::CentralPanel::default().show(ui, |ui| self.plugin_tab(ui, ty, &values));
             }

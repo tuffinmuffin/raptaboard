@@ -1345,23 +1345,26 @@ raptaboard is meant to rest in, apart from feature requests.
    editable too).
    Decided with the user 2026-12-20, built 2026-12-20 (`ui/pop_out.rs`):
    - Saved in the layout: a popped-out tab has `"window": {"x", "y", "width", "height"}` (points;
-     `x`/`y` once placed; the width and height are its grid's, not counting its bar;
+     `x`/`y` once placed; the width and height are its grid's, not counting its bar; `"bar": false`
+     when its bar is hidden;
      `raptaboard_layout::Tab::window`), so the windows come back with the layout. Setting it isn't
      undoable (`History::set_everywhere`, by the tab's name: undoing an edit doesn't close or move a
      window) but is a change to save.
    - Editing follows the main window's lock (unlocked, a pop-out edits like the main grid; nothing
      drags between windows); a widget's settings dialog opens in the window it was opened from.
-   - The tab stays in the main tab bar with a drawn window sign (`pop_out::draw_mark`; raptaboard's
-     fonts have no such symbol); clicking it brings its window forward. Popping out the open tab
-     moves the main window to another tab; if every tab is out (or a shortcut reaches a popped-out
-     one) the main window says where it is.
+   - The main window goes on as before (the user, 2026-12-20): its tabs work normally and it can
+     show a popped-out tab too, a second view with its own scrolling and selection (each window's
+     grid ids include its `GridState::view`, as egui's memory is shared between windows). The tab
+     has a drawn window sign (`pop_out::draw_mark`; raptaboard's fonts have no such symbol) and
+     Show its window / Close its window in its menu.
    - Each window: an immediate viewport (`ctx.show_viewport_immediate`) drawn by the main grid code
      with its own `GridState` and selection swapped in (`PopOut`); its place and size given only
      when it opens (egui re-sends a changed builder's position, fighting a drag), then read back
      from the window each frame (`remember_window`). Headless, egui draws it inside the main
      window (`ui/tests/pop_out.rs`).
    - Its bar: Size (the grid 1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for pictures), Save
-     picture… (a viewport screenshot cropped to the grid, `save_grid_picture`), Close (the tab back
-     in the main window, as closing the window does; the tab's menu has Close its window).
+     picture… (a viewport screenshot cropped to the grid, `save_grid_picture`, taken a frame after
+     the click so a bar shown over the grid is gone), Hide bar (just the grid; the bar shows over it
+     while the pointer is at the window's top edge, with Show bar), Close (as closing the window).
    - The tabs on screen (`shown_tabs`: the open one and the popped-out ones) are subscribed and
      their graphs recorded (`tab_topics`, `record_traces`).

@@ -77,36 +77,42 @@ fn a_tab_pops_out_into_its_own_window_and_goes_back() {
     let topics = wanted(&harness);
     assert!(topics.contains(&"/Test/number".to_owned()));
     assert!(topics.contains(&"/Test/count".to_owned()));
-    // Its bar's Close puts it back, and the main window shows it.
+    // Its bar's Close closes it; the main window stays as it was.
     harness.get_by_label("Close").click();
     settle(&mut harness);
     let app = harness.state();
     assert_eq!(app.layout.tabs[1].window(), None);
-    assert_eq!(app.current_tab, 1);
+    assert_eq!(app.current_tab, 0);
     assert!(app.pop_outs.is_empty());
 }
 
 #[test]
-fn popping_out_the_open_tab_moves_the_main_window_to_another() {
+fn the_main_window_goes_on_as_before_beside_a_pop_out() {
     let robot = Robot::start();
     let mut harness = pop_out_harness(&robot);
+    // Popping out the open tab: the main window still shows it.
     tab_menu(&mut harness, "Main", "Pop out");
-    assert_eq!(harness.state().current_tab, 1);
-    // Clicking a popped-out tab brings its window forward; the main window
-    // stays on its tab.
-    tab_button(&harness, "Main").click();
-    settle(&mut harness);
-    assert_eq!(harness.state().current_tab, 1);
-    // With every tab out, the main window says where its tab is. (Here
-    // the first window is drawn over the tab bar, so not from its menu.)
-    harness.state_mut().pop_out(1);
-    settle(&mut harness);
+    let app = harness.state();
+    assert_eq!(app.current_tab, 0);
     assert!(
-        harness
-            .query_by_label("\"Pit\" is in its own window.")
-            .is_some()
+        app.grid.visible.is_positive(),
+        "the main window draws its grid"
     );
-    assert_eq!(harness.state().shown_tabs(), vec![0, 1]);
+    assert!(app.pop_outs["Main"].grid_seen().is_positive());
+    assert_eq!(app.shown_tabs(), vec![0]);
+    // Clicking a popped-out tab shows it in the main window too: two views,
+    // each scrolled and picked on its own. (Here the window is drawn over
+    // the tab bar, so not from the bar.)
+    harness.state_mut().pop_out(1);
+    harness
+        .state_mut()
+        .run_tab_action(crate::tabs::TabAction::Select(1));
+    settle(&mut harness);
+    let app = harness.state();
+    assert_eq!(app.current_tab, 1);
+    assert_eq!(app.shown_tabs(), vec![1, 0]);
+    assert!(app.pop_outs["Pit"].grid_seen().is_positive());
+    assert!(app.grid.visible.is_positive());
 }
 
 #[test]
@@ -146,6 +152,7 @@ fn a_layout_with_a_popped_out_tab_opens_its_window() {
         y: Some(60.0),
         width: 640.0,
         height: 400.0,
+        bar: true,
     }));
     app.file.saved = app.layout.clone();
     app.history = History::new(&app.layout);
@@ -159,4 +166,26 @@ fn a_layout_with_a_popped_out_tab_opens_its_window() {
     let window = harness.state().layout.tabs[1].window().unwrap();
     assert_eq!((window.width, window.height), (1280.0, 720.0));
     assert_eq!((window.x, window.y), (Some(40.0), Some(60.0)));
+}
+
+#[test]
+fn a_pop_outs_bar_hides_and_comes_back_at_its_top_edge() {
+    let robot = Robot::start();
+    let mut harness = pop_out_harness(&robot);
+    tab_menu(&mut harness, "Pit", "Pop out");
+    harness.get_by_label("Hide bar").click();
+    settle(&mut harness);
+    let window = harness.state().layout.tabs[1].window().unwrap();
+    assert!(!window.bar, "hidden, and saved so");
+    // Just the grid, until the pointer comes to the window's top edge.
+    harness.hover_at(harness.state().pop_outs["Pit"].grid_seen().center());
+    settle(&mut harness);
+    assert!(harness.query_by_label("Size").is_none());
+    let top = harness.state().pop_outs["Pit"].grid_seen().center_top();
+    harness.hover_at(top + egui::vec2(0.0, 4.0));
+    settle(&mut harness);
+    harness.get_by_label("Show bar").click();
+    settle(&mut harness);
+    assert!(harness.state().layout.tabs[1].window().unwrap().bar);
+    assert!(harness.query_by_label("Hide bar").is_some());
 }

@@ -1,6 +1,9 @@
 //! Pop-out tabs: a tab torn off into a window of its own (a second screen,
 //! a pit display, a coach's monitor) while the main window shows another.
 //!
+//! The main window goes on as before: it can show the same tab too (a
+//! second view, with its own scrolling and selection).
+//!
 //! A popped-out tab keeps `"window"` in the layout (`Tab::window`: where it
 //! was and its size), so it opens in its window again next time. Each
 //! window is an egui viewport drawn with the main window's grid code: while
@@ -25,6 +28,13 @@ use super::state::GridState;
 use crate::grid::Item;
 use crate::{edit, layout_file};
 use nt4::Value;
+
+/// How near the window's top edge the pointer brings a hidden bar back, in
+/// points.
+const REVEAL: f32 = 24.0;
+
+/// The bar's height before it has been drawn, in points.
+const BAR_GUESS: f32 = 30.0;
 
 /// A new pop-out's grid size when the main window's isn't known, in points.
 const NEW_SIZE: egui::Vec2 = egui::vec2(1024.0, 768.0);
@@ -66,11 +76,16 @@ pub(super) struct PopOut {
     grid: GridState,
     /// The widget picked in it.
     selected: Option<Item>,
-    /// The bar's height last frame, in points: the window is the grid's
-    /// size plus this.
+    /// The bar's height when last shown, in points: with the bar shown,
+    /// the window is the grid's size plus this.
     bar_height: f32,
+    /// A picture to take this frame, and where to save it: asked for a
+    /// frame after the click, so a bar shown over the grid is gone.
+    capture: Option<PathBuf>,
     /// Whether its window has opened (it's given its place and size then).
     opened: bool,
+    /// Where the hidden bar was shown over the grid last frame, if it was.
+    overlay: Option<egui::Rect>,
     /// What became of the last "Save picture…", once known, for the bar.
     picture: Arc<Mutex<Option<String>>>,
     /// The bar's last message.
@@ -101,19 +116,21 @@ impl DashboardApp {
             .is_some_and(|t| t.window().is_some())
     }
 
-    /// The tabs on screen: the open one, then those in windows of their
-    /// own, each once.
+    /// The tabs on screen: the main window's, then those in windows of
+    /// their own, each once.
     pub(super) fn shown_tabs(&self) -> Vec<usize> {
         let mut shown = Vec::new();
-        if self.current_tab < self.layout.tabs.len() && !self.popped_out(self.current_tab) {
+        if self.current_tab < self.layout.tabs.len() {
             shown.push(self.current_tab);
         }
-        shown.extend((0..self.layout.tabs.len()).filter(|&i| self.popped_out(i)));
+        shown.extend(
+            (0..self.layout.tabs.len()).filter(|&i| i != self.current_tab && self.popped_out(i)),
+        );
         shown
     }
 
     /// Pops tab `tab` out into a window of its own, the size of the main
-    /// window's grid. The main window moves to another tab still in it.
+    /// window's grid. The main window stays as it is.
     pub(super) fn pop_out(&mut self, tab: usize) {
         if tab >= self.layout.tabs.len() || self.popped_out(tab) {
             return;
@@ -131,19 +148,14 @@ impl DashboardApp {
                 y: None,
                 width: size.x,
                 height: size.y,
+                bar: true,
             }),
         );
-        if self.current_tab == tab
-            && let Some(other) = (0..self.layout.tabs.len()).find(|&i| !self.popped_out(i))
-        {
-            self.current_tab = other;
-            self.selected = None;
-        }
         let name = &self.layout.tabs[tab].name;
-        self.status = format!("\"{name}\" is in its own window: closing it puts it back");
+        self.status = format!("\"{name}\" is in a window of its own too");
     }
 
-    /// Puts tab `tab` back into the main window, and shows it there.
+    /// Closes tab `tab`'s window (the tab stays in the main window).
     pub(super) fn put_back(&mut self, tab: usize) {
         if !self.popped_out(tab) {
             return;
@@ -152,8 +164,6 @@ impl DashboardApp {
         if let Some(name) = self.layout.tabs.get(tab).map(|t| t.name.clone()) {
             self.pop_outs.remove(&name);
         }
-        self.current_tab = tab;
-        self.selected = None;
     }
 
     /// Brings tab `tab`'s window to the front.
@@ -203,12 +213,15 @@ impl DashboardApp {
             .retain(|name, _| popped.iter().any(|(_, n, _)| n == name));
         for (tab, name, window) in popped {
             let mut state = self.pop_outs.remove(&name).unwrap_or_default();
+            // Its grid's egui ids apart from the main window's.
+            state.grid.view = viewport_id(&name).0.value();
             let mut builder =
                 egui::ViewportBuilder::default().with_title(format!("{name} - raptaboard"));
             // Its place and size only when it opens: given every frame, egui
             // would move the window back while it's being dragged.
             if !state.opened {
-                let size = egui::vec2(window.width, window.height + state.bar_height);
+                let bar = if window.bar { state.bar_height } else { 0.0 };
+                let size = egui::vec2(window.width, window.height + bar);
                 builder = builder
                     .with_inner_size(size)
                     .with_icon(crate::app_icon::window_icon());
@@ -246,11 +259,26 @@ impl DashboardApp {
         std::mem::swap(&mut self.grid, &mut state.grid);
         std::mem::swap(&mut self.selected, &mut state.selected);
         let mut asked = Asked::Nothing;
-        let bar =
-            egui::Panel::top(("pop-out bar", tab)).show(ui, |ui| self.pop_out_bar(ui, tab, state));
-        state.bar_height = bar.response.rect.height();
-        if bar.inner {
-            asked = Asked::PutBack;
+        let bar_shown = self
+            .layout
+            .tabs
+            .get(tab)
+            .and_then(|t| t.window())
+            .is_none_or(|w| w.bar);
+        // A picture asked for last frame: taken now, with no bar over the
+        // grid.
+        let capture = state.capture.take();
+        if let Some(path) = &capture {
+            self.save_picture(&ctx, path.clone(), state);
+        }
+        let area = ui.max_rect();
+        if bar_shown {
+            let bar = egui::Panel::top(("pop-out bar", tab))
+                .show(ui, |ui| self.pop_out_bar(ui, tab, state, true));
+            state.bar_height = bar.response.rect.height();
+            if bar.inner {
+                asked = Asked::PutBack;
+            }
         }
         // Its own shortcuts (a native window has its own keyboard; drawn
         // inside the main window, the main window's take them).
@@ -263,19 +291,51 @@ impl DashboardApp {
                 self.run_edit_action(&ctx, action);
             }
         }
-        // A widget's settings opened here show here.
-        if self.editing_tab() == Some(tab) {
+        // A widget's settings opened in this window show here.
+        let name = self.layout.tabs.get(tab).map(|t| t.name.clone());
+        let editing_here = self.editing.is_some() && self.editing_window == name;
+        if editing_here {
             self.widget_dialog(&ctx);
         }
+        let was_editing = self.editing.is_some();
         egui::CentralPanel::default().show(ui, |ui| match self.tab_plugin() {
             Some(ty) => self.plugin_tab(ui, ty, values),
             None => self.grid(ui, values, now),
         });
+        if !was_editing && self.editing.is_some() {
+            self.editing_window = name;
+        }
+        // The bar hidden: it shows over the grid while the pointer is at the
+        // window's top edge (or on it, or in one of its menus).
+        if !bar_shown && capture.is_none() {
+            let pointer = ctx.input(|i| i.pointer.hover_pos());
+            let near = pointer.is_some_and(|p| {
+                area.contains(p)
+                    && (p.y <= area.top() + REVEAL || state.overlay.is_some_and(|r| r.contains(p)))
+            });
+            if near || (state.overlay.is_some() && egui::Popup::is_any_open(&ctx)) {
+                let shown = egui::Area::new(egui::Id::unique(("pop-out bar over", tab)))
+                    .order(egui::Order::Foreground)
+                    .fixed_pos(area.left_top())
+                    .show(&ctx, |ui| {
+                        egui::Frame::popup(ui.style())
+                            .show(ui, |ui| self.pop_out_bar(ui, tab, state, false))
+                            .inner
+                    });
+                state.overlay = Some(shown.response.rect);
+                if shown.inner {
+                    asked = Asked::PutBack;
+                }
+            } else {
+                state.overlay = None;
+            }
+        }
         if !embedded {
             if ctx.input(|i| i.viewport().close_requested()) {
                 asked = Asked::PutBack;
             }
-            self.remember_window(&ctx, tab, state.bar_height);
+            let bar = if bar_shown { state.bar_height } else { 0.0 };
+            self.remember_window(&ctx, tab, bar);
         }
         std::mem::swap(&mut self.grid, &mut state.grid);
         std::mem::swap(&mut self.selected, &mut state.selected);
@@ -285,7 +345,13 @@ impl DashboardApp {
 
     /// The window's bar: the tab's name, the Size menu, Save picture… and
     /// Close (the tab back in the main window). True when it's to go back.
-    fn pop_out_bar(&mut self, ui: &mut egui::Ui, tab: usize, state: &mut PopOut) -> bool {
+    fn pop_out_bar(
+        &mut self,
+        ui: &mut egui::Ui,
+        tab: usize,
+        state: &mut PopOut,
+        bar_shown: bool,
+    ) -> bool {
         let mut back = false;
         if let Some(done) = state.picture.lock().ok().and_then(|mut p| p.take()) {
             state.message = done;
@@ -307,7 +373,8 @@ impl DashboardApp {
                         .on_hover_text("The grid this size, for pictures and screens of that size")
                         .clicked()
                     {
-                        self.resize_pop_out(ui.ctx(), tab, egui::vec2(w, h), state.bar_height);
+                        let bar = if bar_shown { state.bar_height } else { 0.0 };
+                        self.resize_pop_out(ui.ctx(), tab, egui::vec2(w, h), bar);
                         ui.close();
                     }
                 }
@@ -327,7 +394,19 @@ impl DashboardApp {
                     .set_file_name(format!("{}.png", picture_name(&name)))
                     .save_file()
             {
-                self.save_picture(ui.ctx(), path, state);
+                state.capture = Some(path);
+                ui.ctx().request_repaint();
+            }
+            let (label, hint) = if bar_shown {
+                (
+                    "Hide bar",
+                    "Just the grid: the bar shows again at the window's top edge",
+                )
+            } else {
+                ("Show bar", "Keep this bar above the grid")
+            };
+            if ui.button(label).on_hover_text(hint).clicked() {
+                self.show_pop_out_bar(ui.ctx(), tab, !bar_shown, state.bar_height);
             }
             if ui
                 .button("Close")
@@ -354,6 +433,21 @@ impl DashboardApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
             size.x,
             size.y + bar,
+        )));
+    }
+
+    /// Shows or hides tab `tab`'s window's bar, keeping its grid's size:
+    /// the window grows or shrinks by the bar (`bar` points high).
+    fn show_pop_out_bar(&mut self, ctx: &egui::Context, tab: usize, show: bool, bar: f32) {
+        let Some(mut window) = self.layout.tabs.get(tab).and_then(|t| t.window()) else {
+            return;
+        };
+        window.bar = show;
+        self.set_tab_window(tab, Some(window));
+        let bar = if show { bar.max(BAR_GUESS) } else { 0.0 };
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(
+            window.width,
+            window.height + bar,
         )));
     }
 
@@ -392,6 +486,7 @@ impl DashboardApp {
             y: Some(outer.min.y),
             width: inner.width(),
             height: (inner.height() - bar).max(1.0),
+            bar: saved.bar,
         };
         // Whole points, as saved: no change for a fraction of one.
         let moved = |a: Option<f32>, b: Option<f32>| match (a, b) {
@@ -404,35 +499,6 @@ impl DashboardApp {
             || moved(Some(saved.height), Some(now.height))
         {
             self.set_tab_window(tab, Some(now));
-        }
-    }
-
-    /// The main window's grid when its open tab is in a window of its own.
-    pub(super) fn popped_out_here(&mut self, ui: &mut egui::Ui) {
-        let tab = self.current_tab;
-        let name = self
-            .layout
-            .tabs
-            .get(tab)
-            .map(|t| t.name.clone())
-            .unwrap_or_default();
-        ui.vertical_centered(|ui| {
-            ui.add_space(ui.available_height() / 3.0);
-            ui.label(format!("\"{name}\" is in its own window."));
-            if ui.button("Show its window").clicked() {
-                self.focus_pop_out(ui.ctx(), tab);
-            }
-            if ui.button("Back to the main window").clicked() {
-                self.put_back(tab);
-            }
-        });
-    }
-
-    /// The tab whose widget or List Layout the settings dialog is open on.
-    pub(super) fn editing_tab(&self) -> Option<usize> {
-        match self.editing.as_ref()? {
-            super::dialogs::Editing::Widget { tab, .. }
-            | super::dialogs::Editing::List { tab, .. } => Some(*tab),
         }
     }
 }

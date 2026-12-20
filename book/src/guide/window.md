@@ -50,10 +50,11 @@ What goes on a tab, and how to arrange it, is in [Layouts](layouts.md).
 ### A tab in its own window
 
 A tab popped out gets a window of its own, to put on another screen: a pit display, or a coach's
-monitor, while the main window shows another tab. Its tab stays in the main tab bar with a small
-window sign; clicking it brings the window to the front. The window works like the main grid:
-locked or unlocked as the main window is, with its own scrolling, and a widget's settings open in
-it.
+monitor. The main window goes on as before: its tabs work as always, and it can show the same tab
+too, each window scrolled and picked on its own. The tab gets a small window sign in the tab bar,
+and its right-click menu has **Show its window** and **Close its window**. The window works like
+the main grid: locked or unlocked as the main window is, and a widget's settings open in the
+window you opened them from.
 
 Its bar has:
 
@@ -61,11 +62,12 @@ Its bar has:
   screen of that size or pictures that come out the same each time.
 - **Save picture…**: saves the grid (not the bar) as a PNG. On a high-resolution screen the
   picture has more pixels than the size says (twice as many each way on a Retina Mac).
-- **Close**: closes the window and shows the tab in the main window again, as closing the window
-  does. Right-click its tab → Close its window does the same from the main window.
+- **Hide bar**: just the grid. Move the pointer to the window's top edge and the bar shows over
+  the grid again, with **Show bar** to keep it.
+- **Close**: closes the window, as closing it does. The tab stays in the main window.
 
-Where each window was, and its size, are saved with the layout: open the layout again and its tabs
-come back in their windows.
+Where each window was, its size and whether its bar shows are saved with the layout: open the
+layout again and its tabs come back in their windows.
 
 ## The tree
 

@@ -90,6 +90,9 @@ pub(super) struct GridState {
     pub visible: egui::Rect,
     /// How far each tab's grid is scrolled (by tab index), in points.
     pub scroll: std::collections::HashMap<usize, egui::Vec2>,
+    /// Which window this grid is in, for its egui ids: 0 the main window,
+    /// a pop-out's from its tab's name (the same tab can show in both).
+    pub view: u64,
 }
 
 impl Default for GridState {
@@ -102,6 +105,7 @@ impl Default for GridState {
             area: egui::Rect::NOTHING,
             visible: egui::Rect::NOTHING,
             scroll: std::collections::HashMap::new(),
+            view: 0,
         }
     }
 }

@@ -328,7 +328,7 @@ impl DashboardApp {
                     hint = format!("{hint}\nHas an active {}", level.name(1));
                 }
                 if popped {
-                    hint = format!("{hint}\nIn its own window: click to bring it to the front");
+                    hint = format!("{hint}\nAlso in a window of its own");
                 }
                 if let Some(deck) = deck {
                     hint = format!("{hint}\nDeck tab: {}", deck.name);
@@ -348,11 +348,7 @@ impl DashboardApp {
                     super::pop_out::draw_mark(ui.painter(), tab.rect, color);
                 }
                 if tab.clicked() {
-                    if popped {
-                        self.focus_pop_out(ui.ctx(), i);
-                    } else {
-                        action = Some(TabAction::Select(i));
-                    }
+                    action = Some(TabAction::Select(i));
                 }
                 if self.locked {
                     continue;
@@ -385,6 +381,9 @@ impl DashboardApp {
                         action = Some(TabAction::MoveRight);
                     }
                     if popped {
+                        if ui.button("Show its window").clicked() {
+                            self.focus_pop_out(ui.ctx(), i);
+                        }
                         if ui
                             .button("Close its window")
                             .on_hover_text("The tab shows in the main window again")
