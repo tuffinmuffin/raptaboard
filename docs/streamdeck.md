@@ -268,9 +268,10 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   machine.
 - **F5** Deck brightness in settings. On exit, clear the keys (or show the raptaboard logo).
 - **F6** Debug: `raptaboard-cli deck` lists connected decks (model, serial number, firmware).
-- Built 2026-12-19 (see Progress), F4–F6. Still to check on real machines: the udev rule on a Linux
-  computer with a deck, and whether macOS ever asks for Input Monitoring (it hasn't on the test
-  Mac so far).
+- Built 2026-12-19 (see Progress), F4–F6. Checked 2026-12-20: `raptaboard-cli deck` on the test Mac
+  with the MK.2 (with raptaboard closed and running), and the udev rule on Ubuntu 26.04 (Parallels,
+  the deck passed through; see Progress). Still open: whether macOS ever asks for Input Monitoring
+  (it hasn't on the test Mac so far).
 
 ### G. Doom on the deck (Easter egg)
 
@@ -668,6 +669,21 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     per-user and asks before adding it with sudo (`/etc/udev/rules.d/`, then reloads udev); with no
     terminal, or a "no", it prints the command instead; `--uninstall` asks to remove it.
     `raptaboard-cli deck` mentions the rule on Linux when no deck is found.
+  - Checked 2026-12-20 on Ubuntu 26.04 (ARM64 in Parallels, the MK.2 passed through):
+    - systemd 259 already gives Stream Decks to the person at the computer: its
+      `70-av-production.hwdb` names ten Elgato models (the MK.2, Original, Mini, XL, Neo, Plus and
+      Pedal, by product ID) and `70-uaccess.rules` tags them `uaccess`. So on a current distro the
+      rule isn't needed for those; it covers older systemd and models not on that list (it matches
+      the whole vendor).
+    - With that list hidden (an empty `/etc/udev/hwdb.d/70-av-production.hwdb`, as an older
+      distro), the replugged deck's hidraw node was root-only (`crw-------`); `install.sh`, answered
+      "y" at a terminal, added the rule with sudo and the node got the logged-in user's ACL with no
+      replug; `install.sh --uninstall` asked and removed it.
+    - Found and fixed: `install.sh` re-ran udev only on the USB device (`--attr-match=idVendor`),
+      which doesn't reach its hidraw node, so the rule waited for a replug; it now also triggers
+      `--subsystem-match=hidraw`.
+    - udev keeps a device's old tags (`TAGS`) until it's unplugged, and logind's ACL with them:
+      testing a rule's removal needs a replug.
   - F5: `deck_brightness` (percent, default `raptaboard_deck::DEFAULT_BRIGHTNESS`, 70) in
     settings.toml (the computer's, like `deck_refresh_ms`), a "Brightness" slider in ⚙ Settings'
     Stream Deck section, sent at start and on each change (`DashboardApp::set_deck_brightness`;
