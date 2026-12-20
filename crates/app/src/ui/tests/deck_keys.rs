@@ -54,6 +54,8 @@ fn app_with_keys(robot: &Robot, widgets: Vec<WidgetContainer>) -> (DashboardApp,
         ..ElasticLayout::default()
     };
     app.current_tab = 0;
+    // No splash first (it has tests of its own, below).
+    app.deck_out.splash_for = Duration::ZERO;
     let fake = Fake::shared(true);
     app.use_deck(Deck::start_with(FakeUsb::opener(&fake), FAST, || {}));
     (app, fake)
@@ -117,19 +119,6 @@ fn elgatos_app_running_says_so() {
     fake.lock().unwrap().elgato = true;
     let ctx = egui::Context::default();
     run_until(&ctx, &mut app, &robot, |app| app.status.contains("Elgato"));
-}
-
-#[test]
-fn with_no_deck_tab_nothing_is_drawn() {
-    let robot = Robot::start();
-    let (mut app, fake) = app_with_deck(&robot);
-    app.layout.tabs.pop();
-    let ctx = egui::Context::default();
-    run_until(&ctx, &mut app, &robot, |app| app.deck_out_keys().is_some());
-    for _ in 0..5 {
-        frame(&ctx, &mut app, vec![]);
-    }
-    assert!(fake.lock().unwrap().set_log.is_empty());
 }
 
 /// `widget` with press action `action`.
@@ -695,4 +684,101 @@ fn the_decks_brightness_is_set_at_start_and_from_the_settings_window() {
         harness.state().current_settings(None).deck_brightness,
         Some(now)
     );
+}
+
+/// The color in the middle of key `key` (0 at the top left), if shown yet.
+fn key_middle(fake: &Shared, key: usize) -> Option<[u8; 3]> {
+    let fake = fake.lock().unwrap();
+    let shown = fake.shown.get(key)?.as_ref()?;
+    Some(shown.get_pixel(36, 36).0)
+}
+
+#[test]
+fn the_deck_shows_the_splash_then_its_tab() {
+    use crate::deck::splash::BACKGROUND;
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_deck(&robot);
+    app.deck_out.splash_for = Duration::from_millis(400);
+    let ctx = egui::Context::default();
+    // The splash: the icon in the middle keys, its background at the corner.
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_middle(&fake, 0) == Some(BACKGROUND)
+            && key_middle(&fake, 7).is_some_and(|c| c != BACKGROUND)
+    });
+    // Then the Deck tab, dissolving in from the middle.
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_color(&fake) == Some(rgb(DEFAULT_FALSE_COLOR))
+    });
+}
+
+#[test]
+fn a_press_during_the_splash_ends_it_and_does_nothing_else() {
+    use crate::deck::splash::BACKGROUND;
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_keys(
+        &robot,
+        vec![widget(
+            "Toggle Button",
+            "/Test/enabled",
+            "boolean",
+            key_rect(0.0),
+        )],
+    );
+    app.deck_out.splash_for = Duration::from_secs(60);
+    let ctx = egui::Context::default();
+    run_until(&ctx, &mut app, &robot, |a| {
+        connected(a) && key_middle(&fake, 0) == Some(BACKGROUND)
+    });
+    press(&fake, Press::Down(0));
+    press(&fake, Press::Up(0));
+    // The tab shows long before the minute is up, and nothing was sent.
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_middle(&fake, 0).is_some_and(|c| c != BACKGROUND)
+    });
+    assert!(app.deck_out.pending.is_empty(), "the press was sent");
+    assert!(app.status.is_empty(), "{}", app.status);
+}
+
+#[test]
+fn with_no_deck_tab_picked_the_splash_stays() {
+    use crate::deck::splash::BACKGROUND;
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_deck(&robot);
+    app.deck_out.splash_for = Duration::from_millis(100);
+    // Only a normal tab: nothing for the deck to show.
+    app.layout.tabs.truncate(1);
+    let ctx = egui::Context::default();
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_middle(&fake, 0) == Some(BACKGROUND)
+            && key_middle(&fake, 7).is_some_and(|c| c != BACKGROUND)
+    });
+    std::thread::sleep(Duration::from_millis(150));
+    for _ in 0..5 {
+        frame(&ctx, &mut app, vec![]);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let shown = fake.lock().unwrap().shown.clone();
+    for _ in 0..30 {
+        frame(&ctx, &mut app, vec![]);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(fake.lock().unwrap().shown, shown, "the splash stays still");
+}
+
+#[test]
+fn with_no_robot_a_sign_fades_in_over_the_keys() {
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_deck(&robot);
+    // Nothing listens on port 1.
+    app.address.port = 1;
+    let ctx = egui::Context::default();
+    // Key 7's middle is under the X's crossing: red as the sign fades in.
+    let red =
+        |c: [u8; 3]| c[0] > 120 && c[0] > c[1].saturating_mul(2) && c[0] > c[2].saturating_mul(2);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !key_middle(&fake, 7).is_some_and(red) {
+        assert!(Instant::now() < deadline, "no sign");
+        frame(&ctx, &mut app, vec![]);
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

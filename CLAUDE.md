@@ -178,7 +178,10 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   dialog's "Deck key" rows on Deck tabs), `widgets/shared/border.rs` (D: border rules, `border_rules`/`border_default`, drawn by `card::show` everywhere, inside a Radio key's lit frame, a "Border" section in every widget's settings), `widgets/shared/card.rs`'s `title_place` (B5: the title's bar, inside or hidden, shown once locked; `card::set_editing` from the grid view keeps the bar while unlocked, unless the settings dialog's "Preview" is on: `DashboardApp::looks_locked`), `deck/radio.rs` with `ui/radio_wizard.rs` (C8: a Deck tab key's "New radio group…" makes one Label per choice with its Radio action, in a Group unless unticked; "Edit radio group…" on a Radio key or its Group opens it again on them, `radio::existing`; `deck/tint.rs`: a Radio group's tint, one per topic in the Deck tab's `"deck"` object, a key opting out with `deck_tint`), Groups on Deck tabs are on keys (`group::KEYS`, kept by `deck::model::fit_key_groups`: a key an inner cell, no title; on the deck only their widgets are drawn, `deck::keys::KeyWidget`/`key_widgets`, and pressed), `deck/choice.rs` (which Deck tab the deck shows: `DeckChoice`, the layout's top-level `"stream_deck"` object, and a
   robot's request by name or number on `/raptaboard/Deck/SelectedTab`) with `ui/deck_select.rs` (the top bar's
   `Deck:` dropdown and "Follow robot", publishing the choice and reading the robot's, `sync_deck_selection` from
-  `deck_tick`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
+  `deck_tick`), `deck/splash.rs` (B6: the splash, raptaboard's icon with its
+  gear turning for 2 s when a deck is found, then a circle from the middle dissolving into the Deck tab, staying
+  with no Deck tab picked; and while disconnected, a red circle and X fading in and out over the dimmed keys; shown
+  by `ui/deck_out.rs`, `DeckOut::splash_for`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
   on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
   (`cargo run -p raptaboard --release --example deck_render`; needs a GPU). `examples/deck_press.rs` times key

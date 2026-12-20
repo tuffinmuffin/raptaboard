@@ -9,4 +9,5 @@ pub mod keys;
 pub mod model;
 pub mod radio;
 pub mod raster;
+pub mod splash;
 pub mod tint;

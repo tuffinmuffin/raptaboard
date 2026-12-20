@@ -5,6 +5,12 @@
 //! NetworkTables ([`crate::deck::action`], C1–C3, C5). The active Deck tab is
 //! the top bar's choice or the robot's (A3, A4, `ui/deck_select.rs`).
 //!
+//! When a deck is found it shows the splash first (B6, [`crate::deck::splash`]):
+//! raptaboard's icon, its gear turning, for [`DeckOut::splash_for`], then a
+//! circle from the middle dissolving it into the Deck tab (with no Deck tab
+//! picked, the splash stays). While NetworkTables is disconnected, a circle
+//! with an X fades in and out over the keys.
+//!
 //! Written by Claude.
 
 use std::borrow::Cow;
@@ -22,6 +28,7 @@ use super::DashboardApp;
 use crate::binding::WidgetValues;
 use crate::deck::action::KeyAction;
 use crate::deck::keys::{KeyRenderer, KeyWidget, key_widgets};
+use crate::deck::splash;
 use crate::grid::Item;
 use crate::sampling::Sampler;
 use crate::widgets::{self, group, list_layout};
@@ -87,9 +94,23 @@ pub(super) fn missed_writes(
         .collect()
 }
 
+/// The disconnected sign's frames, apart: about 15 a second is smooth for
+/// a slow fade.
+const FADE_FRAME: Duration = Duration::from_millis(66);
+
 /// What the app keeps for the deck.
 #[derive(Default)]
 pub(super) struct DeckOut {
+    /// How long the splash shows when a deck is found (B6): [`splash::SPLASH_S`],
+    /// none in tests that aren't about it.
+    pub(super) splash_for: Duration,
+    /// When the deck was found, for the splash's clock.
+    found_at: Option<Instant>,
+    /// Keys pressed during the splash: they end it, and their release is
+    /// ignored too.
+    swallowed: HashSet<u8>,
+    /// Since when NetworkTables has been disconnected, for the sign's fade.
+    disconnected_since: Option<Instant>,
     /// The deck thread; `None` with no deck support (tests, the plugin
     /// sandbox).
     deck: Option<Deck>,
@@ -149,6 +170,7 @@ impl DeckOut {
         DeckOut {
             refresh_ms: ms,
             brightness: brightness.min(100),
+            splash_for: Duration::from_secs_f64(splash::SPLASH_S),
             ..DeckOut::default()
         }
     }
@@ -439,6 +461,13 @@ impl DashboardApp {
             .collect()
     }
 
+    /// Whether the deck's splash is showing at `now` (B6).
+    fn splashing(&self, now: Instant) -> bool {
+        self.deck_out
+            .found_at
+            .is_some_and(|at| now < at + self.deck_out.splash_for)
+    }
+
     pub(super) fn nt_connected(&self) -> bool {
         matches!(
             self.nt.status(),
@@ -513,6 +542,9 @@ impl DashboardApp {
                 DeckEvent::Connected(found) => {
                     self.deck_out.keys = Some(Grid::of(found.kind));
                     self.deck_out.sent = None;
+                    // The splash first, each time a deck is found.
+                    self.deck_out.found_at = Some(Instant::now());
+                    self.deck_out.swallowed.clear();
                 }
                 DeckEvent::Disconnected(_) => {
                     self.deck_out.keys = None;
@@ -533,6 +565,12 @@ impl DashboardApp {
                         "Elgato's Stream Deck app is running: quit it to use the deck here"
                             .to_owned();
                 }
+                // A press during the splash ends it, and does nothing else.
+                DeckEvent::Press(Press::Down(key)) if self.splashing(Instant::now()) => {
+                    self.deck_out.found_at = None;
+                    self.deck_out.swallowed.insert(key);
+                }
+                DeckEvent::Press(Press::Up(key)) if self.deck_out.swallowed.remove(&key) => {}
                 DeckEvent::Press(press) => self.press_key(KeySource::Deck, press, values),
                 DeckEvent::ElgatoRunning(false) => {}
             }
@@ -540,7 +578,7 @@ impl DashboardApp {
         let Some(deck) = &self.deck_out.deck else {
             return;
         };
-        let (Some(keys), Some(tab)) = (self.deck_out.keys, self.deck_tab()) else {
+        let Some(keys) = self.deck_out.keys else {
             return;
         };
         let now = Instant::now();
@@ -551,6 +589,22 @@ impl DashboardApp {
             return;
         }
         self.deck_out.drawn_at = Some(now);
+        // The splash: while it runs, and for good with no Deck tab picked.
+        let since_found = self.deck_out.found_at.map_or(Duration::MAX, |at| now - at);
+        let tab = self.deck_tab();
+        if self.splashing(now) || tab.is_none() {
+            let t = since_found.min(self.deck_out.splash_for).as_secs_f64();
+            let picture = splash::splash(keys, t);
+            if self.deck_out.sent.as_ref() != Some(&picture) {
+                deck.show(picture.clone());
+                self.deck_out.sent = Some(picture);
+            }
+            if self.splashing(now) {
+                ctx.request_repaint_after(DECK_FRAME);
+            }
+            return;
+        }
+        let Some(tab) = tab else { return };
         let started = *self.deck_out.started.get_or_insert(now);
         let cell = f64::from(self.layout.grid_size());
         let missed = self.missed_keys(tab);
@@ -584,6 +638,25 @@ impl DashboardApp {
         let mut sampler = sampler.into_inner();
         let next_value = sampler.finish_frame(now);
         self.deck_out.sampler = sampler;
+        let mut picture = picture;
+        // The splash's end: a circle from the middle showing the tab.
+        let reveal = Duration::from_secs_f64(splash::REVEAL_S);
+        let revealing =
+            !self.deck_out.splash_for.is_zero() && since_found < self.deck_out.splash_for + reveal;
+        if revealing {
+            let progress =
+                (since_found - self.deck_out.splash_for).as_secs_f64() / splash::REVEAL_S;
+            let from = splash::splash(keys, self.deck_out.splash_for.as_secs_f64());
+            picture = splash::reveal(&from, &picture, progress);
+        }
+        // Disconnected: the sign over the keys, fading in and out.
+        let connected = self.nt_connected();
+        if connected {
+            self.deck_out.disconnected_since = None;
+        } else {
+            let since = *self.deck_out.disconnected_since.get_or_insert(now);
+            splash::disconnected(&mut picture, keys, (now - since).as_secs_f64());
+        }
         if self.deck_out.sent.as_ref() != Some(&picture) {
             deck.show(picture.clone());
             self.deck_out.sent = Some(picture);
@@ -605,7 +678,15 @@ impl DashboardApp {
             .chain(self.deck_out.missed.values().map(|at| *at + MISSED_FLASH))
             .min()
             .map(|at| at.saturating_duration_since(now));
-        let wait = [next_value, redraw, checks]
+        // And the splash's end and the disconnected sign, which move.
+        let moving = if revealing {
+            Some(DECK_FRAME)
+        } else if !connected {
+            Some(FADE_FRAME)
+        } else {
+            None
+        };
+        let wait = [next_value, redraw, checks, moving]
             .into_iter()
             .flatten()
             .fold(idle, Duration::min);

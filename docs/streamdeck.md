@@ -133,6 +133,12 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   - Drawn by the deck code from the icon (`media/icon/`), not from a layout, so it needs no
     widgets. Sized for each model's key grid.
   - Short (about a second) and never in the way: a press, or the Deck tab being ready, ends it.
+  - Built 2026-12-20, as the user asked: raptaboard's icon, its gear turning (the raptor still)
+    and popping up, for 2 s each time a deck is found; then a circle growing from the middle
+    dissolves it into the Deck tab (0.5 s). A press during it ends it at once and does nothing
+    else. With no Deck tab picked the splash stays (still). Not yet pickable as the deck's tab.
+    While NetworkTables is disconnected, a red circle with an X across the whole deck fades in and
+    gently in and out over the dimmed keys (it replaced C5's "no robot" mark on each key).
 - **B7** (asked for 2026-12-14; done in 2d): **which tab is on the deck, at a glance**. Deck tabs'
   mark in the tab bar (⊞) is green on the one the deck is showing (A3's choice) and plain on the
   others, so the driver sees which tab is on the keys without opening the `Deck:` dropdown. No mark
@@ -168,8 +174,9 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     topic replaces the check; a momentary key's release isn't checked (its press was); checks
     waiting when the connection drops are dropped (C5).
 - **C5** **Dropped connection:**
-  - While NT is disconnected, every key on the deck is dimmed and shows a small "no robot" mark,
-    and presses are ignored and never queued.
+  - While NT is disconnected, every key on the deck is dimmed, with a red circle and X across the
+    whole deck fading in and out (the user, 2026-12-20, replacing a small "no robot" mark on each
+    key: B6's `deck::splash::disconnected`), and presses are ignored and never queued.
   - When the connection drops, writes the robot hasn't confirmed yet are thrown away, never
     replayed. After reconnecting, each key shows the robot's value as it now is.
   - **Momentary:** after reconnecting, if the key is no longer held and the robot still reports
@@ -465,7 +472,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     status line says why and the alert tone plays.
   - The topics keys write are subscribed every 20 ms, so a quick second press reads the first's
     value.
-  - C5: with no connection every key is dimmed and marked "no robot", and presses are ignored,
+  - C5: with no connection every key is dimmed under the deck's circle-and-X sign, and presses are ignored,
     never queued. After reconnecting, a momentary topic left `true` whose key isn't held is set
     `false` once its value arrives, only if it's still `true`. A momentary key held when the deck
     is unplugged is let go. Presses while disconnected never reach nt4 (`NtConnection::write`
@@ -724,16 +731,30 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Tests: `border` (saving and reading, tests, the first passing rule, empty topics, blinking),
     `deck::keys` (the border inside a Radio key's lit frame, blinking) and `ui/tests/deck_tabs.rs` (rules
     made in the settings, a Label's rule topic subscribed).
+- **Splash and disconnected sign (B6), done 2026-12-20:** `deck/splash.rs` (no egui, drawn with
+  `resvg` on the whole deck's picture): `splash` (the icon split at its first circle into the
+  gear, turned by up to 120° easing to a stop over `SPLASH_S` 2 s, and the still middle and raptor;
+  popping up over 0.35 s), `reveal` (the tab inside a soft-edged circle growing from the middle
+  over the splash, `REVEAL_S` 0.5 s), `disconnected` and `disconnected_strength` (a red circle and
+  X as tall as the deck, fading in over 1 s, then between a third and all of it every `FADE_S`
+  2 s). `ui/deck_out.rs`: `DeckOut::splash_for` (2 s; tests that aren't about it set none),
+  `found_at` set on each `Connected`, `splashing`, a press during it swallowed (its release too,
+  `swallowed`), the sign while `nt_connected` is false (`disconnected_since`), redrawn every
+  `FADE_FRAME` 66 ms. `deck/keys.rs` no longer writes "no robot" on each key (still dimmed). Tests:
+  `deck::splash` (the icon splits, every model's size, the gear turns, the pop, the reveal, the
+  fade, the sign's place) and `ui/tests/deck_keys.rs` (the splash then the tab, a press ending it,
+  no Deck tab keeping it, the sign with no robot).
 - **Title placement (B5), done 2026-12-13:** see B5 above. Tests: the card's body for each place,
   editing keeping the bar, a hidden title giving the key to the widget, reset clearing it.
 
 ## Phases
 
 1. **Spike** (above).
-2. **v1:** A1–A6, B1–B5, B7, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1), and a book chapter (with
-   robot-side code for A4).
+2. **v1:** A1–A6, B1–B5, B7, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1). Done.
 3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the Radio wizard's tree start and enum choices (C8), the splash (B6), blink (D3), rules for
-   background and tint on all widgets (D4).
+   background and tint on all widgets (D4). The splash (B6) done 2026-12-20.
+   Then the book chapter (with robot-side code for A4), once all the deck features are done so it
+   isn't written twice (the user, 2026-12-20), and `streamdeck-support` merged into `main`.
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
 
 ## Not in scope
