@@ -11,6 +11,7 @@ mod grid_view;
 mod live;
 mod panels;
 mod plugin_tab;
+mod pop_out;
 mod radio_wizard;
 pub mod robot_state_view;
 mod sandbox_panel;
@@ -168,6 +169,9 @@ pub struct DashboardApp {
     sandbox: Option<sandbox_panel::SandboxView>,
     /// The Stream Deck, and what's drawn for it.
     deck_out: deck_out::DeckOut,
+    /// Each popped-out tab's window state, by the tab's name (where they
+    /// are is in the layout: `Tab::window`).
+    pop_outs: HashMap<String, pop_out::PopOut>,
 }
 
 impl DashboardApp {
@@ -238,6 +242,7 @@ impl DashboardApp {
                 options.deck_refresh_ms,
                 options.deck_brightness,
             ),
+            pop_outs: HashMap::new(),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -710,7 +715,10 @@ impl DashboardApp {
         self.close_dialog(&ctx);
         self.unsaved_dialog(&ctx);
         self.load_problem_dialog(&ctx);
-        self.widget_dialog(&ctx);
+        // A popped-out tab's widget settings show in its own window.
+        if !self.editing_tab().is_some_and(|t| self.popped_out(t)) {
+            self.widget_dialog(&ctx);
+        }
         self.radio_wizard_window(&ctx);
         self.gear_windows(&ctx);
         self.content_windows(&ctx);
@@ -759,6 +767,11 @@ impl DashboardApp {
         self.record_traces(&topics);
         let now = Instant::now();
         match self.tab_plugin() {
+            // The open tab is in its own window (every tab is, or a
+            // shortcut or undo came to it): say so here.
+            _ if self.popped_out(self.current_tab) => {
+                egui::CentralPanel::default().show(ui, |ui| self.popped_out_here(ui));
+            }
             Some(ty) => {
                 egui::CentralPanel::default().show(ui, |ui| self.plugin_tab(ui, ty, &values));
             }
@@ -766,6 +779,8 @@ impl DashboardApp {
                 egui::CentralPanel::default().show(ui, |ui| self.grid(ui, &values, now));
             }
         }
+        // The tabs in windows of their own.
+        self.pop_out_windows(&ctx, &values, now);
         let next_value = self.sampler.finish_frame(now);
         let closing = ctx.input(|i| i.viewport().close_requested());
         let now = self.current_settings(settings::window_of(&ctx));

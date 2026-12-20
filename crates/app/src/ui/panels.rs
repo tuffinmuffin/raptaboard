@@ -269,6 +269,8 @@ impl DashboardApp {
             })
             .collect();
         let alert_marks = self.tab_marks(values);
+        // A tab to pop out (true) or put back (false), from its menu.
+        let mut pop: Option<(usize, bool)> = None;
         ui.horizontal(|ui| {
             // Each tab's place, and a tab being dragged along the bar (and
             // whether it was let go this frame), for moving it.
@@ -298,11 +300,16 @@ impl DashboardApp {
                 let marked = has_picked[i] && self.current_tab != i;
                 let alert = alert_marks[i];
                 let deck = self.layout.tabs.get(i).and_then(DeckModel::of_tab);
+                let popped = self.popped_out(i);
                 let mut text = if marked {
                     format!("{name} ●")
                 } else {
                     name.clone()
                 };
+                // In a window of its own: room for its mark.
+                if popped {
+                    text = format!("{}{text}", super::pop_out::MARK_ROOM);
+                }
                 // Room after the name for the alert's sign.
                 if alert.is_some() {
                     text.push_str("     ");
@@ -320,6 +327,9 @@ impl DashboardApp {
                 if let Some(level) = alert {
                     hint = format!("{hint}\nHas an active {}", level.name(1));
                 }
+                if popped {
+                    hint = format!("{hint}\nIn its own window: click to bring it to the front");
+                }
                 if let Some(deck) = deck {
                     hint = format!("{hint}\nDeck tab: {}", deck.name);
                     if on_deck {
@@ -333,8 +343,16 @@ impl DashboardApp {
                 if let Some(level) = alert {
                     alert_sign::draw_badge(ui.painter(), level, tab.rect, 4.0);
                 }
+                if popped {
+                    let color = ui.style().interact(&tab).text_color();
+                    super::pop_out::draw_mark(ui.painter(), tab.rect, color);
+                }
                 if tab.clicked() {
-                    action = Some(TabAction::Select(i));
+                    if popped {
+                        self.focus_pop_out(ui.ctx(), i);
+                    } else {
+                        action = Some(TabAction::Select(i));
+                    }
                 }
                 if self.locked {
                     continue;
@@ -365,6 +383,17 @@ impl DashboardApp {
                     {
                         self.current_tab = i;
                         action = Some(TabAction::MoveRight);
+                    }
+                    if popped {
+                        if ui.button("Back to the main window").clicked() {
+                            pop = Some((i, false));
+                        }
+                    } else if ui
+                        .button("Pop out")
+                        .on_hover_text("Show this tab in a window of its own, for another screen")
+                        .clicked()
+                    {
+                        pop = Some((i, true));
                     }
                     if let Some(deck) = deck {
                         ui.menu_button("Deck model", |ui| {
@@ -433,6 +462,11 @@ impl DashboardApp {
                 });
             }
         });
+        match pop {
+            Some((tab, true)) => self.pop_out(tab),
+            Some((tab, false)) => self.put_back(tab),
+            None => {}
+        }
         action
     }
 }

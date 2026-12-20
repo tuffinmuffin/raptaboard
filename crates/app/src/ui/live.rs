@@ -111,9 +111,10 @@ impl DashboardApp {
     /// Only widgets raptaboard can draw are counted. Widgets on other tabs
     /// add what they need for their tab's mark (`background_topics`).
     pub(super) fn tab_topics(&self, topics: &[Topic]) -> Vec<(f64, Vec<String>)> {
-        let Some(tab) = self.layout.tabs.get(self.current_tab) else {
+        let shown = self.shown_tabs();
+        if shown.is_empty() {
             return Vec::new();
-        };
+        }
         let tables: Vec<String> = topics
             .iter()
             .filter_map(|t| t.name.strip_suffix("/.type").map(str::to_owned))
@@ -130,16 +131,20 @@ impl DashboardApp {
             Some((_, names)) => names.extend(wanted),
             None => groups.push((period, wanted)),
         };
+        // Every tab on screen: the open one and those in their own windows.
+        let tabs = shown.iter().filter_map(|&i| self.layout.tabs.get(i));
         // A tab a plugin fills: what its subscriptions need (it has no
         // topic of its own).
-        if let Some(ty) = crate::plugins::tab_plugin(tab) {
-            let widget = crate::plugins::tab_widget(ty, &tab.name);
-            add(
-                props::period_s(&widget),
-                widgets::WidgetType::extra_topics(ty, &widget.properties, server),
-            );
+        for tab in tabs.clone() {
+            if let Some(ty) = crate::plugins::tab_plugin(tab) {
+                let widget = crate::plugins::tab_widget(ty, &tab.name);
+                add(
+                    props::period_s(&widget),
+                    widgets::WidgetType::extra_topics(ty, &widget.properties, server),
+                );
+            }
         }
-        for w in drawn(tab) {
+        for w in tabs.flat_map(drawn) {
             // Its border rules' topics too, even with no topic of its own (a
             // Label).
             let mut wanted = border::topics(&w.properties);
@@ -160,8 +165,8 @@ impl DashboardApp {
             super::deck_out::ACTION_PERIOD_S,
             self.deck_selection_topic().into_iter().collect(),
         );
-        // The Deck tab on the deck, if it's not the open tab.
-        if self.deck_tab() != Some(self.current_tab) {
+        // The Deck tab on the deck, if it's not on screen.
+        if !self.deck_tab().is_some_and(|d| shown.contains(&d)) {
             for w in self.deck_widgets() {
                 let mut wanted = border::topics(&w.properties);
                 let Some(topic) = w.topic() else {
@@ -176,7 +181,7 @@ impl DashboardApp {
             }
         }
         for (i, other) in self.layout.tabs.iter().enumerate() {
-            if i == self.current_tab {
+            if shown.contains(&i) {
                 continue;
             }
             for w in drawn(other) {
@@ -201,26 +206,29 @@ impl DashboardApp {
             self.nt.status(),
             crate::nt::ConnectionStatus::Connected { .. }
         ));
-        let Some(tab) = self.layout.tabs.get(self.current_tab) else {
-            return;
-        };
-        let grid = &tab.grid_layout;
+        // The tabs on screen: the open one and those in their own windows.
+        let shown = self.shown_tabs();
+        let grids: Vec<_> = shown
+            .iter()
+            .filter_map(|&i| self.layout.tabs.get(i))
+            .map(|t| &t.grid_layout)
+            .collect();
         let mut wanted = Vec::new();
         let mut fastest = f64::INFINITY;
-        let children = grid
-            .layouts
-            .iter()
-            .flat_map(|l| l.children.iter().map(move |w| group::with_shared(l, w)));
-        // And those of the Deck tab on the deck, if it's not the open tab.
-        let deck = if self.deck_tab() == Some(self.current_tab) {
+        let children = grids.iter().flat_map(|g| {
+            g.layouts
+                .iter()
+                .flat_map(|l| l.children.iter().map(move |w| group::with_shared(l, w)))
+        });
+        // And those of the Deck tab on the deck, if it's not on screen.
+        let deck = if self.deck_tab().is_some_and(|d| shown.contains(&d)) {
             Vec::new()
         } else {
             self.deck_widgets()
         };
-        for w in grid
-            .containers
+        for w in grids
             .iter()
-            .map(Cow::Borrowed)
+            .flat_map(|g| g.containers.iter().map(Cow::Borrowed))
             .chain(children)
             .chain(deck)
         {

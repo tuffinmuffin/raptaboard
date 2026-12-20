@@ -351,6 +351,11 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `widgets::for_topic`; struct fields use Elastic's `struct_meta`, read with
   `types::structs::field_value`); widgets can be selected, duplicated, deleted and edited (settings dialog),
   with undo; next is List Layout editing.
+- Pop-out tabs (`docs/spec.md` milestone 7): `ui/pop_out.rs`, a tab in a window of its own (`Tab::window`,
+  `"window"` in the layout), drawn as an egui immediate viewport by the main grid code with the window's own
+  `GridState` and selection swapped in; the tab bar's mark and menu (`panels.rs`), Size presets and Save
+  picture… in the window's bar; `shown_tabs` (the open tab and the popped-out ones) for subscriptions and
+  traces; `ui/tests/pop_out.rs` (headless, egui draws the window inside the main one).
 - `layouts/robot2027_sim.json`: a layout for trying widgets against the robot-2027 sim
   (`cargo run -p raptaboard -- --address sim layouts/robot2027_sim.json`). Its `/DashTest/`
   topics come from robot-2027's `utils/dashboard_test_topics.py` (sim only), on robot-2027's

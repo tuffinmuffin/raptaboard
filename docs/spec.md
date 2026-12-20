@@ -1342,4 +1342,26 @@ raptaboard is meant to rest in, apart from feature requests.
    (`ctx.show_viewport_deferred`), each its own native window; the Deck tab renderer
    (`deck/keys.rs`) already draws a tab without the main window's grid, so much of it is a
    question of which tab each window shows, saving where they were, and input (locked only, or
-   editable too). Not planned in detail yet.
+   editable too).
+   Decided with the user 2026-12-20, built 2026-12-20 (`ui/pop_out.rs`):
+   - Saved in the layout: a popped-out tab has `"window": {"x", "y", "width", "height"}` (points;
+     `x`/`y` once placed; the width and height are its grid's, not counting its bar;
+     `raptaboard_layout::Tab::window`), so the windows come back with the layout. Setting it isn't
+     undoable (`History::set_everywhere`, by the tab's name: undoing an edit doesn't close or move a
+     window) but is a change to save.
+   - Editing follows the main window's lock (unlocked, a pop-out edits like the main grid; nothing
+     drags between windows); a widget's settings dialog opens in the window it was opened from.
+   - The tab stays in the main tab bar with a drawn window sign (`pop_out::draw_mark`; raptaboard's
+     fonts have no such symbol); clicking it brings its window forward. Popping out the open tab
+     moves the main window to another tab; if every tab is out (or a shortcut reaches a popped-out
+     one) the main window says where it is.
+   - Each window: an immediate viewport (`ctx.show_viewport_immediate`) drawn by the main grid code
+     with its own `GridState` and selection swapped in (`PopOut`); its place and size given only
+     when it opens (egui re-sends a changed builder's position, fighting a drag), then read back
+     from the window each frame (`remember_window`). Headless, egui draws it inside the main
+     window (`ui/tests/pop_out.rs`).
+   - Its bar: Size (the grid 1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for pictures), Save
+     picture… (a viewport screenshot cropped to the grid, `save_grid_picture`), Back to the main
+     window (as closing it does).
+   - The tabs on screen (`shown_tabs`: the open one and the popped-out ones) are subscribed and
+     their graphs recorded (`tab_topics`, `record_traces`).

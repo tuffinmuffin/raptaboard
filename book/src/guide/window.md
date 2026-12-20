@@ -43,8 +43,29 @@ Unlocked, a tab can be changed:
 - **Move** it by dragging it along the bar, or right-click → Move left, Move right.
 - **Close** it with right-click → Close.
 - **Add** one with the **+** after the last tab.
+- **Pop out** it into a window of its own with right-click → Pop out (see below).
 
 What goes on a tab, and how to arrange it, is in [Layouts](layouts.md).
+
+### A tab in its own window
+
+A tab popped out gets a window of its own, to put on another screen: a pit display, or a coach's
+monitor, while the main window shows another tab. Its tab stays in the main tab bar with a small
+window sign; clicking it brings the window to the front. The window works like the main grid:
+locked or unlocked as the main window is, with its own scrolling, and a widget's settings open in
+it.
+
+Its bar has:
+
+- **Size**: makes the grid exactly 1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for a
+  screen of that size or pictures that come out the same each time.
+- **Save picture…**: saves the grid (not the bar) as a PNG. On a high-resolution screen the
+  picture has more pixels than the size says (twice as many each way on a Retina Mac).
+- **Back to the main window**: closes the window and shows the tab in the main window again. So
+  does closing the window.
+
+Where each window was, and its size, are saved with the layout: open the layout again and its tabs
+come back in their windows.
 
 ## The tree
 
