@@ -389,25 +389,25 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   for the failed-write flash, tone and message; keep it too. Two Number Sliders on
   `/DashTest/Setpoint` (0 to 100; one sends on release, one every value in steps of 5) with a Text
   Display on `/DashTest/SetpointEcho`, and "Setpoint (typed)", an editable Text Display. "Auto mode" (Dropdown) and "Test" (Split Button) are choosers on
-  robot-2027's `/SmartDashboard/DashTest/Auto mode` and `DashTest/Test mode` SendableChoosers. "Manual chooser" is on
+  robot-2027's `/Tunables/DashTest/Auto mode` and `DashTest/Test mode` (2027 `tunables.Selectable` choosers). "Manual chooser" is on
   `/DashTest/ManualChooser`, one made by hand from plain topics (`.type` and all) to show a chooser is
   found by its `.type` at any path.
   Its Enums tab has enum widgets on robot-2027's `/DashTest/IntakeMode` (two-way: the robot steps
   it every 5 s, names in `IntakeModeOptions`) and `/DashTest/ArmLevel` (int, names listed), an
   Enum Toggle on the Test chooser, and watch-only (not editable) widgets. Its Widgets tab has a Boolean Box on `IntakeDeployed` showing the built-in `motor-on.svg` / `motor-off.svg`, a Struct on `/DashTest/CyclingMode` (an enum that
   steps through values, one with no name) and a Mechanism2d on robot-2027's
-  `/SmartDashboard/DashTest/Lift` (an elevator rising and falling with an arm swinging on top). Its Field tab has Fields on `OrbitPose` (WPILib 2027's centered frame),
+  `/Telemetry/DashTest/Lift` (an elevator rising and falling with an arm swinging on top). Its Field tab has Fields on `OrbitPose` (WPILib 2027's centered frame),
   one with layers for `Fleet`, `OrbitPath`, `SeenTags` (the tags Robot-2026's cameras would see), `Fuel` (balls,
   field positions) and `SeenFuel` (the balls ahead, robot-relative: each ring should land on a ball), with Robot-2026's two
   cameras and an intake (on `IntakeDeployed`, reaching `IntakeExtensionIn` inches) attached to the robot. Below them, two Gyros: one on `OrbitHeading` (a Rotation2d) and one on the `Gyro` table (degrees,
   clockwise), which should read the same, and two swerve views: `ModuleStates` (spinning) and robot-2027's
-  drivetrain, `/Drive/MeasuredStates` against `/Drive/SetpointStates` with `/Drive/MeasuredSpeeds` against
-  `/Drive/CommandedSpeeds`, turned by `/Drive/Pose`. Beside the red-side Field, a Chassis Speeds on `/Drive/MeasuredSpeeds` against
-  `/Drive/CommandedSpeeds` (the keyboard joystick can't spin the sim drivetrain: rotation is Xbox axis 4
+  drivetrain, `/Telemetry/Drive/MeasuredStates` against `SetpointStates` with `MeasuredSpeeds` against
+  `CommandedSpeeds`, turned by `Pose` (the main robot's sim, not the example). Beside the red-side Field, a Chassis Speeds on `/Telemetry/Drive/MeasuredSpeeds` against
+  `CommandedSpeeds` (the keyboard joystick can't spin the sim drivetrain: rotation is Xbox axis 4
   and it has three axes), and one on robot-2027's scripted `/DashTest/CommandedSpeeds` against
   `MeasuredSpeeds`, which lag 0.3 s and reach 90% of the speed and 80% of the spin. Below the Gyros, a 3D Pose on robot-2027's `TumblePose` (a
   Pose3d that pitches and rolls). Its Alerts tab shows robot-2027's alerts (its
-  test topics add a warning, an info, and an error on for 3 s every 10 s), and an FMSInfo on `/FMSInfo` (the sim
+  test topics add a warning, an info, and an error on for 3 s every 10 s), and an FMSInfo on `/DriverStation` (the sim
   runs RobotPy 2027; enabling, disabling or switching modes in the sim's Driver Station plays its sounds). The
   layout turns on the window border by state (cyan with no robot, none while disabled) and the red flash after a
   disable (its `"robot_state"` object). "Writing in a list" holds the toggles and a slider as List

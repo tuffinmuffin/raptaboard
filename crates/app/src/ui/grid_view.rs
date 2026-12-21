@@ -1554,7 +1554,9 @@ impl DashboardApp {
         };
         // Worked out first, so the widget's borrow of the layout ends
         // before the connection is used.
-        let result = match binding::write_target(widget) {
+        let topics = self.nt.topics();
+        let has = |t: &str| topics.iter().any(|x| &*x.name == t);
+        let result = match binding::write_target(widget, &has) {
             Ok(WriteTarget::Topic(topic)) => self.nt.write(&topic, value),
             Ok(WriteTarget::Publish(topic, ty)) => self.nt.write_or_publish(&topic, value, ty),
             Err(why) => Err(why),

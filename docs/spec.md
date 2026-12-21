@@ -1162,11 +1162,15 @@ raptaboard is meant to rest in, apart from feature requests.
    SendableChooser table (`topic` is the table; saved without `data_type`, as Elastic does). They
    read `options`, `default`, `active` and `selected` (`WidgetType::extra_topics`, values in
    `Live::others`) and send to `selected` (`WidgetType::sends_to`; `NtConnection::write_or_publish`
-   publishes it as a string, since robot code only reads it). Shown as picked: `selected` if it's an
+   publishes it as a string, since robot code only reads it). WPILib 2027's `tunables.Selectable`
+   (`.type` "Selectable", under `/Tunables/`) is read the same way with `selected/value` as
+   `active` and `selected/tune` as `selected` (an empty one counts as none); a table with a
+   `selected/value` topic is taken as one (`types::chooser::pick_key`, from the server's topics
+   given to `sends_to`), and both formats keep working. Shown as picked: `selected` if it's an
    option (from any dashboard), else `active`, else `default`; while `active` isn't the pick, an
    orange "Robot has: X" note (and outline on the button). When the robot's option list changes (not
    to empty, which is a restart), a pick is dropped: the robot's `active` (or `default`) is sent.
-   In the tree, a table whose `.type` has a widget (`WidgetType::table_types`, "String Chooser") is
+   In the tree, a table whose `.type` has a widget (`WidgetType::table_types`, "String Chooser" or "Selectable") is
    one draggable row (its `.type` values are always watched) with an open arrow of its own that lists
    its parts and their values (`options`, `active`, ...; with metadata shown, `.type` and the other
    hidden ones too), so it's found and dragged the same either way.

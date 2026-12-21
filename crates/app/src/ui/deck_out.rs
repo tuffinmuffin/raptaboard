@@ -875,7 +875,9 @@ fn action_topics(widget: &WidgetContainer) -> Vec<String> {
     if action.kind == crate::deck::action::Kind::CycleEnum {
         use crate::widgets::builtin::enums;
         topics.extend(enums::states_topics(widget));
-        topics.extend(enums::sends_to(widget).map(|(t, _)| t));
+        // A chooser's states_topics already hold both formats' pick topics,
+        // so which one it sends to doesn't matter here.
+        topics.extend(enums::sends_to(widget, &|_| false).map(|(t, _)| t));
     }
     topics
 }

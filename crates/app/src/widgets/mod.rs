@@ -321,9 +321,15 @@ pub trait WidgetType: Sync {
 
     /// Where the value [`show`](Self::show) returns is sent, for a widget
     /// with settings `props`, if not to the widget's `topic`: a topic under
-    /// it (a chooser's `"selected"`), and the NT type it's published as if
-    /// nobody has published it yet.
-    fn sends_to(&self, _props: &Map<String, Json>) -> Option<(&'static str, nt4::NtType)> {
+    /// it (a chooser's `"selected"`, or `"selected/tune"` in 2027), and the
+    /// NT type it's published as if nobody has published it yet. `has` says
+    /// whether the server has a topic (its full name), for a widget whose
+    /// target depends on the format robot code uses.
+    fn sends_to(
+        &self,
+        _props: &Map<String, Json>,
+        _has: &dyn Fn(&str) -> bool,
+    ) -> Option<(&'static str, nt4::NtType)> {
         None
     }
 

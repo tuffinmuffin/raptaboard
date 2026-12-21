@@ -87,7 +87,8 @@ pub enum WriteTarget {
 
 /// Where the values `widget` sends go, or why they can't be sent: it has
 /// no topic, or it shows one field of a struct (sending would rewrite the
-/// robot's whole struct).
+/// robot's whole struct). `has` says whether the server has a topic (its
+/// full name): a chooser's pick goes to 2026's or 2027's topic.
 ///
 /// ```
 /// use raptaboard::binding::{write_target, WriteTarget};
@@ -95,16 +96,21 @@ pub enum WriteTarget {
 /// use raptaboard_layout::Rect;
 /// let at = Rect { x: 0.0, y: 0.0, width: 128.0, height: 128.0 };
 /// let toggle = for_topic("/Arm/enabled", "boolean", None, at).unwrap();
-/// assert_eq!(write_target(&toggle), Ok(WriteTarget::Topic("/Arm/enabled".into())));
+/// let none = |_: &str| false;
+/// assert_eq!(write_target(&toggle, &none), Ok(WriteTarget::Topic("/Arm/enabled".into())));
 /// ```
-pub fn write_target(widget: &WidgetContainer) -> Result<WriteTarget, WriteError> {
+pub fn write_target(
+    widget: &WidgetContainer,
+    has: &dyn Fn(&str) -> bool,
+) -> Result<WriteTarget, WriteError> {
     let Some(topic) = widget.topic() else {
         return Err(WriteError::NotPublished("(no topic)".to_owned()));
     };
     if widget.struct_meta().is_some() {
         return Err(WriteError::Struct(topic.to_owned()));
     }
-    let under = widgets::find(&widget.widget_type).and_then(|ty| ty.sends_to(&widget.properties));
+    let under =
+        widgets::find(&widget.widget_type).and_then(|ty| ty.sends_to(&widget.properties, has));
     Ok(match under {
         Some((key, ty)) => {
             WriteTarget::Publish(format!("{}/{key}", topic.trim_end_matches('/')), ty)
@@ -140,22 +146,38 @@ mod tests {
 
     #[test]
     fn sends_go_to_the_topic_or_the_table_below_it() {
+        let none = |_: &str| false;
         assert_eq!(
-            write_target(&widget("Toggle Switch", Some("/Arm/on"))),
+            write_target(&widget("Toggle Switch", Some("/Arm/on")), &none),
             Ok(WriteTarget::Topic("/Arm/on".into()))
         );
         // A chooser's pick goes to `selected` under its table, published
         // as a string if nobody has.
         assert_eq!(
-            write_target(&widget("Dropdown Chooser", Some("/SmartDashboard/Auto/"))),
+            write_target(
+                &widget("Dropdown Chooser", Some("/SmartDashboard/Auto/")),
+                &none
+            ),
             Ok(WriteTarget::Publish(
                 "/SmartDashboard/Auto/selected".into(),
                 NtType::String
             ))
         );
+        // A 2027 Selectable's goes to `selected/tune`.
+        let selectable = |t: &str| t == "/Tunables/Auto/selected/value";
+        assert_eq!(
+            write_target(
+                &widget("Dropdown Chooser", Some("/Tunables/Auto")),
+                &selectable
+            ),
+            Ok(WriteTarget::Publish(
+                "/Tunables/Auto/selected/tune".into(),
+                NtType::String
+            ))
+        );
         // No topic, or a struct field: can't be sent, and says why.
         assert_eq!(
-            write_target(&widget("Toggle Switch", None)),
+            write_target(&widget("Toggle Switch", None), &none),
             Err(WriteError::NotPublished("(no topic)".into()))
         );
         let mut field = widget("Text Display", Some("/Drive/pose"));
@@ -167,7 +189,7 @@ mod tests {
             .properties
             .insert("struct_meta".into(), meta.to_json("double"));
         assert_eq!(
-            write_target(&field),
+            write_target(&field, &none),
             Err(WriteError::Struct("/Drive/pose".into()))
         );
     }

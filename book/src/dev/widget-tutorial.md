@@ -161,8 +161,8 @@ RAPTABOARD_SHOTS=battery cargo test -p raptaboard --lib record_docs_screenshots 
 
 | Method | For | Example |
 | --- | --- | --- |
-| `table_types` | A widget bound to a whole table, by its `.type`. | Choosers (`"String Chooser"`), Mechanism2d |
-| `sends_to` | Sending to a topic other than the widget's own. | A chooser sends to its table's `selected` |
+| `table_types` | A widget bound to a whole table, by its `.type`. | Choosers (`"String Chooser"`, `"Selectable"`), Mechanism2d |
+| `sends_to` | Sending to a topic other than the widget's own. | A chooser sends to its table's `selected` (2027: `selected/tune`) |
 | `extra_topics` | Values of other topics, in `live.frame.others`. | A swerve view's heading topic |
 | `traced` | Every value over time, not just the newest, recorded for you. | Graph, X/Y Graph |
 | `takes_topics`, `add_topics` | Taking topics dropped onto the widget from the tree. | A Graph adds lines |
