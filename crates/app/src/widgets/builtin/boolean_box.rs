@@ -13,6 +13,7 @@
 //! and `false_text_color` (automatic black or white if not set). raptaboard
 //! lets any icon be used for either state.
 
+use crate::widgets::shared::colors;
 use eframe::egui::{self, Color32, CornerRadius, Rect};
 use nt4::Value;
 use serde_json::{Map, Value as Json};
@@ -115,9 +116,9 @@ pub struct Look {
 }
 
 /// Elastic's default true color (Material green 500).
-pub const DEFAULT_TRUE_COLOR: Color32 = Color32::from_rgb(0x4C, 0xAF, 0x50);
+pub const DEFAULT_TRUE_COLOR: Color32 = colors::GREEN;
 /// Elastic's default false color (Material red 500).
-pub const DEFAULT_FALSE_COLOR: Color32 = Color32::from_rgb(0xF4, 0x43, 0x36);
+pub const DEFAULT_FALSE_COLOR: Color32 = colors::RED;
 
 /// The Boolean Box widget (Elastic's `"Boolean Box"`).
 pub struct BooleanBox;
@@ -912,7 +913,7 @@ mod tests {
                 .text
                 .unwrap()
                 .1,
-            Color32::from_rgb(0xFF, 0xEB, 0x3B)
+            colors::YELLOW
         );
     }
 
@@ -924,10 +925,7 @@ mod tests {
         assert_eq!(on(&saved, true), Ok((DEFAULT_TRUE_COLOR, None)));
         assert_eq!(on(&saved, false), Ok((DEFAULT_FALSE_COLOR, None)));
         let blue = props(serde_json::json!({"true_color": 0xFF2196F3u32}));
-        assert_eq!(
-            on(&blue, true),
-            Ok((Color32::from_rgb(0x21, 0x96, 0xF3), None))
-        );
+        assert_eq!(on(&blue, true), Ok((colors::BLUE, None)));
         // Bad colors fall back to the defaults.
         let bad = props(serde_json::json!({"true_color": "green", "false_color": -1}));
         assert_eq!(on(&bad, false), Ok((DEFAULT_FALSE_COLOR, None)));
@@ -949,10 +947,7 @@ mod tests {
         let one = props(serde_json::json!({
             "show_text": true, "true_text": "Elevator moving", "false_text": "",
             "false_color": 0xFF9E9E9Eu32}));
-        assert_eq!(
-            on(&one, false),
-            Ok((Color32::from_rgb(0x9E, 0x9E, 0x9E), None))
-        );
+        assert_eq!(on(&one, false), Ok((colors::GREY, None)));
         // Turned off: the text is kept in the file but not shown.
         let off = props(serde_json::json!({"show_text": false, "true_text": "Good"}));
         assert_eq!(on(&off, true), Ok((DEFAULT_TRUE_COLOR, None)));

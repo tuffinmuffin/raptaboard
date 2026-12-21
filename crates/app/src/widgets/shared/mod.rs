@@ -1,4 +1,4 @@
-//! Helpers widgets share: how alert levels look ([`alert_sign`]), the card they're drawn in ([`card`]), the box values are typed into
+//! Helpers widgets share: the palette, hex colors and blending ([`colors`]), how alert levels look ([`alert_sign`]), the card they're drawn in ([`card`]), the box values are typed into
 //! ([`entry`]), values as
 //! text with their number and enum settings ([`format`](mod@format)), the settings many
 //! widgets have ([`props`]), a robot seen from above with speed and spin arrows ([`robot_view`]), where a tap really was ([`pointer`](mod@pointer)), and the settings dialog's shared rows
@@ -10,6 +10,7 @@ pub mod alert_sign;
 pub mod border;
 pub mod card;
 pub mod choice_table;
+pub mod colors;
 pub mod entry;
 pub mod format;
 pub mod image_pick;

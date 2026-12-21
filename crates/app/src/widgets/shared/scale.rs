@@ -7,6 +7,7 @@
 //!
 //! All are raptaboard's own settings; Elastic ignores them.
 
+use crate::widgets::shared::colors;
 use eframe::egui::{self, Color32, Pos2};
 use serde_json::{Map, Value as Json};
 
@@ -79,22 +80,13 @@ pub const KEYS: [&str; 15] = [
 ];
 
 /// The gradient's default low color (Material red 500).
-pub const DEFAULT_LOW: Color32 = Color32::from_rgb(0xF4, 0x43, 0x36);
+pub const DEFAULT_LOW: Color32 = colors::RED;
 /// The middle color offered when one is first added (Material yellow 500).
-pub const DEFAULT_MID: Color32 = Color32::from_rgb(0xFF, 0xEB, 0x3B);
+pub const DEFAULT_MID: Color32 = colors::YELLOW;
 /// The gradient's default high color (Material green 500).
-pub const DEFAULT_HIGH: Color32 = Color32::from_rgb(0x4C, 0xAF, 0x50);
+pub const DEFAULT_HIGH: Color32 = colors::GREEN;
 /// Color of the dot shown when the value is past an end of the scale.
-pub const SATURATED: Color32 = Color32::from_rgb(0xFF, 0x98, 0x00);
-
-/// `a` blended toward `b` by `t` (0 is `a`, 1 is `b`).
-fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
-    let t = t.clamp(0.0, 1.0);
-    let ch = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
-    let [ar, ag, ab, aa] = a.to_srgba_unmultiplied();
-    let [br, bg, bb, ba] = b.to_srgba_unmultiplied();
-    Color32::from_rgba_unmultiplied(ch(ar, br), ch(ag, bg), ch(ab, bb), ch(aa, ba))
-}
+pub const SATURATED: Color32 = colors::ORANGE;
 
 /// The fill color for `value` on a scale from `min` to `max`: the solid
 /// `fill_color` (or `default`), or with `gradient`, blended from the low
@@ -134,13 +126,13 @@ pub fn fill_color(
         }
     };
     match props::color_property(props, MID_COLOR) {
-        None => mix(low, high, along(min, max)),
+        None => colors::mix(low, high, along(min, max)),
         Some(mid) => {
             let middle = props::number(props, MID_VALUE, (min + max) / 2.0).clamp(min, max);
             if value <= middle {
-                mix(low, mid, along(min, middle))
+                colors::mix(low, mid, along(min, middle))
             } else {
-                mix(mid, high, along(middle, max))
+                colors::mix(mid, high, along(middle, max))
             }
         }
     }
@@ -642,7 +634,7 @@ mod tests {
         // Without a middle color, low to high straight.
         let two = props(serde_json::json!({"gradient": true}));
         let half = fill_color(&two, 5.0, 0.0, 10.0, Color32::BLUE);
-        assert_eq!(half, mix(DEFAULT_LOW, DEFAULT_HIGH, 0.5));
+        assert_eq!(half, colors::mix(DEFAULT_LOW, DEFAULT_HIGH, 0.5));
         // A solid color when not blending.
         let solid = props(serde_json::json!({"fill_color": props::color_json(Color32::RED)}));
         assert_eq!(

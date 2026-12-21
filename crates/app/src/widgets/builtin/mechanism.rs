@@ -19,8 +19,8 @@ use nt4::Value;
 use raptaboard_layout::WidgetContainer;
 use serde_json::{Map, Value as Json};
 
-use super::color_view::parse_color;
 use crate::types::mechanism::{self, MECHANISM_TYPE, Mechanism};
+use crate::widgets::shared::colors::parse_hex;
 use crate::widgets::shared::{card, props};
 use crate::widgets::{Live, Server, ValueInfo, WidgetType};
 
@@ -125,7 +125,7 @@ fn draw(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, m: &Mechan
     let background = m
         .background
         .as_deref()
-        .and_then(parse_color)
+        .and_then(parse_hex)
         .unwrap_or(visuals.extreme_bg_color);
     painter.rect_filled(rect, 2.0, background);
     // By the card's area, so a tall or wide card draws lines as a square
@@ -135,7 +135,7 @@ fn draw(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, m: &Mechan
         let color = s
             .color
             .as_deref()
-            .and_then(parse_color)
+            .and_then(parse_hex)
             .unwrap_or(DEFAULT_LINE);
         let width = (s.weight as f32 * scale).clamp(1.0, 40.0);
         let (a, b) = (view.to_screen(s.start), view.to_screen(s.end));

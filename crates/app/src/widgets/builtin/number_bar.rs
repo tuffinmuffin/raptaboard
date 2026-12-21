@@ -10,6 +10,7 @@
 //! color (solid or by value), unit, and labels on or off. A dot past an
 //! end of the bar shows the value is beyond it.
 
+use crate::widgets::shared::colors;
 use eframe::egui::{self, Color32, CornerRadius, Rect, Stroke};
 use nt4::Value;
 use raptaboard_layout::WidgetContainer;
@@ -83,13 +84,13 @@ struct Style {
 const NUMBER_BAR: Style = Style {
     min: -1.0,
     max: 1.0,
-    color: Color32::from_rgb(0x21, 0x96, 0xF3),
+    color: colors::BLUE,
     unit: "",
 };
 const VOLTAGE_VIEW: Style = Style {
     min: 4.0,
     max: 13.0,
-    color: Color32::from_rgb(0xFF, 0xEB, 0x3B),
+    color: colors::YELLOW,
     unit: "V",
 };
 

@@ -5,6 +5,7 @@
 //! Settings are Elastic's: `time_display_mode` (`Minutes and Seconds`, as
 //! `1:05`, or `Seconds Only`, as `65`) and the two color times.
 
+use crate::widgets::shared::colors;
 use eframe::egui::{self, Color32, Rect};
 use nt4::Value;
 use serde_json::{Map, Value as Json};
@@ -31,10 +32,10 @@ const DEFAULT_RED: i64 = 20;
 const DEFAULT_YELLOW: i64 = 30;
 
 /// Elastic's colors (Material red, yellow, green, blue 500).
-const RED: Color32 = Color32::from_rgb(0xF4, 0x43, 0x36);
-const YELLOW: Color32 = Color32::from_rgb(0xFF, 0xEB, 0x3B);
-const GREEN: Color32 = Color32::from_rgb(0x4C, 0xAF, 0x50);
-const BLUE: Color32 = Color32::from_rgb(0x21, 0x96, 0xF3);
+const RED: Color32 = colors::RED;
+const YELLOW: Color32 = colors::YELLOW;
+const GREEN: Color32 = colors::GREEN;
+const BLUE: Color32 = colors::BLUE;
 
 /// The Match Time widget (Elastic's `"Match Time"`).
 pub struct MatchTime;

@@ -321,7 +321,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   the same for a List Layout child, which `list_layout::show` gives a `Ui` of its own); a type raptaboard
   doesn't have, such as Elastic's Camera Stream or a plugin not installed, draws as a placeholder), widget files in `widgets/builtin/`, `widgets/group.rs` (the Group: an inner grid at `INNER_CELL` pixels a cell, drawn on a scaled `Area` layer, `Mapping`, `place`; its `shared` settings reach children through `with_shared`, used wherever a child is drawn, subscribed or recorded), `widgets/list_layout.rs` (List Layout drawing
   and its settings dialog), helpers in `widgets/shared/`:
-  `card.rs`, `entry.rs` (the box a value is typed into: Number Slider, editable Text Display), `pointer.rs` (where a
+  `colors.rs` (the Material palette, `RED`, `GREEN`, `BLUE` and the rest: use these names instead of a
+  color's numbers; `parse_hex` for hex text and `mix` for blending), `card.rs`, `entry.rs` (the box a value is typed into: Number Slider, editable Text Display), `pointer.rs` (where a
   tap really was: a touchscreen on macOS sends a whole tap in one frame and puts the cursor back, so
   positions come from the release event; `ui/taps.rs` `TapHold`, run from `raw_input_hook`, holds the
   move back to the mouse for the next frame so egui gives the tap to the widget tapped; tests replay it

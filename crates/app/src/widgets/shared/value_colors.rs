@@ -14,6 +14,7 @@
 use eframe::egui::{self, Color32};
 use serde_json::{Map, Value as Json};
 
+use super::colors;
 use super::props::{self, set_property};
 use super::scale::{DEFAULT_HIGH, DEFAULT_LOW, DEFAULT_MID, HIGH_COLOR, LOW_COLOR, MID_COLOR};
 
@@ -41,15 +42,6 @@ pub const KEYS: [&str; 6] = [
 
 const DEFAULT_BELOW: f64 = 10.0;
 const DEFAULT_ABOVE: f64 = 20.0;
-
-/// `a` blended toward `b` by `t` (0 is `a`, 1 is `b`).
-fn mix(a: Color32, b: Color32, t: f64) -> Color32 {
-    let t = t.clamp(0.0, 1.0) as f32;
-    let ch = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
-    let [ar, ag, ab, _] = a.to_srgba_unmultiplied();
-    let [br, bg, bb, _] = b.to_srgba_unmultiplied();
-    Color32::from_rgb(ch(ar, br), ch(ag, bg), ch(ab, bb))
-}
 
 /// Whether `p` turns color by value on.
 pub fn enabled(p: &Map<String, Json>) -> bool {
@@ -90,9 +82,9 @@ pub fn color_for(p: &Map<String, Json>, value: f64) -> Option<Color32> {
             }
             let t = (value - below) / (above - below);
             Some(if t <= 0.5 {
-                mix(low, mid, t * 2.0)
+                colors::mix(low, mid, (t * 2.0) as f32)
             } else {
-                mix(mid, high, (t - 0.5) * 2.0)
+                colors::mix(mid, high, ((t - 0.5) * 2.0) as f32)
             })
         }
         _ => None,
