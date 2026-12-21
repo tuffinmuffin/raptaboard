@@ -96,7 +96,7 @@ pub(super) fn missed_writes(
 
 /// A key with a long-press action held down (C6).
 #[derive(Debug, Clone)]
-struct Hold {
+pub(super) struct Hold {
     /// The Deck tab and the widget on it.
     tab: usize,
     widget: KeyWidget,
@@ -144,7 +144,7 @@ pub(super) struct DeckOut {
     pub(super) backwards: HashMap<(usize, KeyWidget, bool), bool>,
     /// Keys with a long-press action held down (C6), on the deck or the
     /// screen.
-    holding: HashMap<(KeySource, u8), Hold>,
+    pub(super) holding: HashMap<(KeySource, u8), Hold>,
     /// Momentary keys held down, on the deck or the screen, and the topic
     /// each wrote `true` to.
     held: HashMap<(KeySource, u8), String>,

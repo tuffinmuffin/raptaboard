@@ -854,7 +854,11 @@ fn long_press_key() -> WidgetContainer {
 #[test]
 fn a_key_with_a_long_press_does_its_press_when_let_go_sooner() {
     let robot = Robot::start();
-    let (mut app, fake) = app_with_keys(&robot, vec![long_press_key()]);
+    // A hold far longer than a slow computer takes between down and up.
+    let mut key = long_press_key();
+    key.properties
+        .insert(crate::deck::action::DECK_HOLD_MS.into(), json!(5000));
+    let (mut app, fake) = app_with_keys(&robot, vec![key]);
     let ctx = egui::Context::default();
     ready(&ctx, &mut app, &robot, &fake, "/Test/setpoint");
     press(&fake, Press::Down(2));
@@ -867,18 +871,20 @@ fn a_key_with_a_long_press_does_its_press_when_let_go_sooner() {
     run_until(&ctx, &mut app, &robot, |_| {
         robot.seen_setpoint.get() == Some(50.0)
     });
-    // Long after, the long press never came.
-    std::thread::sleep(Duration::from_millis(300));
-    for _ in 0..5 {
-        frame(&ctx, &mut app, vec![]);
-    }
+    // Let go, it's no longer held: its long press can't come.
+    assert!(app.hold_progress(1).is_empty());
+    assert!(app.deck_out.holding.is_empty());
     assert_eq!(robot.seen_setpoint.get(), Some(50.0));
 }
 
 #[test]
 fn a_key_held_its_hold_time_does_its_long_press_while_still_down() {
     let robot = Robot::start();
-    let (mut app, fake) = app_with_keys(&robot, vec![long_press_key()]);
+    // Long enough to see its ring first on a slow computer.
+    let mut key = long_press_key();
+    key.properties
+        .insert(crate::deck::action::DECK_HOLD_MS.into(), json!(1000));
+    let (mut app, fake) = app_with_keys(&robot, vec![key]);
     let ctx = egui::Context::default();
     ready(&ctx, &mut app, &robot, &fake, "/Test/setpoint");
     let down = Instant::now();
@@ -890,7 +896,7 @@ fn a_key_held_its_hold_time_does_its_long_press_while_still_down() {
     run_until(&ctx, &mut app, &robot, |_| {
         robot.seen_setpoint.get() == Some(100.0)
     });
-    assert!(down.elapsed() >= Duration::from_millis(200));
+    assert!(down.elapsed() >= Duration::from_millis(1000));
     assert!(app.hold_progress(1).is_empty(), "its ring gone once done");
     // Let go: nothing more (not the press).
     press(&fake, Press::Up(2));
