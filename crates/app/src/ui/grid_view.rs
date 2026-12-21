@@ -620,13 +620,22 @@ impl DashboardApp {
                 i.pointer.interact_pos(),
             )
         });
+        // A right-click is the long press at once (C6): it's what a Mac's
+        // touchscreen sends for a long touch.
+        let (long_pressed, long_released) = ui.input(|i| {
+            (
+                i.pointer.secondary_pressed(),
+                i.pointer.secondary_released(),
+            )
+        });
+        let long_pressed = long_pressed && !pressed;
         let keys = view.to_screen(&LayoutRect {
             x: 0.0,
             y: 0.0,
             width: f64::from(deck.columns) * view.cell,
             height: f64::from(deck.rows) * view.cell,
         });
-        if pressed
+        if (pressed || long_pressed)
             && let Some(at) = at
             && keys.contains(at)
             && ui.rect_contains_pointer(view.visible)
@@ -638,9 +647,15 @@ impl DashboardApp {
             if let Some(old) = self.deck_out.screen_key.replace(key) {
                 self.press_key(KeySource::Screen, Press::Up(old), values);
             }
-            self.press_key(KeySource::Screen, Press::Down(key), values);
+            if pressed {
+                self.press_key(KeySource::Screen, Press::Down(key), values);
+            } else {
+                self.long_press_key(KeySource::Screen, key, values);
+            }
         }
-        if released && let Some(key) = self.deck_out.screen_key.take() {
+        if (released || long_released)
+            && let Some(key) = self.deck_out.screen_key.take()
+        {
             self.press_key(KeySource::Screen, Press::Up(key), values);
         }
         // A key held for its long press (C6): done once held long enough,

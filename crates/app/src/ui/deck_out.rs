@@ -373,18 +373,9 @@ impl DashboardApp {
                 self.write_from_deck(&topic, Value::Boolean(false), None);
             }
             Press::Down(key) => {
-                let Some((tab_index, keys)) = self.pressed_tab(source) else {
+                let Some((tab_index, index, widget)) = self.widget_on_key(source, key) else {
                     return;
                 };
-                let cell = f64::from(self.layout.grid_size());
-                let tab = &self.layout.tabs[tab_index];
-                let Some(index) = widget_at_key(tab, keys, cell, key) else {
-                    return;
-                };
-                let Some(widget) = index.get(&tab.grid_layout) else {
-                    return;
-                };
-                let widget = widget.into_owned();
                 if KeyAction::long_of(&widget).is_some() {
                     self.deck_out.holding.insert(
                         (source, key),
@@ -411,6 +402,51 @@ impl DashboardApp {
                 );
             }
         }
+    }
+
+    /// A key `key` on `source` asked for its long press at once (C6): a
+    /// right-click on the screen's Deck tab, which is also how a Mac's
+    /// touchscreen sends a long touch (it decides that itself, sending no
+    /// left button). The long press now, nothing when it comes up; a key
+    /// with no long press goes down as for a press instead (a momentary key
+    /// held till it comes up).
+    pub(super) fn long_press_key(
+        &mut self,
+        source: KeySource,
+        key: u8,
+        values: &HashMap<&str, &Value>,
+    ) {
+        let Some((tab, index, widget)) = self.widget_on_key(source, key) else {
+            return;
+        };
+        let Some(long) = KeyAction::long_of(&widget) else {
+            self.press_key(source, Press::Down(key), values);
+            return;
+        };
+        let hold = Hold {
+            tab,
+            widget: index,
+            since: Instant::now(),
+            hold: Duration::ZERO,
+            fired: true,
+        };
+        self.deck_out.holding.insert((source, key), hold);
+        self.do_action(source, key, (tab, index, true), &widget, &long, values);
+    }
+
+    /// The widget on key `key` of the Deck tab `source` shows: the tab, the
+    /// widget and its settings now.
+    fn widget_on_key(
+        &self,
+        source: KeySource,
+        key: u8,
+    ) -> Option<(usize, KeyWidget, WidgetContainer)> {
+        let (tab_index, keys) = self.pressed_tab(source)?;
+        let cell = f64::from(self.layout.grid_size());
+        let tab = &self.layout.tabs[tab_index];
+        let index = widget_at_key(tab, keys, cell, key)?;
+        let widget = index.get(&tab.grid_layout)?.into_owned();
+        Some((tab_index, index, widget))
     }
 
     /// The widget a held key is on, if it's still there.

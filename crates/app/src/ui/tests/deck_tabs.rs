@@ -1821,4 +1821,27 @@ fn a_key_on_the_screen_has_its_long_press_when_held_and_its_press_when_tapped() 
         Some(100.0),
         "nothing on letting go"
     );
+    // A right-click, which is how a Mac's touchscreen sends a long touch
+    // (from a real input log): the long press at once, no menu.
+    tap_burst(&mut harness, middle, away);
+    setpoint_soon(&mut harness, 50.0);
+    let right = |harness: &mut Harness, pressed| {
+        harness.event(Event::PointerButton {
+            pos: middle,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        settle(harness);
+    };
+    harness.hover_at(middle);
+    harness.step();
+    let down = Instant::now();
+    right(&mut harness, true);
+    setpoint_soon(&mut harness, 100.0);
+    assert!(down.elapsed() < Duration::from_millis(1000), "no waiting");
+    assert!(harness.query_by_label_contains("Duplicate").is_none());
+    right(&mut harness, false);
+    assert_eq!(harness.state().deck_out.screen_key, None);
+    assert!(harness.state().deck_out.holding.is_empty());
 }
