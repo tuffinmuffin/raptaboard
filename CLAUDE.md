@@ -107,7 +107,7 @@ default, only while the robot isn't enabled: `content::CheckTimer`) feeds `Conte
 `alerts.toml` for `alerts.wasm`, the catalog giving its name and permissions, `content::PackPlugin`). A pack's sound may be new or use a
 built-in name to replace it, the newest install winning (`sound::SoundLayers`, `installed_at`); a setting picks
 `fire 1`, `pack:<id>/fire 1` or `builtin:fire 1` (`sound::SoundRef`), from the shared sound picker
-(`widgets/shared/sound_pick.rs`, FMSInfo and Alerts; `sound::sound_choices`). That's how the IT Crowd clips (the
+(`widgets/shared/sound_pick.rs`, Driver Station and Alerts; `sound::sound_choices`). That's how the IT Crowd clips (the
 `fan-clips` pack, not built in since 2026-11-23) come back. The signing key's private half is the content repo's
 `CONTENT_SIGNING_KEY` secret, with a copy kept outside the repos by the user.
 
@@ -264,7 +264,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   a test checks that too), `ui/settings_window.rs` the ⚙ Settings window (connection, sound, robot state) and the About and
   licenses window, `ui/robot_state_view.rs` the robot's state for the whole window (`RobotView`: a border colored by
   state (none while disabled or with no robot unless set), a red flash after a disable (its own option), and the
-  e-stop pop-up; the state from the first FMSInfo widget's table or the
+  e-stop pop-up; the state from the first Driver Station widget's table or the
   server's `/DriverStation` / `/FMSInfo`, its topics asked for whatever tab is open; their settings, `Look`, are kept
   in the layout file's `"robot_state"` object, look and feel being the layout's and connections the settings file's,
   and changed with `History::set_everywhere` so undo leaves them alone), `nt.rs` the live connection (`NtConnection`: a 1-thread tokio runtime that owns the `nt4::Client`
@@ -310,11 +310,11 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   (`builtin/struct_view.rs`: any other struct or struct array as its fields, the way the tree shows them; last in
   `TYPES`; every whole struct dragged from the tree makes one, the Field, Gyro, 3D Pose, swerve view and Chassis
   Speeds come from "Add as"), Label (`builtin/label.rs`: fixed text, bound to no topic, `WidgetType::bound` false; the grid's "New Label" menu item, `grid::add_label`; Stream Deck key names), Mechanism2d (`builtin/mechanism.rs`: WPILib's `Mechanism2d` table, its ligaments drawn on its
-  canvas, zoomed to what the mechanism has used (`fit`); read by `types/mechanism.rs`), Alerts (`builtin/alerts.rs`, reading them with `types/alerts.rs`; tones through `Frame::effects`, tab marks through `WidgetType::tab_mark`, and the lists it needs while its tab is closed through `background_topics`), FMSInfo (`builtin/fms_info.rs`: the Driver
+  canvas, zoomed to what the mechanism has used (`fit`); read by `types/mechanism.rs`), Alerts (`builtin/alerts.rs`, reading them with `types/alerts.rs`; tones through `Frame::effects`, tab marks through `WidgetType::tab_mark`, and the lists it needs while its tab is closed through `background_topics`), Driver Station (`builtin/driver_station.rs`: the Driver
   Station's table, 2027's `/DriverStation` (`ControlWord`) or 2026's `/FMSInfo` (`FMSControlData`), read by
   `types/robot_state.rs` with the match details: the state large with a built-in icon, the alliance, match, station,
   replay, event, game data and DS/FMS, each part on or off (`show_*`); a sound per state change, built in or a file,
-  from `WidgetType::state_sounds`: the first FMSInfo's plan goes to `NtConnection::set_state_sounds`, and
+  from `WidgetType::state_sounds`: the first Driver Station's plan goes to `NtConnection::set_state_sounds`, and
   `state_sounds.rs` plays it on the NT thread as values arrive (`Watch` finds the changes), so it works with the
   window in the background); writing widgets return the value to send
   from `show`, and `Place::locked` says whether their input covers the whole card; `show_body` is
@@ -407,7 +407,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   and it has three axes), and one on robot-2027's scripted `/DashTest/CommandedSpeeds` against
   `MeasuredSpeeds`, which lag 0.3 s and reach 90% of the speed and 80% of the spin. Below the Gyros, a 3D Pose on robot-2027's `TumblePose` (a
   Pose3d that pitches and rolls). Its Alerts tab shows robot-2027's alerts (its
-  test topics add a warning, an info, and an error on for 3 s every 10 s), and an FMSInfo on `/DriverStation` (the sim
+  test topics add a warning, an info, and an error on for 3 s every 10 s), and a Driver Station on `/DriverStation` (the sim
   runs RobotPy 2027; enabling, disabling or switching modes in the sim's Driver Station plays its sounds). The
   layout turns on the window border by state (cyan with no robot, none while disabled) and the red flash after a
   disable (its `"robot_state"` object). "Writing in a list" holds the toggles and a slider as List
@@ -423,7 +423,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   Low/Mid/High on `/DashTest/ArmLevel`, Labels whose Radio actions name the topic, in a Group on the keys, "Rejected Write Key", a press the sim overwrites, for the missed-press
   outline, and "→ Driver" on the same key as "→ Radio", so it flips between the two); keep them when editing. Its last tab, Overview, is the
   README's and the book introduction's picture (`tabs/overview.png`, taken with the sim in teleop): the Field, a
-  Group, a Graph, an X/Y Graph and FMSInfo; keep it last, so the widget pictures still come from the other tabs.
+  Group, a Graph, an X/Y Graph and Driver Station; keep it last, so the widget pictures still come from the other tabs.
 - `wit/dashboard.wit`: plugin ABI (0.3: widgets and tab plugins, shapes including `pixels`, regions, input,
   `play-audio`, the plugin's folder read-only at `/pack`). Bump the package version and `HOST_API` in plugin-host
   together; before 1.0 a plugin runs only on the same 0.x (`api_compatible`), so rebuild the plugins, raptaboard-examples

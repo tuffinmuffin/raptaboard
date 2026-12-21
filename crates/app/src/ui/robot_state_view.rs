@@ -12,7 +12,7 @@
 //! the layout gets them.
 //!
 //! The state comes from the Driver Station's table, read by
-//! [`robot_state`]: the first FMSInfo widget's table if the layout has one,
+//! [`robot_state`]: the first Driver Station widget's table if the layout has one,
 //! else `/DriverStation` (2027) or `/FMSInfo` (2026), whichever the server
 //! has. Its topics are asked for whatever tab is open.
 
@@ -159,7 +159,7 @@ pub struct RobotView {
 /// The flash's color after a disable.
 pub const FLASH_COLOR: Color32 = Color32::from_rgb(0xE5, 0x39, 0x35);
 
-/// The default border color for `mode`: the FMSInfo widget's while enabled
+/// The default border color for `mode`: the Driver Station widget's while enabled
 /// or e-stopped, and none while disabled or with no robot (a red border all
 /// through setup and between matches is too much; the flash marks a
 /// disable instead).
@@ -353,7 +353,7 @@ pub(super) fn settings_rows(ui: &mut egui::Ui, look: &mut Look) {
 
 impl DashboardApp {
     /// The Driver Station table the robot's state comes from: the first
-    /// FMSInfo widget's in the layout, else `/DriverStation` or `/FMSInfo`
+    /// Driver Station widget's in the layout, else `/DriverStation` or `/FMSInfo`
     /// if the server has it.
     fn robot_table(&self, topics: &[Topic]) -> Option<String> {
         let from_widget = self

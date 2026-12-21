@@ -1,5 +1,5 @@
 //! Images widgets can show (a Boolean Box's for true or false, a Label's
-//! icon, FMSInfo's state icons), kept
+//! icon, Driver Station's state icons), kept
 //! in `images/` folders: in the folder raptaboard is started in, beside the
 //! program, and in `~/.raptaboard/images/`, where images imported from the
 //! settings dialog are copied. Layouts save an image's file name, so the

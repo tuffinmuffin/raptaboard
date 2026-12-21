@@ -309,7 +309,7 @@ impl NtConnection {
     }
 
     /// What the robot state sounds play, and on which player: the first
-    /// FMSInfo widget's [`Plan`](crate::state_sounds::Plan), or `None` for
+    /// Driver Station widget's [`Plan`](crate::state_sounds::Plan), or `None` for
     /// no sounds. Cheap to call every frame. The sounds play on the
     /// NetworkTables thread as values arrive, so they don't wait for the
     /// window to draw; the last plan given stays in use meanwhile.

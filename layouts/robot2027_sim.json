@@ -1483,12 +1483,12 @@
             }
           },
           {
-            "title": "FMSInfo (state sounds)",
+            "title": "Driver Station (state sounds)",
             "x": 0.0,
             "y": 256.0,
             "width": 384.0,
             "height": 256.0,
-            "type": "FMSInfo",
+            "type": "Driver Station",
             "properties": {
               "topic": "/DriverStation",
               "period": 0.06
@@ -2642,7 +2642,7 @@
             "y": 384.0,
             "width": 384.0,
             "height": 256.0,
-            "type": "FMSInfo",
+            "type": "Driver Station",
             "properties": {
               "topic": "/DriverStation",
               "period": 0.06

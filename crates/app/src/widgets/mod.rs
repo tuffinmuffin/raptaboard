@@ -439,7 +439,7 @@ pub static TYPES: &[&dyn WidgetType] = &[
     &builtin::enums::EnumDropdown,
     &builtin::enums::EnumToggle,
     &builtin::alerts::AlertsWidget,
-    &builtin::fms_info::FmsInfo,
+    &builtin::driver_station::DriverStation,
     &builtin::graph::Graph,
     &builtin::xy_graph::XyGraph,
     &builtin::xy_graph::PolarGraph,

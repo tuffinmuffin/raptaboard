@@ -77,7 +77,7 @@ show as cards with their type and topic, and keep their settings.
 ## Sound
 
 **No sounds.** Check the 🔔 button in the settings bar (🔕 is muted), the computer's volume, and
-that the widget's sound is set: FMSInfo and Alerts each have their own sound settings. A sound from
+that the widget's sound is set: Driver Station and Alerts each have their own sound settings. A sound from
 a pack that isn't installed shows as "not installed" and plays the built-in sound of its name, or
 nothing.
 

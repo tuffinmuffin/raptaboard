@@ -68,7 +68,7 @@ it the keyboard (and the mouse, for a game); **Shift+Escape** gives them back to
 
 ## Sounds from packs
 
-A pack's sounds appear in the sound lists of FMSInfo and Alerts. A pack sound with the same name as
+A pack's sounds appear in the sound lists of Driver Station and Alerts. A pack sound with the same name as
 a built-in one (`fire 1`) plays in its place while the pack is installed. Remove the pack and the
 built-in sound comes back. A layout that picked a sound from a pack you don't have shows it as
 "not installed" and plays the built-in sound of that name, or nothing.

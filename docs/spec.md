@@ -237,7 +237,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `label_inside` | `list_layout.rs` | List Layout | `true`: each label drawn over its value (on a see-through backing) instead of beside it | off |
 | `dividers` | `list_layout.rs` | List Layout | `true`: a thin line under the list's title and below each child | off |
 | `hidden` | `list_layout.rs` | a List Layout's child | `true`: kept in the list but not shown or subscribed | shown |
-| `volume` | `builtin/fms_info.rs` | FMSInfo | its state sounds' loudness, 0–1 | 0.8 |
+| `volume` | `builtin/driver_station.rs` | Driver Station | its state sounds' loudness, 0–1 | 0.8 |
 | `pairs` | `builtin/xy_graph.rs` | X/Y Graph, Polar Graph | the pairs shown: `[{"x": source, "y": source, "color"?, "name"?}]`, each source `{"topic", "data_type", "struct_meta"?}` as a Graph's lines; a Polar Graph's x is the angle and y the distance | the widget's own topic as the first pair |
 | `trail_time` | `builtin/xy_graph.rs` | X/Y Graph, Polar Graph | seconds of trail behind each pair's newest point (0–60; 0: the point only) | 3 |
 | `x_min`, `x_max`, `y_min`, `y_max` | `builtin/xy_graph.rs` | X/Y Graph | an axis' fixed range (both ends set), else it fits the values | fits |
@@ -554,13 +554,13 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   newest install wins (`sound::SoundLayers`). A sound setting is `fire 1` (newest pack's, else the
   built-in one), `pack:<id>/fire 1` (that pack's, else built in) or `builtin:fire 1` (ignore packs);
   anything not found falls back to the built-in sound of that name, or none (`sound::SoundRef`).
-  The sound pickers (done 2026-11-23; FMSInfo's state sounds and the Alerts tone,
+  The sound pickers (done 2026-11-23; Driver Station's state sounds and the Alerts tone,
   `widgets/shared/sound_pick.rs`, `sound::sound_choices`) list each built-in name, then each
   sound only packs have; under a name a pack has, indented, each pack's ("fire 1 (IT Crowd
   clips)", newest install first) and the built-in one ("fire 1 (built in)"). A saved sound whose
   pack is gone shows "fire 1 (fan-clips, not installed)" or "horn (not installed)" and a red
   "not installed", and plays the built-in sound of its name, or nothing (`sound::Clip::playable`;
-  a pack's file that won't decode plays the built-in one too). In FMSInfo, a setting that's a
+  a pack's file that won't decode plays the built-in one too). In Driver Station, a setting that's a
   path or ends in .mp3 or .wav is a file the team picked; anything else is a sound's name.
 - **Other sources** are any catalog URL the user adds in the Content window (`content_sources` in
   the settings file). They aren't signed; the window says to add only sources you trust. Every
@@ -664,7 +664,7 @@ raptaboard is meant to rest in, apart from feature requests.
   (tabs, tree, settings bar, lock, status); adding and arranging widgets (drag from the tree, Add
   as, the edit dialog, List Layouts, undo); layouts (Elastic files and what raptaboard adds); a
   page per widget with a screenshot and its settings (the settings tables generated from the
-  widget registry); Field, Alerts and FMSInfo in depth; content packs and plugins (sources,
+  widget registry); Field, Alerts and Driver Station in depth; content packs and plugins (sources,
   released and pre-release, what each permission and limit means); troubleshooting.
 - **Developer guide**, for both kinds of developer the user named:
   - *Core developers* (in raptaboard): the repo and its architecture (crates; values from NT to
@@ -948,8 +948,8 @@ raptaboard is meant to rest in, apart from feature requests.
    - Drag tabs to reorder them (**done**: `TabAction::Move`, `tabs::drop_place`): unlocked, drag a
      tab along the tab bar, with a marker where it will land, and drop it to move it (one step for
      undo, like Move left and Move right in the tab's right-click menu, which stay).
-   - FMSInfo widget with robot state sounds (**done** except the match-timing rows below:
-     `builtin/fms_info.rs`, read by `types/robot_state.rs`, sounds in `state_sounds.rs`; first
+   - Driver Station widget with robot state sounds (**done** except the match-timing rows below:
+     `builtin/driver_station.rs`, read by `types/robot_state.rs`, sounds in `state_sounds.rs`; first
      release, asked for by the user 2026-11-22; replaces the earlier "sound clips on robot state
      changes" item). First built as a "Robot State" widget, then made general purpose the same day
      (asked for by the user): Elastic's `FMSInfo` type, so Elastic layouts' FMSInfo widgets open as
@@ -963,9 +963,9 @@ raptaboard is meant to rest in, apart from feature requests.
      Later: layout options inside the widget.
      - Sounds play from the NetworkTables thread (`state_sounds.rs`), not from drawing: a window in
        the background (or covered) gets few or no frames, so sounds checked while drawing were late
-       or missed (seen 2026-11-22). Each frame the app hands the first FMSInfo's sound plan to
+       or missed (seen 2026-11-22). Each frame the app hands the first Driver Station's sound plan to
        `NtConnection::set_state_sounds`; a task on the client's runtime subscribes to the state and
-       plays the changes as values arrive, keeping the last plan meanwhile. Only the first FMSInfo
+       plays the changes as values arrive, keeping the last plan meanwhile. Only the first Driver Station
        in the layout plays; the others only show.
      - Reads the state (checked against WPILib's source 2026-11-22): 2027 publishes it in
        `/DriverStation` (`.type` `DriverStation`, not `/FMSInfo`) as a `ControlWord` struct, 64 bits
@@ -993,7 +993,7 @@ raptaboard is meant to rest in, apart from feature requests.
        reconnect, or when a layout opens. A new event cuts off a clip still playing. The bell button
        in the settings bar mutes these too.
      - Plays while the widget is anywhere in the open layout, not only on the shown tab, so switching
-       tabs never silences it (`WidgetType::state_sounds`). With two FMSInfo widgets, only the first
+       tabs never silences it (`WidgetType::state_sounds`). With two Driver Station widgets, only the first
        (tab order, then position) plays. Each sound row has ▶ to hear it.
      - Built-in clips (`media/audio/`): "danger danger" (added 2026-11-22: xpoki's
        "danger_normal_lp.wav" from Freesound, CC BY 4.0, played twice) and "auto ghosts" (added
@@ -1008,7 +1008,7 @@ raptaboard is meant to rest in, apart from feature requests.
    - Later, after 0.1.0 (asked for by the user 2026-11-22), from the same robot state:
      - Window border by state (**done**, `ui/robot_state_view.rs`): a colored border around the
        whole window, so the state shows at a glance from any tab. Colors per state set in the
-       Settings window: the FMSInfo widget's colors while enabled or e-stopped, and none while
+       Settings window: the Driver Station widget's colors while enabled or e-stopped, and none while
        disabled or with no robot (changed 2026-11-23 at the user's ask: a red border all through
        setup was distracting), any state can be given a color or none; off by default.
      - Flash on disable (**done**, its own option, asked for 2026-11-23): a red border flashing for
@@ -1026,9 +1026,9 @@ raptaboard is meant to rest in, apart from feature requests.
        left out at its default (`robot_state_view::Look`). They're set in the ⚙ Settings window, which
        makes the layout unsaved, but they're settings, not edits: undo and redo leave them alone
        (`History::set_everywhere` makes the change to every version kept).
-     - Both read the state from the first FMSInfo widget's table, else the server's
+     - Both read the state from the first Driver Station widget's table, else the server's
        `/DriverStation` or `/FMSInfo`, and ask for its topics whatever tab is open, so they work
-       with no FMSInfo widget at all.
+       with no Driver Station widget at all.
    - Connection settings behind a gear (**done**, `ui/settings_window.rs`; asked for by the user
      2026-11-22): a ⚙ button in the settings bar opens a Settings window with the team number,
      address mode, custom address and port, and sound on or off (later: volume). The bar keeps the
@@ -1319,7 +1319,7 @@ raptaboard is meant to rest in, apart from feature requests.
    Battery widget, Boolean Box text and images, color by value, autoscale for bars and gauges,
    min/max/average on number widgets and graphs, graph history review, widget type choices that
    fit, copy settings within a list, and (added 2026-11-22) the connection settings behind a gear and
-   the Robot State widget with its sounds (built as the FMSInfo widget). Then the release: version
+   the Robot State widget with its sounds (built as the Driver Station widget). Then the release: version
    0.1.0, a changelog, a tag, and a CI workflow building Windows, macOS and Linux binaries for a
    GitHub Release. Packaging (decided with the user 2026-11-22; `scripts/package.py`, `packaging/`,
    `.github/workflows/release.yml`): every install is per-user (no admin): Windows both a portable

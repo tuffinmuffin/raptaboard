@@ -169,7 +169,7 @@ RAPTABOARD_SHOTS=battery cargo test -p raptaboard --lib record_docs_screenshots 
 | `chosen` | Setting itself up when it's picked for a topic. | Enum widgets guess where their names come from |
 | `resettable` | A **Reset** item in its right-click menu. | Min/max, autoscale |
 | `tab_mark` | A sign on its tab, seen from other tabs. | Alerts |
-| `state_sounds` | Playing sounds when the robot's state changes. | FMSInfo |
+| `state_sounds` | Playing sounds when the robot's state changes. | Driver Station |
 | `default_period` | Wanting values more often than 16 a second. | Graphs |
 
 The doc comments on each method in `crates/app/src/widgets/mod.rs` have the details, and the

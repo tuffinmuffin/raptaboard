@@ -1,4 +1,4 @@
-//! FMSInfo: the Driver Station's view of the robot and the match. The
+//! Driver Station (Elastic's FMSInfo, DSInfo in 2027): the Driver Station's view of the robot and the match. The
 //! robot's state large, with an icon and in its own color (Disabled,
 //! Autonomous, Teleop, Test, E-Stop or No robot); the alliance color; the
 //! match, station, replay, event and game data as text; and whether the
@@ -14,7 +14,7 @@
 //! `sound_<event>` is `off`, a sound's name ([`crate::sound::SoundRef`]: a
 //! built-in [`crate::sound::Tone`] or an installed pack's), or the path of an
 //! MP3 or WAV file; not set, the event's [`default_sound`]. `volume`, from
-//! 0 to 1, is how loud. Only the first FMSInfo in the layout plays them, from
+//! 0 to 1, is how loud. Only the first Driver Station in the layout plays them, from
 //! any tab, and only on a real change (never for the state found at
 //! connect). The bell button mutes them.
 
@@ -114,7 +114,7 @@ impl Part {
 /// Whether `part` is shown with the settings `p`.
 ///
 /// ```
-/// use raptaboard::widgets::builtin::fms_info::{shows, Part};
+/// use raptaboard::widgets::builtin::driver_station::{shows, Part};
 /// let mut p = serde_json::Map::new();
 /// assert!(shows(&p, Part::Match) && !shows(&p, Part::Replay));
 /// p.insert("show_replay".into(), true.into());
@@ -181,7 +181,7 @@ fn event_label(event: Event) -> &'static str {
 ///
 /// ```
 /// use raptaboard::types::robot_state::Event;
-/// use raptaboard::widgets::builtin::fms_info::default_sound;
+/// use raptaboard::widgets::builtin::driver_station::default_sound;
 /// assert_eq!(default_sound(Event::Teleop), "go go go");
 /// assert_eq!(default_sound(Event::RobotConnected), "off");
 /// ```
@@ -202,7 +202,7 @@ pub fn default_sound(event: Event) -> &'static str {
 /// ```
 /// use raptaboard::sound::{Clip, Tone};
 /// use raptaboard::types::robot_state::Event;
-/// use raptaboard::widgets::builtin::fms_info::sound_for;
+/// use raptaboard::widgets::builtin::driver_station::sound_for;
 /// let mut p = serde_json::Map::new();
 /// assert_eq!(sound_for(&p, Event::Test), Some(Clip::Tone(Tone::Danger)));
 /// p.insert("sound_test".into(), "off".into());
@@ -229,7 +229,7 @@ pub fn sound_for(p: &Map<String, Json>, event: Event) -> Option<Clip> {
 /// (`pack:` or `builtin:`) never is.
 ///
 /// ```
-/// use raptaboard::widgets::builtin::fms_info::is_file;
+/// use raptaboard::widgets::builtin::driver_station::is_file;
 /// assert!(is_file("/sounds/horn.mp3") && is_file(r"C:\sounds\horn.wav") && is_file("horn.MP3"));
 /// assert!(!is_file("horn") && !is_file("fire 1") && !is_file("pack:fan-clips/fire 1"));
 /// ```
@@ -482,10 +482,10 @@ fn draw_icon(painter: &egui::Painter, rect: Rect, name: &str) {
     );
 }
 
-/// The FMSInfo widget.
-pub struct FmsInfo;
+/// The Driver Station widget.
+pub struct DriverStation;
 
-impl FmsInfo {
+impl DriverStation {
     fn show_in(&self, ui: &mut egui::Ui, rect: Rect, widget: &WidgetContainer, live: &Live<'_>) {
         let shown = shown(widget, live);
         let time = ui.input(|i| i.time);
@@ -504,9 +504,9 @@ impl FmsInfo {
     }
 }
 
-impl WidgetType for FmsInfo {
+impl WidgetType for DriverStation {
     fn names(&self) -> &'static [&'static str] {
-        &["FMSInfo"]
+        &["Driver Station", "FMSInfo", "DSInfo", "DriverStation"]
     }
 
     fn accepts(&self, _: &str) -> bool {
@@ -588,7 +588,7 @@ impl WidgetType for FmsInfo {
         if ui
             .add(egui::Slider::new(&mut v, 0.0..=1.0).show_value(false))
             .on_hover_text(
-                "How loud this widget's sounds are. Only the first FMSInfo in the layout plays them.",
+                "How loud this widget's sounds are. Only the first Driver Station in the layout plays them.",
             )
             .changed()
         {
@@ -699,7 +699,7 @@ mod tests {
             "sound_estop": "beep",
             "volume": 0.5,
         }));
-        let plan = FmsInfo.state_sounds(&w).unwrap();
+        let plan = DriverStation.state_sounds(&w).unwrap();
         assert_eq!(plan.table, "/FMSInfo");
         assert_eq!(plan.volume, 0.5);
         let sound = |e: Event| plan.sound_for(&[e]).cloned();
@@ -764,5 +764,13 @@ mod tests {
             })),
             ["Qualification 12  ·  Replay 1", "Game data: L"]
         );
+    }
+
+    #[test]
+    fn old_and_elastic_names_open_as_the_driver_station() {
+        for name in ["Driver Station", "FMSInfo", "DSInfo", "DriverStation"] {
+            let ty = crate::widgets::find(name).unwrap_or_else(|| panic!("{name} not found"));
+            assert_eq!(ty.names()[0], "Driver Station", "{name}");
+        }
     }
 }
