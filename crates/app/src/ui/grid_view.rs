@@ -42,6 +42,7 @@ pub(super) fn draw_item(
     grid: &GridLayout,
     item: Item,
     value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
+    others: &HashMap<&str, &Value>,
 ) {
     let rect = rect.shrink(CELL_GAP);
     match item {
@@ -49,14 +50,14 @@ pub(super) fn draw_item(
             let Some(w) = grid.containers.get(i) else {
                 return;
             };
-            card::draw(painter, visuals, rect, w, value_of(w).as_ref());
+            card::draw(painter, visuals, rect, w, value_of(w).as_ref(), others);
         }
         Item::List(i) => {
             let Some(l) = grid.layouts.get(i) else { return };
             if group::is_group(l) {
-                group::draw(painter, visuals, rect, l, value_of);
+                group::draw(painter, visuals, rect, l, value_of, others);
             } else {
-                list_layout::draw(painter, visuals, rect, l, value_of);
+                list_layout::draw(painter, visuals, rect, l, value_of, others);
             }
         }
     }
@@ -476,8 +477,8 @@ impl DashboardApp {
                 egui::Order::Foreground,
                 egui::Id::unique("grid_drag_preview"),
             ));
-            self.drag_preview(&top, ui.visuals(), view, &value_of);
-            self.child_drag_preview(ui, &top, view, &value_of, &mut requests);
+            self.drag_preview(&top, ui.visuals(), view, &value_of, values);
+            self.child_drag_preview(ui, &top, view, &value_of, values, &mut requests);
         }
         self.sampler = sampler.into_inner();
         for effect in effects.into_inner() {
