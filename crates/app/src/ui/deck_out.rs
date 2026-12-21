@@ -327,12 +327,7 @@ impl DashboardApp {
             KeySource::Deck => Some((self.deck_tab()?, self.deck_out.keys?)),
             KeySource::Screen => {
                 let model = crate::deck::model::DeckModel::of_tab(self.tab()?)?;
-                let keys = Grid {
-                    columns: model.columns,
-                    rows: model.rows,
-                    key_pixels: 72,
-                };
-                Some((self.current_tab, keys))
+                Some((self.current_tab, model.grid()))
             }
         }
     }
