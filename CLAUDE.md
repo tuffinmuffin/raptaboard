@@ -176,7 +176,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `KeyAction`, saved as a widget's `deck_action`; an Enum Toggle's or Enum Dropdown's key steps to its
   next name by default, C7, `Kind::CycleEnum`/`enum_step`, with "Fill from the enum" for a Cycle and
   "Radio keys from its names…" in its key's menu; a key's long press, C6, `deck_long_action` held
-  `deck_hold_ms`, fired by `ui/deck_out.rs` `fire_holds` with a ring filling, `keys::draw_hold`; on the screen's Deck tab a
+  `deck_hold_ms`, fired by `ui/deck_out.rs` `fire_holds` with a ring filling, `keys::draw_hold`; the tint, lit frame, missed outline and ring drawn by `keys::decorate` on the deck and the screen alike; on the screen's Deck tab a
   right-click is the long press at once, `long_press_key`, as a Mac touchscreen sends a long touch as one; Radio keys lit by `deck/keys.rs` `is_lit`, and a press whose
   value is replaced within 500 ms outlined, `ui/deck_out.rs` `check_presses`, on the deck and the screen; the
   tab bar's ⊞ green on the deck's tab; locked, clicking a key on the screen's Deck tab presses it,

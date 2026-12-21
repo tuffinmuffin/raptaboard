@@ -90,25 +90,60 @@ pub fn border_rect(widget: &WidgetContainer, rect: Rect) -> Rect {
     if radio { rect.shrink(LIT_WIDTH) } else { rect }
 }
 
-/// Draws a lit key's green frame just inside `rect` (a widget's card),
-/// `scale` screen points a grid pixel.
-pub fn draw_lit(painter: &egui::Painter, rect: Rect, scale: f32) {
-    let width = LIT_WIDTH * scale;
+/// What's drawn over a key's widget beyond the widget itself, from
+/// outside the widget: its press state. Both the deck and the screen's Deck
+/// tab draw them with [`decorate`].
+pub struct KeyMarks<'a> {
+    /// The keys whose press didn't take, outlined (C4).
+    pub missed: &'a [KeyWidget],
+    /// The keys held for a long press and how far along each is, 0 to 1 (C6).
+    pub holding: &'a [(KeyWidget, f32)],
+}
+
+/// Draws over the key widget `w` (`key` on Deck tab `tab`, its card at
+/// `rect`) what the deck and the screen both show on it: its Radio group's
+/// tint, the green frame if it's a lit Radio key (`values` being the topics'
+/// values), the missed-press outline and the hold ring, from `marks`.
+pub fn decorate(
+    painter: &egui::Painter,
+    rect: Rect,
+    tab: &Tab,
+    key: KeyWidget,
+    w: &WidgetContainer,
+    values: &HashMap<&str, &Value>,
+    marks: &KeyMarks,
+) {
+    if let Some(t) = super::tint::key_tint(tab, w) {
+        super::tint::draw_tint(painter, rect, t);
+    }
+    if is_lit(w, values) {
+        draw_lit(painter, rect);
+    }
+    if marks.missed.contains(&key) {
+        draw_missed(painter, rect);
+    }
+    if let Some((_, p)) = marks.holding.iter().find(|(k, _)| *k == key) {
+        draw_hold(painter, rect, *p);
+    }
+}
+
+/// Draws a lit key's green frame just inside `rect` (a widget's card).
+fn draw_lit(painter: &egui::Painter, rect: Rect) {
+    let width = LIT_WIDTH;
     painter.rect_stroke(
         rect.shrink(width / 2.0),
-        4.0 * scale,
+        4.0,
         egui::Stroke::new(width, LIT),
         egui::StrokeKind::Middle,
     );
 }
 
-/// Draws the missed-press outline just inside `rect` (a widget's card),
-/// `scale` screen points a grid pixel.
-pub fn draw_missed(painter: &egui::Painter, rect: Rect, scale: f32) {
-    let width = MISSED_WIDTH * scale;
+/// Draws the missed-press outline just inside `rect` (a widget's card).
+fn draw_missed(painter: &egui::Painter, rect: Rect) {
+    let width = MISSED_WIDTH;
     painter.rect_stroke(
         rect.shrink(width / 2.0),
-        4.0 * scale,
+        4.0,
         egui::Stroke::new(width, MISSED),
         egui::StrokeKind::Middle,
     );
@@ -158,10 +193,9 @@ pub fn hold_ring(rect: Rect, progress: f32, inset: f32) -> Vec<egui::Pos2> {
 }
 
 /// Draws the hold ring (C6) just inside `rect` (a widget's card), `progress`
-/// of the way round over a faint whole ring, `scale` screen points a grid
-/// pixel.
-pub fn draw_hold(painter: &egui::Painter, rect: Rect, progress: f32, scale: f32) {
-    let width = HOLD_WIDTH * scale;
+/// of the way round over a faint whole ring.
+fn draw_hold(painter: &egui::Painter, rect: Rect, progress: f32) {
+    let width = HOLD_WIDTH;
     painter.rect_stroke(
         rect.shrink(width / 2.0),
         0.0,
@@ -362,6 +396,10 @@ impl KeyRenderer {
                     list_layout::draw(painter, visuals, to_rect(r), l, value_of, frame.others);
                 }
             }
+            let marks = KeyMarks {
+                missed: &self.missed,
+                holding: &self.holding,
+            };
             for (key_widget, r) in &widgets {
                 let Some(w) = key_widget.get(grid) else {
                     continue;
@@ -376,18 +414,15 @@ impl KeyRenderer {
                 );
                 child.set_clip_rect(rect);
                 let _ = card::show(&mut child, rect, &w, &live);
-                if let Some(t) = super::tint::key_tint(tab, &w) {
-                    super::tint::draw_tint(ui.painter(), rect, t);
-                }
-                if is_lit(&w, frame.others) {
-                    draw_lit(ui.painter(), rect, 1.0);
-                }
-                if self.missed.contains(key_widget) {
-                    draw_missed(ui.painter(), rect, 1.0);
-                }
-                if let Some((_, p)) = self.holding.iter().find(|(k, _)| k == key_widget) {
-                    draw_hold(ui.painter(), rect, *p, 1.0);
-                }
+                decorate(
+                    ui.painter(),
+                    rect,
+                    tab,
+                    *key_widget,
+                    &w,
+                    frame.others,
+                    &marks,
+                );
             }
             if !frame.connected {
                 // No robot: every key dimmed, as presses do nothing (C5);
