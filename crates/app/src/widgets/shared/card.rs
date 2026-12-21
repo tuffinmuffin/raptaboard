@@ -3,10 +3,11 @@
 //! [`WidgetType`](crate::widgets::WidgetType), whose default `draw` uses this card;
 //! a widget with its own frame uses the pieces here as it needs.
 
-use eframe::egui::{self, CornerRadius, Rect, Stroke, StrokeKind};
+use eframe::egui::{self, Color32, CornerRadius, Rect, Stroke, StrokeKind};
 use nt4::Value;
 use raptaboard_layout::WidgetContainer;
 
+use super::props;
 use super::text_style::{self, Family, TextStyle};
 
 // How cards look. All sizes are screen points, not grid pixels: they stay
@@ -32,9 +33,92 @@ pub const MESSAGE_FONT_SIZE: f32 = 12.0;
 /// in points.
 const PLACEHOLDER_LINE_OFFSET: f32 = 8.0;
 
+/// The setting for where a card's title goes ([`TitlePlace`]).
+pub const TITLE_PLACE: &str = "title_place";
+
+/// Where a card's title goes (`docs/streamdeck.md` B5): the bar along the
+/// top, small text inside the card over its body, or nowhere. Inside or
+/// hidden, the body gets the whole card, which helps small widgets (a
+/// Stream Deck key). While the layout is unlocked for editing every card
+/// keeps its bar, which is where a widget that takes input is dragged
+/// from ([`set_editing`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TitlePlace {
+    /// A bar along the top, the body below it (the default).
+    Bar,
+    /// Small text at the top, inside the card, over the body.
+    InsideTop,
+    /// Small text at the bottom, inside the card, over the body.
+    InsideBottom,
+    /// No title.
+    Hidden,
+}
+
+impl TitlePlace {
+    /// Every place, with how it's saved (`None` for the default) and its
+    /// name in the settings dialog.
+    pub const ALL: [(TitlePlace, Option<&str>, &str); 4] = [
+        (TitlePlace::Bar, None, "Bar on top"),
+        (TitlePlace::InsideTop, Some("inside_top"), "Inside, top"),
+        (
+            TitlePlace::InsideBottom,
+            Some("inside_bottom"),
+            "Inside, bottom",
+        ),
+        (TitlePlace::Hidden, Some("hidden"), "Hidden"),
+    ];
+
+    /// The place `props` sets ([`TITLE_PLACE`]); the bar if none or one
+    /// this version doesn't know.
+    ///
+    /// ```
+    /// use raptaboard::widgets::shared::card::{TITLE_PLACE, TitlePlace};
+    /// let mut props = serde_json::Map::new();
+    /// assert_eq!(TitlePlace::of(&props), TitlePlace::Bar);
+    /// props.insert(TITLE_PLACE.into(), "hidden".into());
+    /// assert_eq!(TitlePlace::of(&props), TitlePlace::Hidden);
+    /// ```
+    pub fn of(props: &serde_json::Map<String, serde_json::Value>) -> TitlePlace {
+        let saved = props.get(TITLE_PLACE).and_then(serde_json::Value::as_str);
+        TitlePlace::ALL
+            .iter()
+            .find(|(_, key, _)| key.is_some() && *key == saved)
+            .map_or(TitlePlace::Bar, |(place, _, _)| *place)
+    }
+}
+
+/// Says whether the grid is being edited (unlocked) this frame: then cards
+/// keep their title bar, to drag widgets by, whatever their [`TitlePlace`].
+/// The grid sets it each frame; elsewhere (a Stream Deck's keys) it's off.
+pub fn set_editing(ctx: &egui::Context, editing: bool) {
+    ctx.data_mut(|d| d.insert_temp(editing_id(), editing));
+}
+
+fn editing(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(editing_id())).unwrap_or(false)
+}
+
+fn editing_id() -> egui::Id {
+    egui::Id::unique("card_editing")
+}
+
+/// The [`TitlePlace`] a card in `props` is drawn with now: the bar while
+/// editing.
+pub fn title_place(
+    ctx: &egui::Context,
+    props: &serde_json::Map<String, serde_json::Value>,
+) -> TitlePlace {
+    if editing(ctx) {
+        TitlePlace::Bar
+    } else {
+        TitlePlace::of(props)
+    }
+}
+
 /// Draw an empty card with `title` in a strip along the top, in the title
 /// style `props` sets ([`text_style::TITLE`]), and return the space left
-/// below the title for the body. Also used for List Layouts.
+/// below the title for the body. Also used for List Layouts. With the title
+/// inside or hidden ([`TitlePlace`]), the body is the whole card.
 pub fn draw_card(
     painter: &egui::Painter,
     visuals: &egui::Visuals,
@@ -42,13 +126,26 @@ pub fn draw_card(
     title: &str,
     props: &serde_json::Map<String, serde_json::Value>,
 ) -> Rect {
+    // A background rule's color, while the card's widget is shown (D4).
+    let fill = rule_colors(painter.ctx())
+        .background
+        .unwrap_or(visuals.extreme_bg_color);
     painter.rect(
         rect,
         CornerRadius::same(CORNER_RADIUS),
-        visuals.extreme_bg_color,
+        fill,
         Stroke::new(BORDER_WIDTH, visuals.widgets.noninteractive.bg_stroke.color),
         StrokeKind::Inside,
     );
+    let place = title_place(painter.ctx(), props);
+    match place {
+        TitlePlace::Bar => {}
+        TitlePlace::Hidden => return rect,
+        TitlePlace::InsideTop | TitlePlace::InsideBottom => {
+            draw_inside_title(painter, visuals, rect, title, props, place);
+            return rect;
+        }
+    }
     let (title_rect, body_rect) = rect.split_top_bottom_at_y(rect.min.y + TITLE_HEIGHT);
     painter.rect_filled(
         // Inside the border, with corners that follow the card's.
@@ -62,7 +159,8 @@ pub fn draw_card(
         visuals.faint_bg_color,
     );
     let style = TextStyle::read(props, text_style::TITLE);
-    let font = style.font(painter.ctx(), Family::Sans, text_style::title_size(props));
+    let size = text_style::title_size(props).min(text_style::MAX_BAR_TITLE_SIZE);
+    let font = style.font(painter.ctx(), Family::Sans, size);
     style.text(
         &painter.with_clip_rect(title_rect.intersect(painter.clip_rect())),
         title_rect.center(),
@@ -83,13 +181,71 @@ pub fn show(
     widget: &WidgetContainer,
     live: &crate::widgets::Live<'_>,
 ) -> Option<Value> {
-    match crate::widgets::find(&widget.widget_type) {
+    use super::border::{BACKGROUND, TINT, color_in, shown_now};
+    // Its background and tint rules' colors now (D4), for the card and its
+    // pictures while it's drawn; its text black or white on the background.
+    let p = &widget.properties;
+    let pick =
+        |set| color_in(p, set, live.value, live.frame.others).and_then(|c| shown_now(ui.ctx(), c));
+    let colors = RuleColors {
+        background: pick(&BACKGROUND),
+        tint: pick(&TINT),
+    };
+    let before = rule_colors(ui.ctx());
+    set_rule_colors(ui.ctx(), colors);
+    let style = colors.background.map(|fill| {
+        let old = ui.style().clone();
+        ui.visuals_mut().override_text_color = Some(props::text_color_on(fill));
+        old
+    });
+    let sent = match crate::widgets::find(&widget.widget_type) {
         Some(ty) => ty.show(ui, rect, widget, live),
         None => {
             draw(ui.painter(), ui.visuals(), rect, widget, live.value);
             None
         }
+    };
+    if let Some(old) = style {
+        ui.set_style(old);
     }
+    set_rule_colors(ui.ctx(), before);
+    // Its border rules' border, over it (D), inside a Radio key's lit frame.
+    let border_rect = crate::deck::keys::border_rect(widget, rect);
+    super::border::draw(
+        ui,
+        border_rect,
+        &widget.properties,
+        live.value,
+        live.frame.others,
+    );
+    sent
+}
+
+/// The colors a widget's background and tint rules give it now (D4), lent
+/// by [`show`] to the drawing while it's shown: the card's fill
+/// ([`draw_card`]) and its pictures' tint
+/// ([`image_pick::draw_tinted`](super::image_pick::draw_tinted)).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RuleColors {
+    /// The card's background, if a rule gives one.
+    pub background: Option<Color32>,
+    /// The pictures' tint, if a rule gives one.
+    pub tint: Option<Color32>,
+}
+
+fn rule_colors_id() -> egui::Id {
+    egui::Id::unique("card_rule_colors")
+}
+
+/// The rule colors of the widget being shown on `ctx` now (none outside
+/// [`show`]).
+pub fn rule_colors(ctx: &egui::Context) -> RuleColors {
+    ctx.data(|d| d.get_temp(rule_colors_id()))
+        .unwrap_or_default()
+}
+
+fn set_rule_colors(ctx: &egui::Context, colors: RuleColors) {
+    ctx.data_mut(|d| d.insert_temp(rule_colors_id(), colors));
 }
 
 /// Run `draw` with a painter that can't draw outside `body`, and the body
@@ -97,6 +253,60 @@ pub fn show(
 pub fn draw_clipped(painter: &egui::Painter, body: Rect, draw: impl FnOnce(&egui::Painter, Rect)) {
     let inside = painter.with_clip_rect(body.intersect(painter.clip_rect()));
     draw(&inside, body.shrink(BODY_MARGIN));
+}
+
+/// The title as small text inside the card, at its top or bottom, on a
+/// dark backing so it reads over anything. It's drawn on a layer just above
+/// the card's, as the widget's body is drawn after the card.
+fn draw_inside_title(
+    painter: &egui::Painter,
+    visuals: &egui::Visuals,
+    rect: Rect,
+    title: &str,
+    props: &serde_json::Map<String, serde_json::Value>,
+    place: TitlePlace,
+) {
+    if title.is_empty() {
+        return;
+    }
+    let base = painter.layer_id();
+    let layer = egui::LayerId::new(
+        base.order,
+        base.id
+            .with(("card_title", rect.min.x.to_bits(), rect.min.y.to_bits())),
+    );
+    painter.ctx().set_sublayer(base, layer);
+    let top = painter.clone().with_layer_id(layer);
+    let style = TextStyle::read(props, text_style::TITLE);
+    let font = style.font(painter.ctx(), Family::Sans, text_style::title_size(props));
+    let color = style.color_or(visuals.text_color());
+    let galley = style.galley(&top, title, font.clone(), color);
+    let inner = rect.shrink(BORDER_WIDTH + 2.0);
+    let size = galley.size().min(inner.size()) + egui::vec2(8.0, 2.0);
+    let backing = match place {
+        TitlePlace::InsideBottom => Rect::from_center_size(
+            egui::pos2(inner.center().x, inner.max.y - size.y / 2.0),
+            size,
+        ),
+        _ => Rect::from_center_size(
+            egui::pos2(inner.center().x, inner.min.y + size.y / 2.0),
+            size,
+        ),
+    };
+    let top = top.with_clip_rect(rect.intersect(painter.clip_rect()));
+    top.rect_filled(
+        backing,
+        CornerRadius::same(BODY_CORNER_RADIUS),
+        visuals.extreme_bg_color.gamma_multiply(0.75),
+    );
+    style.text(
+        &top.with_clip_rect(backing.intersect(top.clip_rect())),
+        backing.center(),
+        egui::Align2::CENTER_CENTER,
+        title,
+        font,
+        color,
+    );
 }
 
 /// Draw a widget in `rect` with its type's [`draw`](crate::widgets::WidgetType::draw)
@@ -201,4 +411,50 @@ pub fn draw_message(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect
         egui::FontId::proportional(MESSAGE_FONT_SIZE),
         visuals.weak_text_color(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    // Tests written by Claude.
+    use super::*;
+
+    /// The body `draw_card` leaves for a card with title place `place`
+    /// (`None` for the default), editing or not, and how many shapes it drew.
+    fn body_for(place: Option<&str>, editing: bool) -> (Rect, usize) {
+        let ctx = egui::Context::default();
+        let mut props = serde_json::Map::new();
+        if let Some(p) = place {
+            props.insert(TITLE_PLACE.into(), p.into());
+        }
+        let rect = Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(128.0, 128.0));
+        let mut body = Rect::NOTHING;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            set_editing(ui.ctx(), editing);
+            body = draw_card(ui.painter(), ui.visuals(), rect, "Title", &props);
+        });
+        out.textures_delta.clear();
+        (body, out.shapes.len())
+    }
+
+    #[test]
+    fn the_body_is_below_the_bar_or_the_whole_card() {
+        let card = Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(128.0, 128.0));
+        let (bar, _) = body_for(None, false);
+        assert_eq!(bar.min.y, card.min.y + TITLE_HEIGHT);
+        for place in ["inside_top", "inside_bottom", "hidden"] {
+            assert_eq!(body_for(Some(place), false).0, card, "{place}");
+        }
+        // Inside draws the title; hidden draws only the card.
+        assert!(body_for(Some("inside_top"), false).1 > body_for(Some("hidden"), false).1);
+        // Unknown: the bar.
+        assert_eq!(body_for(Some("sideways"), false).0, bar);
+    }
+
+    #[test]
+    fn editing_keeps_the_bar_to_drag_by() {
+        let (bar, _) = body_for(None, false);
+        for place in ["inside_top", "inside_bottom", "hidden"] {
+            assert_eq!(body_for(Some(place), true).0, bar, "{place}");
+        }
+    }
 }

@@ -8,7 +8,9 @@ project threads, so keep everything a new session needs in the repo.
 raptaboard is an FRC driver dashboard in Rust for Team 3200 (Raptacon): Elastic feature parity,
 Elastic layout compatibility, and WebAssembly widget plugins bound to NetworkTables tables.
 The spec is `docs/spec.md` (also a Claude Doc: https://claude.ai/artifact/ExMFgLUirHFxwjPBW5wEdb).
-Read its "Goal and decisions" and "Milestones" sections before starting work.
+Read its "Goal and decisions" and "Milestones" sections before starting work. Stream Deck support
+(Deck tabs, key actions, border rules, icons) has its own spec, `docs/streamdeck.md`, built on the
+`streamdeck-support` branch, with the book's chapter `book/src/guide/stream-deck.md`.
 
 Decisions already made (don't reopen without asking the user): egui/eframe UI; our own NT4.1 client
 (the published `nt4` crate, from `tuffinmuffin/nt4-rs`); plugins are WASM components only
@@ -148,6 +150,47 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   summary, redraw), the tab mark, sounds, published values and log lines. Its `dark_theme`/`light_theme` are checked
   against the app's (`plugins/convert.rs`); `measure_text` is an estimate. The `plugins/` workspace dev-depends on it
   (native only); its `Cargo.lock` pins the same versions as this one's.
+- `crates/deck`: `raptaboard-deck`, Stream Deck support (`docs/streamdeck.md`; built on the `streamdeck-support` branch,
+  PRs go there). `thread.rs` is the deck thread (`Deck`: `start`, `show` the whole deck's picture, `events`, `status`,
+  `set_brightness`; it finds the deck twice a second, notices unplugs by read error or USB's list, sends only keys
+  that changed, clears the keys when dropped, and leaves the deck alone while Elgato's app runs). USB is behind
+  `device.rs`'s `Usb` and `Device` traits: `hid.rs` is the real one (`HidUsb`, over `elgato-streamdeck` and `hidapi`;
+  Linux builds need `libudev-dev`; Elgato's app found with `sysinfo` and `is_elgato_app`), and `thread.rs`'s tests use a
+  fake, so the thread is tested in CI without a deck (`Timing` made short there). `lib.rs` has `Grid` (a model's keys)
+  and `tiles` (the deck's picture cut into keys); `fake.rs` is the pretend deck (feature `fake`), for the thread's
+  tests and the app's; `list.rs` lists the decks for `raptaboard-cli deck` (`cli::run_deck`, F6).
+  The deck's brightness is the settings file's `deck_brightness` (⚙ Settings' slider, F5); Linux
+  packages carry `packaging/linux/40-streamdeck.rules`, which `install.sh` offers with sudo (F4).
+  `hid::tests::a_real_deck_takes_pictures_and_reads` is ignored: run it
+  with a deck plugged in. Examples for a real deck: `probe` (times key pictures, shows presses) and `watch` (the deck
+  thread's events while unplugging), `cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first.
+  In the app, `deck/` so far: `deck/model.rs` (Deck tabs' models, `DeckModel`/`MODELS`, and `keep_on_deck`,
+  which keeps edits on the keys or in the parking area past them (`parking`, `PARK_KEYS`; widgets parked
+  there are off the deck); a Deck tab is a `Tab` with a `"deck": {"model": …}` object, `Tab::new_deck`,
+  `deck_model`; `TabAction::NewDeck`/`SetDeckModel`; the grid view sizes `room` to the deck and draws its keys,
+  `ui/tests/deck_tabs.rs`), `deck/keys.rs` (`KeyRenderer`: a Deck tab drawn for the keys on an egui context of its
+  own, scaled to the keys' pixels, on the CPU), `ui/deck_out.rs` (the deck thread, `start_deck` from `main.rs`; the
+  active Deck tab drawn for it each frame, at most 30 a second, sent when changed, its topics subscribed;
+  `ui/tests/deck_keys.rs` runs it on the fake deck, presses included), `deck/action.rs` (keys' press actions,
+  `KeyAction`, saved as a widget's `deck_action`; an Enum Toggle's or Enum Dropdown's key steps to its
+  next name by default, C7, `Kind::CycleEnum`/`enum_step`, with "Fill from the enum" for a Cycle and
+  "Radio keys from its names…" in its key's menu; a key's long press, C6, `deck_long_action` held
+  `deck_hold_ms`, fired by `ui/deck_out.rs` `fire_holds` with a ring filling, `keys::draw_hold`; on the screen's Deck tab a
+  right-click is the long press at once, `long_press_key`, as a Mac touchscreen sends a long touch as one; Radio keys lit by `deck/keys.rs` `is_lit`, and a press whose
+  value is replaced within 500 ms outlined, `ui/deck_out.rs` `check_presses`, on the deck and the screen; the
+  tab bar's ⊞ green on the deck's tab; locked, clicking a key on the screen's Deck tab presses it,
+  `grid_view.rs` `screen_key_input`, `deck_out.rs` `KeySource`, and the keys area is black with `keys::key_visuals`; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings
+  dialog's "Deck key" page on Deck tabs), `widgets/shared/border.rs` (D: border rules, `border_rules`/`border_default`, drawn by `card::show` everywhere, inside a Radio key's lit frame, a "Border" section in every widget's settings; D4: the same engine's `RuleSet`s for the background, `background_rules`, and pictures' tint, `tint_rules`, lent to the drawing by `card::show` as `card::RuleColors`, "Background rules" and "Picture tint rules" sections, the latter for `WidgetType::tints_pictures`), `widgets/shared/card.rs`'s `title_place` (B5: the title's bar, inside or hidden, shown once locked; `card::set_editing` from the grid view keeps the bar while unlocked, unless the settings dialog's "Preview" is on: `DashboardApp::looks_locked`), `deck/radio.rs` with `ui/radio_wizard.rs` (C8: a Deck tab key's "New radio group…" makes one Label per choice with its Radio action, in a Group unless unticked; "Edit radio group…" on a Radio key or its Group opens it again on them, `radio::existing`; `deck/tint.rs`: a Radio group's tint, one per topic in the Deck tab's `"deck"` object, a key opting out with `deck_tint`), Groups on Deck tabs are on keys (`group::KEYS`, kept by `deck::model::fit_key_groups`: a key an inner cell, no title; on the deck only their widgets are drawn, `deck::keys::KeyWidget`/`key_widgets`, and pressed), `deck/choice.rs` (which Deck tab the deck shows: `DeckChoice`, the layout's top-level `"stream_deck"` object, and a
+  robot's request by name or number on `/raptaboard/Deck/SelectedTab`) with `ui/deck_select.rs` (the top bar's
+  `Deck:` dropdown and "Follow robot", publishing the choice and reading the robot's, `sync_deck_selection` from
+  `deck_tick`), `deck/splash.rs` (B6: the splash, raptaboard's icon with its
+  gear turning for 2 s when a deck is found, then a circle from the middle dissolving into the Deck tab, staying
+  with no Deck tab picked; and while disconnected, a red circle and X fading in and out over the dimmed keys; shown
+  by `ui/deck_out.rs`, `DeckOut::splash_for`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
+  keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
+  on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
+  (`cargo run -p raptaboard --release --example deck_render`; needs a GPU). `examples/deck_press.rs` times key
+  presses reaching an in-process NT server through `NtConnection::write` (`-- --auto` needs no deck).
 - Plugin sandbox (`raptaboard plugin dev <folder>`, `cli::PluginCommand`): `sandbox.rs` (no egui) runs an `nt4::Server`
   of its own on 127.0.0.1 (a free port) serving the topic or table the plugin's widget is bound to (`/Sandbox/value`,
   or `/Sandbox/<type>` with its `.type`), with the plugin's sample values (`[sandbox]` in `plugin.toml`,
@@ -193,7 +236,10 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `grid_view.rs` the grid (a frame's input, drawing, outlines, then `apply`; inside a `ScrollArea` sized to the
   widgets, `GridView::area` the whole scrolled grid and `visible` the part on screen, with drags near an edge
   scrolling it, `edge_push`); `drag.rs` drag and drop (the drag
-  types, drop targets, previews and drops); `dialogs.rs` the settings dialogs; `live.rs`
+  types, drop targets, previews and drops); `dialogs.rs` the settings dialogs (`show_settings`: resizable,
+  never larger than the window, its `Part::Body` scrolling between the pinned `Top` and `Bottom`; a
+  widget's on pages, `Page`: General, Colors (the rule sections, `widget_settings::colors`) and, on Deck
+  tabs, Deck key; the page picked kept for the run; tests switch with `ui/tests` `settings_page`); `live.rs`
   the topics the tab needs and graph recording; `style.rs` the drawing constants; each file adds
   its own `impl DashboardApp` block; `ui/tests/` runs the whole window headless against an
   in-process `nt4::Server` with one widget of every type (and struct and struct-array topics),
@@ -223,7 +269,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   and changed with `History::set_everywhere` so undo leaves them alone), `nt.rs` the live connection (`NtConnection`: a 1-thread tokio runtime that owns the `nt4::Client`
   and restarts it when the address changes; the UI only makes non-blocking calls; `write` sends a
   widget's value to an announced topic in that topic's type, or returns a `WriteError` saying why
-  not), `sound.rs` the sounds (`Sound`: a failed write's tone, and the Alerts widget's `Tone`s; its own
+  not; every value is sent (`send_all`) and flushed at once, not on nt4's 0.1 s period, so quick presses arrive
+  in about a millisecond and none are lost), `sound.rs` the sounds (`Sound`: a failed write's tone, and the Alerts widget's `Tone`s; its own
   thread, `rodio`; `Sound::silent` in tests), `types/` the robot data types raptaboard reads, apart
   from the widgets that draw them: no egui and no widget setting keys here, just topics in and typed
   data and rules out (`types/alerts.rs` WPILib's alert groups and `AlertWatch`, which spots new errors
@@ -233,7 +280,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   the server's `/.schema/` topics (`nt4::proto::structs::StructDatabase` + `DynamicStruct`);
   `types::format_number`; more custom data structures go here), `images.rs` images widgets show (a Boolean Box's: PNG, JPEG, SVG via `resvg`), found in `images/` folders as
   fields are, imported into `~/.raptaboard/images/`, or built in (`BUILT_IN`: the repo's `images/*.svg`, our own
-  CC0 icons; credits for any outside image go in `images/README.md`), with a texture cache; `alert_history.rs` the alert history (every
+  CC0 icons; credits for any outside image go in `images/README.md`; and Tabler Icons, `tabler.rs`, named
+  `tabler/…`, packed into `media/tabler/` by `scripts/tabler_icons.py`), with a texture cache; `alert_history.rs` the alert history (every
   group from connect, count-based; its panel and top-bar button are `ui/alert_history_panel.rs`), `tree/` the read-only NT tree (`mod.rs` building it, `selection.rs` row picking in
   `TreeSelection` and the drag payload `DraggedTopics`, `view.rs` drawing and the right-click menu (Add to grid, Add as ▸
   any type that shows the row via `widgets::types_showing`, Add to list), `format.rs` short value text;
@@ -260,7 +308,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   Rotation3d or Quaternion as turning X, Y, Z axes; drag to orbit the view; read by `types/pose3d.rs`), Struct
   (`builtin/struct_view.rs`: any other struct or struct array as its fields, the way the tree shows them; last in
   `TYPES`; every whole struct dragged from the tree makes one, the Field, Gyro, 3D Pose, swerve view and Chassis
-  Speeds come from "Add as"), Mechanism2d (`builtin/mechanism.rs`: WPILib's `Mechanism2d` table, its ligaments drawn on its
+  Speeds come from "Add as"), Label (`builtin/label.rs`: fixed text, bound to no topic, `WidgetType::bound` false; the grid's "New Label" menu item, `grid::add_label`; Stream Deck key names), Mechanism2d (`builtin/mechanism.rs`: WPILib's `Mechanism2d` table, its ligaments drawn on its
   canvas, zoomed to what the mechanism has used (`fit`); read by `types/mechanism.rs`), Alerts (`builtin/alerts.rs`, reading them with `types/alerts.rs`; tones through `Frame::effects`, tab marks through `WidgetType::tab_mark`, and the lists it needs while its tab is closed through `background_topics`), FMSInfo (`builtin/fms_info.rs`: the Driver
   Station's table, 2027's `/DriverStation` (`ControlWord`) or 2026's `/FMSInfo` (`FMSControlData`), read by
   `types/robot_state.rs` with the match details: the state large with a built-in icon, the alliance, match, station,
@@ -279,7 +327,10 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   with `tap_burst`, mouse on another widget; a Windows touchscreen laptop worked without issues, tested by the
   user 2026-11-22), `format.rs` (number and
   enum text, `EnumDisplay`), `alert_sign.rs` (alert level colors and signs, for the widget, tab marks
-  and history), `props.rs` (period, font size, colors, a topic picker), `sound_pick.rs` (the sound dropdown:
+  and history), `image_pick.rs` (an image drawn in a rectangle, the Import… button and the picture picker, a grid of
+  pictures, `picker`/`image_row`: the Boolean Box's pictures and the Label's `icon`), `props.rs` (period, font size, colors; topic pickers: `topic_list`, the "Filter topics" box and
+  the server's topics matching it, by the tree's rule `tree::matches_filter`, used in every topic drop-down and
+  menu (`topic_picker`, `topic_menu`; their popups close on clicks outside only, so the box can be clicked)), `sound_pick.rs` (the sound dropdown:
   built-in and installed packs' sounds), `value_colors.rs` (color by value: thresholds or a gradient), `scale.rs` (bars' and gauges' shared settings,
   autoscale, and their `show`/`show_body`), `stats.rs` (min, max and average under a number), `text_style.rs` (a title's and value text's font (Sans, Mono, Serif, Narrow, Digital), color, bold and italic: `TextStyle`, the dialog's "Style…" rows, and the fonts from `media/fonts/`), `robot_view.rs` (a robot from above with
   speed and spin arrows, for the swerve view and Chassis Speeds) and `settings.rs` (the settings dialog's shared
@@ -312,6 +363,18 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `widgets::for_topic`; struct fields use Elastic's `struct_meta`, read with
   `types::structs::field_value`); widgets can be selected, duplicated, deleted and edited (settings dialog),
   with undo; next is List Layout editing.
+- Pop-out tabs (`docs/spec.md` milestone 7): a tab in a window of its own (`Tab::window`, `"window"` in the
+  layout), each window a program of its own (`raptaboard window`, a hidden subcommand: its own taskbar button
+  or Dock icon). `window_link.rs` (no egui) the messages, lines of JSON over the window's stdin/stdout;
+  `ui/pop_out.rs` the main window's side (`Launch`/`ProcessLaunch` start windows, `pop_out_windows` keeps them
+  in step and takes their edits, place, lock, undo/redo/save and close; the tab bar's mark and menu are in
+  `panels.rs`); `ui/window_mode.rs` the window's (`DashboardApp::new_window`, `show_window`: one tab, its own
+  lock, locked with no bar and a 🔒 over the top left corner while the pointer is there, unlocked Size presets
+  and Close); `main.rs` `run_window`. The window exits when its input ends (the main window closed). On
+  Windows each window sets its own AppUserModelID (`raptaboard_win_console::set_app_id`, the crate's second
+  unsafe call); on macOS it runs from a hard link named "<tab> - raptaboard" in `~/.raptaboard/windows/`
+  (`ProcessLaunch::named_in`), the Dock's name for it. `ui/tab_picture.rs` the tab menu's Save picture… (a grid-only PNG from a viewport
+  screenshot). `ui/tests/pop_out.rs` runs a window as a second headless app over real pipes (`PipeLaunch`).
 - `layouts/robot2027_sim.json`: a layout for trying widgets against the robot-2027 sim
   (`cargo run -p raptaboard -- --address sim layouts/robot2027_sim.json`). Its `/DashTest/`
   topics come from robot-2027's `utils/dashboard_test_topics.py` (sim only), on robot-2027's
@@ -348,7 +411,16 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   layout turns on the window border by state (cyan with no robot, none while disabled) and the red flash after a
   disable (its `"robot_state"` object). "Writing in a list" holds the toggles and a slider as List
   Layout children. Its Groups tab has two Groups (the book's Group pictures): "Drive panel" (6 by 5
-  tab cells, 4 rows: 5 columns that fill it exactly; keep that fit if editing) and "Module CAN (no grid lines)". Its last tab, Overview, is the
+  tab cells, 4 rows: 5 columns that fill it exactly; keep that fit if editing) and "Module CAN (no grid lines)". Its Deck tabs, before Overview, are for trying
+  the Stream Deck by hand (`docs/streamdeck.md`): "Deck: driver" (MK.2, mostly one-key widgets: the toggle (a press toggles it)
+  and its echo (only a long press, toggling it: a tap does nothing), "Hold: toggle" (momentary on the same topic; its picture tinted amber while `/DashTest/Blink` is true, a tint rule), enum toggles, "Setpoint 0/50/100" (a cycle; a long press sets 0; red over 75 and blue under 25, background rules), "→ Radio" (bottom right, switches the deck's tab), a 3D Pose
+  on `Fleet[0]` and a Gyro, battery, match time, "Never published" for a key with no data, and two widgets parked
+  past the keys), "Deck: XL
+  gauges" (XL: widgets covering several keys, a graph, a mechanism and a gyro, and
+  "Setpoint +10", a step), "Deck: mini" (Mini: "→ Driver", one widget
+  parked and one past even the parking area, as a model change leaves it) and "Deck: radio" (MK.2: Radio keys
+  Low/Mid/High on `/DashTest/ArmLevel`, Labels whose Radio actions name the topic, in a Group on the keys, "Rejected Write Key", a press the sim overwrites, for the missed-press
+  outline, and "→ Driver" on the same key as "→ Radio", so it flips between the two); keep them when editing. Its last tab, Overview, is the
   README's and the book introduction's picture (`tabs/overview.png`, taken with the sim in teleop): the Field, a
   Group, a Graph, an X/Y Graph and FMSInfo; keep it last, so the widget pictures still come from the other tabs.
 - `wit/dashboard.wit`: plugin ABI (0.3: widgets and tab plugins, shapes including `pixels`, regions, input,
@@ -372,6 +444,12 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `let name = ui.label("…").id;` then `.labelled_by(name)` on the control (a ComboBox's
   `.response`), or `props::name_control` for one of several controls in a row. The `props` row
   helpers do it; `settings::tests::every_settings_dialog_names_its_controls` checks every dialog.
+- Symbols in button and label text: raptaboard's own fonts (egui's Ubuntu and Hack, and `media/fonts/`)
+  have few; the rest (⚙, ⊞, 🔔, ✕) come from the computer's fonts on demand (eframe's system font
+  provider), and a computer without them shows an empty box (✕ did on the user's machine,
+  2026-12-17). Close and remove buttons use `×`, which raptaboard's fonts have
+  (`choice_table::tests::the_remove_button_is_in_raptaboards_own_fonts`); prefer such characters or
+  drawn shapes for anything new.
 - NetworkTables is client/server: in code and comments say "server" for the NT side (the robot is
   only the default server; it can be the sim or another host), and keep "robot" for robot code itself.
 - Match Elastic names exactly where robot code depends on them (`.type` strings, `/Elastic/` topics,

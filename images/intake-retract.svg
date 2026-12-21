@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Intake retract: the intake's rollers in at the frame, an arrow in. raptaboard, CC0 (see README.md). -->
+  <path d="M44 6 H58 V58 H44" fill="none" stroke="#B0BEC5" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="34" y="28" width="10" height="8" rx="2" fill="#78909C"/>
+  <circle cx="34" cy="32" r="9" fill="#78909C" stroke="#CFD8DC" stroke-width="2.5"/>
+  <circle cx="34" cy="32" r="2.5" fill="#ECEFF1"/>
+  <path d="M6 32 H20 M13 25 L20 32 L13 39" fill="none" stroke="#29B6F6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

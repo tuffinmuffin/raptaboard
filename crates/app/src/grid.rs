@@ -480,6 +480,37 @@ pub fn add_group(
     Some(grid.layouts.len() - 1)
 }
 
+/// Add a new Label (fixed text, [`crate::widgets::builtin::label`]) one
+/// cell big in the free spot nearest the cell at (`x`, `y`) grid pixels,
+/// within `area`. Returns its index in `containers`, or `None` if there's no
+/// room.
+///
+/// ```
+/// use raptaboard::grid::add_label;
+/// use raptaboard_layout::GridLayout;
+/// let mut grid = GridLayout::default();
+/// assert_eq!(add_label(&mut grid, (300.0, 10.0), 128.0, (1024.0, 512.0)), Some(0));
+/// assert_eq!(grid.containers[0].widget_type, "Label");
+/// assert_eq!((grid.containers[0].rect.x, grid.containers[0].rect.y), (256.0, 0.0));
+/// ```
+pub fn add_label(
+    grid: &mut GridLayout,
+    (x, y): (f64, f64),
+    cell: f64,
+    area: (f64, f64),
+) -> Option<usize> {
+    let want = Rect {
+        x: (x / cell).floor() * cell,
+        y: (y / cell).floor() * cell,
+        width: cell,
+        height: cell,
+    };
+    let r = free_spot_near(grid, want, cell, area)?;
+    let label = crate::widgets::builtin::label::new_label("Label", r.x, r.y, cell);
+    grid.containers.push(label);
+    Some(grid.containers.len() - 1)
+}
+
 /// Like [`add_list`], but the new list holds `children` and is tall
 /// enough to show them all ([`cells_tall_for`]). `None` (and the children
 /// are dropped) if there's no room.

@@ -6,7 +6,9 @@
 //!
 //! A few icons are built in ([`BUILT_IN`], from the repo's `images/`
 //! folder, public domain), so they're always offered; a file of the same
-//! name in a folder takes their place.
+//! name in a folder takes their place. So are Tabler's icons
+//! ([`crate::tabler`]), named `tabler/…`, which no file can take the place
+//! of.
 //!
 //! PNG, JPEG ([`fields::decode_image`]) and SVG (drawn with `resvg`).
 //! Textures are made once each, on their own thread, and kept while the
@@ -26,19 +28,123 @@ pub const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "svg"];
 
 /// The icons built into raptaboard, by file name: drawn for it and
 /// dedicated to the public domain (CC0; see the repo's `images/README.md`).
-pub const BUILT_IN: [(&str, &[u8]); 10] = [
+pub const BUILT_IN: [(&str, &[u8]); 68] = [
+    (
+        "alliance-blue.svg",
+        include_bytes!("../../../images/alliance-blue.svg"),
+    ),
+    (
+        "alliance-red.svg",
+        include_bytes!("../../../images/alliance-red.svg"),
+    ),
+    (
+        "arm-down.svg",
+        include_bytes!("../../../images/arm-down.svg"),
+    ),
+    ("arm-up.svg", include_bytes!("../../../images/arm-up.svg")),
+    ("arm.svg", include_bytes!("../../../images/arm.svg")),
     ("armed.svg", include_bytes!("../../../images/armed.svg")),
+    (
+        "auto-speed.svg",
+        include_bytes!("../../../images/auto-speed.svg"),
+    ),
     ("auto.svg", include_bytes!("../../../images/auto.svg")),
+    ("battery.svg", include_bytes!("../../../images/battery.svg")),
+    (
+        "beam-break.svg",
+        include_bytes!("../../../images/beam-break.svg"),
+    ),
+    (
+        "beam-clear.svg",
+        include_bytes!("../../../images/beam-clear.svg"),
+    ),
+    (
+        "calibrate.svg",
+        include_bytes!("../../../images/calibrate.svg"),
+    ),
+    (
+        "calibrated.svg",
+        include_bytes!("../../../images/calibrated.svg"),
+    ),
+    (
+        "calibrating.svg",
+        include_bytes!("../../../images/calibrating.svg"),
+    ),
+    (
+        "calibration-failed.svg",
+        include_bytes!("../../../images/calibration-failed.svg"),
+    ),
     (
         "checkmark.svg",
         include_bytes!("../../../images/checkmark.svg"),
     ),
+    ("climber.svg", include_bytes!("../../../images/climber.svg")),
+    ("disable.svg", include_bytes!("../../../images/disable.svg")),
     (
         "disabled.svg",
         include_bytes!("../../../images/disabled.svg"),
     ),
+    (
+        "drivetrain.svg",
+        include_bytes!("../../../images/drivetrain.svg"),
+    ),
+    (
+        "elevator-down.svg",
+        include_bytes!("../../../images/elevator-down.svg"),
+    ),
+    (
+        "elevator-up.svg",
+        include_bytes!("../../../images/elevator-up.svg"),
+    ),
+    (
+        "elevator.svg",
+        include_bytes!("../../../images/elevator.svg"),
+    ),
+    ("enable.svg", include_bytes!("../../../images/enable.svg")),
     ("estop.svg", include_bytes!("../../../images/estop.svg")),
-    ("motor.svg", include_bytes!("../../../images/motor.svg")),
+    (
+        "face-broken.svg",
+        include_bytes!("../../../images/face-broken.svg"),
+    ),
+    (
+        "face-happy.svg",
+        include_bytes!("../../../images/face-happy.svg"),
+    ),
+    ("face-ok.svg", include_bytes!("../../../images/face-ok.svg")),
+    (
+        "face-sad.svg",
+        include_bytes!("../../../images/face-sad.svg"),
+    ),
+    (
+        "face-worried.svg",
+        include_bytes!("../../../images/face-worried.svg"),
+    ),
+    (
+        "field-relative.svg",
+        include_bytes!("../../../images/field-relative.svg"),
+    ),
+    ("gyro.svg", include_bytes!("../../../images/gyro.svg")),
+    (
+        "heading-locked.svg",
+        include_bytes!("../../../images/heading-locked.svg"),
+    ),
+    (
+        "heading-unlocked.svg",
+        include_bytes!("../../../images/heading-unlocked.svg"),
+    ),
+    ("hopper.svg", include_bytes!("../../../images/hopper.svg")),
+    ("indexer.svg", include_bytes!("../../../images/indexer.svg")),
+    (
+        "intake-deploy.svg",
+        include_bytes!("../../../images/intake-deploy.svg"),
+    ),
+    (
+        "intake-retract.svg",
+        include_bytes!("../../../images/intake-retract.svg"),
+    ),
+    ("intake.svg", include_bytes!("../../../images/intake.svg")),
+    ("leds.svg", include_bytes!("../../../images/leds.svg")),
+    ("manual.svg", include_bytes!("../../../images/manual.svg")),
     (
         "motor-off.svg",
         include_bytes!("../../../images/motor-off.svg"),
@@ -47,8 +153,79 @@ pub const BUILT_IN: [(&str, &[u8]); 10] = [
         "motor-on.svg",
         include_bytes!("../../../images/motor-on.svg"),
     ),
+    ("motor.svg", include_bytes!("../../../images/motor.svg")),
+    (
+        "no-robot.svg",
+        include_bytes!("../../../images/no-robot.svg"),
+    ),
+    (
+        "piece-in.svg",
+        include_bytes!("../../../images/piece-in.svg"),
+    ),
+    (
+        "piece-out.svg",
+        include_bytes!("../../../images/piece-out.svg"),
+    ),
+    (
+        "pneumatics.svg",
+        include_bytes!("../../../images/pneumatics.svg"),
+    ),
+    (
+        "robot-relative.svg",
+        include_bytes!("../../../images/robot-relative.svg"),
+    ),
+    ("shooter.svg", include_bytes!("../../../images/shooter.svg")),
+    ("speed-1.svg", include_bytes!("../../../images/speed-1.svg")),
+    ("speed-2.svg", include_bytes!("../../../images/speed-2.svg")),
+    ("speed-3.svg", include_bytes!("../../../images/speed-3.svg")),
+    (
+        "swerve-aligned.svg",
+        include_bytes!("../../../images/swerve-aligned.svg"),
+    ),
+    (
+        "swerve-bl.svg",
+        include_bytes!("../../../images/swerve-bl.svg"),
+    ),
+    (
+        "swerve-br.svg",
+        include_bytes!("../../../images/swerve-br.svg"),
+    ),
+    (
+        "swerve-fl.svg",
+        include_bytes!("../../../images/swerve-fl.svg"),
+    ),
+    (
+        "swerve-fr.svg",
+        include_bytes!("../../../images/swerve-fr.svg"),
+    ),
+    (
+        "swerve-locked.svg",
+        include_bytes!("../../../images/swerve-locked.svg"),
+    ),
+    (
+        "swerve-module.svg",
+        include_bytes!("../../../images/swerve-module.svg"),
+    ),
+    (
+        "swerve-turning.svg",
+        include_bytes!("../../../images/swerve-turning.svg"),
+    ),
+    (
+        "swerve-zero.svg",
+        include_bytes!("../../../images/swerve-zero.svg"),
+    ),
     ("teleop.svg", include_bytes!("../../../images/teleop.svg")),
     ("test.svg", include_bytes!("../../../images/test.svg")),
+    ("turret.svg", include_bytes!("../../../images/turret.svg")),
+    (
+        "vision-locked.svg",
+        include_bytes!("../../../images/vision-locked.svg"),
+    ),
+    (
+        "vision-lost.svg",
+        include_bytes!("../../../images/vision-lost.svg"),
+    ),
+    ("wrist.svg", include_bytes!("../../../images/wrist.svg")),
 ];
 
 /// The widest an image is made into a texture, pixels (shown on a card,
@@ -62,6 +239,8 @@ pub enum Source {
     File(PathBuf),
     /// One of [`BUILT_IN`]: its name and bytes.
     BuiltIn(&'static str, &'static [u8]),
+    /// One of Tabler's icons ([`crate::tabler`]).
+    Tabler(&'static crate::tabler::Icon),
 }
 
 impl Source {
@@ -70,6 +249,7 @@ impl Source {
         match self {
             Source::File(path) => path.display().to_string(),
             Source::BuiltIn(name, _) => format!("built in {name}"),
+            Source::Tabler(icon) => icon.name.clone(),
         }
     }
 
@@ -82,6 +262,7 @@ impl Source {
                 .unwrap_or_default()
                 .to_owned(),
             Source::BuiltIn(name, _) => (*name).to_owned(),
+            Source::Tabler(icon) => icon.name.clone(),
         }
     }
 
@@ -90,12 +271,18 @@ impl Source {
         match self {
             Source::File(path) => std::fs::read(path).ok().map(Cow::Owned),
             Source::BuiltIn(_, bytes) => Some(Cow::Borrowed(bytes)),
+            Source::Tabler(icon) => Some(Cow::Owned(icon.svg().into_bytes())),
         }
     }
 }
 
-/// Whether a file named `name` is an image type.
-fn is_image_name(name: &str) -> bool {
+/// Whether a file named `name` is an image type (PNG, JPEG or SVG).
+///
+/// ```
+/// assert!(raptaboard::images::is_image_name("intake.svg"));
+/// assert!(!raptaboard::images::is_image_name("notes.txt"));
+/// ```
+pub fn is_image_name(name: &str) -> bool {
     Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
@@ -163,13 +350,20 @@ pub fn available(folders: &[PathBuf]) -> Vec<String> {
 
 /// The images offered, in two groups: the built-in ones (less any a
 /// folder's file of the same name replaces), and the files in `folders`,
-/// each in name order.
+/// each in name order. A folder's file that's the same as the built-in one
+/// of its name (raptaboard's own `images/` folder, when it's started in its
+/// repo) stays built in.
 pub fn built_in_and_external(folders: &[PathBuf]) -> (Vec<String>, Vec<String>) {
     let built: Vec<&str> = BUILT_IN.iter().map(|(n, _)| *n).collect();
     let all = available(folders);
     let external: Vec<String> = all
         .iter()
-        .filter(|n| matches!(find(n, folders), Some(Source::File(_))))
+        .filter(|n| match find(n, folders) {
+            Some(Source::File(path)) => !BUILT_IN
+                .iter()
+                .any(|(b, bytes)| b == n && std::fs::read(&path).is_ok_and(|f| f == *bytes)),
+            _ => false,
+        })
         .cloned()
         .collect();
     let built_in = built
@@ -180,9 +374,12 @@ pub fn built_in_and_external(folders: &[PathBuf]) -> (Vec<String>, Vec<String>) 
     (built_in, external)
 }
 
-/// The image named `name`: a file in the first of `folders` that has it,
-/// else a built-in one.
+/// The image named `name`: a Tabler icon (`tabler/…`), or a file in the
+/// first of `folders` that has it, else a built-in one.
 pub fn find(name: &str, folders: &[PathBuf]) -> Option<Source> {
+    if crate::tabler::is_tabler(name) {
+        return crate::tabler::find(name).map(Source::Tabler);
+    }
     // A bare name only, never a path out of the folders.
     if name.is_empty() || name.contains(['/', '\\']) || name == ".." {
         return None;
@@ -380,24 +577,15 @@ mod tests {
         let folders = [a.clone(), b.clone()];
         // Name order, any case; a name in both folders once; the built-in
         // icons too.
-        assert_eq!(
-            available(&folders),
-            [
-                "arm.jpeg",
-                "armed.svg",
-                "auto.svg",
-                "checkmark.svg",
-                "disabled.svg",
-                "Down.JPG",
-                "estop.svg",
-                "motor-off.svg",
-                "motor-on.svg",
-                "motor.svg",
-                "ready.png",
-                "teleop.svg",
-                "test.svg"
-            ]
-        );
+        let listed = available(&folders);
+        let mut sorted = listed.clone();
+        sorted.sort_by_key(|n| n.to_lowercase());
+        assert_eq!(listed, sorted);
+        let (built_in, theirs): (Vec<&String>, Vec<&String>) = listed
+            .iter()
+            .partition(|n| BUILT_IN.iter().any(|(b, _)| b == n));
+        assert_eq!(theirs, ["arm.jpeg", "Down.JPG", "ready.png"]);
+        assert_eq!(built_in.len(), BUILT_IN.len());
         assert_eq!(
             find("ready.png", &folders),
             Some(Source::File(a.join("ready.png")))
@@ -415,21 +603,9 @@ mod tests {
     fn the_built_in_icons_draw_and_a_folders_file_takes_their_place() {
         // With no folders at all, the built-in ones are there.
         let none: [PathBuf; 0] = [];
-        assert_eq!(
-            available(&none),
-            [
-                "armed.svg",
-                "auto.svg",
-                "checkmark.svg",
-                "disabled.svg",
-                "estop.svg",
-                "motor-off.svg",
-                "motor-on.svg",
-                "motor.svg",
-                "teleop.svg",
-                "test.svg"
-            ]
-        );
+        let mut names: Vec<&str> = BUILT_IN.iter().map(|(n, _)| *n).collect();
+        names.sort();
+        assert_eq!(available(&none), names);
         for (name, _) in BUILT_IN {
             let Some(Source::BuiltIn(found, bytes)) = find(name, &none) else {
                 panic!("{name} isn't built in");
@@ -477,6 +653,13 @@ mod tests {
         assert_eq!(external, ["mine.png", "motor.svg"]);
         assert!(!built.contains(&"motor.svg".to_owned()));
         assert!(built.contains(&"armed.svg".to_owned()));
+        // A copy of a built-in one (raptaboard's own images/ folder, started
+        // in its repo) stays built in.
+        let (name, bytes) = BUILT_IN[1];
+        std::fs::write(dir.join(name), bytes).unwrap();
+        let (built, external) = built_in_and_external(std::slice::from_ref(&dir));
+        assert_eq!(external, ["mine.png", "motor.svg"]);
+        assert!(built.contains(&name.to_owned()));
     }
 
     #[test]
@@ -509,5 +692,25 @@ mod tests {
         let broken = src.join("broken.svg");
         std::fs::write(&broken, b"<svg").unwrap();
         assert!(import(&broken, &into).is_err());
+    }
+
+    #[test]
+    fn tabler_icons_are_found_by_their_names_and_no_file_takes_their_place() {
+        let dir = temp("tabler");
+        std::fs::create_dir_all(dir.join("tabler")).unwrap();
+        std::fs::write(dir.join("tabler").join("arrow-up.svg"), b"not an svg").unwrap();
+        let folders = [dir.clone()];
+        let found = find("tabler/arrow-up.svg", &folders).unwrap();
+        assert!(matches!(found, Source::Tabler(_)), "{found:?}");
+        let bytes = found.bytes().unwrap();
+        assert!(decode(&bytes, &found.name(), 32).is_some());
+        assert!(matches!(
+            find("tabler/filled/heart.svg", &folders),
+            Some(Source::Tabler(_))
+        ));
+        // Nothing else under tabler/, and no way out of it.
+        assert_eq!(find("tabler/no-such.svg", &folders), None);
+        assert_eq!(find("tabler/../secret.svg", &folders), None);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

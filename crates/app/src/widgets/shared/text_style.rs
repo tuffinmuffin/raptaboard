@@ -73,8 +73,12 @@ pub const TITLE: Keys = Keys {
 
 /// The size of a title when `title_font_size` isn't set, points.
 pub const DEFAULT_TITLE_SIZE: f32 = 14.0;
-/// The largest title, points: it has to fit the card's title strip.
-pub const MAX_TITLE_SIZE: f32 = 20.0;
+/// The largest title, points, for a title inside the card or hidden
+/// (`title_place`): large enough to read on a Stream Deck key.
+pub const MAX_TITLE_SIZE: f32 = 48.0;
+/// The largest title in the card's top bar, points: it has to fit the
+/// bar. A larger size is drawn at this one there.
+pub const MAX_BAR_TITLE_SIZE: f32 = 20.0;
 
 /// The fonts text can be in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -352,7 +356,9 @@ impl TextStyle {
 /// use raptaboard::widgets::shared::text_style::{title_size, DEFAULT_TITLE_SIZE};
 /// assert_eq!(title_size(&serde_json::Map::new()), DEFAULT_TITLE_SIZE);
 /// let p = serde_json::json!({"title_font_size": 40.0});
-/// assert_eq!(title_size(p.as_object().unwrap()), 20.0);
+/// assert_eq!(title_size(p.as_object().unwrap()), 40.0);
+/// let p = serde_json::json!({"title_font_size": 90.0});
+/// assert_eq!(title_size(p.as_object().unwrap()), 48.0);
 /// ```
 pub fn title_size(props: &Map<String, Json>) -> f32 {
     props

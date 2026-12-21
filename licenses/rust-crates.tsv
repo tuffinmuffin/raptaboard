@@ -141,6 +141,7 @@ egui_kittest	0.37.0	MIT OR Apache-2.0	https://github.com/emilk/egui
 egui_plot	0.38.0	MIT OR Apache-2.0	https://github.com/emilk/egui_plot
 egui_system_font_provider	0.37.0	MIT OR Apache-2.0	https://github.com/emilk/egui/tree/main/crates/egui_system_font_provider
 either	1.19.0	MIT OR Apache-2.0	https://github.com/rayon-rs/either
+elgato-streamdeck	0.14.0	MPL-2.0	https://github.com/OpenActionAPI/rust-elgato-streamdeck
 emath	0.37.0	MIT OR Apache-2.0	https://github.com/emilk/egui/tree/main/crates/emath
 embed-resource	3.0.12	MIT	https://github.com/nabijaczleweli/rust-embed-resource
 embedded-io	0.4.0	MIT OR Apache-2.0	https://github.com/embassy-rs/embedded-io
@@ -211,6 +212,7 @@ hashbrown	0.17.1	MIT OR Apache-2.0	https://github.com/rust-lang/hashbrown
 heck	0.5.0	MIT OR Apache-2.0	https://github.com/withoutboats/heck
 hermit-abi	0.5.3	MIT OR Apache-2.0	https://github.com/hermit-os/hermit-rs
 hex	0.4.3	MIT OR Apache-2.0	https://github.com/KokaKiwi/rust-hex
+hidapi	2.6.7	MIT	https://github.com/ruabmbua/hidapi-rs
 http	1.5.0	MIT OR Apache-2.0	https://github.com/hyperium/http
 httparse	1.10.1	MIT OR Apache-2.0	https://github.com/seanmonstar/httparse
 hybrid-array	0.4.15	MIT OR Apache-2.0	https://github.com/RustCrypto/hybrid-array

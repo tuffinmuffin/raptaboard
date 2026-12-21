@@ -1711,6 +1711,716 @@
       }
     },
     {
+      "name": "Deck: driver",
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Toggle (button)",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Toggle Button",
+            "properties": {
+              "topic": "/DashTest/Toggle",
+              "period": 0.06,
+              "data_type": "boolean",
+              "title_place": "hidden",
+              "border_rules": [
+                {
+                  "when": "true",
+                  "topic": "/DashTest/ToggleEcho",
+                  "color": 4283215696
+                }
+              ]
+            }
+          },
+          {
+            "title": "Toggle echo",
+            "x": 128.0,
+            "y": -0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/DashTest/ToggleEcho",
+              "period": 0.06,
+              "data_type": "boolean",
+              "show_text": true,
+              "true_text": "Robot: on",
+              "false_text": "Robot: off",
+              "deck_long_action": {
+                "kind": "toggle",
+                "topic": "/DashTest/Toggle"
+              }
+            }
+          },
+          {
+            "title": "Blink",
+            "x": 384.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/DashTest/Blink",
+              "period": 0.06,
+              "data_type": "boolean",
+              "true_color": 4283215696,
+              "false_color": 4294198070,
+              "title_place": "inside_top",
+              "title_font_size": 34.0,
+              "title_color": 4294967295
+            }
+          },
+          {
+            "title": "Hold: toggle",
+            "x": 512.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/DashTest/IntakeDeployed",
+              "period": 0.06,
+              "data_type": "boolean",
+              "true_image": "motor-on.svg",
+              "false_image": "motor-off.svg",
+              "true_color": 0,
+              "false_color": 0,
+              "deck_action": {
+                "kind": "momentary",
+                "topic": "/DashTest/Toggle"
+              },
+              "tint_rules": [
+                {
+                  "when": "true",
+                  "topic": "/DashTest/Blink",
+                  "color": 4294951175
+                }
+              ]
+            }
+          },
+          {
+            "title": "Intake mode",
+            "x": 0.0,
+            "y": 128.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Enum Toggle",
+            "properties": {
+              "topic": "/DashTest/IntakeMode",
+              "period": 0.06,
+              "data_type": "string",
+              "enum_source": "topic",
+              "options_topic": "/DashTest/IntakeModeOptions",
+              "title_place": "inside_top"
+            }
+          },
+          {
+            "title": "Arm level",
+            "x": 256.0,
+            "y": 128.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Enum Toggle",
+            "properties": {
+              "topic": "/DashTest/ArmLevel",
+              "period": 0.06,
+              "data_type": "int",
+              "enum_values": [
+                "Low",
+                "Mid",
+                "High"
+              ]
+            }
+          },
+          {
+            "title": "Setpoint 0/50/100",
+            "x": 512.0,
+            "y": 128.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/SetpointEcho",
+              "period": 0.06,
+              "data_type": "double",
+              "deck_action": {
+                "kind": "cycle",
+                "topic": "/DashTest/Setpoint",
+                "values": [
+                  0,
+                  50,
+                  100
+                ]
+              },
+              "deck_long_action": {
+                "kind": "set",
+                "topic": "/DashTest/Setpoint",
+                "value": 0
+              },
+              "background_rules": [
+                {
+                  "when": "greater_than",
+                  "value": 75,
+                  "color": 4291176488
+                },
+                {
+                  "when": "less_than",
+                  "value": 25,
+                  "color": 4279592384
+                }
+              ]
+            }
+          },
+          {
+            "title": "Battery",
+            "x": -0.0,
+            "y": 256.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Battery",
+            "properties": {
+              "topic": "/DashTest/BatteryVoltage",
+              "period": 0.06,
+              "data_type": "double",
+              "title_place": "hidden"
+            }
+          },
+          {
+            "title": "Match time",
+            "x": 256.0,
+            "y": 256.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Match Time",
+            "properties": {
+              "topic": "/DashTest/Seconds",
+              "period": 0.06,
+              "data_type": "int"
+            }
+          },
+          {
+            "title": "Never published",
+            "x": 128.0,
+            "y": 256.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/DashTest/Missing",
+              "period": 0.06,
+              "data_type": "boolean"
+            }
+          },
+          {
+            "title": "Sine gauge (parked)",
+            "x": 640.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 256.0,
+            "type": "Radial Gauge",
+            "properties": {
+              "topic": "/DashTest/Sine",
+              "period": 0.06,
+              "data_type": "double",
+              "min_value": -1.0,
+              "max_value": 1.0
+            }
+          },
+          {
+            "title": "Not published (parked)",
+            "x": 0.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Toggle Switch",
+            "properties": {
+              "topic": "/DashTest/NeverPublishedToggle",
+              "period": 0.06,
+              "data_type": "boolean"
+            }
+          },
+          {
+            "title": "Fleet[0]",
+            "x": 128.0,
+            "y": 128.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "3D Pose",
+            "properties": {
+              "topic": "/DashTest/Fleet",
+              "period": 0.06,
+              "data_type": "struct:Pose2d",
+              "struct_meta": {
+                "path": [
+                  "[0]"
+                ],
+                "schema_name": "Pose2d",
+                "type": "struct:Pose2d"
+              },
+              "title_place": "inside_bottom"
+            }
+          },
+          {
+            "title": "Gyro",
+            "x": 256.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Gyro",
+            "properties": {
+              "topic": "/DashTest/Gyro",
+              "period": 0.06
+            }
+          },
+          {
+            "title": "→ Radio",
+            "x": 512.0,
+            "y": 256.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Seconds",
+              "period": 0.06,
+              "data_type": "double",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "switch_tab",
+                "tab": "Deck: radio"
+              }
+            }
+          }
+        ]
+      },
+      "deck": {
+        "model": "mk2"
+      }
+    },
+    {
+      "name": "Deck: XL gauges",
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Sine gauge",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 256.0,
+            "type": "Radial Gauge",
+            "properties": {
+              "topic": "/DashTest/Sine",
+              "period": 0.06,
+              "data_type": "double",
+              "min_value": -1.0,
+              "max_value": 1.0
+            }
+          },
+          {
+            "title": "Seconds dial",
+            "x": 256.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 256.0,
+            "type": "Radial Gauge",
+            "properties": {
+              "topic": "/DashTest/Seconds",
+              "period": 0.06,
+              "data_type": "int",
+              "min_value": 0.0,
+              "max_value": 60.0,
+              "start_angle": 0.0,
+              "end_angle": 360.0,
+              "wrap_value": true,
+              "number_of_labels": 12
+            }
+          },
+          {
+            "title": "Loop time",
+            "x": 512.0,
+            "y": 0.0,
+            "width": 384.0,
+            "height": 256.0,
+            "type": "Graph",
+            "properties": {
+              "topic": "/FrameTiming/totalMs",
+              "period": 0.033,
+              "data_type": "double",
+              "time_displayed": 5.0
+            }
+          },
+          {
+            "title": "Red alliance",
+            "x": 896.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/FMSInfo/IsRedAlliance",
+              "period": 0.06,
+              "data_type": "boolean",
+              "true_color": 4294198070,
+              "false_color": 4280391411
+            }
+          },
+          {
+            "title": "Lift",
+            "x": 0.0,
+            "y": 256.0,
+            "width": 384.0,
+            "height": 256.0,
+            "type": "Mechanism2d",
+            "properties": {
+              "topic": "/SmartDashboard/DashTest/Lift",
+              "period": 0.06
+            }
+          },
+          {
+            "title": "Heading",
+            "x": 384.0,
+            "y": 256.0,
+            "width": 256.0,
+            "height": 256.0,
+            "type": "Gyro",
+            "properties": {
+              "topic": "/DashTest/OrbitHeading",
+              "period": 0.02,
+              "data_type": "struct:Rotation2d"
+            }
+          },
+          {
+            "title": "Sine bar",
+            "x": 640.0,
+            "y": 256.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Number Bar",
+            "properties": {
+              "topic": "/DashTest/Sine",
+              "period": 0.06,
+              "data_type": "double",
+              "show_stats": true,
+              "stats_window": 5.0
+            }
+          },
+          {
+            "title": "Missing text",
+            "x": 896.0,
+            "y": 128.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/MissingText",
+              "period": 0.06,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "Modules healthy",
+            "x": 640.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/Drive/Health/allModulesHealthy",
+              "period": 0.06,
+              "data_type": "boolean"
+            }
+          },
+          {
+            "title": "Blink",
+            "x": 896.0,
+            "y": 384.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/DashTest/Blink",
+              "period": 0.06,
+              "data_type": "boolean",
+              "true_color": 4283215696,
+              "false_color": 4294198070
+            }
+          },
+          {
+            "title": "Setpoint +10",
+            "x": 896.0,
+            "y": 256.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/SetpointEcho",
+              "period": 0.06,
+              "data_type": "double",
+              "deck_action": {
+                "kind": "step",
+                "topic": "/DashTest/Setpoint",
+                "by": 10,
+                "min": 0,
+                "max": 100
+              }
+            }
+          }
+        ]
+      },
+      "deck": {
+        "model": "xl"
+      }
+    },
+    {
+      "name": "Deck: mini",
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Toggle (button)",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Toggle Button",
+            "properties": {
+              "topic": "/DashTest/Toggle",
+              "period": 0.06,
+              "data_type": "boolean"
+            }
+          },
+          {
+            "title": "Toggle echo",
+            "x": 256.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/DashTest/ToggleEcho",
+              "period": 0.06,
+              "data_type": "boolean",
+              "show_text": true,
+              "true_text": "Robot: on",
+              "false_text": "Robot: off"
+            }
+          },
+          {
+            "title": "Intake mode",
+            "x": 0.0,
+            "y": 128.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Enum Toggle",
+            "properties": {
+              "topic": "/DashTest/IntakeMode",
+              "period": 0.06,
+              "data_type": "string",
+              "enum_source": "topic",
+              "options_topic": "/DashTest/IntakeModeOptions"
+            }
+          },
+          {
+            "title": "Blink",
+            "x": 256.0,
+            "y": 128.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Boolean Box",
+            "properties": {
+              "topic": "/DashTest/Blink",
+              "period": 0.06,
+              "data_type": "boolean",
+              "true_color": 4283215696,
+              "false_color": 4294198070
+            }
+          },
+          {
+            "title": "Seconds (parked)",
+            "x": 384.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Seconds",
+              "period": 0.06,
+              "data_type": "int"
+            }
+          },
+          {
+            "title": "Sine (off the deck)",
+            "x": 768.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Sine",
+              "period": 0.06,
+              "data_type": "double"
+            }
+          },
+          {
+            "title": "→ Driver",
+            "x": 128.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Seconds",
+              "period": 0.06,
+              "data_type": "double",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "switch_tab",
+                "tab": "Deck: driver"
+              }
+            }
+          }
+        ]
+      },
+      "deck": {
+        "model": "mini"
+      }
+    },
+    {
+      "name": "Deck: radio",
+      "grid_layout": {
+        "layouts": [
+          {
+            "title": "ArmLevel",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 384.0,
+            "height": 128.0,
+            "type": "Group",
+            "properties": {
+              "rows": 1,
+              "keys": true
+            },
+            "children": [
+              {
+                "title": "Low",
+                "x": 0.0,
+                "y": 0.0,
+                "width": 128.0,
+                "height": 128.0,
+                "type": "Label",
+                "properties": {
+                  "deck_action": {
+                    "kind": "radio",
+                    "value": 0,
+                    "topic": "/DashTest/ArmLevel"
+                  }
+                }
+              },
+              {
+                "title": "Mid",
+                "x": 128.0,
+                "y": 0.0,
+                "width": 128.0,
+                "height": 128.0,
+                "type": "Label",
+                "properties": {
+                  "deck_action": {
+                    "kind": "radio",
+                    "value": 1,
+                    "topic": "/DashTest/ArmLevel"
+                  }
+                }
+              },
+              {
+                "title": "High",
+                "x": 256.0,
+                "y": 0.0,
+                "width": 128.0,
+                "height": 128.0,
+                "type": "Label",
+                "properties": {
+                  "deck_action": {
+                    "kind": "radio",
+                    "value": 2,
+                    "topic": "/DashTest/ArmLevel"
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "containers": [
+          {
+            "title": "Arm level",
+            "x": 384.0,
+            "y": 0.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Enum Toggle",
+            "properties": {
+              "topic": "/DashTest/ArmLevel",
+              "period": 0.06,
+              "data_type": "int",
+              "enum_values": [
+                "Low",
+                "Mid",
+                "High"
+              ]
+            }
+          },
+          {
+            "title": "Rejected Write Key",
+            "x": 0.0,
+            "y": 128.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Sine",
+              "period": 0.06,
+              "data_type": "double",
+              "deck_action": {
+                "kind": "set",
+                "value": 0,
+                "topic": "/DashTest/Sine"
+              }
+            }
+          },
+          {
+            "title": "→ Driver",
+            "x": 512.0,
+            "y": 256.0,
+            "width": 128.0,
+            "height": 128.0,
+            "type": "Text Display",
+            "properties": {
+              "topic": "/DashTest/Seconds",
+              "period": 0.06,
+              "data_type": "double",
+              "title_place": "inside_top",
+              "title_font_size": 30.0,
+              "deck_action": {
+                "kind": "switch_tab",
+                "tab": "Deck: driver"
+              }
+            }
+          }
+        ]
+      },
+      "deck": {
+        "model": "mk2",
+        "radio_tints": {
+          "/DashTest/ArmLevel": 4282811110
+        }
+      }
+    },
+    {
       "name": "Overview",
       "grid_layout": {
         "layouts": [
@@ -1952,5 +2662,8 @@
       "disabled": "none"
     },
     "flash": true
+  },
+  "stream_deck": {
+    "active_tab": "Deck: driver"
   }
 }

@@ -321,7 +321,7 @@ impl DashboardApp {
     }
 
     /// The update notice in the bar, when a check found something: "📦 1
-    /// update · Review · ✕". Review opens the Content window; ✕ hides it
+    /// update · Review · ×". Review opens the Content window; × hides it
     /// until something newer. Not shown while the robot is enabled.
     pub(super) fn content_notice(&mut self, ui: &mut egui::Ui) {
         if self.robot_running() || self.packs.offer.is_some() {
@@ -355,7 +355,7 @@ impl DashboardApp {
             self.packs.open = true;
         }
         if ui
-            .small_button("✕")
+            .small_button("×")
             .on_hover_text("Hide this until something newer comes")
             .clicked()
             && let Err(e) = content.dismiss_news()

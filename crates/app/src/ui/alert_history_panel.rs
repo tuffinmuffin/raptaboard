@@ -146,7 +146,7 @@ impl DashboardApp {
             ui.heading("Alert history");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .small_button("✕")
+                    .small_button("×")
                     .on_hover_text("Hide the alert history")
                     .clicked()
                 {
@@ -281,7 +281,7 @@ impl DashboardApp {
     }
 
     /// The "Not recorded" list: alerts the history skips, by text they
-    /// contain, with a box to add one and a ✕ to take one off.
+    /// contain, with a box to add one and a × to take one off.
     fn alert_history_ignore_list(&mut self, ui: &mut egui::Ui) {
         let list = self.alerts.history.ignored().to_vec();
         let title = if list.is_empty() {
@@ -299,7 +299,7 @@ impl DashboardApp {
                     let mut keep = true;
                     ui.horizontal(|ui| {
                         if ui
-                            .small_button("✕")
+                            .small_button("×")
                             .on_hover_text("Record these again")
                             .clicked()
                         {

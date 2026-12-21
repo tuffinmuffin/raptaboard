@@ -49,6 +49,9 @@ pub fn has_custom_settings(widget: &WidgetContainer) -> bool {
 /// assert!(!has_custom_settings(&w));
 /// assert_eq!(w.title, "Wave");
 /// assert_eq!(w.period(), Some(0.06));
+/// w.properties.insert("title_place".into(), "hidden".into());
+/// reset_settings(&mut w);
+/// assert!(!has_custom_settings(&w));
 /// ```
 pub fn reset_settings(widget: &mut WidgetContainer) {
     let props = &mut widget.properties;
@@ -56,6 +59,10 @@ pub fn reset_settings(widget: &mut WidgetContainer) {
         set_property(props, PERIOD, Some(DEFAULT_PERIOD_S.into()));
     }
     for key in crate::widgets::shared::text_style::TITLE_KEYS {
+        props.remove(key);
+    }
+    props.remove(crate::widgets::shared::card::TITLE_PLACE);
+    for key in super::border::KEYS {
         props.remove(key);
     }
     props.remove(crate::widgets::group::USE_SHARED);
@@ -113,113 +120,118 @@ pub fn show(
                 &mut widget.properties,
                 text_color,
             );
+            title_place_row(ui, &mut widget.properties);
 
-            ui.label("Shows");
-            ui.vertical(|ui| {
-                // The whole name, wrapped onto more lines if it's long.
-                ui.set_max_width(SHOWS_WIDTH);
-                ui.add(egui::Label::new(egui::RichText::new(&source).monospace()).wrap());
-                if let Some(field) = &field {
-                    ui.weak(format!(
-                        "field {} of {}",
-                        field.path.join("."),
-                        field.schema_name
-                    ));
-                }
-            });
-            ui.end_row();
-
-            // Which widget shows it: any type that can show this value or
-            // table (all of them if what it is isn't known yet).
-            ui.label("Widget");
-            let current = ty
-                .map_or(widget.widget_type.as_str(), |t| t.names()[0])
-                .to_owned();
-            let mut picked = current.clone();
-            egui::ComboBox::from_id_salt("widget_type")
-                .selected_text(&picked)
-                .show_ui(ui, |ui| {
-                    if ty.is_none() {
-                        ui.selectable_value(&mut picked, current.clone(), &current);
-                    }
-                    let fits = nt_type.map(crate::widgets::types_showing);
-                    let plugins = crate::plugins::widget_types();
-                    let plugin_types = plugins
-                        .iter()
-                        .map(|t| *t as &dyn crate::widgets::WidgetType);
-                    for t in TYPES.iter().copied().chain(plugin_types) {
-                        if fits.as_ref().is_none_or(|f| f.contains(&t.names()[0])) {
-                            let name = t.names()[0];
-                            ui.selectable_value(&mut picked, name.to_owned(), name);
-                        }
-                    }
-                })
-                .response
-                .on_hover_text("How the value is shown. Settings for other types are kept.");
-            if picked != current {
-                // A period left at the old type's default moves to the new
-                // type's (graphs want values faster); a chosen one stays.
-                let old_default = ty.map_or(DEFAULT_PERIOD_S, |t| t.default_period());
-                if widget.period() == Some(old_default)
-                    && let Some(new) = find(&picked)
-                {
-                    set_property(
-                        &mut widget.properties,
-                        PERIOD,
-                        Some(new.default_period().into()),
-                    );
-                }
-                widget.widget_type = picked;
-                // The new type sets up what it can work out.
-                if let Some(new) = find(&widget.widget_type) {
-                    let value = ValueInfo {
-                        nt_type,
-                        field: field_info,
-                        topics,
-                    };
-                    new.chosen(&mut widget.properties, value);
-                }
-            }
-            ui.end_row();
-
-            // The schema's type for a struct field (`enum uint8`), else the
-            // NT type (`double`).
-            let value_type = field_info
-                .map(FieldInfo::label)
-                .or(nt_type.map(str::to_owned));
-            if let Some(value_type) = value_type {
-                ui.label("Value");
+            // What it shows, how and how often: not for a widget bound to
+            // no topic (a Label).
+            if ty.is_none_or(|t| t.bound()) {
+                ui.label("Shows");
                 ui.vertical(|ui| {
-                    ui.label(value_type);
-                    if let Some(info) = field_info.filter(|f| f.is_enum()) {
-                        ui.weak(info.enum_list());
+                    // The whole name, wrapped onto more lines if it's long.
+                    ui.set_max_width(SHOWS_WIDTH);
+                    ui.add(egui::Label::new(egui::RichText::new(&source).monospace()).wrap());
+                    if let Some(field) = &field {
+                        ui.weak(format!(
+                            "field {} of {}",
+                            field.path.join("."),
+                            field.schema_name
+                        ));
                     }
                 });
                 ui.end_row();
-            }
 
-            let name = ui.label("Update period").id;
-            let mut period = props::period_s(widget);
-            let changed = ui
-                .add_enabled(
-                    !props::is_controlled(ui, PERIOD),
-                    egui::DragValue::new(&mut period)
-                        .range(MIN_PERIOD_S..=MAX_PERIOD_S)
-                        .speed(0.005)
-                        .fixed_decimals(2)
-                        .suffix(" s"),
-                )
-                .labelled_by(name)
-                .on_hover_text(
-                    "How often new values are sent, at most. Shorter is smoother \
-                     but uses more of the robot's network.",
-                )
-                .on_disabled_hover_text(props::SET_BY_SHARED)
-                .changed();
-            if changed {
-                set_property(&mut widget.properties, PERIOD, Some(period.into()));
+                // Which widget shows it: any type that can show this value or
+                // table (all of them if what it is isn't known yet).
+                ui.label("Widget");
+                let current = ty
+                    .map_or(widget.widget_type.as_str(), |t| t.names()[0])
+                    .to_owned();
+                let mut picked = current.clone();
+                egui::ComboBox::from_id_salt("widget_type")
+                    .selected_text(&picked)
+                    .show_ui(ui, |ui| {
+                        if ty.is_none() {
+                            ui.selectable_value(&mut picked, current.clone(), &current);
+                        }
+                        let fits = nt_type.map(crate::widgets::types_showing);
+                        let plugins = crate::plugins::widget_types();
+                        let plugin_types = plugins
+                            .iter()
+                            .map(|t| *t as &dyn crate::widgets::WidgetType);
+                        for t in TYPES.iter().copied().chain(plugin_types) {
+                            if fits.as_ref().is_none_or(|f| f.contains(&t.names()[0])) {
+                                let name = t.names()[0];
+                                ui.selectable_value(&mut picked, name.to_owned(), name);
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text("How the value is shown. Settings for other types are kept.");
+                if picked != current {
+                    // A period left at the old type's default moves to the new
+                    // type's (graphs want values faster); a chosen one stays.
+                    let old_default = ty.map_or(DEFAULT_PERIOD_S, |t| t.default_period());
+                    if widget.period() == Some(old_default)
+                        && let Some(new) = find(&picked)
+                    {
+                        set_property(
+                            &mut widget.properties,
+                            PERIOD,
+                            Some(new.default_period().into()),
+                        );
+                    }
+                    widget.widget_type = picked;
+                    // The new type sets up what it can work out.
+                    if let Some(new) = find(&widget.widget_type) {
+                        let value = ValueInfo {
+                            nt_type,
+                            field: field_info,
+                            topics,
+                        };
+                        new.chosen(&mut widget.properties, value);
+                    }
+                }
+                ui.end_row();
+
+                // The schema's type for a struct field (`enum uint8`), else the
+                // NT type (`double`).
+                let value_type = field_info
+                    .map(FieldInfo::label)
+                    .or(nt_type.map(str::to_owned));
+                if let Some(value_type) = value_type {
+                    ui.label("Value");
+                    ui.vertical(|ui| {
+                        ui.label(value_type);
+                        if let Some(info) = field_info.filter(|f| f.is_enum()) {
+                            ui.weak(info.enum_list());
+                        }
+                    });
+                    ui.end_row();
+                }
+
+                let name = ui.label("Update period").id;
+                let mut period = props::period_s(widget);
+                let changed = ui
+                    .add_enabled(
+                        !props::is_controlled(ui, PERIOD),
+                        egui::DragValue::new(&mut period)
+                            .range(MIN_PERIOD_S..=MAX_PERIOD_S)
+                            .speed(0.005)
+                            .fixed_decimals(2)
+                            .suffix(" s"),
+                    )
+                    .labelled_by(name)
+                    .on_hover_text(
+                        "How often new values are sent, at most. Shorter is smoother \
+                         but uses more of the robot's network.",
+                    )
+                    .on_disabled_hover_text(props::SET_BY_SHARED)
+                    .changed();
+                if changed {
+                    set_property(&mut widget.properties, PERIOD, Some(period.into()));
+                }
+                ui.end_row();
             }
-            ui.end_row();
 
             if let Some(ty) = ty {
                 let value = ValueInfo {
@@ -233,6 +245,52 @@ pub fn show(
     if ty.is_none() {
         ui.weak("This widget type has no other settings yet.");
     }
+}
+
+/// The settings dialog's "Colors" page for `widget`: its border and
+/// background rules, and its pictures' tint rules if it draws pictures
+/// ([`border::settings`](super::border::settings)). `topics` is every topic
+/// on the server, as (full name, NT type), for rules reading other topics.
+pub fn colors(ui: &mut egui::Ui, widget: &mut WidgetContainer, topics: &[(String, String)]) {
+    let pictures = find(&widget.widget_type).is_some_and(|t| t.tints_pictures());
+    super::border::settings(ui, &mut widget.properties, topics, pictures);
+}
+
+/// The "Title place" row: the bar on top, inside the card, or hidden
+/// ([`TitlePlace`](crate::widgets::shared::card::TitlePlace)).
+fn title_place_row(ui: &mut egui::Ui, props: &mut serde_json::Map<String, Json>) {
+    use crate::widgets::shared::card::{TITLE_PLACE, TitlePlace};
+    let name = ui.label("Title place").id;
+    let now = TitlePlace::of(props);
+    let mut picked = now;
+    let label = |p: TitlePlace| {
+        TitlePlace::ALL
+            .iter()
+            .find(|(q, _, _)| *q == p)
+            .map_or("", |(_, _, l)| *l)
+    };
+    egui::ComboBox::from_id_salt("title_place")
+        .selected_text(label(picked))
+        .show_ui(ui, |ui| {
+            for (place, _, text) in TitlePlace::ALL {
+                ui.selectable_value(&mut picked, place, text);
+            }
+        })
+        .response
+        .labelled_by(name)
+        .on_hover_text(
+            "Inside or hidden, the widget gets the whole card: for small widgets, such as \
+             Stream Deck keys. Shown when the layout is locked and on the deck; unlocked, the \
+             bar stays, to move the widget by.",
+        );
+    if picked != now {
+        let saved = TitlePlace::ALL
+            .iter()
+            .find(|(p, _, _)| *p == picked)
+            .and_then(|(_, key, _)| *key);
+        set_property(props, TITLE_PLACE, saved.map(Json::from));
+    }
+    ui.end_row();
 }
 
 #[cfg(test)]
@@ -490,6 +548,7 @@ mod tests {
                             w.properties.insert(k.clone(), v.clone());
                         }
                         show(ui, &mut w, Some(nt), None, &topics);
+                        colors(ui, &mut w, &topics);
                     });
                 }
             }

@@ -96,6 +96,12 @@ pub struct TreeSelection {
     pub lists: Vec<(usize, String)>,
     /// The same for its Groups, for the "Add to group" menu.
     pub groups: Vec<(usize, String)>,
+    /// Whether the open tab is a Deck tab, for "New radio group…". The
+    /// window sets it before drawing the tree.
+    pub deck_tab: bool,
+    /// A topic whose "New radio group…" was clicked this frame, for the
+    /// window to open the Radio wizard on.
+    pub radio: Option<String>,
     /// A row to open the tree to, scroll to and pick, set by
     /// [`TreeSelection::reveal`].
     reveal: Option<Reveal>,

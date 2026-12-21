@@ -2,19 +2,28 @@
 
 mod alert_history_panel;
 mod content_window;
+mod deck_out;
+mod deck_select;
+mod deck_settings;
 mod dialogs;
 mod drag;
 mod grid_view;
 mod live;
 mod panels;
 mod plugin_tab;
+pub mod pop_out;
+mod radio_wizard;
 pub mod robot_state_view;
 mod sandbox_panel;
 mod settings_window;
 mod state;
 mod style;
+mod tab_picture;
 mod taps;
 mod tree_panel;
+mod window_mode;
+
+pub use window_mode::window_viewport;
 
 #[cfg(test)]
 mod tests;
@@ -92,6 +101,13 @@ pub struct DashboardApp {
     tree: TreeView,
     /// When locked, widgets and tabs can't be moved, resized or edited.
     locked: bool,
+    /// Whether a settings dialog's "Preview" is on, on normal tabs:
+    /// while one is open, the grid is drawn as it looks locked (titles in
+    /// their place, no resize handles or pins). Off at first; kept for the run.
+    preview_locked: bool,
+    /// The same on Deck tabs, on at first: there the keys show the locked
+    /// look, so the grid matches them.
+    preview_locked_deck: bool,
     /// What's being dragged on the grid, and where it was.
     grid: GridState,
     /// Saves settings changed in the app to the settings file.
@@ -108,6 +124,11 @@ pub struct DashboardApp {
     history: History,
     /// The widget whose settings dialog is open, if any.
     editing: Option<Editing>,
+    /// The Radio wizard, while it's open (`radio_wizard.rs`).
+    radio_wizard: Option<radio_wizard::RadioWizard>,
+    /// A Deck tab's Radio group tints as they were before the open settings
+    /// dialog changed them, by tab: put back on Cancel.
+    tints_before: Option<(usize, serde_json::Map<String, serde_json::Value>)>,
     /// The values widgets show, taken once per each widget's period.
     sampler: Sampler,
     /// Recent values of the series graphs on the open tab show.
@@ -150,6 +171,20 @@ pub struct DashboardApp {
     packs: content_window::ContentWindows,
     /// The plugin sandbox and its panel, in `raptaboard plugin dev`.
     sandbox: Option<sandbox_panel::SandboxView>,
+    /// The Stream Deck, and what's drawn for it.
+    deck_out: deck_out::DeckOut,
+    /// Each popped-out tab's window, by the tab's name (where they are is
+    /// in the layout: `Tab::window`).
+    pop_outs: HashMap<String, pop_out::PopOut>,
+    /// Starts popped-out tabs' windows (none at all unless set: see
+    /// [`DashboardApp::launch_windows_with`]).
+    launcher: Box<dyn pop_out::Launch>,
+    /// The NetworkTables server's host as last found (for tabs' windows).
+    server_host: Option<String>,
+    /// Set when this is a tab's own window (`raptaboard window`).
+    window_mode: Option<window_mode::WindowMode>,
+    /// A picture of a tab asked for from its menu, and how the last went.
+    pictures: tab_picture::TabPictures,
 }
 
 impl DashboardApp {
@@ -174,6 +209,8 @@ impl DashboardApp {
                 ..TreeView::default()
             },
             locked: options.locked,
+            preview_locked: false,
+            preview_locked_deck: true,
             grid: GridState::default(),
             // A stand-in with nowhere to save, replaced below once the
             // starting settings are known.
@@ -183,6 +220,8 @@ impl DashboardApp {
             selected: None,
             history: History::new(&ElasticLayout::default()),
             editing: None,
+            radio_wizard: None,
+            tints_before: None,
             sampler: Sampler::default(),
             traces: Traces::default(),
             alert_sound: options.alert_sound,
@@ -212,6 +251,15 @@ impl DashboardApp {
             ),
             packs: Default::default(),
             sandbox: None,
+            deck_out: deck_out::DeckOut::with_settings(
+                options.deck_refresh_ms,
+                options.deck_brightness,
+            ),
+            pop_outs: HashMap::new(),
+            launcher: Box::new(pop_out::NoLaunch),
+            server_host: None,
+            window_mode: None,
+            pictures: Default::default(),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -242,6 +290,12 @@ impl DashboardApp {
         Ok(app)
     }
 
+    /// Starts popped-out tabs' windows with `launcher` (the program run
+    /// again, [`pop_out::ProcessLaunch`], in the real app).
+    pub fn launch_windows_with(&mut self, launcher: Box<dyn pop_out::Launch>) {
+        self.launcher = launcher;
+    }
+
     /// The settings as the app has them now. `window` is the window's size
     /// and place, if known.
     fn current_settings(&self, window: Option<settings::Window>) -> Settings {
@@ -257,6 +311,8 @@ impl DashboardApp {
             content_sources: Some(self.content_sources.clone()),
             content_check_minutes: Some(self.content_check_minutes),
             content_prereleases: Some(self.content_prereleases),
+            deck_refresh_ms: Some(self.deck_out.refresh_ms),
+            deck_brightness: Some(self.deck_out.brightness),
             tab: self
                 .layout
                 .tabs
@@ -273,9 +329,22 @@ impl DashboardApp {
         }
     }
 
-    /// Whether the layout has changed since it was opened or saved.
+    /// Whether the layout has changed since it was opened or saved. Which
+    /// tab the Stream Deck shows doesn't count: robot code and keys change it
+    /// while driving. It's still written when the file is saved, so the deck
+    /// starts on it next time.
     fn unsaved(&self) -> bool {
-        self.layout != self.file.saved
+        if self.layout == self.file.saved {
+            return false;
+        }
+        let without_deck_tab = |layout: &ElasticLayout| {
+            let mut layout = layout.clone();
+            let mut choice = crate::deck::choice::DeckChoice::of(&layout);
+            choice.active_tab = None;
+            choice.write_to(&mut layout);
+            layout
+        };
+        without_deck_tab(&self.layout) != without_deck_tab(&self.file.saved)
     }
 
     /// Show a layout just read from `path`.
@@ -292,6 +361,7 @@ impl DashboardApp {
         // aren't shown as fixes or unsaved changes; the next save writes them.
         let mut layout = layout;
         crate::widgets::upgrade(&mut layout);
+        crate::deck::model::fit_layout_groups(&mut layout);
         self.file.saved = layout.clone();
         self.file.fixes = layout.sanitize();
         self.layout = layout;
@@ -571,6 +641,7 @@ impl DashboardApp {
                             tab,
                             index,
                             original: w.clone(),
+                            new: false,
                         })
                     }
                     Some(Item::List(index)) => grid.layouts.get(index).map(|l| Editing::List {
@@ -596,6 +667,14 @@ impl eframe::App for DashboardApp {
         taps::hold_after_taps(&mut self.taps, ctx, raw_input);
     }
 
+    /// Before each frame, and while the window is hidden (minimized, or
+    /// behind others) whenever a repaint is asked for: the Stream Deck's
+    /// presses and pictures, so it keeps working with the window out of
+    /// sight.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.deck_tick(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
     }
@@ -607,6 +686,11 @@ impl DashboardApp {
     /// [`eframe::App::ui`] so tests can run frames without an
     /// [`eframe::Frame`].
     fn show(&mut self, ui: &mut egui::Ui) {
+        // A tab's own window draws only its tab.
+        if self.is_window() {
+            self.show_window(ui);
+            return;
+        }
         // Pointer and touch events, when RAPTABOARD_LOG_INPUT is set.
         crate::input_log::log_frame(ui.ctx());
         // The sound pickers in settings dialogs list the installed packs'.
@@ -660,6 +744,7 @@ impl DashboardApp {
         self.unsaved_dialog(&ctx);
         self.load_problem_dialog(&ctx);
         self.widget_dialog(&ctx);
+        self.radio_wizard_window(&ctx);
         self.gear_windows(&ctx);
         self.content_windows(&ctx);
         let title = format!(
@@ -696,6 +781,9 @@ impl DashboardApp {
         self.sandbox_panel(ui);
         // "Add to grid" from the tree's right-click menu: widgets in the
         // free spots nearest the top left of the open tab.
+        if let Some(topic) = self.tree.selection.radio.take() {
+            self.open_radio_wizard_on(topic);
+        }
         let add = std::mem::take(&mut self.tree.selection.add);
         if !add.is_empty() && !self.locked {
             let (to, as_type) = (self.tree.selection.add_to, self.tree.selection.add_as);
@@ -711,6 +799,10 @@ impl DashboardApp {
                 egui::CentralPanel::default().show(ui, |ui| self.grid(ui, &values, now));
             }
         }
+        // A picture of the tab, asked for from its menu.
+        self.take_tab_picture(&ctx);
+        // The tabs in windows of their own.
+        self.pop_out_windows(&ctx);
         let next_value = self.sampler.finish_frame(now);
         let closing = ctx.input(|i| i.viewport().close_requested());
         let now = self.current_settings(settings::window_of(&ctx));
@@ -731,6 +823,7 @@ impl DashboardApp {
             self.alert_history_topics(&topics),
         ));
         wanted.push((robot_state_view::STATE_PERIOD_S, self.robot_topics(&topics)));
+        wanted.push((0.1, self.radio_wizard_topics()));
         self.nt.watch_widget_values(wanted);
         self.draw_robot_border(ui.ctx(), Instant::now());
 

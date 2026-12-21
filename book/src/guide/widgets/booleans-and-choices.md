@@ -10,7 +10,8 @@ set). It's the usual widget for a boolean dragged from the tree.
 | Setting | What it does |
 | --- | --- |
 | **When true**, **When false** | The color for each state. **Clear** makes it see-through. |
-| **Picture when true**, **Picture when false** | Nothing, a built-in icon (Checkmark, X, Exclamation Point), or an image of your own, drawn over the color. **Import…** adds a PNG, JPEG or SVG to your images folder. |
+| **Picture when true**, **Picture when false** | Nothing, a built-in icon (Checkmark, X, Exclamation Point, and raptaboard's pictures: mechanisms up and down, health faces, subsystems, alliance colors and more), one of the thousands of [Tabler icons](https://tabler.io/icons) (outline and filled), or an image of your own, drawn over the color. The list shows each picture; point at one for its file name, or type in **Filter pictures** to find one by name or, for Tabler's, by what it shows ("arrow north", "battery"). **Import…** adds a PNG, JPEG or SVG to your images folder. Each section of the list folds away under its heading; Tabler's start folded. |
+| **Tint when true**, **Tint when false** | With an image picked for that state: a color the image is drawn in. Tabler's icons are white, so they take it exactly; other pictures are darkened by it. White leaves the image as it is. |
 | **Text** | **Write text over the color**: **Text when true** and **Text when false**, their colors (black or white, whichever reads, unless set), and **Text backing**, a see-through box behind the text so it reads over any color. |
 | **Text** (size) | The text's size and [style](../widgets.md#text-style): font, bold and italic. |
 
@@ -53,7 +54,7 @@ next state on each click.
 | Setting | What it does |
 | --- | --- |
 | **Names from** | Where the states' names come from: a **list** in the settings, a string array **topic** the robot publishes, or a SendableChooser. raptaboard guesses when the widget is made, and **Guess again** does it over. |
-| **States** | The list, one per line. For a whole-number topic, `3 = Climb`, or just `Climb` for the number after the line before (counting from 0). |
+| **States** | A table, one row per state: **+ Add choice** adds a row and × removes one. For a whole-number topic each row also has its number, filled in as the one after the row above (counting from 0); type over it to choose another. For a text topic, type each state exactly as robot code sends it. |
 | **Names topic** | The string array topic, when names come from one. |
 | **Switches between** | Enum Toggle only: two states a click goes between, like a Toggle Button's off and on. Left empty, each click steps to the next state. |
 | **Editable** | Off, the widget only shows the state. |

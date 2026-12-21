@@ -57,7 +57,19 @@ values (toggles, sliders, choosers, typing into a Text Display) still work.
 
 ![The settings of a Text Display, with the value text's Style rows open](../images/window/widget-settings.png)
 
-Every widget's settings start with the same rows:
+The settings are on pages, picked by the tabs along the dialog's top:
+
+- **General**: the widget's title, what it shows and how, and **Pin in place**.
+- **Colors**: rules that color its border and background, and for a Label or Boolean Box its
+  picture, while a value says so (see [Colors that follow values](stream-deck.md#colors-that-follow-values)).
+- **Deck key** (on a Deck tab only): what its Stream Deck key does when pressed (see
+  [Stream Deck](stream-deck.md#what-a-key-does-when-pressed)).
+
+The page you pick stays picked for the next widget you open. Drag the dialog's edges to make it
+larger or smaller; when the settings don't fit, they scroll, with **Done** and **Cancel** always in
+view at the bottom.
+
+Every widget's General page starts with the same rows:
 
 | Row | What it does |
 | --- | --- |

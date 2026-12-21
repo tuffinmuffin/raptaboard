@@ -16,6 +16,8 @@ use nt4::Value;
 use raptaboard_layout::{GridLayout, Rect as LayoutRect, Tab, WidgetContainer};
 
 use crate::binding::{self, WidgetValues, WriteTarget};
+use crate::deck::keys;
+use crate::deck::model::{self as deck_model, DeckModel};
 use crate::edit::EditAction;
 use crate::grid::{self, Item};
 use crate::traces::SeriesKey;
@@ -108,6 +110,16 @@ pub(super) enum Sender {
 pub(super) struct Requests {
     /// "New List Layout" from the empty grid's menu.
     pub new_list: bool,
+    /// Make a new Label where the menu was opened, and open its settings.
+    pub new_label: bool,
+    /// "New radio group…" on a Deck tab's key: open the Radio wizard there.
+    pub new_radio: bool,
+    /// "Edit radio group…" on a Radio key or its Group on a Deck tab: the
+    /// topic its keys write, to open the Radio wizard on them.
+    pub edit_radio: Option<String>,
+    /// "Radio keys from its names…" on an enum widget's key on a Deck tab
+    /// (C7): its topic, to open the Radio wizard filled with its names.
+    pub enum_radio: Option<String>,
     /// "Pack widgets" from the empty grid's menu.
     pub pack: bool,
     /// "New Group" from the empty grid's menu.
@@ -146,6 +158,58 @@ pub(super) struct Requests {
     /// Series whose range and statistics to start again: "Reset scale" or
     /// "Reset min/max" from a widget's menu.
     pub reset_ranges: Vec<SeriesKey>,
+}
+
+/// The topic `widget`'s key writes as one of a Radio group, if it is one.
+fn radio_topic_of(widget: Option<&WidgetContainer>) -> Option<String> {
+    crate::deck::tint::radio_topic(widget?)
+}
+
+/// "Edit radio group…" in a menu on a Deck tab (`tab`), for the group
+/// writing `topic`, if there is one.
+fn edit_radio_button(
+    ui: &mut egui::Ui,
+    tab: &raptaboard_layout::Tab,
+    topic: Option<String>,
+    requests: &mut Requests,
+) {
+    if tab.deck_model().is_none() {
+        return;
+    }
+    let Some(topic) = topic else { return };
+    if ui
+        .button("Edit radio group…")
+        .on_hover_text(format!(
+            "Change the keys writing {topic}: their names, values, layout and tint"
+        ))
+        .clicked()
+    {
+        requests.edit_radio = Some(topic);
+    }
+}
+
+/// "Radio keys from its names…" in an enum `widget`'s menu on a Deck tab
+/// (`tab`, C7): a Radio group of keys, one per name.
+fn enum_radio_button(
+    ui: &mut egui::Ui,
+    tab: &raptaboard_layout::Tab,
+    widget: Option<&WidgetContainer>,
+    requests: &mut Requests,
+) {
+    if tab.deck_model().is_none() {
+        return;
+    }
+    let Some(w) = widget.filter(|w| crate::deck::action::has_enum(&w.widget_type)) else {
+        return;
+    };
+    let Some(topic) = w.topic() else { return };
+    if ui
+        .button("Radio keys from its names…")
+        .on_hover_text("A key per name, each lit while it's the one picked: the Radio wizard")
+        .clicked()
+    {
+        requests.enum_radio = Some(topic.to_owned());
+    }
 }
 
 /// `item`'s settings on `grid`, to change.
@@ -188,11 +252,25 @@ fn reset_button(ui: &mut egui::Ui, widget: Option<&WidgetContainer>, reset: &mut
 }
 
 impl DashboardApp {
+    /// Whether the grid is drawn as locked: it is, or a settings dialog is
+    /// open with "Preview" on. Only the look: input follows the lock.
+    pub(super) fn looks_locked(&self) -> bool {
+        let deck = self.tab().is_some_and(|t| t.deck_model().is_some());
+        let preview = if deck {
+            self.preview_locked_deck
+        } else {
+            self.preview_locked
+        };
+        self.locked || (preview && self.editing.is_some())
+    }
+
     /// The open tab's grid: lines, widgets, and (when unlocked) dragging to
     /// move widgets and their bottom-right corner to resize them. Drops snap
     /// to the grid and are refused if they would cover another widget.
     pub(super) fn grid(&mut self, ui: &mut egui::Ui, values: &HashMap<&str, &Value>, now: Instant) {
         self.cancel_drag_on_escape(ui.ctx());
+        // Unlocked, cards keep their title bar to drag widgets by.
+        card::set_editing(ui.ctx(), !self.looks_locked());
         let tab = self.current_tab;
         let shown = ui.available_size();
         let mut offset = self.grid.scroll.get(&tab).copied().unwrap_or_default();
@@ -223,7 +301,12 @@ impl DashboardApp {
         // always be a bar's width wider and scroll a little), and as far as
         // the widgets reach.
         let mut content = seen.max(self.tab().map_or(Vec2::ZERO, |t| extent(&t.grid_layout)));
-        if dragging {
+        if let Some(deck) = self.deck_model() {
+            // A Deck tab's grid is the deck's keys: it doesn't grow past
+            // them while dragging (widgets left off it still show).
+            let (w, h) = deck.parking().size(f64::from(cell));
+            content = content.max(Vec2::new(w as f32, h as f32));
+        } else if dragging {
             content = content.max(offset + seen + Vec2::splat(cell));
         }
         let mut scroll = egui::ScrollArea::both()
@@ -331,23 +414,39 @@ impl DashboardApp {
         let (response, painter) = ui.allocate_painter(content, Sense::click());
         let area = response.rect;
         let visible = ui.clip_rect().intersect(area);
+        let cell = f64::from(self.layout.grid_size());
+        let deck = self.deck_model();
         let view = GridView {
             area,
             visible,
-            cell: f64::from(self.layout.grid_size()),
-            room: (
-                f64::from(visible.max.x - area.min.x),
-                f64::from(visible.max.y - area.min.y),
+            cell,
+            // A Deck tab's widgets go on its keys or in its parking area;
+            // others anywhere on screen.
+            room: deck.map_or(
+                (
+                    f64::from(visible.max.x - area.min.x),
+                    f64::from(visible.max.y - area.min.y),
+                ),
+                |d| d.parking().size(cell),
             ),
         };
         self.grid.area = area;
         let mut requests = Requests::default();
         self.empty_grid_input(&response, view, &mut requests);
-        draw_lines(&painter, ui.visuals(), view);
+        match deck {
+            Some(deck) => draw_keys(&painter, ui.visuals(), view, deck),
+            None => draw_lines(&painter, ui.visuals(), view),
+        }
         if self.tab().is_none() {
             return;
         }
-        self.grid.room = view.room;
+        // A Deck tab's widgets look as they do on the keys (A6), in any theme.
+        if deck.is_some() {
+            *ui.visuals_mut() = keys::key_visuals();
+        }
+        // New widgets placed for the user (Add to grid, Duplicate) go on a
+        // Deck tab's keys, not in its parking area.
+        self.grid.room = deck.map_or(view.room, |d| d.size(cell));
         if !self.locked {
             self.item_input(ui, view, &mut requests);
         }
@@ -359,9 +458,19 @@ impl DashboardApp {
             let bound = WidgetValues::new(&sampler, values, self.nt.structs(), now);
             let value_of = |w: &WidgetContainer| bound.of(w);
             let (writes, top) = self.draw_items(ui, &painter, view, &value_of, values, &effects);
-            requests.writes = writes;
+            // Locked, a Deck tab's widgets act as their keys do (A6): a click
+            // presses the key, and the widget's own input is left out.
+            if deck.is_none() || !self.locked {
+                requests.writes = writes;
+            }
             // Over every item, groups' widgets too.
             self.draw_outlines(&top, ui.visuals(), view);
+            // Parked widgets dimmed on the same layer: above the grid, below
+            // dialogs (the drag preview's layer is in front of dialogs).
+            if let Some(deck) = deck {
+                self.mark_off_deck(ui, &top, view, deck);
+                self.mark_deck_keys(&top, view, deck, values);
+            }
             // Over everything on the grid, groups' layers too.
             let top = painter.clone().with_layer_id(egui::LayerId::new(
                 egui::Order::Foreground,
@@ -374,15 +483,23 @@ impl DashboardApp {
         for effect in effects.into_inner() {
             self.apply_effect(effect);
         }
+        if let Some(deck) = deck
+            && self.locked
+        {
+            self.screen_key_input(ui, &painter, view, deck, values);
+        }
         let top = painter.clone().with_layer_id(egui::LayerId::new(
             egui::Order::Foreground,
             egui::Id::unique("grid_drag_preview"),
         ));
         self.tree_drop(ui, &top, view, &mut requests);
-        // Any click on a widget finds it in the tree, locked or not, and
-        // whatever the widget does with the click (a toggle, a chooser's
-        // button). Clicks in a popup or dialog over the grid don't count.
-        if requests.find_in_tree.is_none()
+        // Unlocked, any click on a widget finds it in the tree, whatever the
+        // widget does with the click (a toggle, a chooser's button). Locked
+        // (driving), a click only does what the widget does and the tree
+        // stays put (decided 2026-12-14). Clicks in a popup or dialog over
+        // the grid don't count.
+        if !self.locked
+            && requests.find_in_tree.is_none()
             && let Some(pos) = ui
                 .input(|i| i.pointer.primary_clicked())
                 .then(|| {
@@ -399,6 +516,14 @@ impl DashboardApp {
         }
 
         self.apply(ui, view, requests);
+        // A switch-tab key clicked on the screen opens its tab, now the
+        // grid's work on this one is done.
+        if let Some(tab) = self.deck_out.open_after.take() {
+            // Its key isn't held on the new tab (a switch key writes nothing
+            // when let go).
+            self.deck_out.screen_key = None;
+            self.run_tab_action(crate::tabs::TabAction::Select(tab));
+        }
     }
 
     /// The widget (or List Layout child) under `pos` on screen, if any.
@@ -437,6 +562,159 @@ impl DashboardApp {
         self.layout.tabs.get(self.current_tab)
     }
 
+    /// The open tab's deck model, if it's a Deck tab.
+    pub(super) fn deck_model(&self) -> Option<DeckModel> {
+        self.tab().and_then(DeckModel::of_tab)
+    }
+
+    /// Dims the widgets on a Deck tab that aren't on the deck's keys (parked,
+    /// or left off when the tab's model changed to a smaller deck) and says
+    /// so: they aren't shown on the deck or pressed.
+    fn mark_off_deck(
+        &self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        view: GridView,
+        deck: DeckModel,
+    ) {
+        let Some(tab) = self.tab() else { return };
+        let visuals = ui.visuals();
+        for (item, r) in grid::items(&tab.grid_layout) {
+            if deck.holds(r, view.cell) {
+                continue;
+            }
+            let rect = view.to_screen(&r).shrink(CELL_GAP);
+            // Named for screen readers (and tests), as painted text isn't.
+            ui.interact(rect, ui.scope_id().with(("off_deck", item)), Sense::hover())
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, OFF_DECK)
+                });
+            painter.rect_filled(rect, 4.0, visuals.extreme_bg_color.gamma_multiply(0.7));
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                OFF_DECK,
+                egui::FontId::proportional(13.0),
+                visuals.warn_fg_color,
+            );
+        }
+    }
+
+    /// Clicks on the open Deck tab's keys, locked (A6): the mouse going down
+    /// on a key presses it and coming up anywhere lets it go, as the deck's
+    /// keys do, so momentary keys work. The key held is shaded.
+    fn screen_key_input(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        view: GridView,
+        deck: DeckModel,
+        values: &HashMap<&str, &Value>,
+    ) {
+        use super::deck_out::KeySource;
+        use raptaboard_deck::Press;
+        let (pressed, released, at) = ui.input(|i| {
+            (
+                i.pointer.primary_pressed(),
+                i.pointer.primary_released(),
+                i.pointer.interact_pos(),
+            )
+        });
+        // A right-click is the long press at once (C6): it's what a Mac's
+        // touchscreen sends for a long touch.
+        let (long_pressed, long_released) = ui.input(|i| {
+            (
+                i.pointer.secondary_pressed(),
+                i.pointer.secondary_released(),
+            )
+        });
+        let long_pressed = long_pressed && !pressed;
+        let keys = view.to_screen(&LayoutRect {
+            x: 0.0,
+            y: 0.0,
+            width: f64::from(deck.columns) * view.cell,
+            height: f64::from(deck.rows) * view.cell,
+        });
+        if (pressed || long_pressed)
+            && let Some(at) = at
+            && keys.contains(at)
+            && ui.rect_contains_pointer(view.visible)
+        {
+            let size = keys.width() / f32::from(deck.columns);
+            let column = ((at.x - keys.min.x) / size) as u8;
+            let row = ((at.y - keys.min.y) / size) as u8;
+            let key = row * deck.columns + column.min(deck.columns - 1);
+            if let Some(old) = self.deck_out.screen_key.replace(key) {
+                self.press_key(KeySource::Screen, Press::Up(old), values);
+            }
+            if pressed {
+                self.press_key(KeySource::Screen, Press::Down(key), values);
+            } else {
+                self.long_press_key(KeySource::Screen, key, values);
+            }
+        }
+        if (released || long_released)
+            && let Some(key) = self.deck_out.screen_key.take()
+        {
+            self.press_key(KeySource::Screen, Press::Up(key), values);
+        }
+        // A key held for its long press (C6): done once held long enough,
+        // its ring moving till then.
+        self.fire_holds(values);
+        if !self.hold_progress(self.current_tab).is_empty() {
+            ui.ctx().request_repaint();
+        }
+        if let Some(key) = self.deck_out.screen_key {
+            let (column, row) = (key % deck.columns, key / deck.columns);
+            let rect = view.to_screen(&LayoutRect {
+                x: f64::from(column) * view.cell,
+                y: f64::from(row) * view.cell,
+                width: view.cell,
+                height: view.cell,
+            });
+            painter.rect_filled(
+                rect.shrink(CELL_GAP),
+                8.0,
+                egui::Color32::from_white_alpha(40),
+            );
+        }
+    }
+
+    /// A Deck tab's keys as the deck shows them: lit Radio keys' green
+    /// frames, and the outline of a key whose press didn't take (C2, C4).
+    fn mark_deck_keys(
+        &self,
+        painter: &egui::Painter,
+        view: GridView,
+        deck: DeckModel,
+        values: &HashMap<&str, &Value>,
+    ) {
+        let Some(tab) = self.tab() else { return };
+        let missed = self.missed_keys(self.current_tab);
+        let holding = self.hold_progress(self.current_tab);
+        for (key_widget, r) in keys::key_widgets(tab) {
+            if !deck.holds(r, view.cell) {
+                continue;
+            }
+            let Some(w) = key_widget.get(&tab.grid_layout) else {
+                continue;
+            };
+            let rect = view.to_screen(&r).shrink(CELL_GAP);
+            if let Some(t) = crate::deck::tint::key_tint(tab, &w) {
+                crate::deck::tint::draw_tint(painter, rect, t);
+            }
+            if keys::is_lit(&w, values) {
+                keys::draw_lit(painter, rect, 1.0);
+            }
+            if missed.contains(&key_widget) {
+                keys::draw_missed(painter, rect, 1.0);
+            }
+            if let Some((_, p)) = holding.iter().find(|(k, _)| *k == key_widget) {
+                keys::draw_hold(painter, rect, *p, 1.0);
+            }
+        }
+    }
+
     /// Clicks on empty grid: a click drops the selection, and (unlocked) a
     /// right-click opens a menu to make a new list there.
     fn empty_grid_input(
@@ -458,6 +736,17 @@ impl DashboardApp {
             self.grid.menu_at = view.to_grid(p);
             self.selected = None;
         }
+        let deck = self.deck_model().is_some_and(|d| {
+            d.holds(
+                raptaboard_layout::Rect {
+                    x: self.grid.menu_at.0,
+                    y: self.grid.menu_at.1,
+                    width: 1.0,
+                    height: 1.0,
+                },
+                view.cell,
+            )
+        });
         response.context_menu(|ui| {
             if ui
                 .button("New List Layout")
@@ -465,6 +754,26 @@ impl DashboardApp {
                 .clicked()
             {
                 requests.new_list = true;
+            }
+            if ui
+                .button("New Label")
+                .on_hover_text(
+                    "Fixed text, bound to no topic: a heading, a note, or a Stream Deck key's name",
+                )
+                .clicked()
+            {
+                requests.new_label = true;
+            }
+            if deck
+                && ui
+                    .button("New radio group…")
+                    .on_hover_text(
+                        "Keys from this one on, each writing its own value to one topic and lit \
+                         while the topic holds it",
+                    )
+                    .clicked()
+            {
+                requests.new_radio = true;
             }
             if ui
                 .button("New Group")
@@ -551,6 +860,8 @@ impl DashboardApp {
                         if ui.button("Remove from group").clicked() {
                             requests.remove_child = Some((index, c));
                         }
+                        edit_radio_button(ui, tab, radio_topic_of(Some(child)), requests);
+                        enum_radio_button(ui, tab, Some(child), requests);
                         reset_button(ui, Some(child), &mut requests.reset_ranges);
                     });
                     if corner.hovered() || corner.dragged() {
@@ -666,6 +977,20 @@ impl DashboardApp {
                     if ui.add(button).clicked() {
                         requests.menu_action = Some((item, action));
                     }
+                }
+                let radio = match item {
+                    Item::Widget(i) => radio_topic_of(tab.grid_layout.containers.get(i)),
+                    Item::List(l) => tab.grid_layout.layouts.get(l).and_then(|l| {
+                        let topic = radio_topic_of(l.children.first())?;
+                        l.children
+                            .iter()
+                            .all(|c| radio_topic_of(Some(c)).as_ref() == Some(&topic))
+                            .then_some(topic)
+                    }),
+                };
+                edit_radio_button(ui, tab, radio, requests);
+                if let Item::Widget(i) = item {
+                    enum_radio_button(ui, tab, tab.grid_layout.containers.get(i), requests);
                 }
                 if let Item::Widget(widget) = item
                     && ui
@@ -859,7 +1184,7 @@ impl DashboardApp {
                     writes.push((Sender::Child { list: i, child: c }, value));
                 }
             }
-            if !self.locked {
+            if !self.looks_locked() {
                 let corners = on.painter().with_clip_rect(clip);
                 draw_resize_handle(&corners, &visuals, view.to_screen(&r));
             }
@@ -889,7 +1214,7 @@ impl DashboardApp {
         let Some(tab) = self.tab() else { return };
         let dragging = self.grid.drag.map(|d| d.item);
         // Unlocked, a pin in the top-left corner of each pinned item.
-        if !self.locked {
+        if !self.looks_locked() {
             for (item, r) in grid::draw_order(&tab.grid_layout) {
                 if Some(item) != dragging && item.pinned(&tab.grid_layout) {
                     draw_pin(painter, visuals, view.to_screen(&r).shrink(CELL_GAP));
@@ -985,8 +1310,13 @@ impl DashboardApp {
 
     /// Make the changes the grid's input asked for this frame.
     fn apply(&mut self, ui: &egui::Ui, view: GridView, requests: Requests) {
+        let before = self.tab().map(|t| grid::items(&t.grid_layout));
         let Requests {
             new_list,
+            new_label,
+            new_radio,
+            edit_radio,
+            enum_radio,
             pack,
             new_group,
             remove_child,
@@ -1143,6 +1473,41 @@ impl DashboardApp {
             l.children.remove(c);
             self.selected = Some(Item::List(g));
         }
+        if new_label && let Some(tab) = self.layout.tabs.get_mut(self.current_tab) {
+            // On a Deck tab, on the keys (`grid.room`), not in the parking.
+            let grid = &mut tab.grid_layout;
+            match grid::add_label(grid, self.grid.menu_at, view.cell, self.grid.room) {
+                Some(index) => {
+                    self.selected = Some(Item::Widget(index));
+                    // Straight to its settings, to type the text.
+                    self.editing = Some(super::dialogs::Editing::Widget {
+                        tab: self.current_tab,
+                        index,
+                        original: grid.containers[index].clone(),
+                        new: true,
+                    });
+                }
+                None => self.status = "No free space for a new label".to_owned(),
+            }
+        }
+        if let Some(topic) = edit_radio {
+            self.edit_radio_group(&topic);
+        }
+        if let Some(topic) = enum_radio {
+            self.open_radio_wizard_on(topic);
+            if let Some(w) = &mut self.radio_wizard {
+                w.fill_names = true;
+            }
+        }
+        if new_radio {
+            let (x, y) = self.grid.menu_at;
+            let key = |p: f64| (p / view.cell).floor().clamp(0.0, 255.0) as u8;
+            self.radio_wizard = Some(super::radio_wizard::RadioWizard::new(
+                self.current_tab,
+                (key(x), key(y)),
+                view.cell,
+            ));
+        }
         if new_group && let Some(tab) = self.layout.tabs.get_mut(self.current_tab) {
             match grid::add_group(
                 &mut tab.grid_layout,
@@ -1159,6 +1524,19 @@ impl DashboardApp {
         }
         if let Some(widget) = find_in_tree {
             self.find_in_tree(&widget);
+        }
+        // On a Deck tab, what was just dropped or added stays on the keys.
+        if let (Some(deck), Some(before)) = (self.deck_model(), before)
+            && let Some(tab) = self.layout.tabs.get_mut(self.current_tab)
+        {
+            deck_model::keep_on_deck(&mut tab.grid_layout, &before, deck, view.cell);
+        }
+        // Groups on a Deck tab are on its keys, a key an inner cell, even
+        // as they're made or resized.
+        if self.deck_model().is_some()
+            && let Some(tab) = self.layout.tabs.get_mut(self.current_tab)
+        {
+            deck_model::fit_key_groups(&mut tab.grid_layout, view.cell);
         }
         if let Some((item, action)) = menu_action {
             self.selected = Some(item);
@@ -1250,6 +1628,67 @@ fn extent(grid: &raptaboard_layout::GridLayout) -> Vec2 {
     grid::items(grid).iter().fold(Vec2::ZERO, |most, (_, r)| {
         most.max(Vec2::new((r.x + r.width) as f32, (r.y + r.height) as f32))
     })
+}
+
+/// What a widget off a Deck tab's keys says.
+pub(super) const OFF_DECK: &str = "Parked: not on the deck";
+
+/// The note in a Deck tab's parking area.
+const PARKING_NOTE: &str = "Parking: widgets here are off the deck";
+
+/// A Deck tab's keys, a rounded outline for each, and its parking area
+/// past them shaded and outlined, so it's clear which cells are on the deck.
+fn draw_keys(painter: &egui::Painter, visuals: &egui::Visuals, view: GridView, deck: DeckModel) {
+    let screen = |(w, h): (f64, f64)| {
+        view.to_screen(&LayoutRect {
+            x: 0.0,
+            y: 0.0,
+            width: w,
+            height: h,
+        })
+    };
+    let keys = screen(deck.size(view.cell));
+    let area = screen(deck.parking().size(view.cell));
+    let shade = visuals.extreme_bg_color.gamma_multiply(0.5);
+    let parking = [
+        Rect::from_min_max(Pos2::new(keys.max.x, area.min.y), area.max),
+        Rect::from_min_max(
+            Pos2::new(area.min.x, keys.max.y),
+            Pos2::new(keys.max.x, area.max.y),
+        ),
+    ];
+    for r in parking {
+        painter.rect_filled(r.intersect(view.visible), 0.0, shade);
+    }
+    let line = Stroke::new(
+        GRID_LINE_WIDTH,
+        visuals
+            .weak_text_color()
+            .gamma_multiply(GRID_LINE_STRENGTH * 2.0),
+    );
+    painter.rect_stroke(area, 0.0, line, egui::StrokeKind::Inside);
+    painter.text(
+        Pos2::new(area.min.x + 8.0, area.max.y - 8.0),
+        egui::Align2::LEFT_BOTTOM,
+        PARKING_NOTE,
+        egui::FontId::proportional(12.0),
+        visuals.weak_text_color(),
+    );
+    // The deck's body and its keys are black, as the keys' pictures are
+    // drawn on black (A6); the parking area keeps the app's background.
+    painter.rect_filled(keys.intersect(view.visible), 8.0, egui::Color32::BLACK);
+    let line = Stroke::new(GRID_LINE_WIDTH, egui::Color32::from_gray(60));
+    for row in 0..deck.rows {
+        for column in 0..deck.columns {
+            let key = view.to_screen(&LayoutRect {
+                x: f64::from(column) * view.cell,
+                y: f64::from(row) * view.cell,
+                width: view.cell,
+                height: view.cell,
+            });
+            painter.rect_stroke(key.shrink(CELL_GAP), 8.0, line, egui::StrokeKind::Inside);
+        }
+    }
 }
 
 /// The grid lines, one every cell across and down the grid's area.

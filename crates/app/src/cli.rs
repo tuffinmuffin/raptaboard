@@ -72,6 +72,28 @@ pub enum Command {
     /// Develop widget plugins.
     #[command(subcommand)]
     Plugin(PluginCommand),
+    /// List the Stream Decks plugged in: model, keys, serial number and
+    /// firmware, and whether Elgato's Stream Deck app is running.
+    Deck,
+    /// A popped-out tab's window, started by the main window (which sends
+    /// it what to show on its input): not for typing.
+    #[command(hide = true)]
+    Window,
+}
+
+/// Runs `deck`: prints the Stream Decks plugged in. Returns the exit code:
+/// 0, or 1 if USB couldn't be opened.
+pub fn run_deck(program: &str) -> i32 {
+    match raptaboard_deck::hid::HidUsb::new() {
+        Ok(mut usb) => {
+            print!("{}", raptaboard_deck::list::list(&mut usb).report());
+            0
+        }
+        Err(e) => {
+            eprintln!("{program}: can't look for Stream Decks: {}", e.0);
+            1
+        }
+    }
 }
 
 /// `raptaboard plugin …`: for developing widget plugins.
@@ -142,6 +164,12 @@ pub struct StartupOptions {
     pub content_check_minutes: u32,
     /// The official source's pre-release packs too.
     pub content_prereleases: bool,
+    /// The Stream Deck's slowest refresh, in milliseconds
+    /// ([`settings::Settings::deck_refresh_ms`]).
+    pub deck_refresh_ms: u32,
+    /// The Stream Deck's brightness, 0 to 100 percent
+    /// ([`settings::Settings::deck_brightness`]).
+    pub deck_brightness: u8,
     /// Where content packs are installed (`~/.raptaboard/content`); `None`
     /// for none at all (tests, or no home folder): no packs, and nothing
     /// downloaded.
@@ -187,6 +215,17 @@ impl From<Loaded> for StartupOptions {
             content_sources: s.content_sources.unwrap_or_default(),
             content_check_minutes: s.content_check_minutes.unwrap_or(60),
             content_prereleases: s.content_prereleases.unwrap_or(false),
+            deck_refresh_ms: s
+                .deck_refresh_ms
+                .unwrap_or(settings::DEFAULT_DECK_REFRESH_MS)
+                .clamp(
+                    *settings::DECK_REFRESH_RANGE_MS.start(),
+                    *settings::DECK_REFRESH_RANGE_MS.end(),
+                ),
+            deck_brightness: s
+                .deck_brightness
+                .unwrap_or(raptaboard_deck::DEFAULT_BRIGHTNESS)
+                .min(100),
             // main.rs sets it: the settings files don't say where.
             content_dir: None,
             store: loaded.store,
@@ -271,6 +310,13 @@ mod tests {
     // Tests written by Claude.
     use super::*;
     use clap::error::ErrorKind;
+
+    #[test]
+    fn deck_lists_the_decks_and_takes_nothing_else() {
+        let (_, command) = parse_command(args(&["deck"])).unwrap();
+        assert_eq!(command, Some(Command::Deck));
+        assert!(parse_command(args(&["deck", "mk2"])).is_err());
+    }
 
     #[test]
     fn plugin_dev_takes_a_folder_and_a_topic() {
@@ -362,6 +408,26 @@ mod tests {
             // Every mode reads back from its own word.
             assert_eq!(AddressMode::from_keyword(&mode.keyword("")).0, mode);
         }
+    }
+
+    #[test]
+    fn the_deck_refresh_is_read_and_kept_in_range() {
+        let start = |ms: Option<u32>| {
+            StartupOptions::from(Loaded {
+                settings: settings::Settings {
+                    deck_refresh_ms: ms,
+                    ..Default::default()
+                },
+                ..Default::default()
+            })
+            .deck_refresh_ms
+        };
+        assert_eq!(start(None), settings::DEFAULT_DECK_REFRESH_MS);
+        assert_eq!(start(Some(100)), 100);
+        assert_eq!(start(Some(5)), 33, "no faster than the deck's frames");
+        assert_eq!(start(Some(60_000)), 1000);
+        let toml: settings::Settings = toml::from_str("deck_refresh_ms = 50").unwrap();
+        assert_eq!(toml.deck_refresh_ms, Some(50));
     }
 
     #[test]

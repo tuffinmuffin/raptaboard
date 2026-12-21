@@ -22,7 +22,7 @@ Elastic layouts is a convenience, not a requirement.
 | Elastic's role | the starting point, not the limit: add features beyond it; keep Elastic's names where robot code depends on them (`.type`, `/Elastic/` topics) | 2026-11-18 |
 | Repo | `tuffinmuffin/raptaboard` | 2026-11-14 |
 
-Open: should the robot serve plugins from port 5800 along with layouts? Stream Deck hooks are a later interest.
+Open: should the robot serve plugins from port 5800 along with layouts? Stream Deck support: see [streamdeck.md](streamdeck.md).
 
 ## Part 1: what Elastic does (source: main at 7c548c1, 2027.0.0-alpha10)
 
@@ -152,7 +152,8 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `font_color` | `shared/text_style.rs` | Text Display, Struct values | ARGB color; beats a color-by-value background's black or white | the theme's |
 | `font_bold`, `font_italic` | `shared/text_style.rs` | Text Display, Boolean Box text, Struct values | true or false | false |
 | `title_font_family`, `title_color`, `title_bold`, `title_italic` | `shared/text_style.rs` | all, List Layouts too | as the value text's | Sans, the theme's color, plain |
-| `title_font_size` | `shared/text_style.rs` | all, List Layouts too | points, 8–20 (the title strip's height) | 14 |
+| `title_font_size` | `shared/text_style.rs` | all, List Layouts too | points, 8–48; at most 20 in the top bar (its height), larger inside the card (`title_place`) | 14 |
+| `title_place` | `shared/card.rs` | all card widgets | where the title goes: absent for the top bar, `"inside_top"`, `"inside_bottom"` (small text over the body, which gets the whole card) or `"hidden"`; while the layout is unlocked the bar stays, to drag by | the top bar |
 | `decimal_places` | `shared/format.rs` | Text Display (double, float) | fixed places, 0–10 | up to 4, trailing zeros cut |
 | `int_format` | `shared/format.rs` | Text Display (int, enum numbers) | `decimal`, `hex` (`0x1A`), `binary` (`0b11010`) | `decimal` |
 | `int_digits` | `shared/format.rs` | Text Display (int, enum numbers) | at least this many digits, zero-padded, 1–64 | no padding |
@@ -181,7 +182,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `show_tags` | `builtin/field/layers.rs` | Field | draw the field's AprilTags | true |
 | `show_other_objects`, `show_trajectories` (Elastic) | `builtin/field/layers.rs` | Field | a `Field2d` table's other objects: as robots, and as paths (more than 8 poses, or "traj" or "path" in the name) | true, true |
 | `enum_source` | `builtin/enums.rs` | Enum Dropdown, Enum Toggle | where the state names come from: `list`, `topic` (a string[] topic) or `chooser` (the widget's topic is a chooser table); guessed when a widget becomes one | `list` |
-| `enum_values` | `builtin/enums.rs` | Enum Dropdown, Enum Toggle | the listed states, one string per line: a value for a string topic; `3 = Climb` or a name (the next number, from 0) for an int topic | none |
+| `enum_values` | `builtin/enums.rs` | Enum Dropdown, Enum Toggle | the listed states, one string per line: a value for a string topic; `3 = Climb` or a name (the next number, from 0) for an int topic. Edited as a table (`shared/choice_table.rs`): a name per row, and for an int topic its number, filled in until typed over | none |
 | `switches_between` | `builtin/enums.rs` | Enum Toggle | two state names to switch between, like a Toggle Button's off and on (lit on the second; from any other state a click goes to the first); not set, a click steps through every state | not set |
 | `options_topic` | `builtin/enums.rs` | Enum Dropdown, Enum Toggle | the string[] topic of names: values of a string topic, or names of 0, 1, 2 ... for an int topic | none |
 | `sort_options` (Elastic) | `builtin/chooser.rs` | Dropdown Chooser | list the options sorted by name | false |
@@ -217,9 +218,13 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `max_spin` | `builtin/chassis_speeds.rs` | Chassis Speeds, SwerveDrive | the spin drawn as a three-quarter turn, degrees per second | 360 |
 | `fit` | `builtin/mechanism.rs` | Mechanism2d | what the view fits: `mechanism` (the part of the canvas it has used, plus a margin, growing only; a double-click starts it over) or `canvas` (all of `dims`) | `mechanism` |
 | `color_by`, `color_below`, `color_above` | `shared/value_colors.rs` | Text Display, Number Bar, Voltage View, Radial Gauge | color by value: `thresholds` or `gradient` between the two numbers, with `low_color`/`mid_color`/`high_color` | off; 10, 20 |
-| `fit_text` | `builtin/text_display.rs` | Text Display | the text as large as fits the card, instead of `font_size` | off; on for an opened Large Text Display |
+| `fit_text` | `builtin/text_display.rs` | Text Display, Label | the text as large as fits the card, instead of `font_size` | off (Label: on); on for an opened Large Text Display |
+| `background_color` | `builtin/label.rs` | Label | the color behind a Label's text (its title, as no topic is bound), with black or white text to suit unless the text style sets a color | the card's |
 | `true_icon`, `false_icon` (Elastic) | `builtin/boolean_box.rs` | Boolean Box | `None`, `Checkmark`, `X` or `Exclamation Point`, drawn on the state's color in black or white | `None` |
+| `icon` | `builtin/label.rs` | Label | a picture's file name (built in, like `intake.svg`; a Tabler icon, `tabler/arrow-up.svg` or `tabler/filled/heart.svg`; or in the images folders): filling the card, or above the text if the Label has any | none |
+| `icon_tint` | `builtin/label.rs` | Label | the icon's colors multiplied by this color (ARGB number), so a white icon (Tabler's) is drawn in it | white (as it is) |
 | `true_image`, `false_image` | `builtin/boolean_box.rs` | Boolean Box | an image's file name in the images folders, in place of an icon, drawn on the state's color (for a plain background, set the color to black or white) | none |
+| `true_image_tint`, `false_image_tint` | `builtin/boolean_box.rs` | Boolean Box | that state's image's colors multiplied by this color (ARGB number), so a white icon (Tabler's) is drawn in it | white (as it is) |
 | `text_backing`, `true_text_color`, `false_text_color` | `builtin/boolean_box.rs` | Boolean Box | a see-through box behind the text; the text's color per state | off; automatic |
 | `warn_below`, `low_below` | `builtin/battery.rs` | Battery | volts below which it's yellow, red; `min_value`/`max_value` (Elastic's keys) are empty and full | 12, 11.5; 11 to 13 |
 | `color`, `line_width` (Elastic) | `builtin/graph.rs` | Graph | the first line's color; line width in points | cyan, 2 |
@@ -246,9 +251,17 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `z` | `crates/layout/src/overlap.rs` | all, List Layouts and Groups too | its place front to back, higher in front (Bring to front, Send to back) | 0 |
 | `rows` | `group.rs` | Group | the inner grid's rows, which set its square cells' size (1–24; columns: as many as fit) | 2 |
 | `grid_lines` | `group.rs` | Group | `false`: its cells' faint lines hidden | shown |
+| `keys` | `group.rs` | Group | `true` on a Deck tab: its inner cells are the keys under it, `rows` its height in keys, no title (set by the app: `deck::model::fit_key_groups`) | unset |
+| `border_rules` | `shared/border.rs` | any widget | border rules, checked in order: `{"when": "true"/"false"/"equals"/"not_equals"/"less_than"/"at_most"/"greater_than"/"at_least"/"between", "value" (a number for the comparisons), "min", "max", "topic" (else its own value), "color" (ARGB), "blink"}`; the first that passes colors the border | none |
+| `border_default` | `shared/border.rs` | any widget | the border's color when no rule passes (ARGB) | no border |
+| `background_rules`, `background_default` | `shared/border.rs` | any widget | rules for the card's background, saved as `border_rules` are, and its color when none passes; the text drawn black or white to suit, and a Label's own `background_color` replaced while one applies | the card's own |
+| `tint_rules`, `tint_default` | `shared/border.rs` | Label, Boolean Box | rules for the pictures' tint (the Label's icon, the Boolean Box's images), saved as `border_rules` are, and the tint when none passes; replacing `icon_tint` / `*_image_tint` while one applies | the widget's own tint |
+| `deck_tint` | `deck/tint.rs` | any widget on a Deck tab | `false`: its Radio key leaves out its group's tint (the tint itself is the Deck tab's `"deck": {"radio_tints": {topic: ARGB}}`) | tinted |
 | `shared` | `group.rs` | Group, List Layout | settings for the widgets inside: any of `period`, `font_size`, the value text's style keys and the title's (`group::SHARED_KEYS`; a List Layout's title keys style its labels) | none |
 | `shared_on` | `group.rs` | Group, List Layout | `true`: `shared` replaces those settings of every widget inside (the usual where `shared` leaves one unset) | off |
 | `use_shared` | `group.rs` | a Group's or List Layout's child | `false`: the widget keeps its own settings while `shared_on` is set | uses them |
+| `deck_long_action`, `deck_hold_ms` | `deck/action.rs` | any widget on a Deck tab | its key's long press (`docs/streamdeck.md` C6), saved as `deck_action` is (not `momentary`), done once the key is held `deck_hold_ms` milliseconds (200 to 5000); with one, the key's press happens on release | none; 500 ms |
+| `deck_action` | `deck/action.rs` | any widget on a Deck tab | what pressing its Stream Deck key writes (`docs/streamdeck.md` C): `{"kind": "toggle" \| "set" \| "cycle" \| "cycle_enum" \| "step" \| "momentary" \| "radio" \| "switch_tab", "topic", "type", "value", "values", "ping_pong", "by", "min", "max", "tab"}` (`radio` writes `value` and lights the key while the topic holds it; `cycle_enum` writes an enum widget's next name where the widget writes; `switch_tab` shows the Deck tab named `tab`); `{"kind": "none"}` turns a toggle's default off. The layout's top-level `"stream_deck"` object, `{"active_tab", "topic", "follow_robot"}`, holds which Deck tab the deck shows (`deck/choice.rs`) | Toggle Switch and Toggle Button toggle their topic; Enum Toggle and Enum Dropdown step to their next name; others nothing |
 
 Adding a setting: a key constant and a reader in the file that owns it, its row in that widget's
 `WidgetType::settings` (shared rows: `props::text_size_row`, `props::color_row`, `format::rows`),
@@ -574,8 +587,8 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   only while the robot isn't enabled and no list is showing (`content::CheckTimer`: a check due
   while enabled waits for the next quiet moment). Failures say nothing (the Content window shows
   why if opened). What it found (`Content::news`: updates to installed packs, and packs never
-  offered) shows as "📦 Content: 1 update · Review · ✕" at the end of the bar's second row, hidden
-  while the robot is enabled. Review opens the Content window; ✕ records each pack's version in
+  offered) shows as "📦 Content: 1 update · Review · ×" at the end of the bar's second row, hidden
+  while the robot is enabled. Review opens the Content window; × records each pack's version in
   `state.json`'s `dismissed`, so only something newer shows it again.
 - **Next:** the `example-widgets` pack (Number and Alerts), then the Doom field. For now its
   `.wasm` files are built here and copied into raptaboard-content by hand. Later (decided with the
@@ -590,6 +603,8 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   remove them, with each one's packs and errors (the official source first, never removed).
   The command line could then add and remove sources too (`raptaboard packs sources` only lists
   them for now).
+- **`deck`** (2026-12-19, `docs/streamdeck.md` F6): `raptaboard deck` and `raptaboard-cli deck` list
+  the Stream Decks plugged in (model, keys, serial number, firmware) and whether Elgato's app runs.
 - **Command line** (done 2026-11-23; `packs_cli.rs`): `raptaboard packs list | install <id>… |
   update [<id>…] | remove <id>… | sources` works without opening the window, on the same packs
   folder and checks, and exits non-zero if anything wasn't done. `install` installs or reinstalls
@@ -738,9 +753,11 @@ raptaboard is meant to rest in, apart from feature requests.
      Ctrl+click (Cmd on macOS) to add or remove, Shift+click for a range. Picked rows are shaded;
      widgets showing them get an amber outline (list rows too), and other tabs with one get a ●.
      The other way round: clicking a widget (or a list child) opens the tree to its topic,
-     field or chooser table, scrolls to it and picks it, locked or not and wherever on the widget
+     field or chooser table, scrolls to it and picks it, wherever on the widget, while unlocked
      (a toggle or chooser button still does its own thing too; such a click says nothing if the
-     topic isn't in the tree, so a failed send's message stays).
+     topic isn't in the tree, so a failed send's message stays). Locked (driving), a click only
+     does what the widget does and the tree stays put (decided 2026-12-14; until then it found the
+     topic locked too).
      Right-click → "Add to grid" (or "Add N to grid") puts them in the free spots nearest the top
      left, "Add as ▸" makes them as any widget type that can show them all (the default first: a
      Pose2d as a Struct, Field or 3D Pose, a number as a Text Display, Graph, Radial Gauge, ...; set up
@@ -1076,7 +1093,11 @@ raptaboard is meant to rest in, apart from feature requests.
    Widget choice switches to any type that can show the value (`WidgetType::shows`), keeping the
    other types' settings. The settings dialogs (widget and list) are windows that can be dragged
    by their title bar out of the way of the widget being changed; they reopen where they were left
-   (for the run), and the grid behind stays blocked but only lightly dimmed. Graph (with `egui_plot`): numbers and booleans over time, Elastic's
+   (for the run), and the grid behind stays blocked but only lightly dimmed. Since 2026-12-20
+   (the settings had outgrown the screen, the user said) they can be resized and never open larger
+   than the window, the settings scrolling between the pinned top and Done/Cancel; a widget's
+   settings are on pages (General, Colors for the border, background and tint rules, and Deck key
+   on Deck tabs), the page picked kept for the next widget's (for the run). Graph (with `egui_plot`): numbers and booleans over time, Elastic's
    settings, and raptaboard's multiple lines on one graph (drop more topics or struct fields from
    the tree onto it; a legend shows when there's more than one). All lines are equal: the
    settings list them with ↑/↓ and Remove, the first being the main line, saved as the widget's own
@@ -1324,3 +1345,60 @@ raptaboard is meant to rest in, apart from feature requests.
      `Pose3d`.
 6. Competition hardening: DS docking, WHEP cameras, crash reports, Windows installer, plugins from
    the robot.
+7. Pop-out tabs (asked for by the user 2026-12-18, after the Stream Deck work, `docs/streamdeck.md`):
+   a tab torn off into a window of its own, to put on a second screen (a pit display, a coach's
+   monitor) while the main window shows another tab. egui draws extra windows as viewports
+   (`ctx.show_viewport_deferred`), each its own native window; the Deck tab renderer
+   (`deck/keys.rs`) already draws a tab without the main window's grid, so much of it is a
+   question of which tab each window shows, saving where they were, and input (locked only, or
+   editable too).
+   Decided with the user 2026-12-20, built 2026-12-20 (`ui/pop_out.rs`):
+   - Saved in the layout: a popped-out tab has `"window": {"x", "y", "width", "height"}` (points;
+     `x`/`y` once placed; the width and height are its grid's, not counting its bar; `"locked": true`
+     when the window is locked;
+     `raptaboard_layout::Tab::window`), so the windows come back with the layout. Setting it isn't
+     undoable (`History::set_everywhere`, by the tab's name: undoing an edit doesn't close or move a
+     window) but is a change to save.
+   - Each window is a program of its own (the user, 2026-12-20: its own taskbar button or Dock
+     icon, managed like a separate app): the main window runs itself again as `raptaboard window`
+     (`pop_out::ProcessLaunch`, a hidden subcommand, passing its `--plugin` folders) and talks to it
+     in lines of JSON over the window's standard input and output (`window_link`: `ToWindow::Show`
+     with the whole layout, the tab's name, the server's host and port and the sound, sent first
+     and again whenever any of it changes; `ToWindow::Focus`; back `FromWindow::Tab` (its edits,
+     taken as edits in the main window, undoable there), `Window` (moved, resized, locked),
+     `Undo`/`Redo`/`Save` (Ctrl+Z/Ctrl+S there: the main window keeps the layout and its history)
+     and `Close`). The main window keeps the layout; a window holds back a layout sent mid-drag or
+     with a dialog open, and sends its edits once they're done. When the main window closes or
+     stops, the windows' input ends and they exit (`window_link::receive`'s `ended`). A window that
+     stops puts its tab back. On Windows, separate programs would still share raptaboard's taskbar
+     button, so each window sets its own AppUserModelID before it opens
+     (`raptaboard_win_console::set_app_id`, `Raptacon.raptaboard.Window.<name>`; the user allowed
+     this second unsafe call, beside `attach_parent`, 2026-12-20); on Linux (Wayland) its own app id.
+     Named for its tab (the user, 2026-12-20): the window title "<tab> - raptaboard" everywhere, and
+     on macOS, where the Dock and menu bar name a program by its file, the window's program runs
+     from a hard link named "<tab> - raptaboard" in `~/.raptaboard/windows/`
+     (`ProcessLaunch::named_in`, `named_program`; made again at each launch, the folder emptied at
+     start so no old version lingers; the program as it's named if the link can't be made).
+     A working file, not something kept: `PRIVACY.md` doesn't list it (the user, 2026-12-20).
+     The window process: `DashboardApp::new_window` and `ui/window_mode.rs` (no tab bar, tree or
+     settings bar; content packs' plugins and sounds loaded, but no update checks or offers; no
+     state sounds, the main window's; no settings saved); its native window from
+     `ui::window_viewport` (title "<tab> - raptaboard", the saved size and place).
+   - Each window has its own lock (the user, 2026-12-20), starting as the main window's when popped
+     out; unlocked, a pop-out edits like the main grid (nothing drags between windows).
+   - The main window goes on as before (the user, 2026-12-20): its tabs work normally and it can
+     show a popped-out tab too. The tab has a drawn window sign (`pop_out::draw_mark`; raptaboard's
+     fonts have no such symbol) and Show its window / Close its window in its menu.
+   - Tests (`ui/tests/pop_out.rs`) run the window as a second headless app linked by real pipes
+     (`PipeLaunch`); `window_link`'s tests the messages. Tried by hand on macOS 2026-12-20 (its own
+     Dock icon; it exits when the main window does).
+   - Its bar: locked, none (the user, 2026-12-20: as much screen as possible), only a 🔒 button
+     over the top left corner while the pointer is there (`CORNER`, unlocks); unlocked, the tab's name, Size (the grid
+     1280 × 720, 1920 × 1080, 1024 × 768 or 800 × 600, for pictures), 🔓 Unlocked (locks) and Close
+     (as closing the window).
+   - Save picture… is in the main window's tab menu (the user, 2026-12-20: pictures are of tabs,
+     taken in the main window; `ui/tab_picture.rs`): it shows the tab, waits two frames, takes a
+     viewport screenshot and crops it to the grid (`save_grid_picture`, in physical pixels, so 2×
+     on a Retina screen).
+   - Each window subscribes to its own tab's topics and records its own graphs; the main window
+     only its open tab's, as before.

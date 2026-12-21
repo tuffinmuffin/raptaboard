@@ -304,7 +304,7 @@ fn values_section(ui: &mut egui::Ui, view: &mut SandboxView) {
                 .on_hover_text(format!("{} ({})", topic.name, topic.ty));
             ui.label(egui::RichText::new(topic.ty.to_string()).weak().small());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = ui.small_button("✕").on_hover_text("Stop serving it");
+                let button = ui.small_button("×").on_hover_text("Stop serving it");
                 button.widget_info(|| {
                     egui::WidgetInfo::labeled(
                         egui::accesskit::Role::Button,

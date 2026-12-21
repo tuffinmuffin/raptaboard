@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Indexer: game pieces in a line in a channel, moving up. raptaboard, CC0 (see README.md). -->
+  <g stroke="#B0BEC5" stroke-width="4" stroke-linecap="round"><line x1="16" y1="5" x2="16" y2="59"/><line x1="42" y1="5" x2="42" y2="59"/></g>
+  <g fill="#FFA000" stroke="#FFD54F" stroke-width="2"><circle cx="29" cy="48" r="8"/><circle cx="29" cy="31" r="8"/><circle cx="29" cy="14" r="8"/></g>
+  <path d="M54 50 V18 M48 24 L54 18 L60 24" fill="none" stroke="#66BB6A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Intake: rollers pulling a game piece into the robot. raptaboard, CC0 (see README.md). -->
+  <path d="M42 6 H58 V58 H42" fill="none" stroke="#B0BEC5" stroke-width="4" stroke-linejoin="round"/>
+  <g fill="#78909C" stroke="#CFD8DC" stroke-width="2.5">
+    <circle cx="38" cy="15" r="8"/>
+    <circle cx="38" cy="49" r="8"/>
+  </g>
+  <g fill="#ECEFF1">
+    <circle cx="38" cy="15" r="2.5"/>
+    <circle cx="38" cy="49" r="2.5"/>
+  </g>
+  <circle cx="14" cy="32" r="10" fill="#FFA000" stroke="#FFD54F" stroke-width="2"/>
+  <path d="M28 32 H50 M43 25 L50 32 L43 39" fill="none" stroke="#66BB6A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

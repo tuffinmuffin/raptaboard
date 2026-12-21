@@ -348,32 +348,36 @@ fn right_clicking_a_tab_opens_its_menu() {
 }
 
 #[test]
-fn any_click_on_a_widget_finds_it_in_the_tree_locked_or_not() {
+fn any_click_on_a_widget_finds_it_in_the_tree_unlocked_only() {
     let robot = Robot::start();
     let mut harness = chooser_harness(&robot);
-    for locked in [true, false] {
-        harness.state_mut().locked = locked;
-        harness.state_mut().tree.selection.clear();
-        settle(&mut harness);
-        // A click on one of the chooser's buttons picks and finds it.
-        let card = card_on_screen(&harness, 1);
-        click_label_in(&mut harness, "Left", card);
-        settle(&mut harness);
-        assert_eq!(picked(&harness), ["/Test/Auto"], "locked {locked}");
-        // So does a click on a list's child.
-        harness.state_mut().tree.selection.clear();
-        let app = harness.state();
-        let l = &app.layout.tabs[0].grid_layout.layouts[0];
-        let min = app.grid.area.min + egui::vec2(l.rect.x as f32, l.rect.y as f32);
-        let list = Rect::from_min_size(min, egui::vec2(l.rect.width as f32, l.rect.height as f32));
-        click_label_in(&mut harness, "Right", list);
-        settle(&mut harness);
-        assert_eq!(
-            picked(&harness),
-            ["/Test/Auto"],
-            "list child, locked {locked}"
-        );
-    }
+    // Locked (driving), the click does what the widget does and the tree
+    // stays put.
+    harness.state_mut().locked = true;
+    harness.state_mut().tree.selection.clear();
+    settle(&mut harness);
+    let card = card_on_screen(&harness, 1);
+    click_label_in(&mut harness, "Left", card);
+    settle(&mut harness);
+    assert!(picked(&harness).is_empty(), "{:?}", picked(&harness));
+    server_has_pick(&mut harness, &robot, "Left");
+    // Unlocked, a click on one of the chooser's buttons picks and finds it.
+    harness.state_mut().locked = false;
+    harness.state_mut().tree.selection.clear();
+    settle(&mut harness);
+    let card = card_on_screen(&harness, 1);
+    click_label_in(&mut harness, "Left", card);
+    settle(&mut harness);
+    assert_eq!(picked(&harness), ["/Test/Auto"], "unlocked");
+    // So does a click on a list's child.
+    harness.state_mut().tree.selection.clear();
+    let app = harness.state();
+    let l = &app.layout.tabs[0].grid_layout.layouts[0];
+    let min = app.grid.area.min + egui::vec2(l.rect.x as f32, l.rect.y as f32);
+    let list = Rect::from_min_size(min, egui::vec2(l.rect.width as f32, l.rect.height as f32));
+    click_label_in(&mut harness, "Right", list);
+    settle(&mut harness);
+    assert_eq!(picked(&harness), ["/Test/Auto"], "list child");
     // With hidden fields shown it's still a chooser row, found the same.
     harness.state_mut().tree.show_metadata = true;
     harness.state_mut().tree.selection.clear();
@@ -389,7 +393,8 @@ fn any_click_on_a_widget_finds_it_in_the_tree_locked_or_not() {
 fn a_touchscreen_tap_finds_the_widget_tapped_not_the_one_under_the_mouse() {
     let robot = Robot::start();
     let mut harness = harness_for(&robot);
-    harness.state_mut().locked = true;
+    // Unlocked, where a tap finds the widget in the tree.
+    harness.state_mut().locked = false;
     settle(&mut harness);
     let topic_of = |h: &Harness, i: usize| {
         h.state().layout.tabs[0].grid_layout.containers[i]
@@ -748,4 +753,40 @@ fn a_widget_in_a_group_shows_what_the_group_sets_greyed_until_it_opts_out() {
     assert!(any_reset_on(&harness), "its own text size can be reset");
     let saved = &harness.state().layout.tabs[0].grid_layout.layouts[index].children[0];
     assert_eq!(saved.properties[group::USE_SHARED], false);
+}
+
+#[test]
+fn every_stream_deck_setting_fits_in_the_settings_window() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    // A small laptop screen's window, as the user's was.
+    harness.set_size(egui::vec2(560.0, 900.0));
+    settle(&mut harness);
+    harness.get_by_label("⚙").click();
+    settle(&mut harness);
+    let window = harness
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::unique("settings_window")))
+        .expect("the Settings window");
+    // Inside the window, which egui keeps on the screen: beside the
+    // refresh, the deck tab topic was squeezed against its edge.
+    for (role, label) in [
+        (egui::accesskit::Role::TextInput, "Deck tab topic"),
+        (egui::accesskit::Role::Slider, "Brightness"),
+        (
+            egui::accesskit::Role::SpinButton,
+            "Stream Deck refresh, milliseconds",
+        ),
+    ] {
+        let rect = harness.get_by_role_and_label(role, label).rect();
+        assert!(
+            window.contains_rect(rect),
+            "{label} at {rect:?}, outside {window:?}"
+        );
+    }
+    // Wide enough to read the topic: egui squeezed it to 36 points.
+    let topic = harness
+        .get_by_role_and_label(egui::accesskit::Role::TextInput, "Deck tab topic")
+        .rect();
+    assert!(topic.width() >= 200.0, "{topic:?}");
 }

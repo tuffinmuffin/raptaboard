@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Auto speed: a speedometer with an A, the speed chosen automatically. raptaboard, CC0 (see README.md). -->
+  <path d="M8 38 A24 24 0 0 1 56 38" fill="none" stroke="#B0BEC5" stroke-width="5" stroke-linecap="round"/>
+  <path d="M44 18 A24 24 0 0 1 56 38" fill="none" stroke="#66BB6A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="32" y1="38" x2="46" y2="22" stroke="#FFA000" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="32" cy="38" r="4.5" fill="#ECEFF1"/>
+  <path d="M23 61 L32 44 L41 61 M26.5 55 H37.5" fill="none" stroke="#29B6F6" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

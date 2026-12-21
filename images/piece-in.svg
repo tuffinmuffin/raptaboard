@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Game piece in: a piece going into the robot. raptaboard, CC0 (see README.md). -->
+  <path d="M30 6 H58 V58 H30" fill="none" stroke="#B0BEC5" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="44" cy="32" r="10" fill="#FFA000" stroke="#FFD54F" stroke-width="2"/>
+  <path d="M4 32 H26 M18 24 L26 32 L18 40" fill="none" stroke="#66BB6A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

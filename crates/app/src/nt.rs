@@ -457,7 +457,7 @@ impl NtConnection {
     /// topic publishes it, without changing its properties, and it stays
     /// published until the connection restarts. Never blocks.
     pub fn write(&mut self, name: &str, value: Value) -> Result<(), WriteError> {
-        self.write_as(name, value, None)
+        self.write_as(name, value, None, None)
     }
 
     /// Like [`write`](Self::write), but a topic nobody has published yet is
@@ -469,7 +469,24 @@ impl NtConnection {
         value: Value,
         ty: NtType,
     ) -> Result<(), WriteError> {
-        self.write_as(name, value, Some(ty))
+        self.write_as(name, value, Some(ty), None)
+    }
+
+    /// Like [`write_or_publish`](Self::write_or_publish), but stamped later
+    /// than `after_us` (a value's time on this client's clock, nt4's
+    /// `TopicValue::local_time_us`), for an answer to that value.
+    /// NetworkTables keeps the newest value by timestamp, and this client
+    /// stamps its writes with its estimate of the server's clock: a little
+    /// behind on a busy computer, an answer sent straight after the value it
+    /// answers could look older and be dropped by the server.
+    pub fn answer(
+        &mut self,
+        name: &str,
+        value: Value,
+        ty: NtType,
+        after_us: i64,
+    ) -> Result<(), WriteError> {
+        self.write_as(name, value, Some(ty), Some(after_us))
     }
 
     fn write_as(
@@ -477,6 +494,7 @@ impl NtConnection {
         name: &str,
         value: Value,
         if_new: Option<NtType>,
+        after_us: Option<i64>,
     ) -> Result<(), WriteError> {
         let Some(running) = &mut self.running else {
             return Err(WriteError::NotConnected);
@@ -515,14 +533,27 @@ impl NtConnection {
                 name,
                 ty.clone(),
                 Properties::new(),
-                Default::default(),
+                // Every value goes, not only the newest each period: a quick
+                // press and release (a Stream Deck key, a momentary button)
+                // must reach the robot as two values.
+                nt4::PublishOptions {
+                    send_all: true,
+                    ..Default::default()
+                },
             );
             running
                 .publishers
                 .insert(name.to_owned(), (ty.clone(), publisher));
         }
         let (_, publisher) = &running.publishers[name];
-        publisher.set(value).map_err(|_| WriteError::NotConnected)
+        let now = running.client.now_us();
+        let at = after_us.map_or(now, |t| now.max(t.saturating_add(1)));
+        publisher
+            .set_at(value, at)
+            .map_err(|_| WriteError::NotConnected)?;
+        // Send now, not at the next 0.1 s period: a person is waiting.
+        running.client.flush();
+        Ok(())
     }
 
     /// Publish `bytes`, one `struct_name` struct (a `Pose2d`'s x, y and
@@ -594,5 +625,66 @@ impl NtConnection {
     /// The running client, for subscribing widgets. `None` with no target.
     pub fn client(&self) -> Option<&Client> {
         self.running.as_ref().map(|r| &r.client)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Tests written by Claude.
+    use super::*;
+    use std::net::{IpAddr, Ipv4Addr};
+    use std::time::Instant;
+
+    #[test]
+    fn quick_writes_all_reach_the_server_at_once() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let server = runtime
+            .block_on(nt4::Server::start(nt4::ServerConfig {
+                listen_address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+                port: 0,
+                persist_file: None,
+            }))
+            .unwrap();
+        let publisher = server.publish::<bool>("/Test/pressed");
+        publisher.set(false);
+        let _heard = server.subscribe::<bool>("/Test/pressed", Default::default());
+        let mut events = server.events();
+
+        let mut nt = NtConnection::new().unwrap();
+        nt.set_target(Some("127.0.0.1"), server.local_addr().port());
+        let start = Instant::now();
+        while !matches!(nt.status(), ConnectionStatus::Connected { topics, .. } if topics > 0) {
+            assert!(start.elapsed() < Duration::from_secs(5), "didn't connect");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        // A quick press and release, twice: four values, none on a period.
+        let start = Instant::now();
+        for on in [true, false, true, false] {
+            nt.write("/Test/pressed", Value::Boolean(on)).unwrap();
+        }
+        let mut heard = Vec::new();
+        while heard.len() < 4 && start.elapsed() < Duration::from_secs(2) {
+            match events.try_recv() {
+                Some(nt4::ServerEvent::Value { value, local, .. }) if !local => {
+                    heard.push(value.value)
+                }
+                Some(_) => {}
+                None => std::thread::sleep(Duration::from_millis(1)),
+            }
+        }
+        let took = start.elapsed();
+        assert_eq!(
+            heard,
+            [true, false, true, false].map(Value::Boolean),
+            "every value, in order"
+        );
+        // Well under the 100 ms period values otherwise wait for (and loose
+        // enough for a busy CI machine).
+        assert!(took < Duration::from_millis(60), "took {took:?}");
     }
 }

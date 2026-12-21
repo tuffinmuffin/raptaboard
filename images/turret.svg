@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Turret: a barrel on a turning base, with an arrow around it. raptaboard, CC0 (see README.md). -->
+  <ellipse cx="28" cy="44" rx="20" ry="7" fill="#78909C"/>
+  <line x1="32" y1="32" x2="56" y2="16" stroke="#B0BEC5" stroke-width="8" stroke-linecap="round"/>
+  <path d="M14 44 V34 Q14 24 28 24 Q42 24 42 34 V44 Z" fill="#90A4AE" stroke="#CFD8DC" stroke-width="2"/>
+  <path d="M8 52 Q28 64 50 54" fill="none" stroke="#FFA000" stroke-width="4" stroke-linecap="round"/>
+  <path d="M43 51 L51 54 L46 60" fill="none" stroke="#FFA000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

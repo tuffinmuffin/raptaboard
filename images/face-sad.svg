@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Sad face with a tear, red: something's wrong. raptaboard, CC0 (see README.md). -->
+  <circle cx="32" cy="32" r="27" fill="#EF5350" stroke="#ECEFF1" stroke-width="2"/>
+  <g fill="#263238"><circle cx="23" cy="26" r="3.6"/><circle cx="41" cy="26" r="3.6"/></g>
+  <path d="M20 46 Q32 34 44 46" fill="none" stroke="#263238" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M44 31 Q40 38 44 40 Q48 38 44 31 Z" fill="#81D4FA"/>
+</svg>

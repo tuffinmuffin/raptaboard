@@ -171,6 +171,129 @@ impl Tab {
             extra: Map::new(),
         }
     }
+
+    /// An empty Deck tab called `name`, for a Stream Deck of `model` (the
+    /// app's model names, like `"mk2"`): its grid is the deck's keys
+    /// (`docs/streamdeck.md`). Saved as `"deck": {"model": "mk2"}` beside
+    /// the tab's grid; Elastic ignores it and opens the tab as a plain one.
+    ///
+    /// ```
+    /// let tab = raptaboard_layout::Tab::new_deck("Driver deck", "mk2");
+    /// assert_eq!(tab.deck_model(), Some("mk2"));
+    /// assert_eq!(raptaboard_layout::Tab::new("Pit").deck_model(), None);
+    /// ```
+    pub fn new_deck(name: impl Into<String>, model: &str) -> Self {
+        let mut tab = Tab::new(name);
+        tab.set_deck_model(model);
+        tab
+    }
+
+    /// The Stream Deck model this tab is for, if it's a Deck tab.
+    pub fn deck_model(&self) -> Option<&str> {
+        self.extra.get(DECK_KEY)?.get("model")?.as_str()
+    }
+
+    /// Makes this a Deck tab for `model`, or changes its model, keeping any
+    /// other deck settings.
+    ///
+    /// ```
+    /// let mut tab = raptaboard_layout::Tab::new_deck("Deck", "mk2");
+    /// tab.set_deck_model("xl");
+    /// assert_eq!(tab.deck_model(), Some("xl"));
+    /// ```
+    pub fn set_deck_model(&mut self, model: &str) {
+        let deck = self
+            .extra
+            .entry(DECK_KEY)
+            .or_insert_with(|| Value::Object(Map::new()));
+        if !deck.is_object() {
+            *deck = Value::Object(Map::new());
+        }
+        if let Some(deck) = deck.as_object_mut() {
+            deck.insert("model".into(), Value::String(model.to_owned()));
+        }
+    }
+}
+
+/// The tab property that makes a tab a Deck tab (see [`Tab::new_deck`]).
+pub const DECK_KEY: &str = "deck";
+
+/// The tab property for a tab shown in a window of its own (see
+/// [`Tab::window`]).
+pub const WINDOW_KEY: &str = "window";
+
+/// Where a tab popped out into a window of its own is shown, in points
+/// (pixels before the screen's scaling): the window's top left corner on
+/// the screens (if known yet) and the size of its inside.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TabWindow {
+    /// The window's left edge, from the left of the main screen.
+    pub x: Option<f32>,
+    /// The window's top edge, from the top of the main screen.
+    pub y: Option<f32>,
+    /// The width of the window's inside.
+    pub width: f32,
+    /// The height of the window's inside.
+    pub height: f32,
+    /// Whether the window is locked, for driving (each window has its own
+    /// lock; locked, its bar is only the lock's button). Saved only when
+    /// locked, as `"locked": true`.
+    pub locked: bool,
+}
+
+impl Tab {
+    /// Where this tab's own window is, if it's popped out of the main
+    /// window. Saved as `"window": {"x": 40, "y": 60, "width": 1280,
+    /// "height": 720}` beside the tab's grid (`x` and `y` once the window
+    /// has been placed); Elastic ignores it.
+    ///
+    /// ```
+    /// use raptaboard_layout::{Tab, TabWindow};
+    /// let mut tab = Tab::new("Pit");
+    /// assert_eq!(tab.window(), None);
+    /// let at = TabWindow { x: Some(40.0), y: Some(60.0), width: 1280.0, height: 720.0, locked: false };
+    /// tab.set_window(Some(at));
+    /// assert_eq!(tab.window(), Some(at));
+    /// tab.set_window(None); // back in the main window
+    /// assert_eq!(tab.window(), None);
+    /// ```
+    pub fn window(&self) -> Option<TabWindow> {
+        let w = self.extra.get(WINDOW_KEY)?;
+        let number = |key: &str| w.get(key)?.as_f64().map(|n| n as f32);
+        let size = |key: &str| number(key).filter(|n| n.is_finite() && *n >= 1.0);
+        Some(TabWindow {
+            x: number("x").filter(|n| n.is_finite()),
+            y: number("y").filter(|n| n.is_finite()),
+            width: size("width")?,
+            height: size("height")?,
+            locked: w.get("locked").and_then(Value::as_bool).unwrap_or(false),
+        })
+    }
+
+    /// Pops this tab out into a window at `window`, moves its window, or
+    /// (with `None`) puts it back in the main window.
+    pub fn set_window(&mut self, window: Option<TabWindow>) {
+        let Some(w) = window else {
+            self.extra.remove(WINDOW_KEY);
+            return;
+        };
+        let mut map = Map::new();
+        let mut put = |key: &str, n: f32| {
+            // Whole points: the file stays readable and doesn't change
+            // with each fraction of a pixel.
+            map.insert(key.into(), Value::from(n.round() as i64));
+        };
+        if let (Some(x), Some(y)) = (w.x, w.y) {
+            put("x", x);
+            put("y", y);
+        }
+        put("width", w.width);
+        put("height", w.height);
+        if w.locked {
+            map.insert("locked".into(), Value::Bool(true));
+        }
+        self.extra.insert(WINDOW_KEY.into(), Value::Object(map));
+    }
 }
 
 impl Default for ElasticLayout {

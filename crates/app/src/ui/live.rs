@@ -9,7 +9,7 @@ use nt4::{Topic, Value};
 
 use crate::traces::SeriesKey;
 use crate::types::structs;
-use crate::widgets::shared::{format, props};
+use crate::widgets::shared::{border, format, props};
 use crate::widgets::{self, group, list_layout};
 use raptaboard_layout::WidgetContainer;
 
@@ -140,12 +140,40 @@ impl DashboardApp {
             );
         }
         for w in drawn(tab) {
-            let Some(topic) = w.topic() else { continue };
-            let mut wanted = vec![topic.to_owned()];
+            // Its border rules' topics too, even with no topic of its own (a
+            // Label).
+            let mut wanted = border::topics(&w.properties);
+            let Some(topic) = w.topic() else {
+                add(props::period_s(&w), wanted);
+                continue;
+            };
+            wanted.push(topic.to_owned());
             if let Some(ty) = widgets::find(&w.widget_type) {
                 wanted.extend(ty.extra_topics(&w.properties, server));
             }
             add(props::period_s(&w), wanted);
+        }
+        // The topics the deck's keys write to, to know their values.
+        add(super::deck_out::ACTION_PERIOD_S, self.deck_action_topics());
+        // The Deck tab choice's topic, for the robot's writes (A4).
+        add(
+            super::deck_out::ACTION_PERIOD_S,
+            self.deck_selection_topic().into_iter().collect(),
+        );
+        // The Deck tab on the deck, if it's not the open tab.
+        if self.deck_tab() != Some(self.current_tab) {
+            for w in self.deck_widgets() {
+                let mut wanted = border::topics(&w.properties);
+                let Some(topic) = w.topic() else {
+                    add(props::period_s(&w), wanted);
+                    continue;
+                };
+                wanted.push(topic.to_owned());
+                if let Some(ty) = widgets::find(&w.widget_type) {
+                    wanted.extend(ty.extra_topics(&w.properties, server));
+                }
+                add(props::period_s(&w), wanted);
+            }
         }
         for (i, other) in self.layout.tabs.iter().enumerate() {
             if i == self.current_tab {
@@ -183,7 +211,19 @@ impl DashboardApp {
             .layouts
             .iter()
             .flat_map(|l| l.children.iter().map(move |w| group::with_shared(l, w)));
-        for w in grid.containers.iter().map(Cow::Borrowed).chain(children) {
+        // And those of the Deck tab on the deck, if it's not the open tab.
+        let deck = if self.deck_tab() == Some(self.current_tab) {
+            Vec::new()
+        } else {
+            self.deck_widgets()
+        };
+        for w in grid
+            .containers
+            .iter()
+            .map(Cow::Borrowed)
+            .chain(children)
+            .chain(deck)
+        {
             let Some(ty) = widgets::find(&w.widget_type) else {
                 continue;
             };

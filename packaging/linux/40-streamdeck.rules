@@ -1,0 +1,5 @@
+# Lets the person at the computer use Elgato Stream Decks (USB vendor 0fd9)
+# without root, so raptaboard can draw on their keys and read presses.
+# Installed by raptaboard's install.sh, when asked, in /etc/udev/rules.d/.
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0fd9", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0fd9", TAG+="uaccess"

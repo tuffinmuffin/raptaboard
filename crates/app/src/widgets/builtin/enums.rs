@@ -7,8 +7,9 @@
 //! robot or any dashboard. The states' names come from one of
 //! (`enum_source`):
 //!
-//! - `list`: listed in the widget's settings (`enum_values`), one per line.
-//!   For a string topic each line is a value. For an int topic a line is
+//! - `list`: listed in the widget's settings (`enum_values`), one per line,
+//!   edited as a table of names (and numbers, for an int topic). For a
+//!   string topic each line is a value. For an int topic a line is
 //!   `3 = Climb`, or just `Climb` for the number after the line before
 //!   (counting from 0).
 //! - `topic`: a string[] topic robot code publishes (`options_topic`): its
@@ -30,6 +31,8 @@
 //! fields aren't sent (that would rewrite the robot's struct); a Text
 //! Display shows their names.
 
+use std::collections::HashMap;
+
 use eframe::egui::{self, Color32, CornerRadius, CursorIcon, Rect, Sense};
 use nt4::{NtType, Value};
 use raptaboard_layout::WidgetContainer;
@@ -40,6 +43,7 @@ use crate::types::chooser::{self as chooser_table, Chooser};
 use crate::types::enums::{
     Source, State, guess, listed_states, locate, named_states, next_state, pair_target,
 };
+use crate::widgets::shared::choice_table::{self, Choice};
 use crate::widgets::shared::{card, props};
 use crate::widgets::{Live, Server, ValueInfo, WidgetType};
 
@@ -115,21 +119,31 @@ fn value_lines(p: &Map<String, Json>) -> Vec<&str> {
 
 /// What `widget` shows now, or why it can't show anything.
 fn shown(widget: &WidgetContainer, live: &Live<'_>) -> Result<Shown, &'static str> {
+    shown_from(widget, live.value, live.frame.others)
+}
+
+/// What `widget` shows with `value` its topic's value and `others` every
+/// other topic's (the options topic's, the chooser's), or why it can't.
+fn shown_from(
+    widget: &WidgetContainer,
+    value: Option<&Value>,
+    others: &HashMap<&str, &Value>,
+) -> Result<Shown, &'static str> {
     let p = &widget.properties;
-    let whole = is_whole(widget, live.value);
+    let whole = is_whole(widget, value);
     let editable = props::flag(p, props::EDITABLE, true);
     let states = match source_of(p) {
         Source::List => listed_states(&value_lines(p), whole),
         Source::Topic => {
             let topic = props::text(p, OPTIONS_TOPIC, "");
-            match live.frame.others.get(topic) {
+            match others.get(topic) {
                 Some(Value::StringArray(names)) => named_states(names, whole),
                 _ => return Err("no names yet (from the options topic)"),
             }
         }
         Source::Chooser => {
             let table = widget.topic().unwrap_or_default();
-            let c = Chooser::read(table, live.frame.others);
+            let c = Chooser::read(table, others);
             let pick = if editable { c.pick() } else { c.robot_pick() };
             let states = named_states(&c.options, false);
             let current = pick.and_then(|p| c.options.iter().position(|o| o == p));
@@ -144,13 +158,80 @@ fn shown(widget: &WidgetContainer, live: &Live<'_>) -> Result<Shown, &'static st
     if states.is_empty() {
         return Err("no states: list them in its settings");
     }
-    let (current, unnamed) = locate(&states, live.value);
+    let (current, unnamed) = locate(&states, value);
     Ok(Shown {
         states,
         current,
         unnamed,
         chooser: None,
     })
+}
+
+/// Whether widgets of type `widget_type` are enum widgets (Enum Dropdown,
+/// Enum Toggle): states with names, from a list, a topic or a chooser.
+pub fn is_enum(widget_type: &str) -> bool {
+    matches!(widget_type, "Enum Dropdown" | "Enum Toggle")
+}
+
+/// The topics an enum widget needs besides its own to know its states:
+/// its options topic, or its chooser table's topics.
+pub fn states_topics(widget: &WidgetContainer) -> Vec<String> {
+    enum_topics(&widget.properties)
+}
+
+/// An enum `widget`'s states now, each a name and the value sent for it,
+/// with `value` its topic's value and `others` other topics' (its options
+/// topic's, its chooser's); or why there are none.
+///
+/// ```
+/// use std::collections::HashMap;
+/// use raptaboard::widgets::builtin::enums::states_now;
+/// let w: raptaboard_layout::WidgetContainer = serde_json::from_value(serde_json::json!({
+///     "title": "Arm", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+///     "type": "Enum Toggle",
+///     "properties": {"topic": "/Arm/level", "data_type": "int", "enum_values": ["Low", "High"]}
+/// })).unwrap();
+/// let states = states_now(&w, None, &HashMap::new()).unwrap();
+/// assert_eq!(states[1], ("High".to_owned(), nt4::Value::Int(1)));
+/// ```
+pub fn states_now(
+    widget: &WidgetContainer,
+    value: Option<&Value>,
+    others: &HashMap<&str, &Value>,
+) -> Result<Vec<(String, Value)>, &'static str> {
+    let s = shown_from(widget, value, others)?;
+    Ok(s.states.into_iter().map(|s| (s.name, s.value)).collect())
+}
+
+/// Where an enum `widget` sends a state, and the type to publish it as if
+/// nobody has: a chooser table's `selected` (text, which the dashboard
+/// publishes), else its own topic (only if the server has it).
+pub fn sends_to(widget: &WidgetContainer) -> Option<(String, Option<NtType>)> {
+    let topic = widget.topic()?;
+    Some(match enum_sends_to(&widget.properties) {
+        Some((key, ty)) => (chooser_table::under(topic, key), Some(ty)),
+        None => (topic.to_owned(), None),
+    })
+}
+
+/// What a press on an enum `widget`'s Stream Deck key sends, as a click on
+/// it does: the next state (wrapping round), or for an Enum Toggle that
+/// switches between two states, the other of those. `None` if it sends
+/// nothing (no states yet, not editable, or a chooser's pick again).
+pub fn next_on_key(
+    widget: &WidgetContainer,
+    value: Option<&Value>,
+    others: &HashMap<&str, &Value>,
+) -> Option<Value> {
+    if !props::flag(&widget.properties, props::EDITABLE, true) {
+        return None;
+    }
+    let s = shown_from(widget, value, others).ok()?;
+    let target = match pair(&widget.properties, &s) {
+        Some((a, b)) => pair_target(s.current, a, b),
+        None => next_state(s.current, s.states.len()),
+    };
+    send_state(&s, target)
 }
 
 /// The text shown for the current state.
@@ -183,23 +264,86 @@ fn send_state(s: &Shown, i: usize) -> Option<Value> {
     Some(state.value.clone())
 }
 
-/// The example and the help under the "States" box, for an int topic
-/// (`whole`) or a string one.
-fn list_help(whole: bool) -> (&'static str, &'static str) {
+/// The Enum Dropdowns and Enum Toggles in `layout` on `topic`, with their
+/// names from anywhere (a list, a string[] topic, a chooser), on any tab
+/// or in any list, in order: for the Radio wizard to name its keys the
+/// same ([`states_now`] reads their states).
+///
+/// ```
+/// use raptaboard::widgets::builtin::enums::widgets_on;
+/// let layout: raptaboard_layout::ElasticLayout = serde_json::from_value(serde_json::json!({
+///     "version": 1.0, "grid_size": 128,
+///     "tabs": [{"name": "A", "grid_layout": {"layouts": [], "containers": [{
+///         "title": "Arm", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+///         "type": "Enum Toggle",
+///         "properties": {"topic": "/Arm/level", "data_type": "int", "enum_values": ["Low", "5 = High"]}
+///     }]}}]
+/// })).unwrap();
+/// assert_eq!(widgets_on("/Arm/level", &layout)[0].title, "Arm");
+/// assert!(widgets_on("/Arm/other", &layout).is_empty());
+/// ```
+pub fn widgets_on<'a>(
+    topic: &str,
+    layout: &'a raptaboard_layout::ElasticLayout,
+) -> Vec<&'a WidgetContainer> {
+    layout
+        .tabs
+        .iter()
+        .flat_map(|t| {
+            let grid = &t.grid_layout;
+            grid.containers
+                .iter()
+                .chain(grid.layouts.iter().flat_map(|l| l.children.iter()))
+        })
+        .filter(|w| is_enum(&w.widget_type) && w.topic() == Some(topic))
+        .collect()
+}
+
+/// The help under the "States" table, for an int topic (`whole`) or a
+/// string one.
+fn list_help(whole: bool) -> &'static str {
     if whole {
-        (
-            "Idle\nIntake\n5 = Shoot",
-            "The topic is a number. Type one state per line: its name, which stands for 0, \
-             1, 2 ... in order, or `5 = Shoot` to give the number. The widget shows the name \
-             and sends the number.",
-        )
+        "The topic is a number. Each state has a name and the number it stands for: 0, 1, \
+         2 ... in order unless you type another. The widget shows the name and sends the number."
     } else {
-        (
-            "Stowed\nIntaking\nShooting",
-            "The topic is text. Type one state per line, spelled exactly as robot code sends \
-             it. The widget shows and sends that text.",
-        )
+        "The topic is text. Name each state exactly as robot code sends it. The widget shows and \
+         sends that text."
     }
+}
+
+/// The `enum_values` lines as the States table's rows: for an int topic
+/// (`whole`) `5 = Shoot` is a row with its number typed, `Shoot` one whose
+/// number follows the row above. Always at least one row, to type in.
+fn state_rows(lines: &[&str], whole: bool) -> Vec<Choice> {
+    let mut rows: Vec<Choice> = lines
+        .iter()
+        .map(|line| match line.split_once('=') {
+            Some((n, name)) if whole => Choice::new(name.trim(), n.trim()),
+            _ => Choice {
+                name: line.trim().to_owned(),
+                ..Choice::default()
+            },
+        })
+        .collect();
+    if rows.is_empty() {
+        rows.push(Choice::default());
+    }
+    choice_table::fill_values(&mut rows, !whole);
+    rows
+}
+
+/// The States table's rows as `enum_values` lines ([`state_rows`] reads
+/// them back): `5 = Shoot` for a typed number, else the name.
+fn state_lines(rows: &[Choice], whole: bool) -> Vec<String> {
+    rows.iter()
+        .map(|r| {
+            if whole && r.value_set {
+                format!("{} = {}", r.value.trim(), r.name.trim())
+            } else {
+                r.name.trim().to_owned()
+            }
+        })
+        .collect()
 }
 
 /// The settings both enum widgets have: where the names come from, the
@@ -235,38 +379,40 @@ fn enum_settings(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
                 || props::text(p, props::DATA_TYPE, "") == "int",
                 |t| t == "int",
             );
-            let row_name = ui.label("States").id;
+            ui.label("States");
             ui.vertical(|ui| {
-                let mut text = value_lines(p).join("\n");
-                let (hint, help) = list_help(whole);
-                let edit = egui::TextEdit::multiline(&mut text)
-                    .desired_rows(4)
-                    .desired_width(240.0)
-                    .hint_text(hint);
-                if ui.add(edit).labelled_by(row_name).changed() {
-                    let lines: Vec<Json> =
-                        text.split('\n').map(|l| Json::from(l.to_owned())).collect();
+                let mut rows = state_rows(&value_lines(p), whole);
+                let before = rows.clone();
+                choice_table::table(ui, "enum_states", &mut rows, false, whole);
+                if rows != before {
+                    let lines: Vec<Json> = state_lines(&rows, whole)
+                        .into_iter()
+                        .map(Json::from)
+                        .collect();
                     props::set_property(p, ENUM_VALUES, Some(Json::Array(lines)));
                 }
-                ui.set_max_width(240.0);
-                ui.add(egui::Label::new(egui::RichText::new(help).weak()).wrap());
+                ui.set_max_width(260.0);
+                ui.add(egui::Label::new(egui::RichText::new(list_help(whole)).weak()).wrap());
             });
             ui.end_row();
         }
         Source::Topic => {
             let row_name = ui.label("Names topic").id;
             let mut name = props::text(p, OPTIONS_TOPIC, "").to_owned();
+            let shown = if name.is_empty() {
+                "(pick a string[] topic)".to_owned()
+            } else {
+                name.clone()
+            };
             egui::ComboBox::from_id_salt("options_topic")
-                .selected_text(if name.is_empty() {
-                    "(pick a string[] topic)"
-                } else {
-                    &name
-                })
+                .selected_text(shown)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .show_ui(ui, |ui| {
-                    for (topic, ty) in value.topics {
-                        if ty == "string[]" {
-                            ui.selectable_value(&mut name, topic.clone(), topic);
-                        }
+                    let id = ui.make_persistent_id("options_topic");
+                    let fits = |ty: &str| ty == "string[]";
+                    if let Some((topic, _)) = props::topic_list(ui, id, value.topics, fits, &name) {
+                        name = topic.clone();
+                        ui.close();
                     }
                 })
                 .response
@@ -696,6 +842,34 @@ fn switches_between_row(ui: &mut egui::Ui, p: &mut Map<String, Json>) {
 mod tests {
     // Tests written by Claude.
     use super::*;
+
+    #[test]
+    fn the_states_table_reads_and_writes_the_lines() {
+        // Tests written by Claude.
+        let rows = state_rows(&["Idle", "5 = Shoot", "Climb"], true);
+        let shown: Vec<(&str, &str, bool)> = rows
+            .iter()
+            .map(|r| (r.name.as_str(), r.value.as_str(), r.value_set))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("Idle", "0", false),
+                ("Shoot", "5", true),
+                ("Climb", "6", false)
+            ]
+        );
+        assert_eq!(state_lines(&rows, true), ["Idle", "5 = Shoot", "Climb"]);
+        // Text: the name is the value; "=" is just part of a name.
+        let text = state_rows(&["a = b"], false);
+        assert_eq!(
+            (text[0].name.as_str(), text[0].value.as_str()),
+            ("a = b", "a = b")
+        );
+        assert_eq!(state_lines(&text, false), ["a = b"]);
+        // None yet: one empty row to type in.
+        assert_eq!(state_rows(&[], true).len(), 1);
+    }
 
     #[test]
     fn values_not_listed_say_so() {
