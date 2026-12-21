@@ -204,6 +204,43 @@ fn a_field2d_tables_other_objects_are_robots_or_trajectories() {
     );
 }
 
+/// WPILib 2027's Field2d: `Robot` and the other objects are
+/// `struct:Pose2d[]`.
+#[test]
+fn a_2027_field2d_tables_objects_are_pose2d_arrays() {
+    let robot = Robot::start();
+    let ty = robot._server.publish::<String>("/Telemetry/Field/.type");
+    ty.set("Field2d".into());
+    let pose2d_array = |name: &str| {
+        robot._server.publish_generic(
+            name,
+            "struct:Pose2d[]".parse().unwrap(),
+            nt4::Properties::new(),
+        )
+    };
+    let me = pose2d_array("/Telemetry/Field/Robot");
+    me.set(pose_array(&[[2.0, -1.0, std::f64::consts::FRAC_PI_2]]))
+        .unwrap();
+    let fleet = pose2d_array("/Telemetry/Field/Fleet");
+    fleet
+        .set(pose_array(&[[1.0, 1.0, 0.0], [-1.0, -1.0, 3.0]]))
+        .unwrap();
+    let mut table = widget("Field", "/Telemetry/Field", "", ZERO_RECT);
+    table.properties.remove("data_type");
+    let mut harness = field_harness(&robot, table);
+    labelled_soon(
+        &mut harness,
+        "Field: robot at x 2.00 m, y -1.00 m, facing 90°; 2 more robots",
+    );
+    // It follows the robot.
+    me.set(pose_array(&[[-3.0, 0.5, -std::f64::consts::FRAC_PI_4]]))
+        .unwrap();
+    labelled_soon(
+        &mut harness,
+        "Field: robot at x -3.00 m, y 0.50 m, facing -45°; 2 more robots",
+    );
+}
+
 #[test]
 fn a_pose_array_dropped_on_a_field_becomes_a_layer() {
     let robot = Robot::start();

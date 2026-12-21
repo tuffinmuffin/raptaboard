@@ -340,8 +340,9 @@ fn color_of(layer: &Layer, i: usize) -> Color32 {
     }
 }
 
-/// A `Field2d` table's other objects in `others` (every `double[]` under
-/// `table` but `Robot`), by name.
+/// A `Field2d` table's other objects in `others` (every `double[]`, 2026,
+/// or struct value, 2027's `Pose2d[]`, directly under `table` but `Robot`),
+/// by name.
 fn table_objects<'a>(
     table: &str,
     others: &'a std::collections::HashMap<&str, &Value>,
@@ -351,8 +352,10 @@ fn table_objects<'a>(
         .iter()
         .filter_map(|(name, value)| {
             let object = name.strip_prefix(prefix.as_str())?;
-            (object != "Robot" && !object.contains('/') && matches!(value, Value::DoubleArray(_)))
-                .then_some((*name, *value))
+            (object != "Robot"
+                && !object.contains('/')
+                && matches!(value, Value::DoubleArray(_) | Value::Raw(_)))
+            .then_some((*name, *value))
         })
         .collect();
     found.sort_by_key(|(name, _)| *name);
@@ -446,7 +449,7 @@ impl Overlay<'_> {
             let robots = props::flag(p, SHOW_OTHER_OBJECTS, true);
             let paths = props::flag(p, SHOW_TRAJECTORIES, true);
             for (i, (name, value)) in table_objects(table, self.others).into_iter().enumerate() {
-                let poses = field::poses_of(value, "double[]", None);
+                let poses = field::field2d_poses(value, self.structs);
                 let last = name.rsplit('/').next().unwrap_or(name).to_lowercase();
                 let is_path = poses.len() > MAX_ROBOTS_IN_OBJECT
                     || last.contains("traj")
@@ -804,16 +807,18 @@ mod tests {
         let robot = Value::DoubleArray(vec![0.0; 3]);
         let ghost = Value::DoubleArray(vec![1.0, 1.0, 0.0]);
         let name = Value::String("x".into());
+        let fleet = Value::Raw(vec![0; 48]);
         let others = std::collections::HashMap::from([
             ("/SmartDashboard/Field/Robot", &robot),
             ("/SmartDashboard/Field/Ghost", &ghost),
+            ("/SmartDashboard/Field/Fleet", &fleet),
             ("/SmartDashboard/Field/.name", &name),
             ("/SmartDashboard/Field/Deep/Thing", &ghost),
         ]);
         let found = table_objects("/SmartDashboard/Field", &others);
         assert_eq!(
             found.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
-            ["/SmartDashboard/Field/Ghost"]
+            ["/SmartDashboard/Field/Fleet", "/SmartDashboard/Field/Ghost"]
         );
     }
 }

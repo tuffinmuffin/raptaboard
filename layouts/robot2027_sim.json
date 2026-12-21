@@ -1608,6 +1608,20 @@
             }
           },
           {
+            "title": "Field2d table (2027)",
+            "x": 1024.0,
+            "y": 512.0,
+            "width": 512.0,
+            "height": 256.0,
+            "type": "Field",
+            "properties": {
+              "topic": "/Telemetry/DashTest/Field",
+              "period": 0.02,
+              "robot_length": 0.673,
+              "robot_width": 0.711
+            }
+          },
+          {
             "title": "OrbitHeading (Rotation2d)",
             "x": 0.0,
             "y": 512.0,

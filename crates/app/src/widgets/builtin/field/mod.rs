@@ -8,7 +8,7 @@
 //!
 //! The robot's pose comes from the widget's topic: a `Pose2d` (or `Pose3d`,
 //! drawn flat) struct topic (an array of them is the robot and others), or a WPILib `Field2d` table (`.type`
-//! `"Field2d"`; its `Robot` is a `double[]` of x, y and degrees), as Elastic
+//! `"Field2d"`; its `Robot` and other objects are WPILib 2027's `struct:Pose2d[]`, or 2026's `double[]` of x, y and degrees), as Elastic
 //! reads it. Poses are in WPILib 2027's frame (origin at the field's
 //! center) unless `origin` is `blue_corner`, the frame used before 2027.
 //! The robot is drawn `robot_length` by `robot_width` meters, in
@@ -420,9 +420,12 @@ fn robot_poses(widget: &WidgetContainer, live: &Live<'_>, size: (f64, f64)) -> V
             return Vec::new();
         };
         let name = format!("{}/{FIELD2D_ROBOT}", table.trim_end_matches('/'));
+        // The robot is the object's first pose (2027's struct:Pose2d[] or
+        // 2026's double[]).
         match live.frame.others.get(name.as_str()) {
-            Some(robot) => crate::types::field::pose_of(robot, "double[]", None)
+            Some(robot) => crate::types::field::field2d_poses(robot, live.frame.structs)
                 .into_iter()
+                .take(1)
                 .collect(),
             None => Vec::new(),
         }
