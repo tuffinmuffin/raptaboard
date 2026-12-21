@@ -272,7 +272,8 @@ pub trait WidgetType: Sync {
     /// full [`egui::Ui`], as List Layout children are shown, and return a
     /// value to send if the user changed it. Widgets that take input
     /// override this (and build their [`show`](Self::show) on it, so they
-    /// work the same in a list and on the grid); the default is
+    /// work the same in a list and on the grid: most such `show`s are just
+    /// [`card::show_body_in_card`]); the default is
     /// [`draw_body`](Self::draw_body).
     fn show_body(
         &self,

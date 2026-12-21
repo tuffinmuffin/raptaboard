@@ -172,6 +172,29 @@ pub fn draw_card(
     body_rect
 }
 
+/// The standard card (its box and title) for a widget type whose body
+/// needs a full [`Ui`](egui::Ui), with the type's
+/// [`show_body`](crate::widgets::WidgetType::show_body) drawn inside it:
+/// what such a type's [`show`](crate::widgets::WidgetType::show) is, so it
+/// looks and works the same on the grid and in a List Layout. Returns the
+/// value to send, as `show_body` does.
+pub fn show_body_in_card<W: crate::widgets::WidgetType + ?Sized>(
+    ty: &W,
+    ui: &mut egui::Ui,
+    rect: Rect,
+    widget: &WidgetContainer,
+    live: &crate::widgets::Live<'_>,
+) -> Option<Value> {
+    let body = draw_card(
+        ui.painter(),
+        ui.visuals(),
+        rect,
+        &widget.title,
+        &widget.properties,
+    );
+    ty.show_body(ui, body.shrink(BODY_MARGIN), widget, live)
+}
+
 /// Show a widget in `rect` with its type's
 /// [`show`](crate::widgets::WidgetType::show), given a [`Ui`](egui::Ui) for
 /// widgets that need one. Types not built yet get the placeholder card.
