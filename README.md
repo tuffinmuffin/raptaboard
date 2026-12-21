@@ -6,11 +6,14 @@ a richer set of widget settings, and **widget plugins**: small WebAssembly progr
 without rebuilding the dashboard and draw a NetworkTables table, such as an arm subsystem, or fill
 a whole tab.
 
-Status: **0.5.0**, with Groups, overlapping widgets and text styles (see
-[CHANGELOG.md](CHANGELOG.md)). It opens and saves Elastic layouts, connects to the robot over
+Status: **0.5.0** is the latest release, with Groups, overlapping widgets and text styles (see
+[CHANGELOG.md](CHANGELOG.md)); `main` adds Stream Deck support and pop-out tabs for the next
+one. It opens and saves Elastic layouts, connects to the robot over
 NetworkTables (by team number, the Driver Station, SystemCore or the sim), shows a live tree of
 every topic, and has most of Elastic's widgets and more of its own (X/Y and Polar Graphs, a Field
-widget with layers, Alerts with a history), widget plugins and content packs.
+widget with layers, Alerts with a history), widget plugins and content packs. An Elgato Stream
+Deck plugged into the laptop shows values on its keys and sends values to the robot when they're
+pressed.
 
 **Documentation: [tuffinmuffin.github.io/raptaboard](https://tuffinmuffin.github.io/raptaboard/)**:
 using raptaboard, developing it, and writing plugins. Its source is in [`book/`](book/src/SUMMARY.md).
@@ -30,11 +33,39 @@ using raptaboard, developing it, and writing plugins. Its source is in [`book/`]
   cursors, X/Y and Polar Graphs.
 - **Text styles**: Sans, Mono, Serif, Narrow or a seven-segment Digital font, bold, italic, any
   color.
+- **Stream Deck keys**: lay out a deck's keys as a tab, with values, colors and icons on them, and
+  keys that toggle, set, step, cycle or hold values on the robot (see below).
+- **Pop-out tabs**: put a tab in a window of its own, for a second screen or a coach's monitor.
+- **Colors that follow values**: border, background and picture tint rules on any widget, from
+  its own value or another topic's.
 - **The robot's state** on the window's border, a sound for each change, and alerts with a history.
 - **Plugins and content packs**: widgets and whole tabs as WebAssembly plugins, sounds and more,
   downloaded only when you choose.
 
 See [the book](https://tuffinmuffin.github.io/raptaboard/) for all of it.
+
+## Stream Deck
+
+![The Deck: driver tab: a 5 by 3 grid of black keys showing a toggle, its echo, enum toggles, a
+setpoint, the battery, the match time, a 3D pose and a gyro](book/src/images/tabs/deck-driver.png)
+
+raptaboard drives an Elgato Stream Deck (MK.2, Original, Mini, XL or Neo) over USB, without
+Elgato's software. A **Deck tab** is laid out like any other tab, one grid cell a key, and saved in
+the layout with the rest of the dashboard. Its widgets are drawn on the keys: values, colors,
+text and icons (raptaboard's own and the thousands of [Tabler icons](https://tabler.io/icons)).
+Pressing a key does what its widget's **press action** says: toggle a boolean, set a value, step
+or cycle a number, hold a value while the key is down, pick one of a radio group, or switch the
+deck to another Deck tab; a long press can do something else. The robot can choose which Deck
+tab the deck shows, through `/raptaboard/Deck/SelectedTab` (a climb tab in the endgame, say).
+Locked, clicking a key on the screen's Deck tab presses it too, so a layout can be tried
+against the robot simulator with no deck plugged in. While the robot isn't connected, presses are
+ignored rather than saved up.
+
+Quit Elgato's Stream Deck app on the Driver Station laptop first: while it runs, raptaboard leaves
+the deck alone. On Linux, `install.sh` offers the udev rule older distributions need.
+`raptaboard-cli deck` lists the decks raptaboard can see. The book's
+[Stream Deck chapter](https://tuffinmuffin.github.io/raptaboard/guide/stream-deck.html) has the
+rest, robot code included.
 
 ## Install
 

@@ -24,13 +24,14 @@ use crate::widgets::list_layout::{NEW_LIST_CELLS, cells_tall_for, labels, new_li
 /// `true` or unset): pushing aside and packing leave it where it is.
 pub const PINNED: &str = "pinned";
 
-/// Something on a tab's grid: a single widget or a List Layout, by its index
-/// in [`GridLayout::containers`] or [`GridLayout::layouts`].
+/// Something on a tab's grid: a single widget, or a List Layout or Group,
+/// by its index in [`GridLayout::containers`] or [`GridLayout::layouts`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Item {
     /// `containers[i]`: a single widget.
     Widget(usize),
-    /// `layouts[i]`: a List Layout.
+    /// `layouts[i]`: a List Layout or a Group
+    /// ([`is_group`](crate::widgets::group::is_group) tells them apart).
     List(usize),
 }
 

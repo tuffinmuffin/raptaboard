@@ -1,4 +1,6 @@
-//! The settings bar (connection status, lock, the gear, file) and the tab bar.
+//! The settings bar (connection status, lock, undo and redo, the gear, the
+//! alert history, file, the `Deck:` dropdown and the content notice) and
+//! the tab bar (tab marks, a Deck tab's model, a popped-out tab's window).
 
 use crate::deck::model::{DeckModel, MODELS};
 use std::collections::HashMap;
