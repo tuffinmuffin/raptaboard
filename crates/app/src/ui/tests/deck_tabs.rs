@@ -1758,3 +1758,67 @@ fn a_keys_settings_set_its_long_press_and_hold_time() {
     settle(&mut harness);
     assert!(harness.query_by_label("Long press").is_none());
 }
+
+#[test]
+fn a_key_on_the_screen_has_its_long_press_when_held_and_its_press_when_tapped() {
+    use crate::deck::action::{DECK_ACTION, DECK_HOLD_MS, DECK_LONG_ACTION};
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let mut key = widget(
+        "Text Display",
+        "/Test/setpoint",
+        "double",
+        keys(0.0, 0.0, 1.0),
+    );
+    let set = |v: f64| serde_json::json!({"kind": "set", "value": v});
+    key.properties.insert(DECK_ACTION.into(), set(50.0));
+    key.properties.insert(DECK_LONG_ACTION.into(), set(100.0));
+    key.properties
+        .insert(DECK_HOLD_MS.into(), serde_json::json!(1000));
+    let app = harness.state_mut();
+    app.layout.tabs[0].grid_layout.containers = vec![key];
+    app.locked = true;
+    let setpoint_soon = |harness: &mut Harness, want: f64| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while robot.seen_setpoint.get() != Some(want) {
+            assert!(Instant::now() < deadline, "/Test/setpoint never {want}");
+            settle(harness);
+        }
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !connected(harness.state())
+        || harness
+            .state()
+            .nt
+            .client()
+            .and_then(|c| c.topic("/Test/setpoint"))
+            .and_then(|t| t.value)
+            .is_none()
+    {
+        assert!(Instant::now() < deadline, "never connected");
+        settle(&mut harness);
+    }
+    let middle = at(&harness, 64.0, 64.0);
+    // A tap as a Mac's touchscreen sends it, down and up in one frame: the
+    // press.
+    let away = at(&harness, 600.0, 300.0);
+    tap_burst(&mut harness, middle, away);
+    setpoint_soon(&mut harness, 50.0);
+    // Held (a finger or the mouse kept down): the long press, while down,
+    // its ring showing till then.
+    let down = Instant::now();
+    mouse(&mut harness, middle, true);
+    assert!(!harness.state().hold_progress(0).is_empty(), "its ring");
+    setpoint_soon(&mut harness, 100.0);
+    assert!(down.elapsed() >= Duration::from_millis(1000));
+    assert_eq!(harness.state().deck_out.screen_key, Some(0), "still down");
+    mouse(&mut harness, middle, false);
+    for _ in 0..3 {
+        settle(&mut harness);
+    }
+    assert_eq!(
+        robot.seen_setpoint.get(),
+        Some(100.0),
+        "nothing on letting go"
+    );
+}

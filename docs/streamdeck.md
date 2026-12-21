@@ -769,7 +769,9 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Tests: `deck::action` (reading it, momentary keys, the hold's range), `deck::keys` (the ring
     filling), `ui/tests/deck_keys.rs` (a tap doing the press on release, a hold doing the long press
     while down and nothing on release, an unplug while held) and `ui/tests/deck_tabs.rs` (the
-    settings).
+    settings; on the screen's Deck tab, a Mac touchscreen's one-frame tap doing the press and a
+    held button the long press). On a touchscreen a hold is a finger kept down; not tried by hand
+    yet on either the Mac's or Windows'.
 - **Enums on keys (C7), done 2026-12-20:** `deck/action.rs` `Kind::CycleEnum` (saved as
   `"cycle_enum"`, with no topic or values of its own), the default for Enum Toggle and Enum Dropdown
   (`has_enum`, beside `TOGGLES`); `enum_step` (where it writes and what: the next state as a click
