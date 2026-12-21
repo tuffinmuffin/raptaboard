@@ -2,6 +2,7 @@
 
 // Tests written by Claude.
 
+use super::systemcore::SystemCore;
 use super::*;
 
 /// A layout with Alerts widgets: on tab 0, one on `/Test/Alerts` that
@@ -301,49 +302,13 @@ fn an_alerts_widget_can_sound_a_packs_sound() {
     assert!(harness.state().sound.tones().is_empty());
 }
 
-/// A stand-in for SystemCore's own server (port 6810 on a real one): alerts
-/// in WPILib 2027's format, `/Netcomm/Alerts/<group>/<level>/<name>/active`
-/// (0 while off, else when it came on) and `/text`. Keep the runtime and
-/// server alive while the test runs.
-fn systemcore_server() -> (tokio::runtime::Runtime, Server) {
-    let rt = tokio::runtime::Runtime::new().unwrap();
-    let server = rt
-        .block_on(Server::start(ServerConfig {
-            listen_address: IpAddr::V4(Ipv4Addr::LOCALHOST),
-            port: 0,
-            persist_file: None,
-        }))
-        .unwrap();
-    (rt, server)
-}
-
-/// One SystemCore alert's two topics, `active` set to `since`.
-fn systemcore_alert(
-    server: &Server,
-    alert: &str,
-    text: &str,
-    since: i64,
-) -> (Publisher<i64>, Publisher<String>) {
-    let active = server.publish::<i64>(&format!("/Netcomm/Alerts/{alert}/active"));
-    active.set(since);
-    let words = server.publish::<String>(&format!("/Netcomm/Alerts/{alert}/text"));
-    words.set(text.into());
-    (active, words)
-}
-
 #[test]
 fn systemcore_alerts_come_from_its_own_server() {
     let robot = Robot::start();
-    let (_rt, systemcore) = systemcore_server();
-    let (_battery, _t1) = systemcore_alert(
-        &systemcore,
-        "Alerts/1/battery",
-        "Battery simulated",
-        1_000_000,
-    );
-    let (fault, _t2) = systemcore_alert(&systemcore, "Alerts/0/fault", "Encoder fault", 0);
-    let (_ctre, _t3) = systemcore_alert(
-        &systemcore,
+    let systemcore = SystemCore::start();
+    let (_battery, _t1) = systemcore.alert("Alerts/1/battery", "Battery simulated", 1_000_000);
+    let (fault, _t2) = systemcore.alert("Alerts/0/fault", "Encoder fault", 0);
+    let (_ctre, _t3) = systemcore.alert(
         "CTRE/0/TalonFX 3 (\"rio\") Fault_Undervoltage",
         "Undervoltage",
         2_000_000,
@@ -351,8 +316,7 @@ fn systemcore_alerts_come_from_its_own_server() {
 
     let mut harness = harness_for(&robot);
     let app = harness.state_mut();
-    app.address.systemcore_alerts = true;
-    app.address.alerts_port = systemcore.local_addr().port();
+    systemcore.connect(app);
     let at = |x: f64| LayoutRect {
         x,
         y: 0.0,
@@ -413,12 +377,11 @@ fn systemcore_alerts_come_from_its_own_server() {
 #[test]
 fn a_systemcore_alert_group_drags_from_the_tree_as_an_alerts_widget() {
     let robot = Robot::start();
-    let (_rt, systemcore) = systemcore_server();
-    let _ctre = systemcore_alert(&systemcore, "CTRE/0/TalonFX 3 Fault", "Fault", 5);
+    let systemcore = SystemCore::start();
+    let _ctre = systemcore.alert("CTRE/0/TalonFX 3 Fault", "Fault", 5);
     let mut harness = alerts_harness(&robot);
     let app = harness.state_mut();
-    app.address.systemcore_alerts = true;
-    app.address.alerts_port = systemcore.local_addr().port();
+    systemcore.connect(app);
     app.locked = false;
     app.current_tab = 2;
     let deadline = Instant::now() + Duration::from_secs(10);
