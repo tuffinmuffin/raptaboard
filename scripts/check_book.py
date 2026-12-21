@@ -19,18 +19,33 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 
 
 def links(text: str) -> list[tuple[int, str]]:
-    """Each link's line number and target, outside code (fenced blocks and
-    `inline code`)."""
+    """Each link's line number (where it starts) and target, outside code
+    (fenced blocks and `inline code`). Read a paragraph at a time, so a
+    link or image whose text runs onto the next lines is found too."""
     out = []
     fenced = False
+    block: list[tuple[int, str]] = []
+
+    def flush():
+        if not block:
+            return
+        joined = "\n".join(line for _, line in block)
+        for m in LINK.finditer(joined):
+            out.append((block[0][0] + joined.count("\n", 0, m.start()), m.group(1)))
+        block.clear()
+
     for n, line in enumerate(text.splitlines(), 1):
         if FENCE.match(line):
+            flush()
             fenced = not fenced
             continue
         if fenced:
             continue
-        line = re.sub(r"`[^`]*`", "", line)
-        out.extend((n, m.group(1)) for m in LINK.finditer(line))
+        if not line.strip():
+            flush()
+            continue
+        block.append((n, re.sub(r"`[^`]*`", "", line)))
+    flush()
     return out
 
 

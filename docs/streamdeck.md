@@ -2,7 +2,8 @@
 
 raptaboard drives an Elgato Stream Deck directly over USB, without Elgato's software. Deck tabs lay
 widgets out on the deck's keys. Keys show NetworkTables values with color and icons, and pressing a
-key writes values back. Status: requirements, 2026-12-13. Nothing has been built yet.
+key writes values back. Status: v1 and v1.1 built (2026-12-20) on `streamdeck-support`, see Progress
+and Phases; the user's guide is the book's Stream Deck chapter (`book/src/guide/stream-deck.md`).
 
 ## Decisions
 
@@ -864,7 +865,9 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
    background and tint on all widgets (D4). The splash (B6), enums on keys (C7), long press (C6), Tabler with tint (E2–E4) and
    background and tint rules (D4) done 2026-12-20; blink (D3) came with the border rules.
    Then the book chapter (with robot-side code for A4), once all the deck features are done so it
-   isn't written twice (the user, 2026-12-20), and `streamdeck-support` merged into `main`.
+   isn't written twice (the user, 2026-12-20): written 2026-12-20, `book/src/guide/stream-deck.md`,
+   its pictures from `record_docs_screenshots` (the Deck tabs, the Deck key page, the Radio
+   wizard). Then `streamdeck-support` merged into `main`.
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
 
 ## Not in scope

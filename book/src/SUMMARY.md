@@ -15,6 +15,7 @@
   - [The robot and the field](guide/widgets/robot.md)
   - [Match and alerts](guide/widgets/match-and-alerts.md)
 - [Layouts](guide/layouts.md)
+- [Stream Deck](guide/stream-deck.md)
 - [Content packs and plugins](guide/content-packs.md)
 - [Troubleshooting](guide/troubleshooting.md)
 

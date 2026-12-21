@@ -543,6 +543,45 @@ fn record_docs_screenshots() {
     harness.state_mut().editing = None;
     harness.state_mut().selected = None;
 
+    // The Stream Deck chapter: a key's Deck key page ("Setpoint 0/50/100",
+    // a cycle with a long press), then the Radio wizard on Deck: radio's
+    // ArmLevel keys.
+    show_tab(&mut harness, "Deck: driver", 1);
+    let tab = harness.state().current_tab;
+    let index = harness.state().layout.tabs[tab]
+        .grid_layout
+        .containers
+        .iter()
+        .position(|w| w.title == "Setpoint 0/50/100")
+        .expect("Deck: driver's Setpoint 0/50/100");
+    let original = harness.state().layout.tabs[tab].grid_layout.containers[index].clone();
+    harness.state_mut().selected = Some(Item::Widget(index));
+    harness.state_mut().editing = Some(Editing::Widget {
+        tab,
+        index,
+        original,
+        new: false,
+    });
+    show_tab(&mut harness, "Deck: driver", 1);
+    harness.get_by_label("Deck key").click();
+    show_tab(&mut harness, "Deck: driver", 1);
+    let image = harness.render().expect("render a frame");
+    save_png(
+        &image,
+        &format!("{BOOK_IMAGES}/window/deck-key-settings.png"),
+    );
+    // Back to the first page, for whoever opens settings next.
+    harness.get_by_label("General").click();
+    show_tab(&mut harness, "Deck: driver", 1);
+    harness.state_mut().editing = None;
+    harness.state_mut().selected = None;
+    show_tab(&mut harness, "Deck: radio", 1);
+    harness.state_mut().edit_radio_group("/DashTest/ArmLevel");
+    show_tab(&mut harness, "Deck: radio", 2);
+    let image = harness.render().expect("render a frame");
+    save_png(&image, &format!("{BOOK_IMAGES}/window/radio-wizard.png"));
+    harness.state_mut().radio_wizard = None;
+
     // The Groups tab unlocked, as it's arranged: each widget inside with
     // its resize corner, and the Drive panel's settings (Rows, Grid lines,
     // and the columns and rows that gives).

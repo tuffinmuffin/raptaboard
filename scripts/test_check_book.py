@@ -51,6 +51,20 @@ class Book(unittest.TestCase):
             ],
         )
 
+    def test_an_image_whose_text_runs_over_lines_is_checked(self):
+        self.write(
+            "book/src/install.md",
+            "# Install\n\n![a picture with a long\ndescription](images/gone.png)\n\n"
+            "Text with a [link that\nwraps](nope.md) in it.\n",
+        )
+        self.assertEqual(
+            cb.check(self.repo),
+            [
+                "book/src/install.md:3: images/gone.png isn't there",
+                "book/src/install.md:6: nope.md isn't there",
+            ],
+        )
+
     def test_a_chapter_in_summary_must_be_there(self):
         self.write("book/src/SUMMARY.md", SUMMARY + "- [Gone](gone.md)\n")
         self.assertIn("book/src/SUMMARY.md:7: gone.md isn't there", cb.check(self.repo))
