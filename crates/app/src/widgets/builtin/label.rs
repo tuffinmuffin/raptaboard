@@ -145,8 +145,11 @@ impl WidgetType for Label {
     ) {
         let p = Label::card_props(widget);
         let body = card::draw_card(painter, visuals, rect, &widget.title, &p);
-        let background =
-            props::color_property(&widget.properties, BACKGROUND_COLOR).filter(|c| c.a() > 0);
+        // A background rule's color (D4) in place of its own.
+        let background = card::rule_colors(painter.ctx())
+            .background
+            .or_else(|| props::color_property(&widget.properties, BACKGROUND_COLOR))
+            .filter(|c| c.a() > 0);
         if let Some(fill) = background {
             painter.rect_filled(body.shrink(card::BORDER_WIDTH), card::CORNER_RADIUS, fill);
         }
@@ -226,6 +229,10 @@ impl WidgetType for Label {
 
     fn setting_keys(&self) -> &'static [&'static str] {
         &KEYS
+    }
+
+    fn tints_pictures(&self) -> bool {
+        true
     }
 }
 
@@ -387,24 +394,22 @@ mod tests {
         assert!(out.shapes.is_empty());
     }
 
-    #[test]
-    fn its_icon_is_drawn_in_its_tint() {
-        let mut w = new_label("", 0.0, 0.0, 128.0);
-        w.properties
-            .insert(ICON.into(), Json::from("tabler/arrow-up.svg"));
-        let green = Color32::from_rgb(0, 200, 0);
-        w.properties
-            .insert(ICON_TINT.into(), props::color_json(green));
-        // Drawn on the CPU as a deck key, frames until the picture is read.
+    /// Draws `w` alone on an MK.2 deck key on the CPU, other topics' values
+    /// being `others`, until `ok` holds for the key's 72×72 picture (10 s).
+    fn key_until(
+        w: WidgetContainer,
+        others: &std::collections::HashMap<&str, &nt4::Value>,
+        what: &str,
+        ok: impl Fn(&image::RgbImage) -> bool,
+    ) {
         let mut tab = raptaboard_layout::Tab::new_deck("Deck", "mk2");
         tab.grid_layout.containers = vec![w];
-        let others = std::collections::HashMap::new();
         let traces = crate::traces::Traces::default();
         let effects = std::cell::RefCell::new(Vec::new());
         let frame = crate::widgets::Frame {
             traces: &traces,
             now_us: 0,
-            others: &others,
+            others,
             connected: true,
             effects: &effects,
             structs: None,
@@ -414,18 +419,89 @@ mod tests {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
             let picture = renderer.draw(&tab, grid, 128.0, &frame, &|_| None, 0.0);
-            let greenish = (0..72)
-                .flat_map(|y| (0..72).map(move |x| (x, y)))
-                .filter(|&(x, y)| {
-                    let [r, g, b] = picture.get_pixel(x, y).0;
-                    g > 150 && r < 60 && b < 60
-                })
-                .count();
-            if greenish > 50 {
+            let key = image::imageops::crop_imm(&picture, 0, 0, 72, 72).to_image();
+            if ok(&key) {
                 break;
             }
-            assert!(std::time::Instant::now() < deadline, "no green arrow");
+            assert!(std::time::Instant::now() < deadline, "{what}");
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+    }
+
+    /// How many of `key`'s pixels pass `test` on their red, green and blue.
+    fn count(key: &image::RgbImage, test: impl Fn(u8, u8, u8) -> bool) -> usize {
+        key.pixels()
+            .filter(|p| test(p.0[0], p.0[1], p.0[2]))
+            .count()
+    }
+
+    #[test]
+    fn its_icon_is_drawn_in_its_tint() {
+        let mut w = new_label("", 0.0, 0.0, 128.0);
+        w.properties
+            .insert(ICON.into(), Json::from("tabler/arrow-up.svg"));
+        let green = Color32::from_rgb(0, 200, 0);
+        w.properties
+            .insert(ICON_TINT.into(), props::color_json(green));
+        let none = std::collections::HashMap::new();
+        key_until(w, &none, "no green arrow", |key| {
+            count(key, |r, g, b| g > 150 && r < 60 && b < 60) > 50
+        });
+    }
+
+    #[test]
+    fn background_and_tint_rules_color_the_card_and_icon_over_its_own() {
+        use crate::widgets::shared::border::{self, Rule, TINT, Test};
+        let mut w = new_label("", 0.0, 0.0, 128.0);
+        w.properties
+            .insert(ICON.into(), Json::from("tabler/arrow-up.svg"));
+        // Its own tint and background, green and black, both replaced.
+        w.properties.insert(
+            ICON_TINT.into(),
+            props::color_json(Color32::from_rgb(0, 200, 0)),
+        );
+        w.properties
+            .insert(BACKGROUND_COLOR.into(), props::color_json(Color32::BLACK));
+        let red = Color32::from_rgb(220, 0, 0);
+        let rule = Rule {
+            topic: Some("/Shooter/ready".into()),
+            test: Test::True,
+            color: red,
+            blink: false,
+        };
+        border::set_rules_in(&mut w.properties, &TINT, &[rule]);
+        w.properties.insert(
+            border::BACKGROUND_DEFAULT.into(),
+            props::color_json(Color32::from_rgb(0, 0, 220)),
+        );
+        let ready = nt4::Value::Boolean(true);
+        let others = std::collections::HashMap::from([("/Shooter/ready", &ready)]);
+        key_until(w.clone(), &others, "no red arrow on blue", |key| {
+            count(key, |r, g, b| r > 180 && g < 60 && b < 60) > 50
+                && count(key, |r, g, b| b > 180 && r < 60 && g < 60) > 1000
+                && count(key, |r, g, b| g > 150 && r < 60 && b < 60) == 0
+        });
+        // Not ready: no tint rule passes, so its own green comes back.
+        let not = nt4::Value::Boolean(false);
+        let others = std::collections::HashMap::from([("/Shooter/ready", &not)]);
+        key_until(w, &others, "no green arrow on blue", |key| {
+            count(key, |r, g, b| g > 150 && r < 60 && b < 60) > 50
+                && count(key, |r, g, b| r > 180 && g < 60 && b < 60) == 0
+        });
+    }
+
+    #[test]
+    fn its_text_is_black_on_a_light_rule_background() {
+        use crate::widgets::shared::border;
+        let mut w = new_label("GO", 0.0, 0.0, 128.0);
+        w.properties.insert(
+            border::BACKGROUND_DEFAULT.into(),
+            props::color_json(Color32::from_rgb(255, 235, 59)),
+        );
+        let none = std::collections::HashMap::new();
+        key_until(w, &none, "no dark text on yellow", |key| {
+            count(key, |r, g, b| r > 200 && g > 200 && b < 120) > 1000
+                && count(key, |r, g, b| r < 80 && g < 80 && b < 80) > 20
+        });
     }
 }

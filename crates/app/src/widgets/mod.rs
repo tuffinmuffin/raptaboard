@@ -291,6 +291,13 @@ pub trait WidgetType: Sync {
         true
     }
 
+    /// Whether this widget shows pictures that can be tinted (a Label's
+    /// icon, a Boolean Box's pictures): its settings then offer tint rules
+    /// (`docs/streamdeck.md` D4). No by default.
+    fn tints_pictures(&self) -> bool {
+        false
+    }
+
     /// How often this widget wants new values when its `period` isn't set,
     /// in seconds: Elastic's 0.06 unless a widget needs more.
     fn default_period(&self) -> f64 {

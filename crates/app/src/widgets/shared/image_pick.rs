@@ -27,6 +27,9 @@ pub fn draw_tinted(
     name: &str,
     tint: Color32,
 ) {
+    // A tint rule's color, while the widget is shown, in place of its own
+    // (D4).
+    let tint = super::card::rule_colors(painter.ctx()).tint.unwrap_or(tint);
     let Some(path) = images::find(name, &images::default_folders()) else {
         return card::draw_message(painter, visuals, rect, &format!("no image {name}"));
     };

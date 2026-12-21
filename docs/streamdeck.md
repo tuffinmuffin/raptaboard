@@ -250,6 +250,7 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   the other way round and swapped at the user's request (an option later if wanted); "color by value" stays apart
   (it colors a value or background, not the border). Uses: a key turning a subsystem on, outlined
   green once the subsystem says it's on; a position key outlined when the PID reports it's there.
+- D4's background and tint rules built 2026-12-20 (see Progress).
 
 ### E. Icon library
 
@@ -774,11 +775,31 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     `true_image_tint`/`false_image_tint` ("Tint when true/false", shown with that state's image;
     asked for by the user): the image's colors multiplied by it (`image_pick::draw_tinted`), so a
     white icon takes it; white unless set. Elastic's drawn icons keep black or white to suit the
-    color. Rules for the tint are D4.
+    color. Rules for the tint came with D4.
   - Tests: `tabler` (both styles, found by name, every 13th draws white), `images` (found, no file in
     its place, no path out), `label` (found by a tag and picked, the tint row, drawn green on a key),
     `boolean_box` (sections folding, Tabler's folded unless picked from, each state's tint) and
     `credits`.
+- **Background and tint rules (D4), done 2026-12-20:** `widgets/shared/border.rs` now holds three
+  `RuleSet`s with the same rules and editor: `BORDER` (`border_rules`/`border_default`), `BACKGROUND`
+  (`background_rules`/`background_default`) and `TINT` (`tint_rules`/`tint_default`); `color_in` gives
+  a set's color now and `shown_now` handles blinking, `topics` subscribes all three sets' topics.
+  - `card::show` works out the background and tint before drawing the widget and lends them to the
+    drawing as `card::RuleColors` (`card::rule_colors`, egui temp data, put back after): `draw_card`
+    fills the card with the background, the text is drawn black or white to suit
+    (`override_text_color`, `props::text_color_on`), a Label's own `background_color` gives way to it,
+    and `image_pick::draw_tinted` takes the tint over the widget's own (`icon_tint`,
+    `*_image_tint`). The border is still drawn last, over them.
+  - Settings: "Background rules" under every widget's settings, and "Picture tint rules" for widgets
+    that draw pictures (`WidgetType::tints_pictures`: the Label and the Boolean Box) or already have
+    tint rules; controls named "Background rule 1 test", "Tint rule 1 topic", "+ Add background rule",
+    "Otherwise a tint of". Reset settings clears them (`border::KEYS`).
+  - Sample layout: "Deck: driver"'s "Setpoint 0/50/100" is red over 75 and blue under 25, and
+    "Hold: toggle"'s picture is tinted amber while `/DashTest/Blink` is true.
+  - Tests: `border` (each set apart, their topics, defaults), `label` (a tint rule and a background
+    rule over the Label's own colors on a key, its own tint back once the rule stops passing, dark
+    text on a light background) and `ui/tests/deck_tabs.rs` (both sections set from the settings, the
+    tint rule's topic subscribed, no tint section for a Text Display).
 - **Long press (C6), done 2026-12-20:** `deck/action.rs` `DECK_LONG_ACTION` (`deck_long_action`,
   saved as `deck_action` is, any kind but momentary), `DECK_HOLD_MS` (`deck_hold_ms`, 200 to 5000,
   `HOLD_MS` 500 unless set: `hold_time`), `KeyAction::long_of` (none on a momentary key).
@@ -838,8 +859,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 1. **Spike** (above).
 2. **v1:** A1–A6, B1–B5, B7, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1). Done.
 3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the Radio wizard's tree start and enum choices (C8), the splash (B6), blink (D3), rules for
-   background and tint on all widgets (D4). The splash (B6), enums on keys (C7), long press (C6) and Tabler with tint (E2–E4) done
-   2026-12-20; blink (D3) came with the border rules.
+   background and tint on all widgets (D4). The splash (B6), enums on keys (C7), long press (C6), Tabler with tint (E2–E4) and
+   background and tint rules (D4) done 2026-12-20; blink (D3) came with the border rules.
    Then the book chapter (with robot-side code for A4), once all the deck features are done so it
    isn't written twice (the user, 2026-12-20), and `streamdeck-support` merged into `main`.
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).
