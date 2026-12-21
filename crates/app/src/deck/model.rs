@@ -4,6 +4,7 @@
 //!
 //! Written by Claude.
 
+use raptaboard_deck::{Grid, Kind};
 use raptaboard_layout::{GridLayout, Rect, Tab};
 
 use crate::grid::{self, Item};
@@ -16,6 +17,9 @@ pub struct DeckModel {
     pub id: &'static str,
     /// The name shown in menus.
     pub name: &'static str,
+    /// The deck it is, for [`DeckModel::grid`]; the keys across and down
+    /// below match it (a test checks).
+    pub kind: Kind,
     /// Keys across.
     pub columns: u8,
     /// Keys down.
@@ -32,24 +36,28 @@ pub const MODELS: [DeckModel; 4] = [
     DeckModel {
         id: "mk2",
         name: "Stream Deck MK.2 / Original (15 keys)",
+        kind: Kind::Mk2,
         columns: 5,
         rows: 3,
     },
     DeckModel {
         id: "mini",
         name: "Stream Deck Mini (6 keys)",
+        kind: Kind::Mini,
         columns: 3,
         rows: 2,
     },
     DeckModel {
         id: "xl",
         name: "Stream Deck XL (32 keys)",
+        kind: Kind::Xl,
         columns: 8,
         rows: 4,
     },
     DeckModel {
         id: "neo",
         name: "Stream Deck Neo (8 keys)",
+        kind: Kind::Neo,
         columns: 4,
         rows: 2,
     },
@@ -75,6 +83,17 @@ impl DeckModel {
     /// The model of a Deck tab, or `None` for a plain tab.
     pub fn of_tab(tab: &Tab) -> Option<DeckModel> {
         tab.deck_model().map(DeckModel::of)
+    }
+
+    /// The real deck's key grid: its keys across and down and each key
+    /// picture's size in pixels.
+    ///
+    /// ```
+    /// use raptaboard::deck::model::DeckModel;
+    /// assert_eq!(DeckModel::of("xl").grid().key_pixels, 96);
+    /// ```
+    pub fn grid(&self) -> Grid {
+        Grid::of(self.kind)
     }
 
     /// The deck's size on the grid, in grid pixels, with `cell` pixels a key.
@@ -237,6 +256,19 @@ mod tests {
     use super::*;
 
     const CELL: f64 = 128.0;
+
+    #[test]
+    fn every_model_has_the_keys_of_its_real_deck() {
+        for model in MODELS {
+            let grid = model.grid();
+            assert_eq!(
+                (model.columns, model.rows),
+                (grid.columns, grid.rows),
+                "{}",
+                model.id
+            );
+        }
+    }
 
     fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
         Rect {
