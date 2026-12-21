@@ -766,12 +766,19 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Picker (`widgets/shared/image_pick.rs`): "Tabler" and "Tabler, filled" sections after "Built in",
     in the Label's icon and the Boolean Box's pictures (`tabler_choices`); the filter box matches
     each word in the name or Tabler's words (`choice_matches`: "north arrow"); rows out of view only
-    take their room, so thousands of tiles stay quick; tiles show the short name.
-  - Tint: the Label's `icon_tint` ("Icon tint", shown with an icon): the icon's colors multiplied by
-    it (`image_pick::draw_tinted`), so a white icon takes it; white unless set. Rules for it are D4.
+    take their room, so thousands of tiles stay quick; tiles show the short name. Each section folds
+    away (its heading with its count, `egui::CollapsingHeader`), one past `FOLDED_PAST` (200,
+    Tabler's) starting folded unless it holds the picture picked; while filtering, every match shows
+    unfolded (asked for by the user).
+  - Tint: the Label's `icon_tint` ("Icon tint", shown with an icon) and the Boolean Box's
+    `true_image_tint`/`false_image_tint` ("Tint when true/false", shown with that state's image;
+    asked for by the user): the image's colors multiplied by it (`image_pick::draw_tinted`), so a
+    white icon takes it; white unless set. Elastic's drawn icons keep black or white to suit the
+    color. Rules for the tint are D4.
   - Tests: `tabler` (both styles, found by name, every 13th draws white), `images` (found, no file in
-    its place, no path out), `label` (found by a tag and picked, the tint row, drawn green on a key)
-    and `credits`.
+    its place, no path out), `label` (found by a tag and picked, the tint row, drawn green on a key),
+    `boolean_box` (sections folding, Tabler's folded unless picked from, each state's tint) and
+    `credits`.
 - **Long press (C6), done 2026-12-20:** `deck/action.rs` `DECK_LONG_ACTION` (`deck_long_action`,
   saved as `deck_action` is, any kind but momentary), `DECK_HOLD_MS` (`deck_hold_ms`, 200 to 5000,
   `HOLD_MS` 500 unless set: `hold_time`), `KeyAction::long_of` (none on a momentary key).

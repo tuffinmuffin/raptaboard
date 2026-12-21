@@ -162,6 +162,8 @@ const THUMB: f32 = 48.0;
 const TILE: egui::Vec2 = egui::vec2(72.0, 70.0);
 /// The height of the picker's grid, in points (then it scrolls).
 const PICKER_HEIGHT: f32 = 470.0;
+/// A picker section with more pictures than this starts folded away.
+const FOLDED_PAST: usize = 200;
 /// Tiles in a row of the picker.
 const TILES_PER_ROW: usize = 6;
 /// The dark square under each picture: raptaboard's icons are light, for
@@ -275,6 +277,7 @@ pub fn picker<T: PartialEq + Clone>(
                 .min_scrolled_height(PICKER_HEIGHT)
                 .show(ui, |ui| {
                     let mut any = false;
+                    let mut chose = false;
                     for (heading, empty, choices) in &grid {
                         let shown: Vec<_> = choices.iter().filter(matching).collect();
                         // While filtering, sections with no match are left out.
@@ -282,50 +285,83 @@ pub fn picker<T: PartialEq + Clone>(
                             continue;
                         }
                         any |= !shown.is_empty();
-                        if !heading.is_empty() {
-                            ui.weak(*heading);
-                        }
-                        if shown.is_empty() {
-                            ui.weak(*empty);
-                        }
-                        for row in shown.chunks(TILES_PER_ROW) {
-                            // Rows out of view only take their room: there
-                            // are thousands with Tabler's.
-                            let room = egui::vec2(ui.available_width(), TILE.y);
-                            let place = Rect::from_min_size(ui.cursor().min, room);
-                            if !ui.is_rect_visible(place.expand(TILE.y)) {
-                                if !was_open && row.iter().any(|c| *picked == c.value) {
-                                    ui.scroll_to_rect(place, Some(egui::Align::Center));
-                                }
-                                ui.allocate_space(room);
-                                continue;
+                        let filtering = !filter.trim().is_empty();
+                        let holds_picked = choices.iter().any(|c| *picked == c.value);
+                        let mut rows = |ui: &mut egui::Ui| {
+                            if shown.is_empty() {
+                                ui.weak(*empty);
                             }
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 4.0;
-                                for choice in row {
-                                    let selected = *picked == choice.value;
-                                    let tile = tile(ui, choice, selected);
-                                    // Just opened: the picked one in view.
-                                    if selected && !was_open {
-                                        tile.scroll_to_me(Some(egui::Align::Center));
-                                    }
-                                    if tile.clicked() {
-                                        *picked = choice.value.clone();
-                                        ui.close();
-                                    }
-                                }
-                            });
+                            chose |= section_rows(ui, &shown, picked, was_open);
+                        };
+                        if heading.is_empty() || filtering {
+                            // While filtering, every match shows.
+                            if !heading.is_empty() {
+                                ui.weak(*heading);
+                            }
+                            rows(ui);
+                        } else {
+                            // Each section folds away; a long one (Tabler's)
+                            // starts folded, unless it holds the one picked.
+                            egui::CollapsingHeader::new(format!("{heading} ({})", choices.len()))
+                                .id_salt(("picker section", *heading))
+                                .default_open(choices.len() <= FOLDED_PAST || holds_picked)
+                                .show(ui, |ui| rows(ui));
                         }
                         ui.add_space(4.0);
                     }
                     if !any {
                         ui.weak("No pictures match");
                     }
+                    // Picked: closed from here (a folding section's own
+                    // `close` stops at the section).
+                    if chose {
+                        ui.close();
+                    }
                 });
             ui.data_mut(|d| d.insert_temp(filter_id, filter));
         });
     ui.data_mut(|d| d.insert_temp(open_id, shown.is_some()));
     response
+}
+
+/// A picker section's tiles, `shown`, in rows; picking one sets `picked`
+/// and returns `true`, for the picker to close. Just opened (`was_open` false), the picked one is
+/// scrolled into view. Rows out of view only take their room: there are
+/// thousands with Tabler's.
+fn section_rows<T: PartialEq + Clone>(
+    ui: &mut egui::Ui,
+    shown: &[&Choice<'_, T>],
+    picked: &mut T,
+    was_open: bool,
+) -> bool {
+    let mut chose = false;
+    for row in shown.chunks(TILES_PER_ROW) {
+        let room = egui::vec2(ui.available_width(), TILE.y);
+        let place = Rect::from_min_size(ui.cursor().min, room);
+        if !ui.is_rect_visible(place.expand(TILE.y)) {
+            if !was_open && row.iter().any(|c| *picked == c.value) {
+                ui.scroll_to_rect(place, Some(egui::Align::Center));
+            }
+            ui.allocate_space(room);
+            continue;
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for choice in row {
+                let selected = *picked == choice.value;
+                let tile = tile(ui, choice, selected);
+                // Just opened: the picked one in view.
+                if selected && !was_open {
+                    tile.scroll_to_me(Some(egui::Align::Center));
+                }
+                if tile.clicked() {
+                    *picked = choice.value.clone();
+                    chose = true;
+                }
+            }
+        });
+    }
+    chose
 }
 
 /// One tile of a picker: the picture on its dark square, the name under
