@@ -621,7 +621,7 @@ fn trails(widget: &WidgetContainer, live: &Live<'_>, seconds: f64) -> Vec<Trail>
 
 /// A trail cut into runs of the same fade, oldest first: (alpha, points).
 /// Each run starts where the last ended, so the line is unbroken. The newest
-/// is solid, the oldest [`FADE_LEAST`].
+/// is solid, the oldest faded to `FADE_LEAST` (0.15).
 pub fn fade_runs(points: &[[f64; 2]], ages: &[f64], trail: f64) -> Vec<(f32, Vec<[f64; 2]>)> {
     let mut runs: Vec<(f32, Vec<[f64; 2]>)> = Vec::new();
     let step_of = |age: f64| -> usize {

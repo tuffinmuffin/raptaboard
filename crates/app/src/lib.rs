@@ -1,10 +1,13 @@
 //! The raptaboard desktop app.
 //!
-//! Status: shows a loaded Elastic layout (tabs and widgets on the grid; tabs
-//! and widgets can be edited, see `tabs` and `grid`), the connection settings, and a live NT4 connection to the robot
-//! (status and topic count), and an NT tree of every topic with live values for
-//! open folders, and Text Display and Boolean Box widgets with live values
-//! (other widget types show as placeholders). See `docs/spec.md` for the plan.
+//! The window ([`ui`]) shows a layout's tabs on a snap grid ([`grid`],
+//! [`tabs`]), connected to the robot over NetworkTables ([`nt`]), with a
+//! tree of every topic ([`tree`]). Widgets ([`widgets`]) are built in or
+//! WebAssembly plugins ([`plugins`]); content packs ([`content`]) add
+//! sounds and plugins. A Stream Deck shows a Deck tab on its keys
+//! ([`deck`]), and a tab can pop out into a window of its own
+//! ([`window_link`]). `docs/spec.md` is the plan, `docs/streamdeck.md` the
+//! Stream Deck's.
 
 pub mod alert_history;
 pub mod app_icon;

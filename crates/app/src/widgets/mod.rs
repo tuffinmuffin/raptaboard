@@ -1,20 +1,26 @@
-//! Widgets drawn on the grid: Text Display and Boolean Box so far.
+//! Widgets drawn on the grid, in List Layouts and Groups, and on Stream Deck
+//! keys.
 //!
 //! Each widget is a card with its title on top and a body that shows the
 //! bound topic's newest value. Widget types use Elastic's exact names
 //! (`"Text Display"`, `"Boolean Box"`) so Elastic layouts open unchanged.
-//! Types that aren't built yet are drawn as a placeholder card.
+//! A type raptaboard doesn't have (Elastic's Camera Stream, a plugin that
+//! isn't installed) is drawn as a placeholder card.
 //!
 //! Every widget type is one file implementing [`WidgetType`], listed in
 //! [`TYPES`]. The grid and the settings dialog only talk to that trait, so
 //! a widget's drawing, settings and setting keys all live in its own file.
-//! Plugin widgets will implement the same trait, through an adapter.
+//! Plugin widgets implement the same trait through an adapter
+//! ([`crate::plugins::PluginType`], in `plugins/widget.rs`).
 //!
 //! Folders: [`builtin`] holds the widget types themselves, one file each;
-//! [`shared`] holds what they share: [`card`] draws the card around a body,
-//! [`format`](shared::format) writes numbers and enums as text (with their
-//! settings), [`props`] reads and writes the settings many widgets have,
-//! and [`settings`](shared::settings) is the settings dialog's shared rows.
+//! [`group`] and [`list_layout`] are the two containers;
+//! [`shared`] holds what widgets share: [`card`] draws the card around a body
+//! (with the border, background and tint rules of
+//! [`border`](shared::border)), [`format`](shared::format) writes numbers and
+//! enums as text (with their settings), [`props`] reads and writes the
+//! settings many widgets have, and [`settings`](shared::settings) is the
+//! settings dialog's shared rows; see [`shared`] for the rest.
 //!
 //! Adding a widget type:
 //! 1. Make `widgets/builtin/my_widget.rs` with a unit struct implementing
@@ -24,10 +30,11 @@
 //! 3. Add its settings to the table in `docs/spec.md`
 //!    ("raptaboard widget settings").
 //!
-//! Widgets that change values (Toggle Switch, Toggle Button, Number
-//! Slider) return the new
-//! value from [`WidgetType::show`]; the grid sends it with
-//! [`crate::nt::NtConnection::write`].
+//! Widgets that change values (the toggles, Number Slider, the choosers,
+//! the enum widgets, an editable Text Display) return the new value from
+//! [`WidgetType::show`]; the grid sends it with
+//! [`crate::nt::NtConnection::write`]. A key on a Deck tab sends values by
+//! its press action instead ([`crate::deck::action`]).
 
 pub mod builtin;
 pub mod group;

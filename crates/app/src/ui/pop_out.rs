@@ -106,7 +106,7 @@ impl ProcessLaunch {
 }
 
 /// The file name of the program for the tab called `tab`'s window:
-/// "<tab> - raptaboard", without characters a file name can't have.
+/// `"<tab> - raptaboard"`, without characters a file name can't have.
 pub fn window_program_name(tab: &str) -> String {
     let tab: String = tab
         .chars()
