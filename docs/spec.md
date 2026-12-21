@@ -221,8 +221,10 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `fit_text` | `builtin/text_display.rs` | Text Display, Label | the text as large as fits the card, instead of `font_size` | off (Label: on); on for an opened Large Text Display |
 | `background_color` | `builtin/label.rs` | Label | the color behind a Label's text (its title, as no topic is bound), with black or white text to suit unless the text style sets a color | the card's |
 | `true_icon`, `false_icon` (Elastic) | `builtin/boolean_box.rs` | Boolean Box | `None`, `Checkmark`, `X` or `Exclamation Point`, drawn on the state's color in black or white | `None` |
-| `icon` | `builtin/label.rs` | Label | a picture's file name (built in, like `intake.svg`, or in the images folders): filling the card, or above the text if the Label has any | none |
+| `icon` | `builtin/label.rs` | Label | a picture's file name (built in, like `intake.svg`; a Tabler icon, `tabler/arrow-up.svg` or `tabler/filled/heart.svg`; or in the images folders): filling the card, or above the text if the Label has any | none |
+| `icon_tint` | `builtin/label.rs` | Label | the icon's colors multiplied by this color (ARGB number), so a white icon (Tabler's) is drawn in it | white (as it is) |
 | `true_image`, `false_image` | `builtin/boolean_box.rs` | Boolean Box | an image's file name in the images folders, in place of an icon, drawn on the state's color (for a plain background, set the color to black or white) | none |
+| `true_image_tint`, `false_image_tint` | `builtin/boolean_box.rs` | Boolean Box | that state's image's colors multiplied by this color (ARGB number), so a white icon (Tabler's) is drawn in it | white (as it is) |
 | `text_backing`, `true_text_color`, `false_text_color` | `builtin/boolean_box.rs` | Boolean Box | a see-through box behind the text; the text's color per state | off; automatic |
 | `warn_below`, `low_below` | `builtin/battery.rs` | Battery | volts below which it's yellow, red; `min_value`/`max_value` (Elastic's keys) are empty and full | 12, 11.5; 11 to 13 |
 | `color`, `line_width` (Elastic) | `builtin/graph.rs` | Graph | the first line's color; line width in points | cyan, 2 |

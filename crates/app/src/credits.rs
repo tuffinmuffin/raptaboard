@@ -325,6 +325,16 @@ pub const MEDIA: &[MediaCredit] = &[
     },
     MediaCredit {
         kind: "Image",
+        files: &["tabler-icons.zlib"],
+        what: "Tabler Icons, outline and filled (tabler/… in the picture pickers)",
+        source: "Tabler Icons by Paweł Kuna, https://tabler.io/icons \
+                 (the @tabler/icons package, packed by scripts/tabler_icons.py)",
+        license: "MIT",
+        link: Some("https://github.com/tabler/tabler-icons/blob/main/LICENSE"),
+        note: crate::tabler::LICENSE,
+    },
+    MediaCredit {
+        kind: "Image",
         files: &["raptaboard.svg"],
         what: "raptaboard's app icon: the raptor in a gear",
         source: "Raptacon's raptor mark, from Raptacon's brand kit \

@@ -44,6 +44,12 @@ pub const FALSE_ICON: &str = "false_icon";
 pub const TRUE_IMAGE: &str = "true_image";
 /// The image shown when false (raptaboard).
 pub const FALSE_IMAGE: &str = "false_image";
+/// The color the true image is drawn in (raptaboard, E3): its colors
+/// multiplied by it, so a white icon (Tabler's) takes it. White, leaving
+/// the image as it is, unless set.
+pub const TRUE_IMAGE_TINT: &str = "true_image_tint";
+/// The color the false image is drawn in (raptaboard).
+pub const FALSE_IMAGE_TINT: &str = "false_image_tint";
 /// A see-through box behind the text (raptaboard).
 pub const TEXT_BACKING: &str = "text_backing";
 /// The text's color when true (raptaboard); automatic if not set.
@@ -100,6 +106,8 @@ pub struct Look {
     /// The image's file name (in the images folders), drawn in place of an
     /// icon.
     pub image: Option<String>,
+    /// The image's tint (white: as it is).
+    pub image_tint: Color32,
     /// The text and its color.
     pub text: Option<(String, Color32)>,
     /// A see-through box behind the text.
@@ -175,10 +183,10 @@ pub fn look(
 ) -> Result<Look, &'static str> {
     let (color, text) = fill(p, value)?;
     let on = matches!(value, Some(Value::Boolean(true)));
-    let (icon_key, text_color_key, image_key) = if on {
-        (TRUE_ICON, TRUE_TEXT_COLOR, TRUE_IMAGE)
+    let (icon_key, text_color_key, image_key, tint_key) = if on {
+        (TRUE_ICON, TRUE_TEXT_COLOR, TRUE_IMAGE, TRUE_IMAGE_TINT)
     } else {
-        (FALSE_ICON, FALSE_TEXT_COLOR, FALSE_IMAGE)
+        (FALSE_ICON, FALSE_TEXT_COLOR, FALSE_IMAGE, FALSE_IMAGE_TINT)
     };
     // An image takes the icon's place.
     let image = Some(props::text(p, image_key, "").trim())
@@ -206,6 +214,7 @@ pub fn look(
         fill: color,
         icon,
         image,
+        image_tint: props::color_property(p, tint_key).unwrap_or(Color32::WHITE),
         text: text.map(|t| (t, text_color)),
         backing,
     })
@@ -307,18 +316,25 @@ fn picture_row(
             Choice {
                 value: Picture::Image(n.to_owned()),
                 name: n.to_owned(),
+                words: "",
                 thumb: Thumb::Image(n),
             }
         }
         let none = Choice {
             value: Picture::None,
             name: "(none)".to_owned(),
+            words: "",
             thumb: Thumb::Blank,
         };
         let drawn = Icon::ALL.iter().zip(&drawers).map(|(icon, draw)| Choice {
             value: Picture::Icon(*icon),
             name: icon.key().to_owned(),
+            words: "",
             thumb: Thumb::Drawn(draw),
+        });
+        let (outline, filled) = image_pick::tabler_choices(|name, words| Choice {
+            words,
+            ..image(name)
         });
         let sections = [
             ("", "", vec![none]),
@@ -327,6 +343,8 @@ fn picture_row(
                 "",
                 drawn.chain(built_in.iter().map(|n| image(n))).collect(),
             ),
+            ("Tabler", "", outline),
+            ("Tabler, filled", "", filled),
             (
                 "Your images",
                 "None yet: Import… adds one",
@@ -393,7 +411,8 @@ impl WidgetType for BooleanBox {
             draw_icon(painter, icon_rect, icon, color);
         }
         if let Some(name) = &look.image {
-            image_pick::draw(painter, visuals, icon_rect.shrink(4.0), name);
+            let rect = icon_rect.shrink(4.0);
+            image_pick::draw_tinted(painter, visuals, rect, name, look.image_tint);
         }
         if let Some((text, color)) = look.text {
             // Its colors are its own settings (true and false text color).
@@ -416,8 +435,29 @@ impl WidgetType for BooleanBox {
     fn settings(&self, ui: &mut egui::Ui, props: &mut Map<String, Json>, _value: ValueInfo<'_>) {
         props::color_row_clearable(ui, props, "When true", TRUE_COLOR, DEFAULT_TRUE_COLOR);
         props::color_row_clearable(ui, props, "When false", FALSE_COLOR, DEFAULT_FALSE_COLOR);
-        picture_row(ui, props, "Picture when true", TRUE_ICON, TRUE_IMAGE);
-        picture_row(ui, props, "Picture when false", FALSE_ICON, FALSE_IMAGE);
+        for (label, icon, image, tint_label, tint) in [
+            (
+                "Picture when true",
+                TRUE_ICON,
+                TRUE_IMAGE,
+                "Tint when true",
+                TRUE_IMAGE_TINT,
+            ),
+            (
+                "Picture when false",
+                FALSE_ICON,
+                FALSE_IMAGE,
+                "Tint when false",
+                FALSE_IMAGE_TINT,
+            ),
+        ] {
+            picture_row(ui, props, label, icon, image);
+            // An image's tint (Elastic's drawn icons take black or white to
+            // suit the color).
+            if !props::text(props, image, "").trim().is_empty() {
+                props::color_row(ui, props, tint_label, tint, Color32::WHITE);
+            }
+        }
         ui.label("Text");
         let mut shown = show_text(props);
         if ui
@@ -508,6 +548,8 @@ impl WidgetType for BooleanBox {
             FALSE_ICON,
             TRUE_IMAGE,
             FALSE_IMAGE,
+            TRUE_IMAGE_TINT,
+            FALSE_IMAGE_TINT,
             TEXT_BACKING,
             TRUE_TEXT_COLOR,
             FALSE_TEXT_COLOR,
@@ -637,13 +679,19 @@ mod tests {
         harness.run();
         harness.get_by_label("Picture when true").click();
         harness.run();
-        // Elastic's drawn icons, then every built-in image, each a tile.
+        // Elastic's drawn icons, then the built-in images, each a tile (the
+        // first rows: those out of view aren't laid out, with thousands of
+        // Tabler's after them).
         for name in ["(none)", "Checkmark", "X", "Exclamation Point"]
             .into_iter()
-            .chain(images::BUILT_IN.iter().map(|(n, _)| *n))
+            .chain(images::BUILT_IN.iter().take(8).map(|(n, _)| *n))
         {
             assert!(harness.query_by_label(name).is_some(), "no tile {name}");
         }
+        assert!(
+            harness.query_by_label("tabler/zoom.svg").is_none(),
+            "far below"
+        );
         harness.get_by_label("Checkmark").click();
         harness.run();
         assert_eq!(harness.state()[TRUE_ICON], "Checkmark");
@@ -665,10 +713,94 @@ mod tests {
         // Opened again, the filter is empty; a filter matching nothing says so.
         harness.get_by_label("Picture when true").click();
         harness.run();
-        assert!(harness.query_by_label("Checkmark").is_some());
-        harness.get_by_label("Filter pictures").type_text("zzz");
+        assert_eq!(
+            harness.get_by_label("Filter pictures").value().as_deref(),
+            Some("")
+        );
+        // Scrolled to the picture picked.
+        assert!(harness.query_by_label("intake.svg").is_some());
+        harness.get_by_label("Filter pictures").type_text("qqqxq");
         harness.run();
         assert!(harness.query_by_label("No pictures match").is_some());
+    }
+
+    #[test]
+    fn the_pickers_sections_fold_and_a_long_one_starts_folded() {
+        use egui_kittest::kittest::Queryable;
+        let mut harness = picture_harness(Map::new());
+        harness.run();
+        harness.get_by_label("Picture when true").click();
+        harness.run();
+        // Each section a heading with its count; Tabler's folded, so the
+        // ones after it are close by.
+        for heading in [
+            "Built in (",
+            "Tabler (",
+            "Tabler, filled (",
+            "Your images (",
+        ] {
+            assert!(
+                harness.query_by_label_contains(heading).is_some(),
+                "no {heading}"
+            );
+        }
+        // Built in folds away too: its tiles gone.
+        assert!(harness.query_by_label("Checkmark").is_some());
+        harness.get_by_label_contains("Built in (").click();
+        harness.run();
+        assert!(harness.query_by_label("Checkmark").is_none(), "folded");
+        assert!(harness.query_by_label("(none)").is_some(), "above them all");
+        // Picked from Tabler, its section opens on the one picked.
+        let picked = props(serde_json::json!({"true_image": "tabler/zoom.svg"}));
+        let mut harness = picture_harness(picked);
+        harness.run();
+        harness.get_by_label("Picture when true").click();
+        harness.run();
+        assert!(harness.query_by_label("tabler/zoom.svg").is_some());
+    }
+
+    #[test]
+    fn an_image_takes_its_states_tint() {
+        use egui_kittest::kittest::Queryable;
+        let green = Color32::from_rgb(0, 200, 0);
+        let p = props(serde_json::json!({
+            "true_image": "tabler/check.svg",
+            "true_image_tint": props::color_json(green),
+            "false_image": "tabler/x.svg",
+        }));
+        let on = look(&p, Some(&Value::Boolean(true)), Color32::WHITE).unwrap();
+        assert_eq!(on.image_tint, green);
+        let off = look(&p, Some(&Value::Boolean(false)), Color32::WHITE).unwrap();
+        assert_eq!(off.image_tint, Color32::WHITE, "as it is unless set");
+        // A tint row for each state with an image.
+        let mut harness = picture_settings_harness(p);
+        harness.run();
+        assert!(harness.query_by_label("Tint when true").is_some());
+        assert!(harness.query_by_label("Tint when false").is_some());
+        let mut harness = picture_settings_harness(Map::new());
+        harness.run();
+        assert!(harness.query_by_label("Tint when true").is_none());
+    }
+
+    /// A harness showing the Boolean Box's whole settings on `p`.
+    fn picture_settings_harness(
+        p: Map<String, Json>,
+    ) -> egui_kittest::Harness<'static, Map<String, Json>> {
+        egui_kittest::Harness::builder()
+            .with_size(egui::vec2(700.0, 700.0))
+            .build_ui_state(
+                |ui, p: &mut Map<String, Json>| {
+                    egui::Grid::new("settings").show(ui, |ui| {
+                        let value = ValueInfo {
+                            nt_type: Some("boolean"),
+                            field: None,
+                            topics: &[],
+                        };
+                        BooleanBox.settings(ui, p, value);
+                    });
+                },
+                p,
+            )
     }
 
     #[test]

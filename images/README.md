@@ -95,3 +95,13 @@ Creative Commons license that asks for credit (CC BY) gets its attribution here:
 
 | File | Source | License and credit |
 | --- | --- | --- |
+
+## Tabler Icons
+
+[Tabler Icons](https://tabler.io/icons) by Paweł Kuna (MIT; the license is in `media/tabler/LICENSE`
+and the About window) are built in too, about 5,700 outline icons and 1,400 filled ones, named
+`tabler/arrow-up.svg` and `tabler/filled/arrow-up.svg` (no file in an images folder can have a `/`
+in its name, so they never collide). They're kept compressed in `media/tabler/tabler-icons.zlib`,
+made from the npm package by `python3 scripts/tabler_icons.py` (rerun it for a newer version;
+`media/tabler/VERSION` says which is built in). They're drawn white, and a Label's "Icon tint"
+colors them.

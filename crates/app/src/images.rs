@@ -6,7 +6,9 @@
 //!
 //! A few icons are built in ([`BUILT_IN`], from the repo's `images/`
 //! folder, public domain), so they're always offered; a file of the same
-//! name in a folder takes their place.
+//! name in a folder takes their place. So are Tabler's icons
+//! ([`crate::tabler`]), named `tabler/…`, which no file can take the place
+//! of.
 //!
 //! PNG, JPEG ([`fields::decode_image`]) and SVG (drawn with `resvg`).
 //! Textures are made once each, on their own thread, and kept while the
@@ -237,6 +239,8 @@ pub enum Source {
     File(PathBuf),
     /// One of [`BUILT_IN`]: its name and bytes.
     BuiltIn(&'static str, &'static [u8]),
+    /// One of Tabler's icons ([`crate::tabler`]).
+    Tabler(&'static crate::tabler::Icon),
 }
 
 impl Source {
@@ -245,6 +249,7 @@ impl Source {
         match self {
             Source::File(path) => path.display().to_string(),
             Source::BuiltIn(name, _) => format!("built in {name}"),
+            Source::Tabler(icon) => icon.name.clone(),
         }
     }
 
@@ -257,6 +262,7 @@ impl Source {
                 .unwrap_or_default()
                 .to_owned(),
             Source::BuiltIn(name, _) => (*name).to_owned(),
+            Source::Tabler(icon) => icon.name.clone(),
         }
     }
 
@@ -265,6 +271,7 @@ impl Source {
         match self {
             Source::File(path) => std::fs::read(path).ok().map(Cow::Owned),
             Source::BuiltIn(_, bytes) => Some(Cow::Borrowed(bytes)),
+            Source::Tabler(icon) => Some(Cow::Owned(icon.svg().into_bytes())),
         }
     }
 }
@@ -367,9 +374,12 @@ pub fn built_in_and_external(folders: &[PathBuf]) -> (Vec<String>, Vec<String>) 
     (built_in, external)
 }
 
-/// The image named `name`: a file in the first of `folders` that has it,
-/// else a built-in one.
+/// The image named `name`: a Tabler icon (`tabler/…`), or a file in the
+/// first of `folders` that has it, else a built-in one.
 pub fn find(name: &str, folders: &[PathBuf]) -> Option<Source> {
+    if crate::tabler::is_tabler(name) {
+        return crate::tabler::find(name).map(Source::Tabler);
+    }
     // A bare name only, never a path out of the folders.
     if name.is_empty() || name.contains(['/', '\\']) || name == ".." {
         return None;
@@ -682,5 +692,25 @@ mod tests {
         let broken = src.join("broken.svg");
         std::fs::write(&broken, b"<svg").unwrap();
         assert!(import(&broken, &into).is_err());
+    }
+
+    #[test]
+    fn tabler_icons_are_found_by_their_names_and_no_file_takes_their_place() {
+        let dir = temp("tabler");
+        std::fs::create_dir_all(dir.join("tabler")).unwrap();
+        std::fs::write(dir.join("tabler").join("arrow-up.svg"), b"not an svg").unwrap();
+        let folders = [dir.clone()];
+        let found = find("tabler/arrow-up.svg", &folders).unwrap();
+        assert!(matches!(found, Source::Tabler(_)), "{found:?}");
+        let bytes = found.bytes().unwrap();
+        assert!(decode(&bytes, &found.name(), 32).is_some());
+        assert!(matches!(
+            find("tabler/filled/heart.svg", &folders),
+            Some(Source::Tabler(_))
+        ));
+        // Nothing else under tabler/, and no way out of it.
+        assert_eq!(find("tabler/no-such.svg", &folders), None);
+        assert_eq!(find("tabler/../secret.svg", &folders), None);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
