@@ -1,37 +1,88 @@
-//! A WPILib SendableChooser's table, as robot code publishes it: what a
-//! chooser widget (and an enum widget bound to a chooser) reads.
+//! A chooser's table, as robot code publishes it: what a chooser widget
+//! (and an enum widget bound to a chooser) reads. Two formats:
 //!
-//! The table's `.type` is `"String Chooser"`. Robot code publishes
-//! `options` (every choice), `default` and `active` (the choice it's
-//! using); the dashboard publishes `selected`, which robot code reads. A
-//! table made by hand with the same topics works the same, at any path.
+//! - **WPILib 2026's SendableChooser** (`.type` `"String Chooser"`): robot
+//!   code publishes `options` (every choice), `default` and `active` (the
+//!   choice it's using); the dashboard publishes `selected`, which robot
+//!   code reads. A table made by hand with the same topics works the same,
+//!   at any path.
+//! - **WPILib 2027's `tunables.Selectable`** (`.type` `"Selectable"`, under
+//!   `/Tunables/`): robot code publishes `options`, `default` and
+//!   `selected/value` (the choice it's using; empty until it has one); the
+//!   dashboard publishes its pick to `selected/tune`, and robot code copies
+//!   what it accepts into `selected/value`. Writing `selected/value` does
+//!   nothing.
+//!
+//! [`Chooser::read`] reads either into the same [`Chooser`]; [`pick_key`]
+//! says where a pick goes.
 
 use std::collections::HashMap;
 
 use nt4::Value;
 
-/// The `.type` of a SendableChooser's table.
+/// The `.type` of a SendableChooser's table (WPILib 2026).
 pub const CHOOSER_TYPE: &str = "String Chooser";
+/// The `.type` of a `tunables.Selectable`'s table (WPILib 2027).
+pub const SELECTABLE_TYPE: &str = "Selectable";
+/// Every chooser table's `.type`, for widgets that show either.
+pub const CHOOSER_TYPES: &[&str] = &[CHOOSER_TYPE, SELECTABLE_TYPE];
 /// The chooser table's topics, under the table.
 pub const OPTIONS: &str = "options";
 /// The option the robot starts with.
 pub const DEFAULT: &str = "default";
 /// The option the robot is using now.
 pub const ACTIVE: &str = "active";
-/// The option the dashboard picked, which robot code reads.
+/// The option the dashboard picked, which robot code reads (2026).
 pub const SELECTED: &str = "selected";
+/// The option robot code is using (2027's `active`).
+pub const SELECTED_VALUE: &str = "selected/value";
+/// The option the dashboard picked, which robot code reads (2027's
+/// `selected`).
+pub const SELECTED_TUNE: &str = "selected/tune";
 
-/// What a chooser table holds now.
+/// What a chooser table holds now, in either format.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Chooser {
     /// Every choice, in the robot's order.
     pub options: Vec<String>,
     /// The robot's starting choice.
     pub default: Option<String>,
-    /// The choice the robot is using.
+    /// The choice the robot is using (2027's `selected/value`).
     pub active: Option<String>,
-    /// The choice a dashboard picked.
+    /// The choice a dashboard picked (2027's `selected/tune`).
     pub selected: Option<String>,
+}
+
+/// Whether the chooser table `table` is a 2027 `Selectable`: it has a
+/// `selected/value` topic. `has` says whether the server has a topic (its
+/// full name).
+///
+/// ```
+/// use raptaboard::types::chooser::is_selectable;
+/// let has = |t: &str| t == "/Tunables/Auto/selected/value";
+/// assert!(is_selectable("/Tunables/Auto", has));
+/// assert!(!is_selectable("/SmartDashboard/Auto", has));
+/// ```
+pub fn is_selectable(table: &str, has: impl Fn(&str) -> bool) -> bool {
+    has(&under(table, SELECTED_VALUE))
+}
+
+/// Where a dashboard's pick goes, under the chooser table `table`:
+/// `selected/tune` for a 2027 `Selectable`, else `selected`. `has` says
+/// whether the server has a topic (its full name).
+///
+/// ```
+/// use raptaboard::types::chooser::pick_key;
+/// let has = |t: &str| t == "/Tunables/Auto/selected/value";
+/// assert_eq!(pick_key("/Tunables/Auto", has), "selected/tune");
+/// assert_eq!(pick_key("/SmartDashboard/Auto", has), "selected");
+/// ```
+pub fn pick_key(table: &str, has: impl Fn(&str) -> bool) -> &'static str {
+    if is_selectable(table, has) {
+        SELECTED_TUNE
+    } else {
+        SELECTED
+    }
 }
 
 /// The full name of `key` in the table `table`: `/Auto` and `options` is
@@ -42,7 +93,8 @@ pub fn under(table: &str, key: &str) -> String {
 
 impl Chooser {
     /// The chooser table `table`, from the values in `values` (full topic
-    /// names).
+    /// names), in either format. In a 2027 `Selectable`, an empty
+    /// `selected/value` or `selected/tune` counts as none.
     ///
     /// ```
     /// use std::collections::HashMap;
@@ -54,6 +106,11 @@ impl Chooser {
     /// let c = Chooser::read("/Auto", &values);
     /// assert_eq!(c.options, ["Left", "Right"]);
     /// assert_eq!(c.pick(), Some("Left"));
+    ///
+    /// // 2027: the robot's choice is in selected/value.
+    /// let value = Value::String("Right".into());
+    /// let values = HashMap::from([("/Auto/options", &options), ("/Auto/selected/value", &value)]);
+    /// assert_eq!(Chooser::read("/Auto", &values).pick(), Some("Right"));
     /// ```
     pub fn read(table: &str, values: &HashMap<&str, &Value>) -> Chooser {
         let text = |key: &str| match values.get(under(table, key).as_str()) {
@@ -64,11 +121,17 @@ impl Chooser {
             Some(Value::StringArray(list)) => list.clone(),
             _ => Vec::new(),
         };
+        let (active, selected) = if is_selectable(table, |t| values.contains_key(t)) {
+            let set = |key| text(key).filter(|s| !s.is_empty());
+            (set(SELECTED_VALUE), set(SELECTED_TUNE))
+        } else {
+            (text(ACTIVE), text(SELECTED))
+        };
         Chooser {
             options,
             default: text(DEFAULT),
-            active: text(ACTIVE),
-            selected: text(SELECTED),
+            active,
+            selected,
         }
     }
 
@@ -150,17 +213,25 @@ impl Chooser {
     }
 }
 
-/// The chooser topics a widget bound to `table` needs.
+/// The chooser topics a widget bound to `table` needs, in both formats.
 pub fn chooser_topics(table: &str) -> Vec<String> {
-    [OPTIONS, DEFAULT, ACTIVE, SELECTED]
-        .into_iter()
-        .map(|k| under(table, k))
-        .collect()
+    [
+        OPTIONS,
+        DEFAULT,
+        ACTIVE,
+        SELECTED,
+        SELECTED_VALUE,
+        SELECTED_TUNE,
+    ]
+    .into_iter()
+    .map(|k| under(table, k))
+    .collect()
 }
 
 /// Whether `table` looks like a chooser table among the server's topics,
 /// given as (name, NT type): it has a string[] `options` and a string
-/// `active` or `default` under it (whether or not it has a `.type`).
+/// `active`, `selected/value` or `default` under it (whether or not it has
+/// a `.type`).
 ///
 /// ```
 /// use raptaboard::types::chooser::is_chooser_table;
@@ -176,7 +247,8 @@ pub fn is_chooser_table(table: &str, topics: &[(String, String)]) -> bool {
         let name = under(table, key);
         topics.iter().any(|(n, t)| *n == name && t == ty)
     };
-    has(OPTIONS, "string[]") && (has(ACTIVE, "string") || has(DEFAULT, "string"))
+    has(OPTIONS, "string[]")
+        && (has(ACTIVE, "string") || has(SELECTED_VALUE, "string") || has(DEFAULT, "string"))
 }
 
 #[cfg(test)]
@@ -256,6 +328,53 @@ mod tests {
         assert_eq!(c.options, ["X"]);
         assert_eq!(c.selected.as_deref(), Some("X"));
         assert_eq!(c.active, None, "not a string");
-        assert_eq!(chooser_topics("/A").len(), 4);
+        assert_eq!(chooser_topics("/A").len(), 6);
+    }
+
+    #[test]
+    fn a_selectable_reads_its_value_and_tune_and_ignores_empty_ones() {
+        let options = Value::StringArray(vec!["X".into(), "Y".into()]);
+        let empty = Value::String(String::new());
+        let y = Value::String("Y".into());
+        let stale = Value::String("X".into());
+        // The robot has no choice yet: empty selected/value, no tune.
+        let values = HashMap::from([
+            ("/Tunables/Auto/options", &options),
+            ("/Tunables/Auto/selected/value", &empty),
+            ("/Tunables/Auto/active", &stale),
+        ]);
+        let c = Chooser::read("/Tunables/Auto", &values);
+        assert_eq!(
+            (c.active, c.selected),
+            (None, None),
+            "2026's active is ignored"
+        );
+        // A dashboard picked Y; the robot hasn't taken it yet.
+        let values = HashMap::from([
+            ("/Tunables/Auto/options", &options),
+            ("/Tunables/Auto/selected/value", &empty),
+            ("/Tunables/Auto/selected/tune", &y),
+        ]);
+        let c = Chooser::read("/Tunables/Auto", &values);
+        assert_eq!(c.selected.as_deref(), Some("Y"));
+        assert!(c.waiting());
+        // The robot took it.
+        let values = HashMap::from([
+            ("/Tunables/Auto/options", &options),
+            ("/Tunables/Auto/selected/value", &y),
+            ("/Tunables/Auto/selected/tune", &y),
+        ]);
+        let c = Chooser::read("/Tunables/Auto", &values);
+        assert!(!c.waiting());
+        assert_eq!(c.robot_pick(), Some("Y"));
+    }
+
+    #[test]
+    fn a_selectable_table_is_a_chooser_table() {
+        let topics = vec![
+            ("/T/Auto/options".to_string(), "string[]".to_string()),
+            ("/T/Auto/selected/value".to_string(), "string".to_string()),
+        ];
+        assert!(is_chooser_table("/T/Auto", &topics));
     }
 }

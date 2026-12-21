@@ -7,7 +7,7 @@
 //! and generated tones until then: any installed pack's sound with a
 //! built-in name plays in its place ([`SoundFiles`]).
 //!
-//! An FMSInfo widget's robot state sounds ([`Sound::play_event`]) are a channel of
+//! An Driver Station widget's robot state sounds ([`Sound::play_event`]) are a channel of
 //! their own: a built-in [`Tone`] or a sound file the team picks (MP3 or
 //! WAV), at the widget's volume, and a new one stops one still playing.
 //!

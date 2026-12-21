@@ -1,5 +1,5 @@
-//! The FMSInfo widget's robot state sounds: heard from any tab, from the
-//! first FMSInfo only, and while the window draws nothing.
+//! The Driver Station widget's robot state sounds: heard from any tab, from the
+//! first Driver Station only, and while the window draws nothing.
 
 // Tests written by Claude.
 
@@ -7,9 +7,9 @@ use super::*;
 use crate::sound::{Clip, Tone};
 use crate::types::robot_state::Mode;
 
-/// A layout whose open tab has no FMSInfo: tab 1 has the first one (its
+/// A layout whose open tab has no Driver Station: tab 1 has the first one (its
 /// default sounds), tab 2 a second on the other year's table whose teleop
-/// sound is a file, which must never play: only the first FMSInfo in the
+/// sound is a file, which must never play: only the first Driver Station in the
 /// layout plays.
 fn layout() -> ElasticLayout {
     let at = LayoutRect {
@@ -103,7 +103,7 @@ fn state_sounds_play_from_a_closed_tab_without_frames_and_only_for_changes() {
     // Disabled when it connected: no sound for that.
     assert!(harness.state().sound.events().is_empty());
     // Enabled in teleop, with no frames drawn (a window in the background):
-    // the first FMSInfo's default, though its tab is closed; never the
+    // the first Driver Station's default, though its tab is closed; never the
     // second one's file.
     bits.set(0x21);
     sounds_soon(&harness, 1);
@@ -167,7 +167,7 @@ fn pick_sound(harness: &mut Harness, name: &str, entry: &str) {
     settle(harness);
 }
 
-/// The FMSInfo's saved sound for test mode.
+/// The Driver Station's saved sound for test mode.
 fn test_sound(harness: &Harness) -> Option<serde_json::Value> {
     harness.state().layout.tabs[1].grid_layout.containers[0]
         .properties
@@ -202,7 +202,7 @@ fn the_sound_picker_offers_each_packs_sound_and_the_built_in_one() {
     assert_eq!(test_sound(&harness), Some(json!("builtin:fire 1")));
     let plays = |h: &Harness| {
         let w = &h.state().layout.tabs[1].grid_layout.containers[0];
-        let clip = crate::widgets::builtin::fms_info::sound_for(
+        let clip = crate::widgets::builtin::driver_station::sound_for(
             &w.properties,
             crate::types::robot_state::Event::Test,
         )

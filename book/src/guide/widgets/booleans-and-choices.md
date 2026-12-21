@@ -32,9 +32,10 @@ show off, and a click sends `true`. They have no settings of their own.
 ![A Dropdown Chooser](../../images/widgets/dropdown-chooser.png)
 ![A Split Button Chooser](../../images/widgets/split-button-chooser.png)
 
-Pick one of a SendableChooser's options, such as the auto routine, and send it to the robot. Drag
-the chooser's table from the tree (under `SmartDashboard`) to make a Dropdown Chooser; **Add as**
-offers the Split Button Chooser, a row of buttons with one per option.
+Pick one of a chooser's options, such as the auto routine, and send it to the robot. Drag the
+chooser's table from the tree to make a Dropdown Chooser; **Add as** offers the Split Button
+Chooser, a row of buttons with one per option. Both work with WPILib 2027's `tunables.Selectable`
+(under `Tunables`) and 2026's SendableChooser (under `SmartDashboard`).
 
 What's shown as picked is the dashboard's pick if it's one of the options, else the one the robot
 is using, else the chooser's default. While the robot hasn't taken the pick yet, the widget says

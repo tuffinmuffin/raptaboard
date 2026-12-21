@@ -1,23 +1,24 @@
 # Match and alerts
 
-## FMSInfo
+## Driver Station
 
-![FMSInfo](../../images/widgets/fmsinfo.png)
+![Driver Station](../../images/widgets/driver-station.png)
 
 The Driver Station's view of the robot and the match: the robot's state large, with an icon and
 in its own color (Disabled, Autonomous, Teleop, Test, E-Stop or No robot); the alliance color; the
-match, station and event; and whether the DS and FMS are attached. Drag the Driver Station's table
+match, station and event; and whether the DS and FMS are attached. It was called FMSInfo before; layouts
+with an FMSInfo widget, and Elastic's (FMSInfo, or DSInfo in 2027), open with it. Drag the Driver Station's table
 from the tree to make one: `/DriverStation` (WPILib 2027) or `/FMSInfo` (2026).
 
 Each part (robot state, state icon, alliance color, match, station, replay, event name, game data,
 DS and FMS) can be shown or hidden in the settings; replay and game data are hidden unless turned
 on.
 
-**Sounds.** FMSInfo can play a sound when the robot's state changes: disabled, autonomous, teleop
+**Sounds.** Driver Station can play a sound when the robot's state changes: disabled, autonomous, teleop
 or test starting, e-stopped, the robot connecting again or being lost, and the Driver Station or
 FMS leaving.
 Each one is off, a built-in tone, a sound from a content pack, or an MP3 or WAV file
-(**File…**), with **Play it** to hear it; **Volume** sets how loud. Only the first FMSInfo in the
+(**File…**), with **Play it** to hear it; **Volume** sets how loud. Only the first Driver Station in the
 layout plays them, from any tab, and only when the state really changes (not for the state found
 on connecting). The 🔔 button in the settings bar mutes them.
 

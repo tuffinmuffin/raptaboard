@@ -174,7 +174,7 @@ pub fn enum_step(
     values: &std::collections::HashMap<&str, &Value>,
 ) -> Option<(String, Value, Option<NtType>)> {
     use crate::widgets::builtin::enums;
-    let (topic, ty) = enums::sends_to(widget)?;
+    let (topic, ty) = enums::sends_to(widget, &|t| values.contains_key(t))?;
     let value = enums::next_on_key(
         widget,
         widget.topic().and_then(|t| values.get(t).copied()),
@@ -863,6 +863,28 @@ mod tests {
             enum_step(&w, &values),
             Some((
                 "/SmartDashboard/Auto/selected".to_owned(),
+                Value::String("Right".into()),
+                Some(NtType::String)
+            ))
+        );
+    }
+
+    #[test]
+    fn an_enum_key_on_a_2027_selectable_writes_its_tune() {
+        let w = enum_widget(
+            "Enum Toggle",
+            json!({"topic": "/Tunables/Auto", "enum_source": "chooser"}),
+        );
+        let options = Value::StringArray(vec!["Left".into(), "Right".into()]);
+        let value = Value::String("Left".into());
+        let values = std::collections::HashMap::from([
+            ("/Tunables/Auto/options", &options),
+            ("/Tunables/Auto/selected/value", &value),
+        ]);
+        assert_eq!(
+            enum_step(&w, &values),
+            Some((
+                "/Tunables/Auto/selected/tune".to_owned(),
                 Value::String("Right".into()),
                 Some(NtType::String)
             ))

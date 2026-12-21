@@ -316,7 +316,7 @@ pub const MEDIA: &[MediaCredit] = &[
             "heading-locked.svg",
             "heading-unlocked.svg",
         ],
-        what: "icons for Boolean Boxes and Labels (Stream Deck keys), and the FMSInfo \
+        what: "icons for Boolean Boxes and Labels (Stream Deck keys), and the Driver Station \
                widget's robot states",
         source: "drawn for raptaboard by Team 3200 (Raptacon)",
         license: "CC0 1.0",

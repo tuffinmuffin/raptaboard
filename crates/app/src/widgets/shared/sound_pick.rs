@@ -1,4 +1,4 @@
-//! The sound picker the FMSInfo and Alerts settings share: every built-in
+//! The sound picker the Driver Station and Alerts settings share: every built-in
 //! sound and every installed pack's ([`crate::sound::sound_choices`]), so
 //! "fire 1" can play the newest pack's sound, a pinned pack's, or the
 //! built-in one.

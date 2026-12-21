@@ -1,5 +1,5 @@
 //! The robot's state for the whole window: the border and the e-stop
-//! pop-up, from the server's Driver Station table with no FMSInfo widget in
+//! pop-up, from the server's Driver Station table with no Driver Station widget in
 //! the layout.
 
 // Tests written by Claude.

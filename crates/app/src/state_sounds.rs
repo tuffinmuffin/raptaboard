@@ -1,9 +1,9 @@
-//! The robot state sounds (an FMSInfo widget's), played from the
+//! The robot state sounds (a Driver Station widget's), played from the
 //! NetworkTables thread as values arrive.
 //!
 //! The window doesn't draw while it's in the background or covered (macOS
 //! stops sending it frames), so sounds checked from drawing came late or
-//! not at all. Instead the app hands the first FMSInfo widget's [`Plan`]
+//! not at all. Instead the app hands the first Driver Station widget's [`Plan`]
 //! to [`NtConnection::set_state_sounds`](crate::nt::NtConnection::set_state_sounds)
 //! each frame it draws, and a task on the NT client's runtime ([`spawn`])
 //! subscribes to the robot's state, finds the changes with
@@ -19,7 +19,7 @@ use nt4::{Client, Event, SubscriptionOptions, Value};
 use crate::sound::{Clip, SoundPlayer};
 use crate::types::robot_state::{self, Event as StateEvent, Watch};
 
-/// What to play, and from which table: the first FMSInfo widget's
+/// What to play, and from which table: the first Driver Station widget's
 /// settings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Plan {
@@ -59,7 +59,7 @@ impl Plan {
 
 /// The plan and the player it plays on, shared between the window (which
 /// sets it) and the task (which reads it). `None`: nothing to play (no
-/// FMSInfo widget, or sounds are off).
+/// Driver Station widget, or sounds are off).
 pub type Shared = Arc<Mutex<Option<(Plan, SoundPlayer)>>>;
 
 /// Ends the task when dropped (when the client it watches is replaced).

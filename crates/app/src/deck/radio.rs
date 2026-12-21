@@ -129,7 +129,8 @@ pub fn named(
         let Ok(choices) = enum_widget::states_now(w, now.as_ref(), &others) else {
             continue;
         };
-        let Some((to, ty)) = enum_widget::sends_to(w) else {
+        let has = |t: &str| topics.iter().any(|(n, _)| n == t);
+        let Some((to, ty)) = enum_widget::sends_to(w, &has) else {
             continue;
         };
         if !choices.is_empty() {
@@ -151,7 +152,10 @@ pub fn named(
             let options = names(&format!("{table}/{}", chooser::OPTIONS))?;
             Some(Named {
                 from: "the chooser's options".to_owned(),
-                topic: format!("{table}/{}", chooser::SELECTED),
+                topic: chooser::under(
+                    table,
+                    chooser::pick_key(table, |t| topics.iter().any(|(n, _)| n == t)),
+                ),
                 nt_type: Some("string".to_owned()),
                 choices: options
                     .into_iter()

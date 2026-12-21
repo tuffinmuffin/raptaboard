@@ -246,3 +246,73 @@ fn the_widget_list_offers_only_types_that_fit() {
     );
     assert!(!number.contains(&"Field".to_owned()), "{number:?}");
 }
+
+/// A Split Button Chooser on a WPILib 2027 `tunables.Selectable` table,
+/// `/Test/Pick`: the robot publishes `options`, `default` and
+/// `selected/value` (empty until it has a choice), and the pick goes to
+/// `selected/tune`, never 2026's `selected`.
+#[test]
+fn a_chooser_on_a_2027_selectable_sends_to_selected_tune() {
+    let robot = Robot::start();
+    let server = &robot._server;
+    let ty = server.publish::<String>("/Test/Pick/.type");
+    ty.set(crate::types::chooser::SELECTABLE_TYPE.into());
+    let options = server.publish::<Vec<String>>("/Test/Pick/options");
+    options.set(vec!["Low".into(), "High".into()]);
+    let default = server.publish::<String>("/Test/Pick/default");
+    default.set("Low".into());
+    let value = server.publish::<String>("/Test/Pick/selected/value");
+    value.set(String::new());
+    let tune = server.subscribe::<String>("/Test/Pick/selected/tune", Default::default());
+    let old = server.subscribe::<String>("/Test/Pick/selected", Default::default());
+
+    let mut harness = harness_for(&robot);
+    let app = harness.state_mut();
+    let mut tab = Tab::new("Selectable");
+    let rect = LayoutRect {
+        x: 0.0,
+        y: 0.0,
+        width: 512.0,
+        height: 256.0,
+    };
+    let mut w = widget("Split Button Chooser", "/Test/Pick", "", rect);
+    w.properties.remove("data_type");
+    w.title = "Pick".into();
+    tab.grid_layout.containers.push(w);
+    app.layout = ElasticLayout {
+        tabs: vec![tab],
+        ..ElasticLayout::default()
+    };
+    app.file.saved = app.layout.clone();
+    app.history = History::new(&app.layout);
+    app.current_tab = 0;
+    app.locked = true;
+    settle(&mut harness);
+    // Wait for the table to arrive (its options drawn as buttons).
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while harness.query_by_label("High").is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "the Selectable's options never showed"
+        );
+        settle(&mut harness);
+    }
+
+    let card = card_on_screen(&harness, 0);
+    click_label_in(&mut harness, "High", card);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while tune.get().as_deref() != Some("High") {
+        assert!(
+            Instant::now() < deadline,
+            "selected/tune never got High: {:?}",
+            tune.get()
+        );
+        settle(&mut harness);
+    }
+    // The robot takes it; nothing went to 2026's topic.
+    value.set("High".into());
+    settle(&mut harness);
+    assert_eq!(old.get(), None, "a 2027 pick went to `selected`");
+    assert_eq!(harness.state().sound.played(), 0);
+    drop((ty, options, default));
+}

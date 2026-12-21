@@ -1,12 +1,14 @@
-//! Dropdown Chooser and Split Button Chooser: pick one of a
-//! SendableChooser's options, such as the auto mode, and send it to the
-//! robot.
+//! Dropdown Chooser and Split Button Chooser: pick one of a chooser's
+//! options, such as the auto mode, and send it to the robot.
 //!
-//! Both are bound to the chooser's table (`topic` is the table, such as
-//! `/SmartDashboard/Auto choices`), whose `.type` is `"String Chooser"`.
-//! Robot code publishes `options` (every choice), `default` and `active`
-//! (the choice it's using); the dashboard publishes `selected`, which robot
-//! code reads. That's the same table WPILib's SendableChooser makes.
+//! Both are bound to the chooser's table (`topic` is the table). WPILib
+//! 2026's SendableChooser (`.type` `"String Chooser"`, such as
+//! `/SmartDashboard/Auto choices`): robot code publishes `options` (every
+//! choice), `default` and `active` (the choice it's using); the dashboard
+//! publishes `selected`, which robot code reads. WPILib 2027's
+//! `tunables.Selectable` (`.type` `"Selectable"`, such as
+//! `/Tunables/Auto choices`) is the same with `selected/value` for
+//! `active` and `selected/tune` for `selected`.
 //!
 //! What's shown as picked: `selected` if it's one of the options (whoever
 //! sent it, this dashboard or another), else the robot's `active`, else
@@ -28,7 +30,7 @@ use nt4::{NtType, Value};
 use raptaboard_layout::WidgetContainer;
 use serde_json::{Map, Value as Json};
 
-use crate::types::chooser::{CHOOSER_TYPE, Chooser, SELECTED, chooser_topics};
+use crate::types::chooser::{CHOOSER_TYPES, Chooser, chooser_topics, pick_key};
 use crate::widgets::shared::{card, props};
 use crate::widgets::{Live, Server, ValueInfo, WidgetType};
 
@@ -366,11 +368,15 @@ impl WidgetType for DropdownChooser {
     }
 
     fn table_types(&self) -> &'static [&'static str] {
-        &[CHOOSER_TYPE]
+        CHOOSER_TYPES
     }
 
-    fn sends_to(&self, _: &Map<String, Json>) -> Option<(&'static str, NtType)> {
-        Some((SELECTED, NtType::String))
+    fn sends_to(
+        &self,
+        p: &Map<String, Json>,
+        has: &dyn Fn(&str) -> bool,
+    ) -> Option<(&'static str, NtType)> {
+        Some((pick_key(props::text(p, "topic", ""), has), NtType::String))
     }
 
     fn extra_topics(&self, p: &Map<String, Json>, _: Server<'_>) -> Vec<String> {
@@ -569,11 +575,15 @@ impl WidgetType for SplitButtonChooser {
     }
 
     fn table_types(&self) -> &'static [&'static str] {
-        &[CHOOSER_TYPE]
+        CHOOSER_TYPES
     }
 
-    fn sends_to(&self, _: &Map<String, Json>) -> Option<(&'static str, NtType)> {
-        Some((SELECTED, NtType::String))
+    fn sends_to(
+        &self,
+        p: &Map<String, Json>,
+        has: &dyn Fn(&str) -> bool,
+    ) -> Option<(&'static str, NtType)> {
+        Some((pick_key(props::text(p, "topic", ""), has), NtType::String))
     }
 
     fn extra_topics(&self, p: &Map<String, Json>, _: Server<'_>) -> Vec<String> {

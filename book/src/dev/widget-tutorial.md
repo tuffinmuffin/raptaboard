@@ -161,15 +161,15 @@ RAPTABOARD_SHOTS=battery cargo test -p raptaboard --lib record_docs_screenshots 
 
 | Method | For | Example |
 | --- | --- | --- |
-| `table_types` | A widget bound to a whole table, by its `.type`. | Choosers (`"String Chooser"`), Mechanism2d |
-| `sends_to` | Sending to a topic other than the widget's own. | A chooser sends to its table's `selected` |
+| `table_types` | A widget bound to a whole table, by its `.type`. | Choosers (`"String Chooser"`, `"Selectable"`), Mechanism2d |
+| `sends_to` | Sending to a topic other than the widget's own. | A chooser sends to its table's `selected` (2027: `selected/tune`) |
 | `extra_topics` | Values of other topics, in `live.frame.others`. | A swerve view's heading topic |
 | `traced` | Every value over time, not just the newest, recorded for you. | Graph, X/Y Graph |
 | `takes_topics`, `add_topics` | Taking topics dropped onto the widget from the tree. | A Graph adds lines |
 | `chosen` | Setting itself up when it's picked for a topic. | Enum widgets guess where their names come from |
 | `resettable` | A **Reset** item in its right-click menu. | Min/max, autoscale |
 | `tab_mark` | A sign on its tab, seen from other tabs. | Alerts |
-| `state_sounds` | Playing sounds when the robot's state changes. | FMSInfo |
+| `state_sounds` | Playing sounds when the robot's state changes. | Driver Station |
 | `default_period` | Wanting values more often than 16 a second. | Graphs |
 
 The doc comments on each method in `crates/app/src/widgets/mod.rs` have the details, and the

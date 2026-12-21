@@ -13,7 +13,7 @@ and shows a live tree of every topic, WPILib structs included; drag a topic onto
 widget. Widgets: Text Display, Boolean Box, Number Bar, Voltage View, Radial Gauge, Battery, Graph,
 X/Y Graph, Polar Graph, Match Time, Single and Multi Color View, Toggle Switch and Button, Number
 Slider, Dropdown and Split Button Chooser, Enum Dropdown and Toggle, Field, Gyro, Swerve, Chassis
-Speeds, 3D Pose, Mechanism2d, Struct, Alerts (with an alert history) and FMSInfo (the robot's state
+Speeds, 3D Pose, Mechanism2d, Struct, Alerts (with an alert history) and Driver Station (the robot's state
 and the match, with a sound for each change of state), and the Label (fixed text and an icon).
 Content packs add sounds and plugins, downloaded only when you choose. An Elgato
 [Stream Deck](guide/stream-deck.md) plugged into the laptop shows values on its keys, and its keys

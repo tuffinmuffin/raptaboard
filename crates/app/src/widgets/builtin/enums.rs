@@ -204,11 +204,16 @@ pub fn states_now(
 }
 
 /// Where an enum `widget` sends a state, and the type to publish it as if
-/// nobody has: a chooser table's `selected` (text, which the dashboard
-/// publishes), else its own topic (only if the server has it).
-pub fn sends_to(widget: &WidgetContainer) -> Option<(String, Option<NtType>)> {
+/// nobody has: a chooser table's `selected` or 2027's `selected/tune`
+/// (text, which the dashboard publishes), else its own topic (only if the
+/// server has it). `has` says whether the server has a topic (its full
+/// name).
+pub fn sends_to(
+    widget: &WidgetContainer,
+    has: &dyn Fn(&str) -> bool,
+) -> Option<(String, Option<NtType>)> {
     let topic = widget.topic()?;
-    Some(match enum_sends_to(&widget.properties) {
+    Some(match enum_sends_to(&widget.properties, has) {
         Some((key, ty)) => (chooser_table::under(topic, key), Some(ty)),
         None => (topic.to_owned(), None),
     })
@@ -455,9 +460,19 @@ fn enum_topics(p: &Map<String, Json>) -> Vec<String> {
     }
 }
 
-/// Where both widgets send: a chooser table's `selected`, else the topic.
-fn enum_sends_to(p: &Map<String, Json>) -> Option<(&'static str, NtType)> {
-    (source_of(p) == Source::Chooser).then_some((chooser_table::SELECTED, NtType::String))
+/// Where both widgets send: a chooser table's `selected` (2027's
+/// `selected/tune`), else the topic. `has` says whether the server has a
+/// topic.
+fn enum_sends_to(
+    p: &Map<String, Json>,
+    has: &dyn Fn(&str) -> bool,
+) -> Option<(&'static str, NtType)> {
+    (source_of(p) == Source::Chooser).then(|| {
+        (
+            chooser_table::pick_key(props::text(p, "topic", ""), has),
+            NtType::String,
+        )
+    })
 }
 
 impl EnumDropdown {
@@ -505,15 +520,19 @@ impl WidgetType for EnumDropdown {
     fn shows(&self, nt_type: &str) -> bool {
         is_enum_type(nt_type)
     }
-    fn sends_to(&self, p: &Map<String, Json>) -> Option<(&'static str, NtType)> {
-        enum_sends_to(p)
+    fn sends_to(
+        &self,
+        p: &Map<String, Json>,
+        has: &dyn Fn(&str) -> bool,
+    ) -> Option<(&'static str, NtType)> {
+        enum_sends_to(p, has)
     }
     fn chosen(&self, p: &mut Map<String, Json>, value: ValueInfo<'_>) {
         apply_guess(p, value.topics);
     }
     /// A chooser's table too (its options as the states).
     fn table_types(&self) -> &'static [&'static str] {
-        &[crate::types::chooser::CHOOSER_TYPE]
+        crate::types::chooser::CHOOSER_TYPES
     }
     fn extra_topics(&self, p: &Map<String, Json>, _: Server<'_>) -> Vec<String> {
         enum_topics(p)
@@ -705,15 +724,19 @@ impl WidgetType for EnumToggle {
     fn shows(&self, nt_type: &str) -> bool {
         is_enum_type(nt_type)
     }
-    fn sends_to(&self, p: &Map<String, Json>) -> Option<(&'static str, NtType)> {
-        enum_sends_to(p)
+    fn sends_to(
+        &self,
+        p: &Map<String, Json>,
+        has: &dyn Fn(&str) -> bool,
+    ) -> Option<(&'static str, NtType)> {
+        enum_sends_to(p, has)
     }
     fn chosen(&self, p: &mut Map<String, Json>, value: ValueInfo<'_>) {
         apply_guess(p, value.topics);
     }
     /// A chooser's table too (its options as the states).
     fn table_types(&self) -> &'static [&'static str] {
-        &[crate::types::chooser::CHOOSER_TYPE]
+        crate::types::chooser::CHOOSER_TYPES
     }
     fn extra_topics(&self, p: &Map<String, Json>, _: Server<'_>) -> Vec<String> {
         enum_topics(p)

@@ -17,7 +17,7 @@ From the top:
 | --- | --- |
 | **◀ Tree** / **▶ Tree** | Hides or shows the NetworkTables tree. |
 | **🔓 Unlocked** / **🔒 Locked** | Locked, nothing on the grid or the tab bar moves or changes by accident: lock it for driving. Unlocked, widgets and tabs can be added, moved, resized and edited. Widgets that send values (toggles, sliders, choosers) work either way. |
-| **🔔** / **🔕** | Sounds on or off: the tone when a value can't be sent, the Alerts widget's and FMSInfo's sounds, and plugins' sound. |
+| **🔔** / **🔕** | Sounds on or off: the tone when a value can't be sent, the Alerts widget's and Driver Station's sounds, and plugins' sound. |
 | **⚙** | Settings: the robot connection, sound, the robot's state on the window's border, content packs, and About and licenses. |
 | **Alerts** | Shows or hides the alert history: every alert the robot raised since connecting. With alerts active, it shows how many and the worst one's sign. |
 

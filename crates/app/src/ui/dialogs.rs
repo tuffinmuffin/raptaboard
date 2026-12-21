@@ -440,7 +440,8 @@ impl DashboardApp {
             .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))
             .collect();
         let states = crate::deck::action::enum_choices(widget, &values).unwrap_or_default();
-        let sends_to = crate::widgets::builtin::enums::sends_to(widget)
+        let has = |t: &str| topics.iter().any(|x| &*x.name == t);
+        let sends_to = crate::widgets::builtin::enums::sends_to(widget, &has)
             .and_then(|(topic, ty)| Some((topic, ty?.to_string())));
         Some(EnumStates { states, sends_to })
     }

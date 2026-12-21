@@ -146,6 +146,41 @@ impl Folder {
                 .map(Folder::topic_count)
                 .sum::<usize>()
     }
+
+    /// Every topic in this folder and the folders under it, by its path
+    /// inside this folder (`options`, `selected/value`): the folder's own
+    /// first, then each sub-folder's. A table's parts, for its tree row.
+    pub fn all_topics(&self) -> Vec<(String, &TopicEntry)> {
+        let mut all: Vec<(String, &TopicEntry)> =
+            self.topics.iter().map(|(k, t)| (k.clone(), t)).collect();
+        for (name, folder) in &self.folders {
+            all.extend(
+                folder
+                    .all_topics()
+                    .into_iter()
+                    .map(|(k, t)| (format!("{name}/{k}"), t)),
+            );
+        }
+        all
+    }
+
+    /// The value a table's tree row shows beside its name: a chooser's
+    /// choice, 2026's `active` or 2027's `selected/value` (not while it's
+    /// empty, before the robot has a choice). `None` for other tables.
+    pub fn table_value(&self) -> Option<&Value> {
+        use crate::types::chooser::{ACTIVE, SELECTED_VALUE};
+        let set = |v: &&Value| !matches!(v, Value::String(s) if s.is_empty());
+        let value = |key: &str| {
+            let mut folder = self;
+            let mut parts: Vec<&str> = key.split('/').collect();
+            let last = parts.pop()?;
+            for part in parts {
+                folder = folder.folders.get(part)?;
+            }
+            folder.topics.get(last)?.value.as_ref().filter(set)
+        };
+        value(ACTIVE).or_else(|| value(SELECTED_VALUE))
+    }
 }
 
 #[cfg(test)]
@@ -196,6 +231,30 @@ mod tests {
         let all = Folder::build(topics, true, "");
         assert_eq!(all.topic_count(), 3);
         assert!(all.folders[".schema"].topics.contains_key("struct:Pose2d"));
+    }
+
+    #[test]
+    fn a_tables_parts_include_its_sub_folders_and_its_choice() {
+        let mut value = topic("/Tunables/Auto/selected/value");
+        value.value = Some(Value::String("Taxi".into()));
+        let tree = Folder::build(
+            [
+                topic("/Tunables/Auto/options"),
+                topic("/Tunables/Auto/selected/tune"),
+                value,
+            ],
+            false,
+            "",
+        );
+        let auto = &tree.folders["Tunables"].folders["Auto"];
+        let keys: Vec<String> = auto.all_topics().into_iter().map(|(k, _)| k).collect();
+        assert_eq!(keys, ["options", "selected/tune", "selected/value"]);
+        assert_eq!(auto.table_value(), Some(&Value::String("Taxi".into())));
+        // Empty: the robot has no choice yet, so nothing is shown.
+        let mut empty = topic("/T/A/selected/value");
+        empty.value = Some(Value::String(String::new()));
+        let tree = Folder::build([empty], false, "");
+        assert_eq!(tree.folders["T"].folders["A"].table_value(), None);
     }
 
     #[test]

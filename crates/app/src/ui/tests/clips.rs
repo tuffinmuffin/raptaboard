@@ -13,7 +13,7 @@
 //!
 //! Retake only the pictures whose widgets changed: the sim's values move,
 //! so every picture taken again differs a little, and some can come out
-//! worse (FMSInfo without a Driver Station says "No robot").
+//! worse (a Driver Station widget with no Driver Station says "No robot").
 
 // Tests written by Claude.
 
@@ -342,7 +342,7 @@ fn wanted(path: &str, only: Option<&str>) -> bool {
 #[test]
 fn only_the_pictures_asked_for_are_retaken() {
     let all = |path| wanted(path, None);
-    assert!(all("book/src/images/widgets/fmsinfo.png"));
+    assert!(all("book/src/images/widgets/driver-station.png"));
     let only = |path| wanted(path, Some("x-y-graph, tabs/styles"));
     assert!(only("book/src/images/widgets/x-y-graph.png"));
     assert!(only("book/src/images/tabs/styles.png"));
@@ -350,8 +350,11 @@ fn only_the_pictures_asked_for_are_retaken() {
         !only("book/src/images/widgets/styles.png"),
         "another folder's"
     );
-    assert!(!only("book/src/images/widgets/fmsinfo.png"));
-    assert!(wanted("book/src/images/widgets/fmsinfo.png", Some(" ")));
+    assert!(!only("book/src/images/widgets/driver-station.png"));
+    assert!(wanted(
+        "book/src/images/widgets/driver-station.png",
+        Some(" ")
+    ));
 }
 
 /// Save `image` at `path` (from the repo's root), making its folder, unless

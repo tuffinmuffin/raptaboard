@@ -142,7 +142,7 @@ const MATCH_TOPICS: [&str; 8] = [
     "GameSpecificMessage",
 ];
 
-/// Every topic an FMSInfo widget bound to `table` reads: the state's and
+/// Every topic a Driver Station widget bound to `table` reads: the state's and
 /// the match details'.
 pub fn all_topics(table: &str) -> Vec<String> {
     let mut all = topics(table);
