@@ -408,7 +408,7 @@ Planned with the user 2026-11-23: authors shouldn't need a robot or the sim to s
 
 ### Order
 
-1. **Runtime and the two example plugins** (started 2026-11-23: `crates/plugin-host` `runtime.rs` runs
+1. **Runtime and the two example plugins** (**done**; started 2026-11-23: `crates/plugin-host` `runtime.rs` runs
    plugins with the limits, the `plugins/` workspace has the SDK crate and the Number plugin, and
    plugin-host's tests run them; the app runs plugins loaded with `--plugin <folder>`, reloading a
    changed `.wasm`, through `crates/app/src/plugins/`; the Alerts plugin (2026-11-24) draws what the
@@ -428,7 +428,8 @@ Planned with the user 2026-11-23: authors shouldn't need a robot or the sim to s
    The arm plugin (`plugins/arm`) stays as the manifest fixture.
 
    Then the sandbox window, before Doom (whose keys, ticks and sound need a live window most).
-2. **Doom**, the easter egg (doomMod, `tuffinmuffin/raptaboard-doom`): API additions for a plugin
+2. **Doom**, the easter egg (doomMod, `tuffinmuffin/raptaboard-doom`; its `doom` pack is in
+   raptaboard-content, so far as a pre-release): API additions for a plugin
    that fills a tab (a manifest can claim a tab title, `tab = "Doom"`, so a tab of that name
    becomes the game when the pack is installed), an RGBA pixel frame drawn as a scaled texture,
    `tick(dt)` at a set rate (35 Hz), an audio stream (PCM into the mixer, silent while the tab is
@@ -469,10 +470,11 @@ Planned with the user 2026-11-23: authors shouldn't need a robot or the sim to s
    `~/.raptaboard/plugin-data/<plugin>/` (`plugin_host::store::Store`: keys are plain names, writes
    whole or not at all), 64 KiB in all unless `[limits] storage_kb` asks for more (at most 1 MiB).
    A writable `/data` folder for larger things (saved images, recordings) is the planned extension,
-   not built yet. Next: the pack. Before 1.0 a plugin runs only on the same 0.x, so the
-   content repo's `example-widgets` pack (0.2) is rebuilt for 0.3 before the next release. The
+   not built yet. Before 1.0 a plugin runs only on the same 0.x, so the content repo's packs are
+   rebuilt whenever the API's version changes. The
    example plugins moved to their own repo, raptaboard-examples (2026-11-25, asked for by the user),
-   released there; `plugins/` keeps the SDK and test plugins (`topic-test` and `table-test` stand in
+   released there (v0.1.0, 2026-11-26, is what the content repo's `example-widgets` pack takes);
+   `plugins/` keeps the SDK and test plugins (`topic-test` and `table-test` stand in
    for them in raptaboard's tests).
 3. **Custom graphs**: binding several tables (the `table` property) and history from the host.
 4. **3D scene and a robot viewer**: the host renders and the plugin describes a scene it keeps.
@@ -689,7 +691,7 @@ raptaboard is meant to rest in, apart from feature requests.
 ## Milestones
 
 1. Spike: egui window, NT4.1 client connected to the robot-2027 sim (via the `nt4` crate), NT
-   tree, Text Display and Boolean Box, 30-widget CPU test. **Started**: workspace, Elastic layout
+   tree, Text Display and Boolean Box, 30-widget CPU test. **Done**: workspace, Elastic layout
    import/export, plugin manifests, WIT file, layout viewer window, CI, live NT connection with
    status and topic count, read-only NT tree with live values for open folders and generic struct decoding from
    `/.schema/`, Text Display and Boolean Box widgets (read-only) with List Layout children, and the CPU test
@@ -730,8 +732,8 @@ raptaboard is meant to rest in, apart from feature requests.
    Display for the rest; saved with `topic`, `period` and `data_type` like Elastic). Fields inside a
    struct topic (Pose2d → translation → x) drag too: the widget keeps the struct topic and saves
    Elastic's `struct_meta` (`path`, `schema_name`, `type`). Fields inside struct arrays drag too
-   (`Fleet[2].translation.x`, saved with `[2]` path steps; raptaboard only, Elastic can't bind them). Whole structs wait for their widgets. Dragging folders
-   (tables with `.type`) waits for the widgets that draw tables in milestone 3. Editing widgets
+   (`Fleet[2].translation.x`, saved with `[2]` path steps; raptaboard only, Elastic can't bind them). Whole structs and folders (tables with `.type`) drag too,
+   since milestone 3 (a Struct widget, or the widget for the table's type). Editing widgets
    (unlocked): click to select (outlined), right-click for Duplicate and Delete; Delete or
    Backspace deletes, Ctrl+D duplicates into the nearest free spot, Esc deselects. Undo and redo
    (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, and buttons in the settings bar) cover every layout edit,
@@ -1084,7 +1086,8 @@ raptaboard is meant to rest in, apart from feature requests.
      other. The sim layout's Widgets tab has a Boolean Box on robot-2027's
      `IntakeDeployed` with `motor-on.svg` and `motor-off.svg`. Later: embedding images in the layout.
 3. Core widgets: the 13 single-topic widgets, Field, Alerts, choosers, generic struct decoding.
-   **Started**: the read-only single-topic widgets: Large Text Display, Number Bar, Voltage View,
+   **Done** (the Field, Gyro, swerve, Chassis Speeds, 3D Pose, Mechanism2d and Struct widgets
+   followed; Camera Stream is left for milestone 5). First the read-only single-topic widgets: Large Text Display, Number Bar, Voltage View,
    Radial Gauge (also Simple Dial), Match Time, Single Color View, Multi Color View, with Elastic's
    settings, plus raptaboard's scale settings for bars and gauges (fill color, solid or blended by
    value low → middle → high; a unit; the value and the scale's labels each on or off; an amber dot past an end when the value is
@@ -1204,7 +1207,7 @@ raptaboard is meant to rest in, apart from feature requests.
    sign shows and hides a right-side panel: newest first, with level, group, text, seen, how long,
    and the ending; filters by level, group and text; Clear forgets ended events (active ones
    stay). Match time isn't recorded yet (no standard topic for it).
-   Next: Field, struct widgets.
+   Then the Field and the struct widgets, below.
 
    Field widget (decided with the user 2026-11-20). A 2D top-down field (3D may come later).
    - Coordinates: WPILib 2027's frame is the default: origin at the field's center on the floor,
@@ -1329,10 +1332,10 @@ raptaboard is meant to rest in, apart from feature requests.
    state and the e-stop pop-up, the Group widget, X/Y and polar graphs, partial overlap, reflow
    while dragging, the text style
    dialog, regex alert filters, and plugins.
-4. Plugins v1: wasmtime host, limits, hot reload, plugin template and SDK crate, and Number and Alerts
+4. Plugins v1 (**done**; "Plugin system" has what's next): wasmtime host, limits, hot reload, plugin template and SDK crate, and Number and Alerts
    plugins matching the built-ins; then Doom, graphs, the 3D robot viewer and a log viewer ("Plugin
    system", "Order").
-5. Robot hooks and the rest: ElasticLib hooks, layout download, remaining widgets, units, MJPEG
+5. Robot hooks and the rest (**not started**): ElasticLib hooks, layout download, remaining widgets, units, MJPEG
    cameras (Mechanism2d was done in milestone 3).
    Low priority, after the other features (asked for by the user 2026-11-20), both for the Field:
    - Path files as layers: load a PathWeaver `.wpilib.json` trajectory (or a PathPlanner `.path`)
@@ -1344,14 +1347,12 @@ raptaboard is meant to rest in, apart from feature requests.
      triples, which draws a botpose wrong; until then robot code republishes it as a `Pose2d` or
      `Pose3d`.
 6. Competition hardening: DS docking, WHEP cameras, crash reports, Windows installer, plugins from
-   the robot.
+   the robot. **Started**: the Windows installer (and the Microsoft Store package) is done.
 7. Pop-out tabs (asked for by the user 2026-12-18, after the Stream Deck work, `docs/streamdeck.md`):
    a tab torn off into a window of its own, to put on a second screen (a pit display, a coach's
-   monitor) while the main window shows another tab. egui draws extra windows as viewports
-   (`ctx.show_viewport_deferred`), each its own native window; the Deck tab renderer
-   (`deck/keys.rs`) already draws a tab without the main window's grid, so much of it is a
-   question of which tab each window shows, saving where they were, and input (locked only, or
-   editable too).
+   monitor) while the main window shows another tab. **Done** 2026-12-20. The first plan drew
+   extra windows as egui viewports (`ctx.show_viewport_deferred`); it was dropped for a program per
+   window, so each has its own taskbar button or Dock icon (below).
    Decided with the user 2026-12-20, built 2026-12-20 (`ui/pop_out.rs`):
    - Saved in the layout: a popped-out tab has `"window": {"x", "y", "width", "height"}` (points;
      `x`/`y` once placed; the width and height are its grid's, not counting its bar; `"locked": true`

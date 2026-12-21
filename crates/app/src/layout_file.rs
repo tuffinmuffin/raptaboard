@@ -1,9 +1,11 @@
 //! Opening and saving layout files.
 //!
-//! Layouts are Elastic's JSON format, so a file saved here opens in Elastic
-//! and the other way round. Saving writes a temporary file next to the
-//! layout and then renames it over the old one, so a crash or full disk
-//! part way through never leaves a half-written layout.
+//! Layouts are Elastic-shaped JSON ([`raptaboard_layout`]): Elastic layouts
+//! open here, and raptaboard's own settings ride along in it. Keeping files
+//! Elastic can open is kept when it's cheap, not promised. Saving writes a
+//! temporary file next to the layout and then renames it over the old one,
+//! so a crash or full disk part way through never leaves a half-written
+//! layout.
 
 use std::path::{Path, PathBuf};
 

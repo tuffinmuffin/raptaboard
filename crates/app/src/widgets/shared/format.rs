@@ -1,7 +1,8 @@
 //! Writing values as text: decimal places, whole numbers in decimal, hex or
 //! binary, and enum fields by name or number. These settings belong to any
-//! widget that shows a value as text (Text Display now; number widgets in
-//! milestone 3), so their keys, readers and dialog rows live here together.
+//! widget that shows a value as text (a Text Display, and the numbers on
+//! bars, gauges, sliders and graphs), so their keys, readers and dialog
+//! rows live here together.
 
 use eframe::egui;
 use nt4::Value;

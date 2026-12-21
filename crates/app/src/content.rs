@@ -1,4 +1,4 @@
-//! Content packs: sounds (and later widget plugins) raptaboard downloads
+//! Content packs: sounds and widget plugins raptaboard downloads
 //! when the user asks, from a **source**: a `catalog.json` on the web
 //! listing packs, each with its license and credits and its files' URLs,
 //! sizes and SHA-256 checksums.

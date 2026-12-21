@@ -17,7 +17,8 @@ Speeds, 3D Pose, Mechanism2d, Struct, Alerts (with an alert history) and FMSInfo
 and the match, with a sound for each change of state), and the Label (fixed text and an icon).
 Content packs add sounds and plugins, downloaded only when you choose. An Elgato
 [Stream Deck](guide/stream-deck.md) plugged into the laptop shows values on its keys, and its keys
-send values to the robot.
+send values to the robot. A tab can [pop out](guide/window.md#a-tab-in-its-own-window) into a window
+of its own, for a second screen.
 
 ![raptaboard locked as a driver sees it, with the robot sim in teleop: the Field with its cameras, paths and game pieces, a Group of swerve modules, a toggle, a timer and the battery, a Graph, an X/Y Graph of the robot's orbit, and the match state](images/tabs/overview.png)
 
