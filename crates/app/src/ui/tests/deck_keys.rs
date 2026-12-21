@@ -834,3 +834,103 @@ fn an_enum_key_steps_to_its_next_name_from_the_robots_list() {
     });
     assert!(app.status.is_empty(), "{}", app.status);
 }
+
+/// A Text Display at the third key whose press sets `/Test/setpoint` to 50
+/// and whose long press, held 200 ms, sets it to 100 (C6).
+fn long_press_key() -> WidgetContainer {
+    let mut key = with_action(
+        widget("Text Display", "/Test/number", "double", key_rect(2.0)),
+        json!({"kind": "set", "topic": "/Test/setpoint", "value": 50}),
+    );
+    key.properties.insert(
+        crate::deck::action::DECK_LONG_ACTION.into(),
+        json!({"kind": "set", "topic": "/Test/setpoint", "value": 100}),
+    );
+    key.properties
+        .insert(crate::deck::action::DECK_HOLD_MS.into(), json!(200));
+    key
+}
+
+#[test]
+fn a_key_with_a_long_press_does_its_press_when_let_go_sooner() {
+    let robot = Robot::start();
+    // A hold far longer than a slow computer takes between down and up.
+    let mut key = long_press_key();
+    key.properties
+        .insert(crate::deck::action::DECK_HOLD_MS.into(), json!(5000));
+    let (mut app, fake) = app_with_keys(&robot, vec![key]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/setpoint");
+    press(&fake, Press::Down(2));
+    // Held, nothing yet: it waits to see which it is.
+    for _ in 0..3 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert_eq!(robot.seen_setpoint.get(), Some(0.0));
+    press(&fake, Press::Up(2));
+    run_until(&ctx, &mut app, &robot, |_| {
+        robot.seen_setpoint.get() == Some(50.0)
+    });
+    // Let go, it's no longer held: its long press can't come.
+    assert!(app.hold_progress(1).is_empty());
+    assert!(app.deck_out.holding.is_empty());
+    assert_eq!(robot.seen_setpoint.get(), Some(50.0));
+}
+
+#[test]
+fn a_key_held_its_hold_time_does_its_long_press_while_still_down() {
+    let robot = Robot::start();
+    // Long enough to see its ring first on a slow computer.
+    let mut key = long_press_key();
+    key.properties
+        .insert(crate::deck::action::DECK_HOLD_MS.into(), json!(1000));
+    let (mut app, fake) = app_with_keys(&robot, vec![key]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/setpoint");
+    let down = Instant::now();
+    press(&fake, Press::Down(2));
+    // The ring shows on the screen's copy while it's held.
+    run_until(&ctx, &mut app, &robot, |app| {
+        !app.hold_progress(1).is_empty()
+    });
+    run_until(&ctx, &mut app, &robot, |_| {
+        robot.seen_setpoint.get() == Some(100.0)
+    });
+    assert!(down.elapsed() >= Duration::from_millis(1000));
+    assert!(app.hold_progress(1).is_empty(), "its ring gone once done");
+    // Let go: nothing more (not the press).
+    press(&fake, Press::Up(2));
+    for _ in 0..10 {
+        frame(&ctx, &mut app, vec![]);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(robot.seen_setpoint.get(), Some(100.0));
+    assert!(app.status.is_empty(), "{}", app.status);
+}
+
+#[test]
+fn a_long_press_held_as_the_deck_unplugs_does_nothing() {
+    let robot = Robot::start();
+    // Held long enough that the unplug is seen first, however slow.
+    let mut key = long_press_key();
+    key.properties
+        .insert(crate::deck::action::DECK_HOLD_MS.into(), json!(3000));
+    let (mut app, fake) = app_with_keys(&robot, vec![key]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/setpoint");
+    press(&fake, Press::Down(2));
+    run_until(&ctx, &mut app, &robot, |app| {
+        !app.hold_progress(1).is_empty()
+    });
+    fake.lock().unwrap().plugged = false;
+    run_until(&ctx, &mut app, &robot, |app| {
+        app.hold_progress(1).is_empty()
+    });
+    for _ in 0..5 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    for _ in 0..5 {
+        frame(&ctx, &mut app, vec![]);
+    }
+    assert_eq!(robot.seen_setpoint.get(), Some(0.0));
+}

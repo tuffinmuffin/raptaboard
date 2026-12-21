@@ -1749,7 +1749,11 @@
               "data_type": "boolean",
               "show_text": true,
               "true_text": "Robot: on",
-              "false_text": "Robot: off"
+              "false_text": "Robot: off",
+              "deck_long_action": {
+                "kind": "toggle",
+                "topic": "/DashTest/Toggle"
+              }
             }
           },
           {
@@ -1844,6 +1848,11 @@
                   50,
                   100
                 ]
+              },
+              "deck_long_action": {
+                "kind": "set",
+                "topic": "/DashTest/Setpoint",
+                "value": 0
               }
             }
           },

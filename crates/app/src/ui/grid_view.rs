@@ -620,13 +620,22 @@ impl DashboardApp {
                 i.pointer.interact_pos(),
             )
         });
+        // A right-click is the long press at once (C6): it's what a Mac's
+        // touchscreen sends for a long touch.
+        let (long_pressed, long_released) = ui.input(|i| {
+            (
+                i.pointer.secondary_pressed(),
+                i.pointer.secondary_released(),
+            )
+        });
+        let long_pressed = long_pressed && !pressed;
         let keys = view.to_screen(&LayoutRect {
             x: 0.0,
             y: 0.0,
             width: f64::from(deck.columns) * view.cell,
             height: f64::from(deck.rows) * view.cell,
         });
-        if pressed
+        if (pressed || long_pressed)
             && let Some(at) = at
             && keys.contains(at)
             && ui.rect_contains_pointer(view.visible)
@@ -638,10 +647,22 @@ impl DashboardApp {
             if let Some(old) = self.deck_out.screen_key.replace(key) {
                 self.press_key(KeySource::Screen, Press::Up(old), values);
             }
-            self.press_key(KeySource::Screen, Press::Down(key), values);
+            if pressed {
+                self.press_key(KeySource::Screen, Press::Down(key), values);
+            } else {
+                self.long_press_key(KeySource::Screen, key, values);
+            }
         }
-        if released && let Some(key) = self.deck_out.screen_key.take() {
+        if (released || long_released)
+            && let Some(key) = self.deck_out.screen_key.take()
+        {
             self.press_key(KeySource::Screen, Press::Up(key), values);
+        }
+        // A key held for its long press (C6): done once held long enough,
+        // its ring moving till then.
+        self.fire_holds(values);
+        if !self.hold_progress(self.current_tab).is_empty() {
+            ui.ctx().request_repaint();
         }
         if let Some(key) = self.deck_out.screen_key {
             let (column, row) = (key % deck.columns, key / deck.columns);
@@ -670,6 +691,7 @@ impl DashboardApp {
     ) {
         let Some(tab) = self.tab() else { return };
         let missed = self.missed_keys(self.current_tab);
+        let holding = self.hold_progress(self.current_tab);
         for (key_widget, r) in keys::key_widgets(tab) {
             if !deck.holds(r, view.cell) {
                 continue;
@@ -686,6 +708,9 @@ impl DashboardApp {
             }
             if missed.contains(&key_widget) {
                 keys::draw_missed(painter, rect, 1.0);
+            }
+            if let Some((_, p)) = holding.iter().find(|(k, _)| *k == key_widget) {
+                keys::draw_hold(painter, rect, *p, 1.0);
             }
         }
     }

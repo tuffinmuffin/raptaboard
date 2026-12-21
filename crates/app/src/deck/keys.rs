@@ -42,6 +42,12 @@ pub const MISSED: Color32 = Color32::from_rgb(255, 170, 0);
 /// How wide the missed-press outline is, in grid pixels.
 const MISSED_WIDTH: f32 = 5.0;
 
+/// The ring filling round a key held for its long press (C6): white.
+pub const HOLD: Color32 = Color32::WHITE;
+
+/// How wide the hold ring is, in grid pixels.
+const HOLD_WIDTH: f32 = 6.0;
+
 /// The look widgets have on keys: egui's dark visuals on black, as the deck
 /// is. The screen's Deck tabs use it too (A6), so keys look the same there,
 /// whatever the app's theme.
@@ -106,6 +112,66 @@ pub fn draw_missed(painter: &egui::Painter, rect: Rect, scale: f32) {
         egui::Stroke::new(width, MISSED),
         egui::StrokeKind::Middle,
     );
+}
+
+/// The points of the ring round `rect` (a widget's card) for a hold
+/// `progress` of the way (0 to 1) to its long press: from the top middle,
+/// clockwise, just inside the card's edge. Empty at 0, the whole ring at 1.
+///
+/// ```
+/// use eframe::egui::{Rect, pos2};
+/// use raptaboard::deck::keys::hold_ring;
+/// let key = Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 100.0));
+/// // A quarter of the way: from the top middle round to the middle of the right.
+/// let quarter = hold_ring(key, 0.25, 0.0);
+/// assert_eq!(quarter.first(), Some(&pos2(50.0, 0.0)));
+/// assert_eq!(quarter.last(), Some(&pos2(100.0, 50.0)));
+/// assert!(hold_ring(key, 0.0, 0.0).is_empty());
+/// ```
+pub fn hold_ring(rect: Rect, progress: f32, inset: f32) -> Vec<egui::Pos2> {
+    let r = rect.shrink(inset);
+    if progress <= 0.0 || r.width() <= 0.0 || r.height() <= 0.0 {
+        return Vec::new();
+    }
+    let corners = [
+        egui::pos2(r.center().x, r.top()),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+        egui::pos2(r.center().x, r.top()),
+    ];
+    let perimeter = 2.0 * (r.width() + r.height());
+    let mut left = progress.min(1.0) * perimeter;
+    let mut points = vec![corners[0]];
+    for pair in corners.windows(2) {
+        let length = pair[0].distance(pair[1]);
+        if left >= length {
+            points.push(pair[1]);
+            left -= length;
+        } else {
+            points.push(pair[0] + (pair[1] - pair[0]) * (left / length));
+            break;
+        }
+    }
+    points
+}
+
+/// Draws the hold ring (C6) just inside `rect` (a widget's card), `progress`
+/// of the way round over a faint whole ring, `scale` screen points a grid
+/// pixel.
+pub fn draw_hold(painter: &egui::Painter, rect: Rect, progress: f32, scale: f32) {
+    let width = HOLD_WIDTH * scale;
+    painter.rect_stroke(
+        rect.shrink(width / 2.0),
+        0.0,
+        egui::Stroke::new(width, HOLD.gamma_multiply(0.2)),
+        egui::StrokeKind::Middle,
+    );
+    let points = hold_ring(rect, progress, width / 2.0);
+    if points.len() > 1 {
+        painter.add(egui::Shape::line(points, egui::Stroke::new(width, HOLD)));
+    }
 }
 
 /// A widget on a Deck tab that's on keys of its own: one on the tab, or one
@@ -176,6 +242,9 @@ pub struct KeyRenderer {
     /// The widgets (by index on the tab) whose last press didn't take,
     /// outlined in the next pictures (C4); set by the caller.
     pub missed: Vec<KeyWidget>,
+    /// The widgets whose keys are held for a long press, and how far along
+    /// (0 to 1), ringed in the next pictures (C6); set by the caller.
+    pub holding: Vec<(KeyWidget, f32)>,
 }
 
 impl Default for KeyRenderer {
@@ -207,6 +276,7 @@ impl KeyRenderer {
             frames: 0,
             redraw: None,
             missed: Vec::new(),
+            holding: Vec::new(),
         }
     }
 
@@ -314,6 +384,9 @@ impl KeyRenderer {
                 }
                 if self.missed.contains(key_widget) {
                     draw_missed(ui.painter(), rect, 1.0);
+                }
+                if let Some((_, p)) = self.holding.iter().find(|(k, _)| k == key_widget) {
+                    draw_hold(ui.painter(), rect, *p, 1.0);
                 }
             }
             if !frame.connected {
@@ -528,6 +601,33 @@ mod tests {
         // Level 3's press didn't take: a thin outline.
         assert!(missed(2) > 150, "{}", missed(2));
         assert_eq!(missed(1), 0);
+    }
+
+    #[test]
+    fn a_held_keys_ring_fills_as_it_is_held() {
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        tab.grid_layout.containers = (0..3)
+            .map(|c| boolean("/Nothing", f64::from(c), 0.0))
+            .collect();
+        let others = HashMap::new();
+        let traces = Traces::default();
+        let effects = RefCell::new(Vec::new());
+        let frame = Frame {
+            traces: &traces,
+            now_us: 0,
+            others: &others,
+            connected: true,
+            effects: &effects,
+            structs: None,
+        };
+        let mut renderer = KeyRenderer::new();
+        renderer.holding = vec![(KeyWidget::Widget(0), 0.25), (KeyWidget::Widget(1), 1.0)];
+        let picture = renderer.draw(&tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, 0.0);
+        let ring = |column| count_in(&picture, column, 0, HOLD);
+        // A quarter of the way round, then all of it; none on a key not held.
+        assert_eq!(ring(2), 0);
+        assert!(ring(0) > 100, "{}", ring(0));
+        assert!(ring(1) > 3 * ring(0), "{} {}", ring(1), ring(0));
     }
 
     #[test]

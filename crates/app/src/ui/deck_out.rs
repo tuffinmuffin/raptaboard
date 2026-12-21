@@ -94,6 +94,19 @@ pub(super) fn missed_writes(
         .collect()
 }
 
+/// A key with a long-press action held down (C6).
+#[derive(Debug, Clone)]
+pub(super) struct Hold {
+    /// The Deck tab and the widget on it.
+    tab: usize,
+    widget: KeyWidget,
+    /// When it went down, and how long it's held for its long press.
+    since: Instant,
+    hold: Duration,
+    /// Whether its long press is done: let go, it does nothing more.
+    fired: bool,
+}
+
 /// The disconnected sign's frames, apart: about 15 a second is smooth for
 /// a slow fade.
 const FADE_FRAME: Duration = Duration::from_millis(66);
@@ -126,8 +139,12 @@ pub(super) struct DeckOut {
     started: Option<Instant>,
     /// The last picture sent, so an unchanged one isn't sent again.
     sent: Option<RgbImage>,
-    /// Each widget's ping-pong cycle direction, by its tab and the widget.
-    pub(super) backwards: HashMap<(usize, KeyWidget), bool>,
+    /// Each widget's ping-pong cycle direction, by its tab, the widget and
+    /// whether it's its long press's.
+    pub(super) backwards: HashMap<(usize, KeyWidget, bool), bool>,
+    /// Keys with a long-press action held down (C6), on the deck or the
+    /// screen.
+    pub(super) holding: HashMap<(KeySource, u8), Hold>,
     /// Momentary keys held down, on the deck or the screen, and the topic
     /// each wrote `true` to.
     held: HashMap<(KeySource, u8), String>,
@@ -323,88 +340,214 @@ impl DashboardApp {
     /// A key went down or came up, on the deck or the screen (`source`):
     /// writes what its widget's press action says. Ignored while
     /// NetworkTables isn't connected (C5): presses are never queued. A key
-    /// switching the Deck tab works without a robot.
+    /// switching the Deck tab works without a robot. A key with a long-press
+    /// action (C6) waits: let go before its hold time it does its press,
+    /// held that long its long press ([`Self::fire_holds`]).
     pub(super) fn press_key(
         &mut self,
         source: KeySource,
         press: Press,
         values: &HashMap<&str, &Value>,
     ) {
-        let connected = self.nt_connected();
-        let (topic, value, ty) = match press {
-            Press::Up(_) if !connected => return,
+        match press {
             Press::Up(key) => {
+                if let Some(hold) = self.deck_out.holding.remove(&(source, key)) {
+                    if !hold.fired
+                        && let Some(widget) = self.hold_widget(&hold)
+                        && let Some(action) = KeyAction::of(&widget)
+                    {
+                        let at = (hold.tab, hold.widget, false);
+                        self.do_action(source, key, at, &widget, &action, values);
+                    }
+                    return;
+                }
+                if !self.nt_connected() {
+                    return;
+                }
                 // A momentary key writes `false` to what it set `true`
                 // (not checked: the `true` was).
                 let Some(topic) = self.deck_out.held.remove(&(source, key)) else {
                     return;
                 };
                 self.deck_out.pending.retain(|w| w.topic != topic);
-                (topic, Value::Boolean(false), None)
+                self.write_from_deck(&topic, Value::Boolean(false), None);
             }
             Press::Down(key) => {
-                let Some((tab_index, keys)) = self.pressed_tab(source) else {
+                let Some((tab_index, index, widget)) = self.widget_on_key(source, key) else {
                     return;
                 };
-                let cell = f64::from(self.layout.grid_size());
-                let tab = &self.layout.tabs[tab_index];
-                let Some(index) = widget_at_key(tab, keys, cell, key) else {
-                    return;
-                };
-                let Some(widget) = index.get(&tab.grid_layout) else {
-                    return;
-                };
-                let widget = widget.into_owned();
-                let widget = &widget;
-                let Some(action) = KeyAction::of(widget) else {
-                    return;
-                };
-                if let Some(name) = action.switches_to() {
-                    let name = name.to_owned();
-                    self.select_deck_tab_named(&name);
-                    // Clicked on the screen, the window follows, as the deck
-                    // does for a key pressed there.
-                    if source == KeySource::Screen {
-                        self.deck_out.open_after = crate::deck::choice::deck_tabs(&self.layout)
-                            .into_iter()
-                            .find(|&i| self.layout.tabs[i].name == name);
-                    }
+                if KeyAction::long_of(&widget).is_some() {
+                    self.deck_out.holding.insert(
+                        (source, key),
+                        Hold {
+                            tab: tab_index,
+                            widget: index,
+                            since: Instant::now(),
+                            hold: crate::deck::action::hold_time(&widget.properties),
+                            fired: false,
+                        },
+                    );
                     return;
                 }
-                if !connected {
-                    return;
-                }
-                if action.kind == crate::deck::action::Kind::CycleEnum {
-                    let Some((topic, value, ty)) = crate::deck::action::enum_step(widget, values)
-                    else {
-                        return;
-                    };
-                    self.write_pending(tab_index, index, topic, value, ty);
-                    return;
-                }
-                let Some(topic) = action.target(widget).map(str::to_owned) else {
-                    self.status = format!("\"{}\" has no topic to write to", widget.title);
+                let Some(action) = KeyAction::of(&widget) else {
                     return;
                 };
-                let backwards = self
-                    .deck_out
-                    .backwards
-                    .entry((tab_index, index))
-                    .or_default();
-                let Some(value) = action.press(values.get(topic.as_str()).copied(), backwards)
-                else {
-                    return;
-                };
-                if action.release().is_some() {
-                    self.deck_out.held.insert((source, key), topic.clone());
-                    self.deck_out.momentary.insert(topic.clone());
-                }
-                let ty = action.publish_as();
-                self.write_pending(tab_index, index, topic, value, ty);
-                return;
+                self.do_action(
+                    source,
+                    key,
+                    (tab_index, index, false),
+                    &widget,
+                    &action,
+                    values,
+                );
             }
+        }
+    }
+
+    /// A key `key` on `source` asked for its long press at once (C6): a
+    /// right-click on the screen's Deck tab, which is also how a Mac's
+    /// touchscreen sends a long touch (it decides that itself, sending no
+    /// left button). The long press now, nothing when it comes up; a key
+    /// with no long press goes down as for a press instead (a momentary key
+    /// held till it comes up).
+    pub(super) fn long_press_key(
+        &mut self,
+        source: KeySource,
+        key: u8,
+        values: &HashMap<&str, &Value>,
+    ) {
+        let Some((tab, index, widget)) = self.widget_on_key(source, key) else {
+            return;
         };
-        self.write_from_deck(&topic, value, ty);
+        let Some(long) = KeyAction::long_of(&widget) else {
+            self.press_key(source, Press::Down(key), values);
+            return;
+        };
+        let hold = Hold {
+            tab,
+            widget: index,
+            since: Instant::now(),
+            hold: Duration::ZERO,
+            fired: true,
+        };
+        self.deck_out.holding.insert((source, key), hold);
+        self.do_action(source, key, (tab, index, true), &widget, &long, values);
+    }
+
+    /// The widget on key `key` of the Deck tab `source` shows: the tab, the
+    /// widget and its settings now.
+    fn widget_on_key(
+        &self,
+        source: KeySource,
+        key: u8,
+    ) -> Option<(usize, KeyWidget, WidgetContainer)> {
+        let (tab_index, keys) = self.pressed_tab(source)?;
+        let cell = f64::from(self.layout.grid_size());
+        let tab = &self.layout.tabs[tab_index];
+        let index = widget_at_key(tab, keys, cell, key)?;
+        let widget = index.get(&tab.grid_layout)?.into_owned();
+        Some((tab_index, index, widget))
+    }
+
+    /// The widget a held key is on, if it's still there.
+    fn hold_widget(&self, hold: &Hold) -> Option<WidgetContainer> {
+        let tab = self.layout.tabs.get(hold.tab)?;
+        Some(hold.widget.get(&tab.grid_layout)?.into_owned())
+    }
+
+    /// Does the long press of keys held their hold time (C6), once each,
+    /// while still down. Each frame, from the deck's and the screen's
+    /// input.
+    pub(super) fn fire_holds(&mut self, values: &HashMap<&str, &Value>) {
+        let now = Instant::now();
+        let due: Vec<((KeySource, u8), Hold)> = self
+            .deck_out
+            .holding
+            .iter_mut()
+            .filter(|(_, h)| !h.fired && now >= h.since + h.hold)
+            .map(|(k, h)| {
+                h.fired = true;
+                (*k, h.clone())
+            })
+            .collect();
+        for ((source, key), hold) in due {
+            if let Some(widget) = self.hold_widget(&hold)
+                && let Some(action) = KeyAction::long_of(&widget)
+            {
+                let at = (hold.tab, hold.widget, true);
+                self.do_action(source, key, at, &widget, &action, values);
+            }
+        }
+    }
+
+    /// How far each key held on Deck tab `tab` is to its long press, 0 to
+    /// 1, by widget: its ring's progress (C6). Keys whose long press is
+    /// done aren't in it.
+    pub(super) fn hold_progress(&self, tab: usize) -> Vec<(KeyWidget, f32)> {
+        let now = Instant::now();
+        self.deck_out
+            .holding
+            .values()
+            .filter(|h| h.tab == tab && !h.fired)
+            .map(|h| {
+                let p = (now - h.since).as_secs_f32() / h.hold.as_secs_f32().max(0.001);
+                (h.widget, p.min(1.0))
+            })
+            .collect()
+    }
+
+    /// Does `action`, the press (`at.2` false) or long press of `widget`, on
+    /// Deck tab `at.0`'s widget `at.1`, from `key` on `source`.
+    fn do_action(
+        &mut self,
+        source: KeySource,
+        key: u8,
+        at: (usize, KeyWidget, bool),
+        widget: &WidgetContainer,
+        action: &KeyAction,
+        values: &HashMap<&str, &Value>,
+    ) {
+        let (tab_index, index, long) = at;
+        if let Some(name) = action.switches_to() {
+            let name = name.to_owned();
+            self.select_deck_tab_named(&name);
+            // Clicked on the screen, the window follows, as the deck
+            // does for a key pressed there.
+            if source == KeySource::Screen {
+                self.deck_out.open_after = crate::deck::choice::deck_tabs(&self.layout)
+                    .into_iter()
+                    .find(|&i| self.layout.tabs[i].name == name);
+            }
+            return;
+        }
+        if !self.nt_connected() {
+            return;
+        }
+        if action.kind == crate::deck::action::Kind::CycleEnum {
+            let Some((topic, value, ty)) = crate::deck::action::enum_step(widget, values) else {
+                return;
+            };
+            self.write_pending(tab_index, index, topic, value, ty);
+            return;
+        }
+        let Some(topic) = action.target(widget).map(str::to_owned) else {
+            self.status = format!("\"{}\" has no topic to write to", widget.title);
+            return;
+        };
+        let backwards = self
+            .deck_out
+            .backwards
+            .entry((tab_index, index, long))
+            .or_default();
+        let Some(value) = action.press(values.get(topic.as_str()).copied(), backwards) else {
+            return;
+        };
+        if action.release().is_some() {
+            self.deck_out.held.insert((source, key), topic.clone());
+            self.deck_out.momentary.insert(topic.clone());
+        }
+        let ty = action.publish_as();
+        self.write_pending(tab_index, index, topic, value, ty);
     }
 
     /// Writes a key press's `value` to `topic` (as [`Self::write_from_deck`])
@@ -569,6 +712,10 @@ impl DashboardApp {
                 }
                 DeckEvent::Disconnected(_) => {
                     self.deck_out.keys = None;
+                    // Held keys with a long press do nothing more.
+                    self.deck_out
+                        .holding
+                        .retain(|(from, _), _| *from != KeySource::Deck);
                     // Keys held can't come up now: let them go.
                     let held: Vec<u8> = self
                         .deck_out
@@ -596,6 +743,7 @@ impl DashboardApp {
                 DeckEvent::ElgatoRunning(false) => {}
             }
         }
+        self.fire_holds(values);
         let Some(deck) = &self.deck_out.deck else {
             return;
         };
@@ -629,6 +777,7 @@ impl DashboardApp {
         let started = *self.deck_out.started.get_or_insert(now);
         let cell = f64::from(self.layout.grid_size());
         let missed = self.missed_keys(tab);
+        let holding = self.hold_progress(tab);
         let sampler = RefCell::new(std::mem::take(&mut self.deck_out.sampler));
         // Widgets' tones and other effects come from the screen's copies.
         let effects = RefCell::new(Vec::new());
@@ -647,6 +796,7 @@ impl DashboardApp {
             };
             let renderer = self.deck_out.renderer.get_or_insert_with(KeyRenderer::new);
             renderer.missed = missed;
+            renderer.holding = holding;
             renderer.draw(
                 &self.layout.tabs[tab],
                 keys,
@@ -699,8 +849,9 @@ impl DashboardApp {
             .chain(self.deck_out.missed.values().map(|at| *at + MISSED_FLASH))
             .min()
             .map(|at| at.saturating_duration_since(now));
-        // And the splash's end and the disconnected sign, which move.
-        let moving = if revealing {
+        // And the splash's end, a held key's ring and the disconnected
+        // sign, which move.
+        let moving = if revealing || !self.hold_progress(tab).is_empty() {
             Some(DECK_FRAME)
         } else if !connected {
             Some(FADE_FRAME)
