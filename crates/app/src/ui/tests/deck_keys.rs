@@ -782,3 +782,55 @@ fn with_no_robot_a_sign_fades_in_over_the_keys() {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
+
+/// `widget` with `props` added to its settings.
+fn with_props(mut widget: WidgetContainer, props: serde_json::Value) -> WidgetContainer {
+    for (k, v) in props.as_object().unwrap() {
+        widget.properties.insert(k.clone(), v.clone());
+    }
+    widget
+}
+
+/// The dashboard's value for `topic` now.
+fn dashboard_value(app: &DashboardApp, topic: &str) -> Option<nt4::Value> {
+    app.nt
+        .client()
+        .and_then(|c| c.topic(topic))
+        .and_then(|t| t.value)
+        .map(|v| v.value)
+}
+
+#[test]
+fn an_enum_key_steps_to_its_next_name_from_the_robots_list() {
+    let robot = Robot::start();
+    // No action set: an enum's key steps through its names (C7).
+    let mode = with_props(
+        widget("Enum Dropdown", "/Test/mode", "string", key_rect(0.0)),
+        json!({"enum_source": "topic", "options_topic": "/Test/modeOptions"}),
+    );
+    let auto = with_props(
+        widget("Enum Toggle", "/Test/Auto", "", key_rect(1.0)),
+        json!({"enum_source": "chooser"}),
+    );
+    let (mut app, fake) = app_with_keys(&robot, vec![mode, auto]);
+    let ctx = egui::Context::default();
+    ready(&ctx, &mut app, &robot, &fake, "/Test/modeOptions");
+    run_until(&ctx, &mut app, &robot, |app| {
+        dashboard_value(app, "/Test/mode").is_some()
+            && dashboard_value(app, "/Test/Auto/active").is_some()
+    });
+    for want in ["Intaking", "Shooting", "Stowed"] {
+        press(&fake, Press::Down(0));
+        press(&fake, Press::Up(0));
+        run_until(&ctx, &mut app, &robot, |app| {
+            robot.seen_mode.get().as_deref() == Some(want)
+                && dashboard_value(app, "/Test/mode") == Some(nt4::Value::String(want.into()))
+        });
+    }
+    // A chooser's key writes the next option to its `selected`.
+    press(&fake, Press::Down(1));
+    run_until(&ctx, &mut app, &robot, |_| {
+        robot.seen_selected.get().as_deref() == Some("Right")
+    });
+    assert!(app.status.is_empty(), "{}", app.status);
+}

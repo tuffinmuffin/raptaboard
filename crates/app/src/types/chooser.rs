@@ -36,7 +36,7 @@ pub struct Chooser {
 
 /// The full name of `key` in the table `table`: `/Auto` and `options` is
 /// `/Auto/options`.
-fn under(table: &str, key: &str) -> String {
+pub fn under(table: &str, key: &str) -> String {
     format!("{}/{key}", table.trim_end_matches('/'))
 }
 

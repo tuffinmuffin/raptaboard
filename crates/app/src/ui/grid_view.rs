@@ -117,6 +117,9 @@ pub(super) struct Requests {
     /// "Edit radio group…" on a Radio key or its Group on a Deck tab: the
     /// topic its keys write, to open the Radio wizard on them.
     pub edit_radio: Option<String>,
+    /// "Radio keys from its names…" on an enum widget's key on a Deck tab
+    /// (C7): its topic, to open the Radio wizard filled with its names.
+    pub enum_radio: Option<String>,
     /// "Pack widgets" from the empty grid's menu.
     pub pack: bool,
     /// "New Group" from the empty grid's menu.
@@ -182,6 +185,30 @@ fn edit_radio_button(
         .clicked()
     {
         requests.edit_radio = Some(topic);
+    }
+}
+
+/// "Radio keys from its names…" in an enum `widget`'s menu on a Deck tab
+/// (`tab`, C7): a Radio group of keys, one per name.
+fn enum_radio_button(
+    ui: &mut egui::Ui,
+    tab: &raptaboard_layout::Tab,
+    widget: Option<&WidgetContainer>,
+    requests: &mut Requests,
+) {
+    if tab.deck_model().is_none() {
+        return;
+    }
+    let Some(w) = widget.filter(|w| crate::deck::action::has_enum(&w.widget_type)) else {
+        return;
+    };
+    let Some(topic) = w.topic() else { return };
+    if ui
+        .button("Radio keys from its names…")
+        .on_hover_text("A key per name, each lit while it's the one picked: the Radio wizard")
+        .clicked()
+    {
+        requests.enum_radio = Some(topic.to_owned());
     }
 }
 
@@ -809,6 +836,7 @@ impl DashboardApp {
                             requests.remove_child = Some((index, c));
                         }
                         edit_radio_button(ui, tab, radio_topic_of(Some(child)), requests);
+                        enum_radio_button(ui, tab, Some(child), requests);
                         reset_button(ui, Some(child), &mut requests.reset_ranges);
                     });
                     if corner.hovered() || corner.dragged() {
@@ -936,6 +964,9 @@ impl DashboardApp {
                     }),
                 };
                 edit_radio_button(ui, tab, radio, requests);
+                if let Item::Widget(i) = item {
+                    enum_radio_button(ui, tab, tab.grid_layout.containers.get(i), requests);
+                }
                 if let Item::Widget(widget) = item
                     && ui
                         .button("Put in a new list")
@@ -1260,6 +1291,7 @@ impl DashboardApp {
             new_label,
             new_radio,
             edit_radio,
+            enum_radio,
             pack,
             new_group,
             remove_child,
@@ -1435,6 +1467,12 @@ impl DashboardApp {
         }
         if let Some(topic) = edit_radio {
             self.edit_radio_group(&topic);
+        }
+        if let Some(topic) = enum_radio {
+            self.open_radio_wizard_on(topic);
+            if let Some(w) = &mut self.radio_wizard {
+                w.fill_names = true;
+            }
         }
         if new_radio {
             let (x, y) = self.grid.menu_at;

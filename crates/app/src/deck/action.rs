@@ -53,14 +53,20 @@ pub enum Kind {
     /// value: the key is lit while the topic holds this value
     /// ([`KeyAction::lit`]). For picking one of several, like a target.
     Radio(Value),
+    /// An enum widget's next state (C7), as a click on it picks: its
+    /// names from wherever the widget gets them (its list, a string[]
+    /// topic, a chooser), so it follows the robot's list as it changes.
+    /// Written where the widget writes ([`enum_step`]).
+    CycleEnum,
 }
 
 impl Kind {
     /// The names kinds are saved as, in the settings dialog's order.
-    pub const NAMES: [&str; 7] = [
+    pub const NAMES: [&str; 8] = [
         "toggle",
         "set",
         "cycle",
+        "cycle_enum",
         "step",
         "momentary",
         "radio",
@@ -77,6 +83,7 @@ impl Kind {
             Kind::Momentary => "momentary",
             Kind::SwitchTab(_) => "switch_tab",
             Kind::Radio(_) => "radio",
+            Kind::CycleEnum => "cycle_enum",
         }
     }
 
@@ -97,6 +104,7 @@ impl Kind {
             "momentary" => Kind::Momentary,
             "switch_tab" => Kind::SwitchTab(String::new()),
             "radio" => Kind::Radio(Value::Double(1.0)),
+            "cycle_enum" => Kind::CycleEnum,
             _ => return None,
         })
     }
@@ -118,9 +126,52 @@ pub struct KeyAction {
 /// toggles on screen.
 const TOGGLES: [&str; 2] = ["Toggle Switch", "Toggle Button"];
 
+/// Whether widgets of type `widget_type` have an enum's states to step
+/// through or pick from (Enum Dropdown, Enum Toggle: C7).
+pub fn has_enum(widget_type: &str) -> bool {
+    crate::widgets::builtin::enums::is_enum(widget_type)
+}
+
+/// What a press on enum `widget`'s key writes ([`Kind::CycleEnum`]): the
+/// topic, the next state's value, and the type to publish it as if nobody
+/// has. `values` are the topics' values now (the widget's, its options
+/// topic's or chooser's). `None` when there's nothing to send (no states
+/// yet, not editable).
+pub fn enum_step(
+    widget: &WidgetContainer,
+    values: &std::collections::HashMap<&str, &Value>,
+) -> Option<(String, Value, Option<NtType>)> {
+    use crate::widgets::builtin::enums;
+    let (topic, ty) = enums::sends_to(widget)?;
+    let value = enums::next_on_key(
+        widget,
+        widget.topic().and_then(|t| values.get(t).copied()),
+        values,
+    )?;
+    Some((topic, value, ty))
+}
+
+/// An enum `widget`'s states now, as (name, value), to fill a Cycle's
+/// values from ("Fill from the enum"); `None` if it isn't an enum widget
+/// or has none yet.
+pub fn enum_choices(
+    widget: &WidgetContainer,
+    values: &std::collections::HashMap<&str, &Value>,
+) -> Option<Vec<(String, Value)>> {
+    use crate::widgets::builtin::enums;
+    if !enums::is_enum(&widget.widget_type) {
+        return None;
+    }
+    let value = widget.topic().and_then(|t| values.get(t).copied());
+    enums::states_now(widget, value, values)
+        .ok()
+        .filter(|s| !s.is_empty())
+}
+
 impl KeyAction {
     /// `widget`'s press action: the one in its settings, else a toggle of
-    /// its own topic for a Toggle Switch or Toggle Button, else none.
+    /// its own topic for a Toggle Switch or Toggle Button, the next state
+    /// for an Enum Toggle or Enum Dropdown (C7), else none.
     ///
     /// ```
     /// use raptaboard::deck::action::{KeyAction, Kind};
@@ -141,11 +192,17 @@ impl KeyAction {
     pub fn for_type(widget_type: &str, props: &Map<String, Json>) -> Option<KeyAction> {
         match props.get(DECK_ACTION) {
             Some(saved) => KeyAction::from_json(saved),
-            None => TOGGLES.contains(&widget_type).then_some(KeyAction {
+            None if TOGGLES.contains(&widget_type) => Some(KeyAction {
                 kind: Kind::Toggle,
                 topic: None,
                 nt_type: None,
             }),
+            None if has_enum(widget_type) => Some(KeyAction {
+                kind: Kind::CycleEnum,
+                topic: None,
+                nt_type: None,
+            }),
+            None => None,
         }
     }
 
@@ -185,6 +242,7 @@ impl KeyAction {
             "momentary" => Kind::Momentary,
             "switch_tab" => Kind::SwitchTab(text("tab").unwrap_or_default()),
             "radio" => Kind::Radio(value_of(o.get("value")?)?),
+            "cycle_enum" => Kind::CycleEnum,
             _ => return None,
         };
         Some(KeyAction {
@@ -219,7 +277,7 @@ impl KeyAction {
             Kind::SwitchTab(tab) => {
                 o.insert("tab".into(), tab.clone().into());
             }
-            Kind::Toggle | Kind::Momentary => {}
+            Kind::Toggle | Kind::Momentary | Kind::CycleEnum => {}
         }
         if let Some(topic) = &self.topic {
             o.insert("topic".into(), topic.clone().into());
@@ -286,7 +344,8 @@ impl KeyAction {
             ))),
             Kind::Set(v) | Kind::Radio(v) => Some(v.clone()),
             Kind::Momentary => Some(Value::Boolean(true)),
-            Kind::SwitchTab(_) => None,
+            // The widget's states are needed: see `enum_step`.
+            Kind::SwitchTab(_) | Kind::CycleEnum => None,
             Kind::Step { by, min, max } => {
                 let now = current.and_then(number).unwrap_or(0.0);
                 Some(Value::Double((now + by).clamp(*min, *max)))
@@ -640,5 +699,129 @@ mod tests {
         assert_eq!(value_text(&Value::Int(3)), "3");
         assert_eq!(json_of(&Value::Raw(vec![1])), Json::Null);
         assert_eq!(value_of(&Json::Null), None);
+    }
+
+    fn enum_widget(widget_type: &str, properties: Json) -> WidgetContainer {
+        serde_json::from_value(json!({
+            "title": "Mode", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+            "type": widget_type, "properties": properties
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn enum_widgets_step_to_their_next_name_by_default() {
+        for t in ["Enum Toggle", "Enum Dropdown"] {
+            let w = enum_widget(t, json!({"topic": "/Mode"}));
+            assert_eq!(KeyAction::of(&w).unwrap().kind, Kind::CycleEnum, "{t}");
+            assert!(has_enum(t));
+        }
+        assert!(!has_enum("Text Display"));
+        // Saved only when it isn't the default, and read back.
+        let a = action(Kind::CycleEnum);
+        assert_eq!(a.to_json(), json!({"kind": "cycle_enum"}));
+        assert_eq!(KeyAction::from_json(&a.to_json()), Some(a.clone()));
+        assert_eq!(Kind::named("cycle_enum"), Some(Kind::CycleEnum));
+        assert_eq!(Kind::CycleEnum.name(), "cycle_enum");
+        // It needs the widget's states: `press` alone writes nothing.
+        assert_eq!(a.press(None, &mut false), None);
+    }
+
+    #[test]
+    fn an_enum_key_steps_through_a_listed_enum() {
+        let w = enum_widget(
+            "Enum Toggle",
+            json!({"topic": "/Arm/level", "data_type": "int",
+                   "enum_values": ["Low", "Mid", "5 = High"]}),
+        );
+        let step = |now: Value| {
+            let values = std::collections::HashMap::from([("/Arm/level", &now)]);
+            enum_step(&w, &values)
+        };
+        assert_eq!(
+            step(Value::Int(0)),
+            Some(("/Arm/level".to_owned(), Value::Int(1), None))
+        );
+        // From the last, round to the first.
+        assert_eq!(step(Value::Int(5)).unwrap().1, Value::Int(0));
+        let values = std::collections::HashMap::new();
+        let names: Vec<String> = enum_choices(&w, &values)
+            .unwrap()
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        assert_eq!(names, ["Low", "Mid", "High"]);
+        // Watch-only widgets aren't stepped.
+        let watch = enum_widget(
+            "Enum Toggle",
+            json!({"topic": "/Arm/level", "data_type": "int", "editable": false,
+                   "enum_values": ["Low", "Mid"]}),
+        );
+        let now = Value::Int(0);
+        let values = std::collections::HashMap::from([("/Arm/level", &now)]);
+        assert_eq!(enum_step(&watch, &values), None);
+    }
+
+    #[test]
+    fn an_enum_key_follows_a_topic_of_names() {
+        let w = enum_widget(
+            "Enum Dropdown",
+            json!({"topic": "/Intake/mode", "enum_source": "topic",
+                   "options_topic": "/Intake/modeOptions"}),
+        );
+        let now = Value::String("Out".into());
+        let two = Value::StringArray(vec!["In".into(), "Out".into()]);
+        let three = Value::StringArray(vec!["In".into(), "Out".into(), "Hold".into()]);
+        let step = |names: &Value| {
+            let values = std::collections::HashMap::from([
+                ("/Intake/mode", &now),
+                ("/Intake/modeOptions", names),
+            ]);
+            enum_step(&w, &values).map(|(_, v, _)| v)
+        };
+        assert_eq!(step(&two), Some(Value::String("In".into())));
+        // The robot's list grew: the key follows it.
+        assert_eq!(step(&three), Some(Value::String("Hold".into())));
+        // No names yet: nothing to write.
+        let values = std::collections::HashMap::from([("/Intake/mode", &now)]);
+        assert_eq!(enum_step(&w, &values), None);
+    }
+
+    #[test]
+    fn an_enum_key_on_a_chooser_writes_its_selected() {
+        let w = enum_widget(
+            "Enum Toggle",
+            json!({"topic": "/SmartDashboard/Auto", "enum_source": "chooser"}),
+        );
+        let options = Value::StringArray(vec!["Left".into(), "Right".into()]);
+        let active = Value::String("Left".into());
+        let values = std::collections::HashMap::from([
+            ("/SmartDashboard/Auto/options", &options),
+            ("/SmartDashboard/Auto/active", &active),
+        ]);
+        assert_eq!(
+            enum_step(&w, &values),
+            Some((
+                "/SmartDashboard/Auto/selected".to_owned(),
+                Value::String("Right".into()),
+                Some(NtType::String)
+            ))
+        );
+    }
+
+    #[test]
+    fn an_enum_toggle_key_switches_between_its_two() {
+        let w = enum_widget(
+            "Enum Toggle",
+            json!({"topic": "/Mode", "enum_values": ["A", "B", "C"],
+                   "switches_between": ["A", "C"]}),
+        );
+        let step = |now: &str| {
+            let now = Value::String(now.into());
+            let values = std::collections::HashMap::from([("/Mode", &now)]);
+            enum_step(&w, &values).map(|(_, v, _)| v)
+        };
+        assert_eq!(step("A"), Some(Value::String("C".into())));
+        assert_eq!(step("C"), Some(Value::String("A".into())));
     }
 }

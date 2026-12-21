@@ -13,7 +13,7 @@ use super::action::{self, DECK_ACTION, KeyAction, Kind};
 use super::model::DeckModel;
 use crate::types::chooser;
 use crate::types::enums::{self, Source};
-use crate::widgets::builtin::enums::listed_states_on as enum_states;
+use crate::widgets::builtin::enums as enum_widget;
 use crate::widgets::builtin::label;
 use crate::widgets::group;
 
@@ -58,11 +58,20 @@ pub struct Named {
 }
 
 /// The topics [`named`] reads for `topic`, given every topic on the server
-/// as (name, NT type), to subscribe while the wizard is open: a string[] of
-/// names beside it, or a chooser table's options.
-pub fn names_topics(topic: &str, topics: &[(String, String)]) -> Vec<String> {
+/// as (name, NT type), to subscribe while the wizard is open: where an enum
+/// widget on it in `layout` gets its names, a string[] of names beside it,
+/// or a chooser table's options.
+pub fn names_topics(
+    topic: &str,
+    layout: &raptaboard_layout::ElasticLayout,
+    topics: &[(String, String)],
+) -> Vec<String> {
     let topic = topic.trim();
-    match enums::guess(topic, topics) {
+    let mut found: Vec<String> = enum_widget::widgets_on(topic, layout)
+        .into_iter()
+        .flat_map(enum_widget::states_topics)
+        .collect();
+    found.extend(match enums::guess(topic, topics) {
         (Source::Chooser, _) => vec![format!(
             "{}/{}",
             topic.trim_end_matches('/'),
@@ -70,11 +79,15 @@ pub fn names_topics(topic: &str, topics: &[(String, String)]) -> Vec<String> {
         )],
         (Source::Topic, Some(options)) => vec![options],
         _ => Vec::new(),
-    }
+    });
+    found.sort();
+    found.dedup();
+    found
 }
 
-/// Names for a Radio group on `topic`, if any are known: an Enum widget in
-/// `layout` listing its states, else a string[] topic of names beside it
+/// Names for a Radio group on `topic`, if any are known: an Enum widget on
+/// it in `layout` with its states now, from wherever it gets them (written
+/// where it writes them: a chooser's `selected`), else a string[] topic of names beside it
 /// (`modeOptions` for `mode`, as the Enum widgets guess), else, for a
 /// chooser table, its options (written to its `selected`). `value` reads a
 /// topic's value now; `topics` is every topic on the server as (name, NT
@@ -106,13 +119,27 @@ pub fn named(
     let pairs = |states: Vec<enums::State>| -> Vec<(String, Value)> {
         states.into_iter().map(|s| (s.name, s.value)).collect()
     };
-    if let Some((title, states)) = enum_states(topic, layout) {
-        return Some(Named {
-            from: format!("the enum widget \"{title}\""),
-            topic: topic.to_owned(),
-            nt_type: None,
-            choices: pairs(states),
-        });
+    for w in enum_widget::widgets_on(topic, layout) {
+        let now = value(topic);
+        let read: Vec<(String, Value)> = enum_widget::states_topics(w)
+            .into_iter()
+            .filter_map(|t| Some((t.clone(), value(&t)?)))
+            .collect();
+        let others = read.iter().map(|(t, v)| (t.as_str(), v)).collect();
+        let Ok(choices) = enum_widget::states_now(w, now.as_ref(), &others) else {
+            continue;
+        };
+        let Some((to, ty)) = enum_widget::sends_to(w) else {
+            continue;
+        };
+        if !choices.is_empty() {
+            return Some(Named {
+                from: format!("the enum widget \"{}\"", w.title),
+                topic: to,
+                nt_type: ty.map(|t| t.to_string()),
+                choices,
+            });
+        }
     }
     let names = |t: &str| match value(t) {
         Some(Value::StringArray(names)) if !names.is_empty() => Some(names),
@@ -924,5 +951,37 @@ mod tests {
             KeyAction::of(&made[1]).unwrap().kind,
             Kind::Radio(Value::Double(2.0))
         );
+    }
+
+    #[test]
+    fn an_enum_widget_names_its_group_from_wherever_it_gets_its_names() {
+        // An Enum Dropdown whose names are in a topic with no guessable name.
+        let layout: raptaboard_layout::ElasticLayout = serde_json::from_value(serde_json::json!({
+            "version": 1.0, "grid_size": 128,
+            "tabs": [{"name": "A", "grid_layout": {"layouts": [], "containers": [{
+                "title": "Intake", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+                "type": "Enum Dropdown",
+                "properties": {"topic": "/Intake/mode", "enum_source": "topic",
+                               "options_topic": "/Lists/intake"}
+            }]}}]
+        }))
+        .unwrap();
+        let topics = vec![("/Intake/mode".to_owned(), "string".to_owned())];
+        // Subscribed while the wizard is open.
+        assert_eq!(
+            names_topics("/Intake/mode", &layout, &topics),
+            ["/Lists/intake"]
+        );
+        let names = Value::StringArray(vec!["In".into(), "Out".into()]);
+        let read = |t: &str| (t == "/Lists/intake").then(|| names.clone());
+        let n = named("/Intake/mode", &layout, &topics, read).unwrap();
+        assert_eq!(n.from, "the enum widget \"Intake\"");
+        assert_eq!((n.topic.as_str(), n.nt_type), ("/Intake/mode", None));
+        assert_eq!(
+            n.choices[1],
+            ("Out".to_owned(), Value::String("Out".into()))
+        );
+        // Before the names arrive, none.
+        assert_eq!(named("/Intake/mode", &layout, &topics, |_| None), None);
     }
 }

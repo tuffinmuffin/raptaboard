@@ -296,7 +296,7 @@ impl DashboardApp {
             .iter()
             .chain(&open)
             .map(|w| w.as_ref())
-            .filter_map(|w| Some(KeyAction::of(w)?.target(w)?.to_owned()))
+            .flat_map(action_topics)
             .collect();
         topics.sort();
         topics.dedup();
@@ -374,6 +374,14 @@ impl DashboardApp {
                 if !connected {
                     return;
                 }
+                if action.kind == crate::deck::action::Kind::CycleEnum {
+                    let Some((topic, value, ty)) = crate::deck::action::enum_step(widget, values)
+                    else {
+                        return;
+                    };
+                    self.write_pending(tab_index, index, topic, value, ty);
+                    return;
+                }
                 let Some(topic) = action.target(widget).map(str::to_owned) else {
                     self.status = format!("\"{}\" has no topic to write to", widget.title);
                     return;
@@ -392,21 +400,34 @@ impl DashboardApp {
                     self.deck_out.momentary.insert(topic.clone());
                 }
                 let ty = action.publish_as();
-                if self.write_from_deck(&topic, value.clone(), ty) {
-                    let pending = &mut self.deck_out.pending;
-                    pending.retain(|w| w.topic != topic);
-                    pending.push(Written {
-                        tab: tab_index,
-                        widget: index,
-                        topic,
-                        value,
-                        at: Instant::now(),
-                    });
-                }
+                self.write_pending(tab_index, index, topic, value, ty);
                 return;
             }
         };
         self.write_from_deck(&topic, value, ty);
+    }
+
+    /// Writes a key press's `value` to `topic` (as [`Self::write_from_deck`])
+    /// and, if sent, watches for it being replaced ([`Written`]).
+    fn write_pending(
+        &mut self,
+        tab: usize,
+        widget: KeyWidget,
+        topic: String,
+        value: Value,
+        ty: Option<nt4::NtType>,
+    ) {
+        if self.write_from_deck(&topic, value.clone(), ty) {
+            let pending = &mut self.deck_out.pending;
+            pending.retain(|w| w.topic != topic);
+            pending.push(Written {
+                tab,
+                widget,
+                topic,
+                value,
+                at: Instant::now(),
+            });
+        }
     }
 
     /// Writes `value` to `topic` (publishing it as `ty` if nobody has, when
@@ -692,6 +713,25 @@ impl DashboardApp {
             .fold(idle, Duration::min);
         ctx.request_repaint_after(wait.max(DECK_FRAME));
     }
+}
+
+/// The topics `widget`'s press action needs the values of: the one it
+/// writes, and for an enum's next state (C7), where its names come from.
+fn action_topics(widget: &WidgetContainer) -> Vec<String> {
+    let Some(action) = KeyAction::of(widget) else {
+        return Vec::new();
+    };
+    let mut topics: Vec<String> = action
+        .target(widget)
+        .map(str::to_owned)
+        .into_iter()
+        .collect();
+    if action.kind == crate::deck::action::Kind::CycleEnum {
+        use crate::widgets::builtin::enums;
+        topics.extend(enums::states_topics(widget));
+        topics.extend(enums::sends_to(widget).map(|(t, _)| t));
+    }
+    topics
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ use crate::widgets::shared::settings as widget_settings;
 use crate::widgets::{group, list_layout};
 
 use super::DashboardApp;
+use super::deck_settings::{DeckKey, EnumStates};
 
 /// A widget whose settings dialog is open.
 #[derive(Debug, Clone)]
@@ -97,15 +98,15 @@ pub(super) enum WidgetIn<'a> {
     /// On the grid: it can be pinned in place. On a Deck tab its key can
     /// have a press action.
     Grid {
-        /// On a Deck tab, the layout's Deck tabs' names (for a key that
-        /// switches between them); `None` on a normal tab.
-        deck_tabs: Option<&'a [String]>,
+        /// On a Deck tab, what its key's rows need (the layout's Deck
+        /// tabs' names, an enum's names); `None` on a normal tab.
+        deck: Option<DeckKey<'a>>,
     },
     /// In a List Layout or Group; with the layout's shared settings, if it
     /// has any: a checkbox to use them, a note, and the rows they grey out.
-    /// In a group on a Deck tab's keys, the layout's Deck tabs' names: its
-    /// key can have a press action too.
-    Layout(Option<&'a Shared>, Option<&'a [String]>),
+    /// In a group on a Deck tab's keys, what its key's rows need: its key
+    /// can have a press action too.
+    Layout(Option<&'a Shared>, Option<DeckKey<'a>>),
 }
 
 /// A List Layout's or Group's shared settings, as a widget inside's dialog
@@ -164,15 +165,15 @@ pub(super) fn widget_window(
         }
         widget_settings::show(ui, widget, nt_type, field, topics);
         props::set_controlled(ui.ctx(), &[]);
-        let deck_tabs = match within {
-            WidgetIn::Grid { deck_tabs } => {
+        let deck_key = match within {
+            WidgetIn::Grid { deck } => {
                 pin_checkbox(ui, &mut widget.properties);
-                deck_tabs
+                deck
             }
-            WidgetIn::Layout(_, deck_tabs) => deck_tabs,
+            WidgetIn::Layout(_, deck) => deck,
         };
         {
-            if let Some(deck_tabs) = deck_tabs {
+            if let Some(deck_key) = &deck_key {
                 ui.add_space(4.0);
                 ui.separator();
                 super::deck_settings::deck_key_rows(
@@ -180,7 +181,7 @@ pub(super) fn widget_window(
                     &mut widget.properties,
                     &widget.widget_type,
                     topics,
-                    deck_tabs,
+                    deck_key,
                     tints,
                 );
             }
@@ -320,6 +321,23 @@ impl DashboardApp {
         (self.value_type(widget), field)
     }
 
+    /// An enum `widget`'s states now and where it writes them, for its
+    /// Deck key's rows (C7); `None` for other widgets.
+    fn enum_states(&self, widget: &WidgetContainer) -> Option<EnumStates> {
+        if !crate::deck::action::has_enum(&widget.widget_type) {
+            return None;
+        }
+        let topics = self.nt.topics();
+        let values: std::collections::HashMap<&str, &nt4::Value> = topics
+            .iter()
+            .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))
+            .collect();
+        let states = crate::deck::action::enum_choices(widget, &values).unwrap_or_default();
+        let sends_to = crate::widgets::builtin::enums::sends_to(widget)
+            .and_then(|(topic, ty)| Some((topic, ty?.to_string())));
+        Some(EnumStates { states, sends_to })
+    }
+
     /// The settings of a widget on the grid.
     pub(super) fn single_widget_dialog(&mut self, ctx: &egui::Context) {
         let Some(Editing::Widget { tab, index, .. }) = self.editing else {
@@ -331,6 +349,7 @@ impl DashboardApp {
         };
         let (nt_type, field) = self.value_facts(widget);
         let topics = self.topic_list();
+        let enum_states = self.enum_states(widget);
         let deck = self
             .layout
             .tabs
@@ -363,7 +382,10 @@ impl DashboardApp {
             field.as_ref(),
             &topics,
             WidgetIn::Grid {
-                deck_tabs: deck.then_some(deck_tabs.as_slice()),
+                deck: deck.then(|| DeckKey {
+                    tabs: &deck_tabs,
+                    enum_states,
+                }),
             },
             Preview {
                 on: if deck {
@@ -458,6 +480,7 @@ impl DashboardApp {
             let (nt_type, field) = self.value_facts(widget);
             let topics = self.topic_list();
             let heading = format!("{}: {}", list.title, widget.title);
+            let enum_states = self.enum_states(widget);
             let key_tabs: Option<Vec<String>> = (deck && group::on_keys(list)).then(|| {
                 crate::deck::choice::deck_tabs(&self.layout)
                     .into_iter()
@@ -498,7 +521,12 @@ impl DashboardApp {
                 nt_type.as_deref(),
                 field.as_ref(),
                 &topics,
-                WidgetIn::Layout(shared.as_ref(), key_tabs.as_deref()),
+                WidgetIn::Layout(
+                    shared.as_ref(),
+                    key_tabs
+                        .as_deref()
+                        .map(|tabs| DeckKey { tabs, enum_states }),
+                ),
                 Preview {
                     on: if deck {
                         &mut self.preview_locked_deck
