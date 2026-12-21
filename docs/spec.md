@@ -655,7 +655,7 @@ raptaboard is meant to rest in, apart from feature requests.
   type cut out to `book/src/images/widgets/<type>.png`, and the window unlocked with the tree to
   `book/src/images/window/editing.png` (27 widget types; Multi Color View isn't in the layout yet).
   Run before each release (it needs a GPU and the sim) and commit them. CI only checks every image
-  the book uses exists. The sim layout and robot-2027's `raptaboard-test` test topics change as the
+  the book uses exists. The sim layout and robot-2027's `examples/dashboard-test` test topics change as the
   pages need.
 - **User guide:** install and first start (each system's unsigned-build prompt, the first-start
   packs); connecting (team, Driver Station, SystemCore, sim, address); a tour of the window
@@ -1211,8 +1211,8 @@ raptaboard is meant to rest in, apart from feature requests.
      +X toward the blue alliance wall, +Y left facing +X, heading 0 facing +X, counterclockwise
      positive. An `origin` setting also reads the pre-2027 frame (origin at the blue alliance
      corner, +X toward red), converted as WPILib's `fields/README.md` says: x = L/2 - old_x,
-     y = W/2 - old_y, heading + 180°. robot-2027 is on RobotPy 2026 today, so its poses are the
-     old frame until it moves to the 2027 libraries.
+     y = W/2 - old_y, heading + 180°. robot-2027's dashboard test example moved to the 2027 frame
+     with the RobotPy 2027 beta (2026-12-21).
    - Fields: WPILib's `fields` library format (BSD; FIRST and WPILib contributors; notices kept
      with the files): a JSON per field (`name`, `season`, `game`, `field-dimensions` in meters,
      `field-image` with the field's pixel bounds `top`/`left`/`bottom`/`right`, and `field-tags`, the
@@ -1251,7 +1251,7 @@ raptaboard is meant to rest in, apart from feature requests.
      somewhere, and robot code is free to ignore it. The target shows as a green X, drawn from the
      topic's value, so a target robot code or another dashboard set shows too. Works while locked
      (driver input). Free points and one target for now; still open: snapping to tags or game pieces,
-     and a list of targets for a route. robot-2027's `raptaboard-test` test topics log the target.
+     and a list of targets for a route. robot-2027's `examples/dashboard-test` test topics log the target.
 
    Struct widgets after the Field, each its own widget: a Gyro (**done**, `builtin/gyro.rs`, read by
    `types/angle.rs`: a `Rotation2d`, a `Rotation3d`'s yaw, a number of degrees or a WPILib `Gyro`
