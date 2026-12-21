@@ -181,44 +181,61 @@ pub fn show(
     widget: &WidgetContainer,
     live: &crate::widgets::Live<'_>,
 ) -> Option<Value> {
-    use super::border::{BACKGROUND, TINT, color_in, shown_now};
     // Its background and tint rules' colors now (D4), for the card and its
     // pictures while it's drawn; its text black or white on the background.
     let p = &widget.properties;
-    let pick =
-        |set| color_in(p, set, live.value, live.frame.others).and_then(|c| shown_now(ui.ctx(), c));
-    let colors = RuleColors {
-        background: pick(&BACKGROUND),
-        tint: pick(&TINT),
-    };
-    let before = rule_colors(ui.ctx());
-    set_rule_colors(ui.ctx(), colors);
+    let colors = rule_colors_for(ui.ctx(), p, live.value, live.frame.others);
     let style = colors.background.map(|fill| {
         let old = ui.style().clone();
         ui.visuals_mut().override_text_color = Some(props::text_color_on(fill));
         old
     });
-    let sent = match crate::widgets::find(&widget.widget_type) {
-        Some(ty) => ty.show(ui, rect, widget, live),
-        None => {
-            draw(ui.painter(), ui.visuals(), rect, widget, live.value);
-            None
+    let ctx = ui.ctx().clone();
+    let sent = with_rule_colors(&ctx, colors, || {
+        match crate::widgets::find(&widget.widget_type) {
+            Some(ty) => ty.show(ui, rect, widget, live),
+            None => {
+                draw_plain(ui.painter(), ui.visuals(), rect, widget, live.value);
+                None
+            }
         }
-    };
+    });
     if let Some(old) = style {
         ui.set_style(old);
     }
-    set_rule_colors(ui.ctx(), before);
     // Its border rules' border, over it (D), inside a Radio key's lit frame.
     let border_rect = crate::deck::keys::border_rect(widget, rect);
-    super::border::draw(
-        ui,
-        border_rect,
-        &widget.properties,
-        live.value,
-        live.frame.others,
-    );
+    super::border::draw_on(ui.painter(), border_rect, p, live.value, live.frame.others);
     sent
+}
+
+/// The colors a widget with settings `p` gets now from its background and
+/// picture tint rules (D4), its own value being `own` and other topics'
+/// newest values `others`. A blinking rule's color is `None` while it's
+/// off, and `ctx` is asked to draw again when it changes.
+pub fn rule_colors_for(
+    ctx: &egui::Context,
+    p: &serde_json::Map<String, serde_json::Value>,
+    own: Option<&Value>,
+    others: &std::collections::HashMap<&str, &Value>,
+) -> RuleColors {
+    use super::border::{BACKGROUND, TINT, color_in, shown_now};
+    let pick = |set| color_in(p, set, own, others).and_then(|c| shown_now(ctx, c));
+    RuleColors {
+        background: pick(&BACKGROUND),
+        tint: pick(&TINT),
+    }
+}
+
+/// Runs `draw` with `colors` lent to the drawing on `ctx` (the card's fill,
+/// [`draw_card`], and its pictures' tint), then puts back the colors lent
+/// before, so a widget drawn inside another keeps its own.
+pub fn with_rule_colors<R>(ctx: &egui::Context, colors: RuleColors, draw: impl FnOnce() -> R) -> R {
+    let before = rule_colors(ctx);
+    set_rule_colors(ctx, colors);
+    let out = draw();
+    set_rule_colors(ctx, before);
+    out
 }
 
 /// The colors a widget's background and tint rules give it now (D4), lent
@@ -310,10 +327,35 @@ fn draw_inside_title(
 }
 
 /// Draw a widget in `rect` with its type's [`draw`](crate::widgets::WidgetType::draw)
-/// (the standard card unless the type has its own). `value` is the newest
-/// value of the widget's topic, if any. Types that aren't built yet get a
-/// card saying what they are and what they're bound to.
+/// (the standard card unless the type has its own), with only a painter: a
+/// drag's preview, and widgets drawn whole on the deck's keys. `value` is
+/// the newest value of the widget's topic, if any, and `others` other
+/// topics' newest values, for its background, tint and border rules, as
+/// [`show`] uses them. Types that aren't built yet get a card saying what
+/// they are and what they're bound to.
 pub fn draw(
+    painter: &egui::Painter,
+    visuals: &egui::Visuals,
+    rect: Rect,
+    widget: &WidgetContainer,
+    value: Option<&Value>,
+    others: &std::collections::HashMap<&str, &Value>,
+) {
+    let p = &widget.properties;
+    let colors = rule_colors_for(painter.ctx(), p, value, others);
+    let mut visuals = visuals.clone();
+    if let Some(fill) = colors.background {
+        visuals.override_text_color = Some(props::text_color_on(fill));
+    }
+    with_rule_colors(painter.ctx(), colors, || {
+        draw_plain(painter, &visuals, rect, widget, value);
+    });
+    let border_rect = crate::deck::keys::border_rect(widget, rect);
+    super::border::draw_on(painter, border_rect, p, value, others);
+}
+
+/// [`draw`] without the widget's rules.
+fn draw_plain(
     painter: &egui::Painter,
     visuals: &egui::Visuals,
     rect: Rect,

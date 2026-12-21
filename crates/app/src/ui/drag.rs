@@ -2,6 +2,8 @@
 //! and topics from the tree, what a drop lands on, the outlines and
 //! previews drawn while dragging, and the drop itself.
 
+use std::collections::HashMap;
+
 use eframe::egui::{self, Pos2, Rect, Stroke, Vec2};
 use nt4::Value;
 use raptaboard_layout::{Rect as LayoutRect, WidgetContainer};
@@ -376,6 +378,7 @@ impl DashboardApp {
         visuals: &egui::Visuals,
         view: GridView,
         value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
+        others: &HashMap<&str, &Value>,
     ) {
         let (Some(drag), Some(tab)) = (self.grid.drag, self.tab()) else {
             return;
@@ -401,6 +404,7 @@ impl DashboardApp {
             &tab.grid_layout,
             drag.item,
             value_of,
+            others,
         );
     }
 
@@ -412,6 +416,7 @@ impl DashboardApp {
         painter: &egui::Painter,
         view: GridView,
         value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
+        others: &HashMap<&str, &Value>,
         requests: &mut Requests,
     ) {
         let Some(cd) = self.grid.child_drag else {
@@ -489,6 +494,7 @@ impl DashboardApp {
                 preview.shrink(CELL_GAP),
                 child,
                 value_of(child).as_ref(),
+                others,
             );
         }
         // Let go: here, or outside the window, where the release may not

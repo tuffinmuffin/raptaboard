@@ -536,6 +536,7 @@ pub fn draw(
     rect: Rect,
     group: &LayoutContainer,
     value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
+    others: &std::collections::HashMap<&str, &Value>,
 ) {
     let m = Mapping::of(rect, group);
     if on_keys(group) {
@@ -549,7 +550,7 @@ pub fn draw(
     for child in &group.children {
         let child = &*with_shared(group, child);
         let at = m.to_screen(&child.rect).shrink(1.0);
-        card::draw(&inner, visuals, at, child, value_of(child).as_ref());
+        card::draw(&inner, visuals, at, child, value_of(child).as_ref(), others);
     }
 }
 
@@ -882,7 +883,14 @@ mod tests {
             let ctx = egui::Context::default();
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 let card = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(504.0, 248.0));
-                draw(ui.painter(), ui.visuals(), card, g, &|_| None);
+                draw(
+                    ui.painter(),
+                    ui.visuals(),
+                    card,
+                    g,
+                    &|_| None,
+                    &Default::default(),
+                );
             });
             out.textures_delta.clear();
             out.shapes

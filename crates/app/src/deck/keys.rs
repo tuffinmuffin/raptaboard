@@ -357,9 +357,9 @@ impl KeyRenderer {
                 };
                 let (painter, visuals) = (ui.painter(), ui.visuals());
                 if group::is_group(l) {
-                    group::draw(painter, visuals, to_rect(r), l, value_of);
+                    group::draw(painter, visuals, to_rect(r), l, value_of, frame.others);
                 } else {
-                    list_layout::draw(painter, visuals, to_rect(r), l, value_of);
+                    list_layout::draw(painter, visuals, to_rect(r), l, value_of, frame.others);
                 }
             }
             for (key_widget, r) in &widgets {
@@ -674,6 +674,56 @@ mod tests {
 
     /// A group 3 keys wide at the second key of the top row, on keys, with
     /// `children` (inner rectangles of one cell each, in order).
+    #[test]
+    fn a_lists_widget_shows_its_background_rule_on_the_keys() {
+        use crate::widgets::shared::border::{self, Rule, Test};
+        let magenta = Color32::from_rgb(200, 0, 200);
+        let mut label = crate::widgets::builtin::label::new_label("Ready", 0.0, 0.0, CELL);
+        border::set_rules_in(
+            &mut label.properties,
+            &border::BACKGROUND,
+            &[Rule {
+                topic: Some("/Ready".into()),
+                test: Test::True,
+                color: magenta,
+                blink: false,
+            }],
+        );
+        let list = list_layout::new_list(
+            LayoutRect {
+                x: 0.0,
+                y: 0.0,
+                width: 2.0 * CELL,
+                height: 2.0 * CELL,
+            },
+            vec![label],
+        );
+        let mut tab = Tab::new_deck("Deck", "mk2");
+        tab.grid_layout.layouts = vec![list];
+        let traces = Traces::default();
+        let effects = RefCell::new(Vec::new());
+        let magenta_in = |ready: bool| {
+            let ready = Value::Boolean(ready);
+            let others = HashMap::from([("/Ready", &ready)]);
+            let frame = Frame {
+                traces: &traces,
+                now_us: 0,
+                others: &others,
+                connected: true,
+                effects: &effects,
+                structs: None,
+            };
+            let picture =
+                KeyRenderer::new().draw(&tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, 0.0);
+            (0..2)
+                .flat_map(|c| (0..2).map(move |r| (c, r)))
+                .map(|(c, r)| count_in(&picture, c, r, magenta))
+                .sum::<usize>()
+        };
+        assert!(magenta_in(true) > 1000, "the row's background on the keys");
+        assert_eq!(magenta_in(false), 0);
+    }
+
     fn key_group(children: Vec<WidgetContainer>) -> raptaboard_layout::LayoutContainer {
         let mut g = group::new_group(LayoutRect {
             x: CELL,
