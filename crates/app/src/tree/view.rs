@@ -207,8 +207,9 @@ impl Folder {
             let folder_path = format!("{path}/{name}");
             // A table with a widget of its own (a chooser) is one row that
             // drags as a whole, with an arrow of its own that opens it to
-            // show its parts (options, active, ...; with metadata shown,
-            // `.type` and the rest too).
+            // show its parts, those in its sub-folders too (options, active,
+            // 2027's selected/value, ...; with metadata shown, `.type` and
+            // the rest too).
             if let Some(ty) = &folder.table_type
                 && widgets::type_for_table(ty).is_some()
             {
@@ -222,7 +223,8 @@ impl Folder {
                 } else {
                     format!("{folder_path} ({ty})")
                 };
-                let active = folder.topics.get("active").and_then(|t| t.value.as_ref());
+                let active = folder.table_value();
+                let parts = folder.all_topics();
                 // Only the arrow opens it, so the row itself can be dragged.
                 let state = egui::collapsing_header::CollapsingState::load_with_default_open(
                     ui.ctx(),
@@ -242,12 +244,12 @@ impl Folder {
                         })
                     })
                     .body(|ui| {
-                        for (key, topic) in &folder.topics {
+                        for (key, topic) in &parts {
                             plain_row(ui, key, topic);
                         }
                     });
                 // Its values, for the row (and the widget made from it).
-                visible.extend(folder.topics.values().map(|t| t.name.clone()));
+                visible.extend(parts.iter().map(|(_, t)| t.name.clone()));
                 continue;
             }
             let label = format!("{name}  ({})", folder.topic_count());
