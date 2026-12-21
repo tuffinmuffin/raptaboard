@@ -2,6 +2,7 @@
 //! cameras see, each fed by a topic of its own (saved in `layers`), the
 //! other objects of a `Field2d` table, and the field's AprilTags.
 
+use crate::widgets::shared::colors;
 use std::collections::HashSet;
 
 use eframe::egui::{self, Color32, Shape, Stroke, accesskit::Role};
@@ -34,14 +35,14 @@ const TAG_SIZE_M: f64 = 0.3;
 const SAME_TAG_M: f64 = 0.5;
 /// Colors for layers without one, in order.
 const PALETTE: [Color32; 5] = [
-    Color32::from_rgb(0x21, 0x96, 0xF3),
-    Color32::from_rgb(0xFF, 0x98, 0x00),
-    Color32::from_rgb(0x9C, 0x27, 0xB0),
-    Color32::from_rgb(0x00, 0xBC, 0xD4),
+    colors::BLUE,
+    colors::ORANGE,
+    colors::PURPLE,
+    colors::CYAN,
     Color32::from_rgb(0xCD, 0xDC, 0x39),
 ];
 /// A seen tag's color.
-const SEEN: Color32 = Color32::from_rgb(0x4C, 0xAF, 0x50);
+const SEEN: Color32 = colors::GREEN;
 
 /// What a layer draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -23,6 +23,7 @@
 //!
 //! Written by Claude.
 
+use crate::widgets::shared::colors;
 use std::collections::HashMap;
 
 use eframe::egui::{self, Color32, Rect};
@@ -445,7 +446,7 @@ const TESTS: [(&str, &str); 9] = [
 ];
 
 /// A new rule's color: green, as "on" or "there" mostly is.
-const NEW_RULE_COLOR: Color32 = Color32::from_rgb(0x4C, 0xAF, 0x50);
+const NEW_RULE_COLOR: Color32 = colors::GREEN;
 
 /// The settings dialog's "Border" section for a widget's settings `p`: its
 /// rules, each read from its own value or a topic (picked from the server's

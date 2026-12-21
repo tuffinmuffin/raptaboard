@@ -32,6 +32,7 @@
 //! or a name with "traj" or "path" in it (`show_other_objects`,
 //! `show_trajectories`).
 
+use crate::widgets::shared::colors;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -92,7 +93,7 @@ pub const FIELD2D_TYPE: &str = "Field2d";
 const FIELD2D_ROBOT: &str = "Robot";
 /// The robot's default length and width, in meters (Elastic's).
 const DEFAULT_ROBOT_SIZE_M: f64 = 0.85;
-const DEFAULT_ROBOT_COLOR: Color32 = Color32::from_rgb(0xF4, 0x43, 0x36);
+const DEFAULT_ROBOT_COLOR: Color32 = colors::RED;
 /// The widest a field image's texture is made, in pixels.
 const MAX_TEXTURE_WIDTH: u32 = 2048;
 /// The field's color while there's no image (or it's still loading).

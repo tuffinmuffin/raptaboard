@@ -10,6 +10,7 @@
 //! gyros' `getAngle` counts. A `Rotation2d` dragged from the tree makes a
 //! Gyro (a `Rotation3d` makes a 3D Pose; a Gyro can still show its yaw).
 
+use crate::widgets::shared::colors;
 use std::f32::consts::PI;
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke};
@@ -34,7 +35,7 @@ const LABEL_SIZE: f32 = 10.0;
 /// Size of the angle's text, in points.
 const VALUE_SIZE: f32 = 16.0;
 /// The needle's color (Material blue 500, as the Radial Gauge's arc).
-const NEEDLE: Color32 = Color32::from_rgb(0x21, 0x96, 0xF3);
+const NEEDLE: Color32 = colors::BLUE;
 
 /// The Gyro widget (Elastic's `"Gyro"`).
 pub struct Gyro;

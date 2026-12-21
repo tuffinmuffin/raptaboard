@@ -11,6 +11,7 @@
 //! labels on or off. A dot past an end of the dial shows the value is
 //! beyond it.
 
+use crate::widgets::shared::colors;
 use std::f32::consts::PI;
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
@@ -69,7 +70,7 @@ const KEYS: [&str; 25] = [
 ];
 
 /// The value arc's color when none is set (Material blue 500).
-const DEFAULT_FILL: Color32 = Color32::from_rgb(0x21, 0x96, 0xF3);
+const DEFAULT_FILL: Color32 = colors::BLUE;
 
 /// Elastic's defaults.
 const DEFAULT_MIN: f64 = 0.0;

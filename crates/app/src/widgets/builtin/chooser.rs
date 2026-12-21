@@ -22,6 +22,7 @@
 //! the widget unless `font_size` is set (the "Text size" setting). How a
 //! chooser table is read is in [`crate::types::chooser`].
 
+use crate::widgets::shared::colors;
 use eframe::egui::{self, Color32, CornerRadius, CursorIcon, Rect, Sense, Stroke};
 use nt4::{NtType, Value};
 use raptaboard_layout::WidgetContainer;
@@ -35,7 +36,7 @@ use crate::widgets::{Live, Server, ValueInfo, WidgetType};
 pub const SORT_OPTIONS: &str = "sort_options";
 
 /// The color of the "robot hasn't taken it yet" note and outline.
-const WAITING_COLOR: Color32 = Color32::from_rgb(0xFF, 0x98, 0x00);
+const WAITING_COLOR: Color32 = colors::ORANGE;
 /// Height of the buttons' text when there's room, in points.
 const ROW_HEIGHT: f32 = 24.0;
 /// The drop-down's height for its text size.

@@ -8,11 +8,12 @@
 //! Escape, or a click anywhere else, closes it with nothing sent. What's in
 //! the box is kept in egui's memory under the id the widget gives.
 
+use crate::widgets::shared::colors;
 use eframe::egui::{self, Color32, Id, Rect};
 
 /// The color of the dot that marks a widget whose value can be typed in
 /// (and of the slider's fill): Material blue.
-pub const EDITABLE_COLOR: Color32 = Color32::from_rgb(0x21, 0x96, 0xF3);
+pub const EDITABLE_COLOR: Color32 = colors::BLUE;
 /// The dot's radius and its distance from the corner, in points.
 const DOT_RADIUS: f32 = 3.5;
 const DOT_INSET: f32 = 7.0;
