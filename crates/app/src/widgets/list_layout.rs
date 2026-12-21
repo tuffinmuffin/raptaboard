@@ -1510,8 +1510,7 @@ mod tests {
         list(vec![a, child("b", 128.0)], Some("TOP"))
     }
 
-    const YELLOW: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xEB, 0x3B);
-    const RED: egui::Color32 = egui::Color32::from_rgb(0xF4, 0x43, 0x36);
+    use crate::widgets::shared::colors::{RED, YELLOW};
 
     /// What one frame of `run` painted: the rectangles' fills and stroke
     /// colors, and each text with its color.

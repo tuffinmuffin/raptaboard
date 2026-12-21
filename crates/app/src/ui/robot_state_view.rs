@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::types::robot_state::{self, Event, Mode, Watch};
 use crate::widgets;
+use crate::widgets::shared::colors;
 
 use super::DashboardApp;
 
@@ -184,29 +185,12 @@ fn slot(colors: &mut StateColors, mode: Mode) -> &mut Option<String> {
     }
 }
 
-/// `"#RRGGBB"` as a color; `None` for `"none"` or anything else.
-///
-/// ```
-/// use eframe::egui::Color32;
-/// use raptaboard::ui::robot_state_view::parse_color;
-/// assert_eq!(parse_color("#C62828"), Some(Color32::from_rgb(0xC6, 0x28, 0x28)));
-/// assert_eq!(parse_color("none"), None);
-/// ```
-pub fn parse_color(text: &str) -> Option<Color32> {
-    let hex = text.trim().strip_prefix('#')?;
-    if hex.len() != 6 {
-        return None;
-    }
-    let n = u32::from_str_radix(hex, 16).ok()?;
-    Some(Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8))
-}
-
 /// The border's color for `mode` with `colors` set: the setting, or the
 /// default if it isn't set.
 pub fn color_for(colors: &StateColors, mode: Mode) -> Option<Color32> {
     let mut colors = colors.clone();
     match slot(&mut colors, mode).as_deref() {
-        Some(text) => parse_color(text),
+        Some(text) => colors::parse_hex(text),
         None => default_color(mode),
     }
 }

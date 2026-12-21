@@ -4,6 +4,7 @@
 //! curved for spin). Measured values draw in [`MEASURED`], solid;
 //! requested ones in [`REQUESTED`], dashed.
 
+use crate::widgets::shared::colors;
 use std::f32::consts::PI;
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
@@ -11,9 +12,9 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2};
 use crate::types::motion::Motion;
 
 /// Measured values' color (Material blue 500).
-pub const MEASURED: Color32 = Color32::from_rgb(0x21, 0x96, 0xF3);
+pub const MEASURED: Color32 = colors::BLUE;
 /// Requested values' color (Material orange 500).
-pub const REQUESTED: Color32 = Color32::from_rgb(0xFF, 0x98, 0x00);
+pub const REQUESTED: Color32 = colors::ORANGE;
 
 /// Where the robot is drawn: its center, its size, and which way it's
 /// turned. The front is up when it isn't turned.

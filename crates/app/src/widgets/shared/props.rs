@@ -596,8 +596,8 @@ mod tests {
     #[test]
     fn colors_round_trip_through_json() {
         for color in [
-            Color32::from_rgb(0x4C, 0xAF, 0x50),
-            Color32::from_rgb(0xF4, 0x43, 0x36),
+            crate::widgets::shared::colors::GREEN,
+            crate::widgets::shared::colors::RED,
             Color32::from_rgb(1, 2, 3),
         ] {
             let mut p = Map::new();

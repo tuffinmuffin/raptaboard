@@ -7,6 +7,7 @@
 //! `y` meters to its left, facing `yaw` degrees counterclockwise from its
 //! front.
 
+use crate::widgets::shared::colors;
 use eframe::egui::{self, Color32, Shape, Stroke};
 use nt4::Value;
 use serde::{Deserialize, Serialize};
@@ -31,7 +32,7 @@ const BAND_COLORS: [Color32; 3] = [
     Color32::from_rgba_unmultiplied_const(0xF4, 0x43, 0x36, 0x28),
 ];
 /// A part's color when not set.
-const PART_COLOR: Color32 = Color32::from_rgb(0x00, 0xBC, 0xD4);
+const PART_COLOR: Color32 = colors::CYAN;
 /// How many steps a band's arc is drawn in, per 90 degrees.
 const ARC_STEPS_PER_QUARTER: f64 = 12.0;
 

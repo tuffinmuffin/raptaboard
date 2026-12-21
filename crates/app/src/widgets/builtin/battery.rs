@@ -8,6 +8,7 @@
 //! as" in the tree, or the settings dialog's Widget list, makes one (a
 //! number dragged from the tree makes a Text Display).
 
+use crate::widgets::shared::colors;
 use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Stroke};
 use nt4::Value;
 use raptaboard_layout::WidgetContainer;
@@ -34,9 +35,9 @@ const DEFAULT_FULL: f64 = 13.0;
 const DEFAULT_WARN: f64 = 12.0;
 const DEFAULT_LOW: f64 = 11.5;
 
-const GREEN: Color32 = Color32::from_rgb(0x4C, 0xAF, 0x50);
-const YELLOW: Color32 = Color32::from_rgb(0xFF, 0xC1, 0x07);
-const RED: Color32 = Color32::from_rgb(0xF4, 0x43, 0x36);
+const GREEN: Color32 = colors::GREEN;
+const YELLOW: Color32 = colors::AMBER;
+const RED: Color32 = colors::RED;
 
 /// The Battery widget.
 pub struct Battery;

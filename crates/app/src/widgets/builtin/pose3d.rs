@@ -10,6 +10,7 @@
 //! the card's body to look from another side; double-click to look from
 //! the usual corner again.
 
+use crate::widgets::shared::colors;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use nt4::Value;
 use raptaboard_layout::WidgetContainer;
@@ -20,11 +21,11 @@ use crate::widgets::shared::{card, props};
 use crate::widgets::{Live, ValueInfo, WidgetType};
 
 /// The X axis's color (red), as most 3D tools draw it.
-const X_COLOR: Color32 = Color32::from_rgb(0xF4, 0x43, 0x36);
+const X_COLOR: Color32 = colors::RED;
 /// The Y axis's color (green).
-const Y_COLOR: Color32 = Color32::from_rgb(0x4C, 0xAF, 0x50);
+const Y_COLOR: Color32 = colors::GREEN;
 /// The Z axis's color (blue).
-const Z_COLOR: Color32 = Color32::from_rgb(0x21, 0x96, 0xF3);
+const Z_COLOR: Color32 = colors::BLUE;
 /// Room below the view for the numbers, points.
 const TEXT_ROOM: f32 = 34.0;
 /// Size of the numbers, points.

@@ -32,6 +32,7 @@
 //! raptaboard's: `series`, `show_legend`, `show_pause`, `show_hover`,
 //! `history_kept` and `show_stats`.
 
+use crate::widgets::shared::colors;
 use std::sync::Arc;
 
 use eframe::egui::{self, Color32, Rect, Sense};
@@ -104,18 +105,18 @@ pub const MAX_HISTORY: f64 = 600.0;
 /// The fewest seconds a paused graph zooms in to.
 const MIN_SPAN: f64 = 0.05;
 /// Elastic's default line color (Material cyan 500).
-pub const DEFAULT_COLOR: Color32 = Color32::from_rgb(0x00, 0xBC, 0xD4);
+pub const DEFAULT_COLOR: Color32 = colors::CYAN;
 const DEFAULT_WIDTH: f64 = 2.0;
 /// Colors for the lines after the main one, in order, until they repeat.
 pub(crate) const PALETTE: [Color32; 8] = [
-    Color32::from_rgb(0xFF, 0x98, 0x00),
+    colors::ORANGE,
     Color32::from_rgb(0x8B, 0xC3, 0x4A),
     Color32::from_rgb(0xE9, 0x1E, 0x63),
-    Color32::from_rgb(0xFF, 0xEB, 0x3B),
-    Color32::from_rgb(0x9C, 0x27, 0xB0),
+    colors::YELLOW,
+    colors::PURPLE,
     Color32::from_rgb(0x03, 0xA9, 0xF4),
     Color32::from_rgb(0xFF, 0x57, 0x22),
-    Color32::from_rgb(0x9E, 0x9E, 0x9E),
+    colors::GREY,
 ];
 /// The measuring cursors' color.
 const CURSOR_COLOR: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);

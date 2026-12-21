@@ -9,34 +9,13 @@ use eframe::egui::{self, Color32, CornerRadius, Rect};
 use nt4::Value;
 use serde_json::{Map, Value as Json};
 
-use crate::widgets::shared::card;
+use crate::widgets::shared::{card, colors};
 use crate::widgets::{ValueInfo, WidgetType};
 
 /// The Single Color View widget (Elastic's `"Single Color View"`).
 pub struct SingleColorView;
 /// The Multi Color View widget (Elastic's `"Multi Color View"`).
 pub struct MultiColorView;
-
-/// A color from hex text: `RRGGBB` or `AARRGGBB`, with or without `#`, in
-/// any case. `None` if it isn't one.
-///
-/// ```
-/// use eframe::egui::Color32;
-/// use raptaboard::widgets::builtin::color_view::parse_color;
-/// assert_eq!(parse_color("#ff8800"), Some(Color32::from_rgb(0xFF, 0x88, 0x00)));
-/// assert_eq!(parse_color("80FF0000"), Some(Color32::from_rgba_unmultiplied(0xFF, 0, 0, 0x80)));
-/// assert_eq!(parse_color("orange"), None);
-/// ```
-pub fn parse_color(text: &str) -> Option<Color32> {
-    let hex = text.trim().trim_start_matches('#');
-    let argb = match hex.len() {
-        6 => 0xFF00_0000 | u32::from_str_radix(hex, 16).ok()?,
-        8 => u32::from_str_radix(hex, 16).ok()?,
-        _ => return None,
-    };
-    let [a, r, g, b] = argb.to_be_bytes();
-    Some(Color32::from_rgba_unmultiplied(r, g, b, a))
-}
 
 /// Fill `rect` with `colors` blended evenly from left to right.
 fn draw_gradient(painter: &egui::Painter, rect: Rect, colors: &[Color32]) {
@@ -77,7 +56,7 @@ impl WidgetType for SingleColorView {
         value: Option<&Value>,
     ) {
         match value {
-            Some(Value::String(text)) => match parse_color(text) {
+            Some(Value::String(text)) => match colors::parse_hex(text) {
                 Some(color) => {
                     painter.rect_filled(rect, CornerRadius::same(card::BODY_CORNER_RADIUS), color);
                 }
@@ -118,7 +97,8 @@ impl WidgetType for MultiColorView {
     ) {
         match value {
             Some(Value::StringArray(texts)) => {
-                let colors: Vec<Color32> = texts.iter().filter_map(|t| parse_color(t)).collect();
+                let colors: Vec<Color32> =
+                    texts.iter().filter_map(|t| colors::parse_hex(t)).collect();
                 match colors.as_slice() {
                     [] => card::draw_message(painter, visuals, rect, "no colors"),
                     // One color fills it all, as Elastic does.
@@ -142,18 +122,6 @@ impl WidgetType for MultiColorView {
 mod tests {
     // Tests written by Claude.
     use super::*;
-
-    #[test]
-    fn hex_colors_read_as_elastic_reads_them() {
-        assert_eq!(parse_color("00FF00"), Some(Color32::from_rgb(0, 255, 0)));
-        assert_eq!(
-            parse_color("  #0000ff "),
-            Some(Color32::from_rgb(0, 0, 255))
-        );
-        assert_eq!(parse_color("#FFF"), None);
-        assert_eq!(parse_color("#GG0000"), None);
-        assert_eq!(parse_color(""), None);
-    }
 
     #[test]
     fn gradients_have_a_quad_between_each_pair() {

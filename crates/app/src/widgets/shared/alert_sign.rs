@@ -2,6 +2,7 @@
 //! warnings, i for infos), drawn by the Alerts widget, the tab marks and the
 //! alert history.
 
+use crate::widgets::shared::colors;
 use eframe::egui::{self, Color32, Pos2, Stroke};
 
 use crate::types::alerts::Level;
@@ -9,9 +10,9 @@ use crate::types::alerts::Level;
 /// The color of `level`: red, yellow, blue (WPILib 2027's).
 pub fn color(level: Level) -> Color32 {
     match level {
-        Level::Error => Color32::from_rgb(0xF4, 0x43, 0x36),
-        Level::Warning => Color32::from_rgb(0xFF, 0xC1, 0x07),
-        Level::Info => Color32::from_rgb(0x21, 0x96, 0xF3),
+        Level::Error => colors::RED,
+        Level::Warning => colors::AMBER,
+        Level::Info => colors::BLUE,
     }
 }
 
