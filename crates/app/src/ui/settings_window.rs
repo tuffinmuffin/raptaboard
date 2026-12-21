@@ -162,6 +162,29 @@ impl DashboardApp {
                         nt4::proto::ROBOT_CODE_PORT
                     ));
                 ui.end_row();
+
+                // WPILib 2027's alerts are on SystemCore's own server, a
+                // second connection to the same address.
+                let name = ui.label("SystemCore alerts").id;
+                ui.checkbox(&mut self.address.systemcore_alerts, "Read them too")
+                    .labelled_by(name)
+                    .on_hover_text(
+                        "WPILib 2027 robots put their alerts on SystemCore's own server, not robot code's: \
+                         a second, read-only connection to the same address. Not needed for a 2026 robot.",
+                    );
+                ui.end_row();
+
+                let name = ui.label("Alerts port").id;
+                ui.add_enabled(
+                    self.address.systemcore_alerts,
+                    egui::DragValue::new(&mut self.address.alerts_port).range(1..=65535),
+                )
+                .labelled_by(name)
+                .on_hover_text(format!(
+                    "SystemCore's own server's port; SystemCore uses {}",
+                    crate::types::alerts::SYSTEMCORE_PORT
+                ));
+                ui.end_row();
             });
         ui.separator();
         ui.strong("Sound");

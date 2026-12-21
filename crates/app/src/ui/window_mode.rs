@@ -146,6 +146,7 @@ impl DashboardApp {
             self.grid.child_drag = None;
         }
         self.nt.set_target(showing.host.as_deref(), showing.port);
+        self.nt.set_systemcore_port(showing.alerts_port);
         self.alert_sound = showing.sound;
         mode.showing = showing;
     }

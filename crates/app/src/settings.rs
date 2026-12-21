@@ -23,6 +23,8 @@
 //! team = 254        # no team at first: raptaboard isn't tied to one
 //! address = "team"   # ds, team, mdns, wifi, sim, or a host name or IP
 //! port = 5810
+//! systemcore_alerts = true # read the robot's alerts from SystemCore's own server too
+//! alerts_port = 6810 # SystemCore's own server's port, on the same address
 //! show_tree = true
 //! locked = false
 //! alert_sound = true # a tone when a value can't be sent
@@ -75,6 +77,13 @@ pub struct Settings {
     /// NetworkTables server port.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
+    /// Whether WPILib 2027's alerts are read from SystemCore's own server
+    /// too (a second connection, to the same address on `alerts_port`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub systemcore_alerts: Option<bool>,
+    /// SystemCore's own server's port, where its alerts are (6810).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alerts_port: Option<u16>,
     /// Whether the NetworkTables tree panel shows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub show_tree: Option<bool>,
@@ -152,6 +161,8 @@ pub fn defaults() -> Settings {
         team: None,
         address: Some("team".into()),
         port: Some(nt4::proto::ROBOT_CODE_PORT),
+        systemcore_alerts: Some(true),
+        alerts_port: Some(crate::types::alerts::SYSTEMCORE_PORT),
         show_tree: Some(true),
         locked: Some(false),
         alert_sound: Some(true),
@@ -209,6 +220,8 @@ impl Settings {
             team: self.team.or(lower.team),
             address: self.address.or(lower.address),
             port: self.port.or(lower.port),
+            systemcore_alerts: self.systemcore_alerts.or(lower.systemcore_alerts),
+            alerts_port: self.alerts_port.or(lower.alerts_port),
             show_tree: self.show_tree.or(lower.show_tree),
             locked: self.locked.or(lower.locked),
             alert_sound: self.alert_sound.or(lower.alert_sound),
@@ -361,6 +374,8 @@ impl Tracker {
         note!(team);
         note!(address);
         note!(port);
+        note!(systemcore_alerts);
+        note!(alerts_port);
         note!(show_tree);
         note!(locked);
         note!(alert_sound);

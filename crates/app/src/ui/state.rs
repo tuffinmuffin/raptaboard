@@ -50,6 +50,18 @@ pub(super) struct Address {
     pub custom: String,
     /// The NetworkTables server port.
     pub port: u16,
+    /// Whether SystemCore's alerts are read too, from its own server.
+    pub systemcore_alerts: bool,
+    /// SystemCore's own server's port (6810).
+    pub alerts_port: u16,
+}
+
+impl Address {
+    /// The port SystemCore's alerts are read from, or `None` if they're
+    /// turned off.
+    pub fn alerts(&self) -> Option<u16> {
+        self.systemcore_alerts.then_some(self.alerts_port)
+    }
 }
 
 /// The NetworkTables tree panel.

@@ -45,7 +45,7 @@ impl DashboardApp {
             self.address.port = port;
             // Its own server serves no SystemCore alerts; a sim on this
             // computer mustn't show its own.
-            self.nt.set_systemcore_port(None);
+            self.address.systemcore_alerts = false;
         }
         self.sandbox = Some(SandboxView {
             sandbox,

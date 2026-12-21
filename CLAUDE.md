@@ -248,7 +248,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   area, such as window, tree, writing, field, deck_tabs, deck_keys, pop_out, plugins and clips); its `egui_kittest` harness finds
   tree rows and menu items by label and clicks or drags them;
   `DashboardApp::show` is one frame without an `eframe::Frame`), `connection.rs` the robot address modes,
-  `cli.rs` the startup flags (`clap` derive, `cli::Args`: `--team`, `--address`, `--port`,
+  `cli.rs` the startup flags (`clap` derive, `cli::Args`: `--team`, `--address`, `--port`, `--alerts-port`,
   `--hide-tree`, `--plugin <folder>`; this run only; `cli::parse_all`) and `cli::Command` (`raptaboard packs …`, in `packs_cli.rs`, with `pack_folder.rs`
   for `--package`; `main.rs` runs it instead of the window, and on Windows release builds joins the terminal;
   `src/bin/raptaboard-cli.rs` is the same commands as a console program, shipped in every package (Windows: on

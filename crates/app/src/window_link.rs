@@ -60,6 +60,10 @@ pub struct Showing {
     pub host: Option<String>,
     /// The server's port.
     pub port: u16,
+    /// The port SystemCore's alerts are read from on the same host, or
+    /// `None` if they're turned off.
+    #[serde(default)]
+    pub alerts_port: Option<u16>,
     /// Whether tones play.
     pub sound: bool,
 }
@@ -198,6 +202,7 @@ mod tests {
             tab: "Pit".into(),
             host: Some("127.0.0.1".into()),
             port: 5810,
+            alerts_port: Some(6810),
             sound: false,
         }
     }

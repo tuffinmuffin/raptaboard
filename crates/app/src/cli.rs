@@ -3,7 +3,7 @@
 //! opened is remembered as the last layout (see [`crate::settings`]).
 //!
 //! ```text
-//! raptaboard [--team N] [--address ds|team|mdns|wifi|sim|<host>] [--port N] [--hide-tree] [layout.json]
+//! raptaboard [--team N] [--address ds|team|mdns|wifi|sim|<host>] [--port N] [--alerts-port N] [--hide-tree] [layout.json]
 //! raptaboard --help
 //! raptaboard packs list|install|update|remove|sources …   (see crate::packs_cli)
 //! raptaboard plugin dev <folder> [--topic <path>]       (see crate::sandbox)
@@ -45,6 +45,10 @@ pub struct Args {
     /// server is 6810).
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
     pub port: Option<u16>,
+    /// SystemCore's own server's port, where WPILib 2027's alerts are read
+    /// from, on the same address (6810).
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
+    pub alerts_port: Option<u16>,
     /// Start with the NetworkTables tree panel hidden.
     #[arg(long)]
     pub hide_tree: bool,
@@ -122,6 +126,7 @@ impl Args {
             team: self.team,
             address: self.address.clone(),
             port: self.port,
+            alerts_port: self.alerts_port,
             show_tree: self.hide_tree.then_some(false),
             layout: self.layout.as_deref().map(absolute),
             ..Default::default()
@@ -148,6 +153,11 @@ pub struct StartupOptions {
     pub custom_address: String,
     /// NetworkTables server port.
     pub port: u16,
+    /// Read alerts from SystemCore's own server too
+    /// ([`settings::Settings::systemcore_alerts`]).
+    pub systemcore_alerts: bool,
+    /// SystemCore's own server's port ([`settings::Settings::alerts_port`]).
+    pub alerts_port: u16,
     /// Show the NetworkTables tree panel at startup.
     pub show_tree: bool,
     /// Start with the layout locked.
@@ -205,6 +215,10 @@ impl From<Loaded> for StartupOptions {
             mode,
             custom_address,
             port: s.port.unwrap_or(nt4::proto::ROBOT_CODE_PORT),
+            systemcore_alerts: s.systemcore_alerts.unwrap_or(true),
+            alerts_port: s
+                .alerts_port
+                .unwrap_or(crate::types::alerts::SYSTEMCORE_PORT),
             show_tree: s.show_tree.unwrap_or(true),
             locked: s.locked.unwrap_or(false),
             alert_sound: s.alert_sound.unwrap_or(true),
@@ -347,6 +361,25 @@ mod tests {
             parse_command(args(&["plugin", "dev"])).is_err(),
             "needs a folder"
         );
+    }
+
+    #[test]
+    fn systemcore_alerts_are_on_at_6810_unless_set_otherwise() {
+        let start = StartupOptions::default();
+        assert!(start.systemcore_alerts);
+        assert_eq!(start.alerts_port, 6810);
+        // The settings file turns them off or moves them.
+        let file = settings::Settings::from_toml("systemcore_alerts = false\nalerts_port = 6811\n")
+            .unwrap();
+        let start = StartupOptions::from(Loaded {
+            settings: file,
+            ..Default::default()
+        });
+        assert!(!start.systemcore_alerts);
+        assert_eq!(start.alerts_port, 6811);
+        // The command line moves them for one run.
+        let (settings, _) = parse_command(args(&["--alerts-port", "6900"])).unwrap();
+        assert_eq!(settings.alerts_port, Some(6900));
     }
 
     fn args(list: &[&str]) -> Vec<String> {

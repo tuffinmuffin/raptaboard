@@ -177,6 +177,7 @@ impl DashboardApp {
                 resolve(self.address.mode, self.address.team, &self.address.custom)
             };
             self.nt.set_target(host.as_deref(), self.address.port);
+            self.nt.set_systemcore_port(self.address.alerts());
             self.server_host = host;
             ui.separator();
             let no_team = self.address.mode == AddressMode::TeamNumber && self.address.team == 0;

@@ -1203,7 +1203,9 @@ raptaboard is meant to rest in, apart from feature requests.
    code's (`Alerts` by default) and SystemCore's (`CTRE` for Phoenix 6 faults, DataLogManager,
    Telemetry, ...). The simulator has none (robot-2027's dashboard test example serves a stand-in).
    `NtConnection` runs a second, read-only client to the same host on that port
-   (`set_systemcore_port`; off in tests that serve no alerts, and when robot code's port is 6810)
+   (`set_systemcore_port`, from the settings `systemcore_alerts` and `alerts_port`, ⚙ Settings'
+   "SystemCore alerts" and "Alerts port" rows, `--alerts-port`; off in tests that serve no alerts,
+   and when robot code's port is the alerts port)
    subscribed to `/Netcomm/Alerts/`, and `topics()` lists its topics with robot code's, adding a
    `.type` "Alerts" topic (id -1) for each group, so groups are alert tables everywhere (tree,
    widgets, all groups, tab marks, history) and `types::alerts::read_group` reads them (each level

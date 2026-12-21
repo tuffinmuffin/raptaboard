@@ -351,8 +351,8 @@ fn systemcore_alerts_come_from_its_own_server() {
 
     let mut harness = harness_for(&robot);
     let app = harness.state_mut();
-    app.nt
-        .set_systemcore_port(Some(systemcore.local_addr().port()));
+    app.address.systemcore_alerts = true;
+    app.address.alerts_port = systemcore.local_addr().port();
     let at = |x: f64| LayoutRect {
         x,
         y: 0.0,
@@ -417,8 +417,8 @@ fn a_systemcore_alert_group_drags_from_the_tree_as_an_alerts_widget() {
     let _ctre = systemcore_alert(&systemcore, "CTRE/0/TalonFX 3 Fault", "Fault", 5);
     let mut harness = alerts_harness(&robot);
     let app = harness.state_mut();
-    app.nt
-        .set_systemcore_port(Some(systemcore.local_addr().port()));
+    app.address.systemcore_alerts = true;
+    app.address.alerts_port = systemcore.local_addr().port();
     app.locked = false;
     app.current_tab = 2;
     let deadline = Instant::now() + Duration::from_secs(10);

@@ -10,6 +10,10 @@ Open **⚙ Settings** in the top bar. Under **Robot connection**:
 - **Team**: your FRC team number.
 - **Server**: how to find the robot (below).
 - **Port**: 5810, robot code's NetworkTables port. Change it only for a server on another port.
+- **SystemCore alerts**: **Read them too**, on by default. A 2027 robot's alerts are on SystemCore's
+  own server, not robot code's, so raptaboard makes a second, read-only connection to the same
+  address for them (see [Alerts](widgets/match-and-alerts.md#alerts)). A 2026 robot doesn't need it.
+- **Alerts port**: 6810, SystemCore's own server's port.
 
 The changes take effect at once and are saved.
 
@@ -34,6 +38,7 @@ The top bar shows how the connection is going, with a colored dot:
 - 🟠 **Connecting to 10.32.0.2:5810…**: trying. It keeps trying, and reconnects by itself if the
   robot reboots or the radio drops.
 - 🟢 **Connected to 10.32.0.2:5810, 342 topics**: connected, with how many topics the server has.
+  **+ SystemCore alerts** is added while the alerts connection is up too.
 
 If it stays on Connecting: check the team number, that this computer is on the robot's network
 (its WiFi or Ethernet), and that robot code is running. A firewall can block port 5810.
@@ -50,7 +55,9 @@ raptaboard --team 3200                 # by team number
 raptaboard --address sim               # the simulator on this computer
 raptaboard --address mdns              # SystemCore by mDNS (wifi: its WiFi)
 raptaboard --address 10.0.0.5 --port 5811
+raptaboard --address sim --alerts-port 6811  # SystemCore's alerts on another port
 ```
 
 `--address` takes `team`, `mdns`, `wifi`, `sim`, `ds`, or a host name or IP. In `settings.toml`
-they're `team = 3200`, `address = "team"` and `port = 5810`.
+they're `team = 3200`, `address = "team"` and `port = 5810`, and for the alerts
+`systemcore_alerts = true` and `alerts_port = 6810`.
