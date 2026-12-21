@@ -693,6 +693,10 @@ impl DashboardApp {
         let Some(tab) = self.tab() else { return };
         let missed = self.missed_keys(self.current_tab);
         let holding = self.hold_progress(self.current_tab);
+        let marks = keys::KeyMarks {
+            missed: &missed,
+            holding: &holding,
+        };
         for (key_widget, r) in keys::key_widgets(tab) {
             if !deck.holds(r, view.cell) {
                 continue;
@@ -701,18 +705,7 @@ impl DashboardApp {
                 continue;
             };
             let rect = view.to_screen(&r).shrink(CELL_GAP);
-            if let Some(t) = crate::deck::tint::key_tint(tab, &w) {
-                crate::deck::tint::draw_tint(painter, rect, t);
-            }
-            if keys::is_lit(&w, values) {
-                keys::draw_lit(painter, rect, 1.0);
-            }
-            if missed.contains(&key_widget) {
-                keys::draw_missed(painter, rect, 1.0);
-            }
-            if let Some((_, p)) = holding.iter().find(|(k, _)| *k == key_widget) {
-                keys::draw_hold(painter, rect, *p, 1.0);
-            }
+            keys::decorate(painter, rect, tab, key_widget, &w, values, &marks);
         }
     }
 
