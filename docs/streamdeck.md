@@ -776,7 +776,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     finger is (its own delay) and up when it lifts: never a left button held. So on the screen's
     Deck tab a right-click is the long press at once (`DeckOut::long_press_key`), for that
     touchscreen and as a mouse shortcut; a key with no long press goes down as for a press (a
-    momentary key held till it comes up). Windows touchscreens send the touch as it starts, so a
+    momentary key held till it comes up). Tried on the Mac by the user 2026-12-20: works, with no
+    ring (raptaboard hears of the touch only once the touchscreen has decided it's long). Windows touchscreens send the touch as it starts, so a
     held finger should time the hold itself (not tried yet).
 - **Enums on keys (C7), done 2026-12-20:** `deck/action.rs` `Kind::CycleEnum` (saved as
   `"cycle_enum"`, with no topic or values of its own), the default for Enum Toggle and Enum Dropdown
