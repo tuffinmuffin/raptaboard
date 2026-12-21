@@ -59,61 +59,20 @@ pub(super) fn deck_key_rows(
     key: &DeckKey<'_>,
     tints: &mut Map<String, Json>,
 ) {
-    let has_enum = action::has_enum(widget_type);
-    let current = KeyAction::for_type(widget_type, props);
-    let chosen = current.as_ref().map_or("none", |a| a.kind.name());
-    let mut picked = chosen;
     ui.heading("Deck key");
     egui::Grid::new("deck_key")
         .num_columns(2)
         .spacing([12.0, 8.0])
         .show(ui, |ui| {
-            let name = ui.label("Key press").id;
-            let label = |kind: &str| CHOICES.iter().find(|(k, _)| *k == kind).map_or("", |c| c.1);
-            egui::ComboBox::from_id_salt("deck_key_press")
-                .selected_text(label(picked))
-                .show_ui(ui, |ui| {
-                    for (kind, text) in CHOICES {
-                        if kind != "cycle_enum" || has_enum || chosen == kind {
-                            ui.selectable_value(&mut picked, kind, text);
-                        }
-                    }
-                })
-                .response
-                .labelled_by(name)
-                .on_hover_text("What pressing this widget's key on the Stream Deck writes");
-            ui.end_row();
-            if picked != chosen {
-                // A "Next name" key writes where its enum does: no topic of
-                // its own.
-                let keep = picked != "cycle_enum";
-                let new = Kind::named(picked).map(|kind| KeyAction {
-                    kind,
-                    topic: current
-                        .as_ref()
-                        .and_then(|a| a.topic.clone())
-                        .filter(|_| keep),
-                    nt_type: current
-                        .as_ref()
-                        .and_then(|a| a.nt_type.clone())
-                        .filter(|_| keep),
-                });
+            let current = KeyAction::for_type(widget_type, props);
+            if let Some(new) = action_section(ui, Press::Short, widget_type, topics, key, &current)
+            {
                 save(props, widget_type, new);
-                return;
             }
-            let Some(mut edited) = current.clone() else {
-                return;
-            };
-            match &mut edited.kind {
-                Kind::SwitchTab(tab) => switch_tab_row(ui, tab, key.tabs),
-                Kind::CycleEnum => enum_names_row(ui, key.enum_states.as_ref()),
-                _ => action_rows(ui, &mut edited, topics, key.enum_states.as_ref()),
-            }
-            if Some(&edited) != current.as_ref() {
-                save(props, widget_type, Some(edited.clone()));
-            }
-            if matches!(edited.kind, Kind::Radio(_))
-                && let Some(topic) = edited
+            let current = KeyAction::for_type(widget_type, props);
+            if let Some(a) = &current
+                && matches!(a.kind, Kind::Radio(_))
+                && let Some(topic) = a
                     .topic
                     .clone()
                     .or_else(|| props.get("topic").and_then(Json::as_str).map(str::to_owned))
@@ -121,6 +80,129 @@ pub(super) fn deck_key_rows(
                 tint_rows(ui, props, &topic, tints);
             }
         });
+    // The long press (C6): not on a momentary key, whose hold is its press.
+    if KeyAction::for_type(widget_type, props).is_some_and(|a| a.kind == Kind::Momentary) {
+        return;
+    }
+    ui.add_space(4.0);
+    egui::Grid::new("deck_key_long")
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            let current = KeyAction::long_for_type(widget_type, props);
+            if let Some(new) = action_section(ui, Press::Long, widget_type, topics, key, &current) {
+                let value = new.as_ref().map(KeyAction::to_json);
+                if value.is_none() {
+                    props::set_property(props, action::DECK_HOLD_MS, None);
+                }
+                props::set_property(props, action::DECK_LONG_ACTION, value);
+            }
+            if KeyAction::long_for_type(widget_type, props).is_some() {
+                hold_row(ui, props);
+            }
+        });
+}
+
+/// Which of a key's actions a section of rows sets.
+#[derive(Clone, Copy, PartialEq)]
+enum Press {
+    /// Its press (C1).
+    Short,
+    /// Its long press (C6).
+    Long,
+}
+
+/// The rows for one of a key's actions, `current`: its kind, then that
+/// kind's rows. The action changed, if it was (`Some(None)`: none now).
+fn action_section(
+    ui: &mut egui::Ui,
+    press: Press,
+    widget_type: &str,
+    topics: &[(String, String)],
+    key: &DeckKey<'_>,
+    current: &Option<KeyAction>,
+) -> Option<Option<KeyAction>> {
+    let has_enum = action::has_enum(widget_type);
+    let chosen = current.as_ref().map_or("none", |a| a.kind.name());
+    let mut picked = chosen;
+    let (label, salt, hover) = match press {
+        Press::Short => (
+            "Key press",
+            "deck_key",
+            "What pressing this widget's key on the Stream Deck writes",
+        ),
+        Press::Long => (
+            "Long press",
+            "deck_long",
+            "What holding this widget's key down writes, once held long enough; with one set, \
+             the key's press happens when it's let go sooner",
+        ),
+    };
+    let name = ui.label(label).id;
+    let text_of = |kind: &str| CHOICES.iter().find(|(k, _)| *k == kind).map_or("", |c| c.1);
+    egui::ComboBox::from_id_salt((salt, "press"))
+        .selected_text(text_of(picked))
+        .show_ui(ui, |ui| {
+            for (kind, text) in CHOICES {
+                let offered = match kind {
+                    "cycle_enum" => has_enum || chosen == kind,
+                    "momentary" => press == Press::Short,
+                    _ => true,
+                };
+                if offered {
+                    ui.selectable_value(&mut picked, kind, text);
+                }
+            }
+        })
+        .response
+        .labelled_by(name)
+        .on_hover_text(hover);
+    ui.end_row();
+    if picked != chosen {
+        // A "Next name" key writes where its enum does: no topic of its own.
+        let keep = picked != "cycle_enum";
+        return Some(Kind::named(picked).map(|kind| {
+            KeyAction {
+                kind,
+                topic: current
+                    .as_ref()
+                    .and_then(|a| a.topic.clone())
+                    .filter(|_| keep),
+                nt_type: current
+                    .as_ref()
+                    .and_then(|a| a.nt_type.clone())
+                    .filter(|_| keep),
+            }
+        }));
+    }
+    let mut edited = current.clone()?;
+    match &mut edited.kind {
+        Kind::SwitchTab(tab) => switch_tab_row(ui, salt, tab, key.tabs),
+        Kind::CycleEnum => enum_names_row(ui, key.enum_states.as_ref()),
+        _ => action_rows(ui, salt, &mut edited, topics, key.enum_states.as_ref()),
+    }
+    (Some(&edited) != current.as_ref()).then_some(Some(edited))
+}
+
+/// The "Hold for" row: how long the key is held for its long press (C6).
+fn hold_row(ui: &mut egui::Ui, props: &mut Map<String, Json>) {
+    let name = ui.label("Hold for").id;
+    let mut ms = action::hold_time(props).as_millis() as u64;
+    if ui
+        .add(
+            egui::DragValue::new(&mut ms)
+                .range(action::HOLD_RANGE)
+                .speed(10.0)
+                .suffix(" ms"),
+        )
+        .labelled_by(name)
+        .on_hover_text("How long the key is held down for its long press")
+        .changed()
+    {
+        let value = (ms != action::HOLD_MS).then(|| Json::from(ms));
+        props::set_property(props, action::DECK_HOLD_MS, value);
+    }
+    ui.end_row();
 }
 
 /// Saves `action` in `props`: removed when it's the widget's default,
@@ -211,14 +293,14 @@ fn enum_names_row(ui: &mut egui::Ui, states: Option<&EnumStates>) {
 }
 
 /// The "Deck tab" row of a key that switches the deck to `tab`.
-fn switch_tab_row(ui: &mut egui::Ui, tab: &mut String, deck_tabs: &[String]) {
+fn switch_tab_row(ui: &mut egui::Ui, salt: &str, tab: &mut String, deck_tabs: &[String]) {
     let name = ui.label("Deck tab").id;
     let shown = if tab.is_empty() {
         "pick one".to_owned()
     } else {
         tab.clone()
     };
-    egui::ComboBox::from_id_salt("deck_key_tab")
+    egui::ComboBox::from_id_salt((salt, "tab"))
         .selected_text(shown)
         .show_ui(ui, |ui| {
             for t in deck_tabs {
@@ -293,6 +375,7 @@ pub(super) fn type_choice(
 /// `enum_states` are an enum widget's, for "Fill from the enum".
 fn action_rows(
     ui: &mut egui::Ui,
+    salt: &str,
     a: &mut KeyAction,
     topics: &[(String, String)],
     enum_states: Option<&EnumStates>,
@@ -305,7 +388,7 @@ fn action_rows(
     ui.end_row();
 
     let name = ui.label("If it doesn't exist").id;
-    type_choice(ui, name, "deck_key_type", &mut a.nt_type);
+    type_choice(ui, name, &format!("{salt}_type"), &mut a.nt_type);
     ui.end_row();
 
     let radio = matches!(a.kind, Kind::Radio(_));
@@ -331,7 +414,7 @@ fn action_rows(
         }
         Kind::Cycle { values, ping_pong } => {
             let name = ui.label("Values").id;
-            let id = ui.make_persistent_id("deck_key_values");
+            let id = ui.make_persistent_id((salt, "values"));
             let mut text = ui.data_mut(|d| {
                 d.get_temp::<String>(id).unwrap_or_else(|| {
                     values

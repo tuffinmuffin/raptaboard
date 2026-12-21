@@ -1691,3 +1691,70 @@ fn only_an_enums_key_has_radio_keys_from_its_names() {
             .is_none()
     );
 }
+
+#[test]
+fn a_keys_settings_set_its_long_press_and_hold_time() {
+    use crate::deck::action::{DECK_HOLD_MS, DECK_LONG_ACTION, KeyAction, Kind};
+    use crate::ui::dialogs::Editing;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(0.0, 0.0, 1.0))]);
+    let app = harness.state_mut();
+    let original = app.layout.tabs[0].grid_layout.containers[0].clone();
+    app.editing = Some(Editing::Widget {
+        tab: 0,
+        index: 0,
+        original,
+        new: false,
+    });
+    settle(&mut harness);
+    let props = |h: &Harness| {
+        h.state().layout.tabs[0].grid_layout.containers[0]
+            .properties
+            .clone()
+    };
+    // None to start, and no hold time to set.
+    assert!(harness.query_by_label("Long press").is_some());
+    assert!(harness.query_by_label("Hold for").is_none());
+    harness.get_by_label("Long press").click();
+    settle(&mut harness);
+    // A long press is never momentary.
+    assert!(
+        harness
+            .query_by_label("Momentary (true while held)")
+            .is_none()
+    );
+    harness.get_by_label("Switch deck tab").click();
+    settle(&mut harness);
+    let w = &harness.state().layout.tabs[0].grid_layout.containers[0];
+    assert!(matches!(
+        KeyAction::long_of(w).map(|a| a.kind),
+        Some(Kind::SwitchTab(_))
+    ));
+    // Its hold time, 500 ms unless changed.
+    assert_eq!(
+        harness.get_by_label("Hold for").value().as_deref(),
+        Some("500 ms")
+    );
+    harness.get_by_label("Hold for").focus();
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_label("Hold for").type_text("800");
+    harness.key_press(Key::Enter);
+    settle(&mut harness);
+    assert_eq!(
+        props(&harness).get(DECK_HOLD_MS),
+        Some(&serde_json::json!(800))
+    );
+    // Back to nothing: both settings gone.
+    harness.get_by_label("Long press").click();
+    settle(&mut harness);
+    harness.get_all_by_label("Nothing").last().unwrap().click();
+    settle(&mut harness);
+    assert!(!props(&harness).contains_key(DECK_LONG_ACTION));
+    assert!(!props(&harness).contains_key(DECK_HOLD_MS));
+    // A momentary key's hold is its press: no long press offered.
+    harness.get_by_label("Key press").click();
+    settle(&mut harness);
+    harness.get_by_label("Momentary (true while held)").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label("Long press").is_none());
+}

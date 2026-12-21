@@ -18,6 +18,20 @@ use serde_json::{Map, Value as Json, json};
 /// The setting holding a widget's press action.
 pub const DECK_ACTION: &str = "deck_action";
 
+/// The setting holding a widget's long-press action (C6), saved as
+/// [`DECK_ACTION`] is; none set, a key has no long press.
+pub const DECK_LONG_ACTION: &str = "deck_long_action";
+
+/// The setting holding how long a key with a long-press action is held for
+/// it, in milliseconds ([`HOLD_MS`] if not set).
+pub const DECK_HOLD_MS: &str = "deck_hold_ms";
+
+/// How long a key is held for its long press unless set, milliseconds.
+pub const HOLD_MS: u64 = 500;
+
+/// The shortest and longest hold a key can ask for, milliseconds.
+pub const HOLD_RANGE: std::ops::RangeInclusive<u64> = 200..=5000;
+
 /// What a press writes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Kind {
@@ -126,6 +140,24 @@ pub struct KeyAction {
 /// toggles on screen.
 const TOGGLES: [&str; 2] = ["Toggle Switch", "Toggle Button"];
 
+/// How long `props`' key is held for its long press (C6): its
+/// [`DECK_HOLD_MS`], kept within [`HOLD_RANGE`], else [`HOLD_MS`].
+///
+/// ```
+/// use raptaboard::deck::action::hold_time;
+/// let props = serde_json::json!({"deck_hold_ms": 800});
+/// assert_eq!(hold_time(props.as_object().unwrap()).as_millis(), 800);
+/// assert_eq!(hold_time(&Default::default()).as_millis(), 500);
+/// ```
+pub fn hold_time(props: &Map<String, Json>) -> std::time::Duration {
+    let ms = props
+        .get(DECK_HOLD_MS)
+        .and_then(Json::as_f64)
+        .map_or(HOLD_MS, |ms| ms.max(0.0) as u64)
+        .clamp(*HOLD_RANGE.start(), *HOLD_RANGE.end());
+    std::time::Duration::from_millis(ms)
+}
+
 /// Whether widgets of type `widget_type` have an enum's states to step
 /// through or pick from (Enum Dropdown, Enum Toggle: C7).
 pub fn has_enum(widget_type: &str) -> bool {
@@ -185,6 +217,34 @@ impl KeyAction {
     /// ```
     pub fn of(widget: &WidgetContainer) -> Option<KeyAction> {
         KeyAction::for_type(&widget.widget_type, &widget.properties)
+    }
+
+    /// `widget`'s long-press action (C6), if it has one: none on a key whose
+    /// press is momentary (held is its press), and never momentary itself.
+    ///
+    /// ```
+    /// use raptaboard::deck::action::{KeyAction, Kind};
+    /// let w: raptaboard_layout::WidgetContainer = serde_json::from_value(serde_json::json!({
+    ///     "title": "Speed", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+    ///     "type": "Text Display", "properties": {"topic": "/Speed",
+    ///         "deck_action": {"kind": "set", "value": 1},
+    ///         "deck_long_action": {"kind": "set", "value": 0}}
+    /// })).unwrap();
+    /// let long = KeyAction::long_of(&w).unwrap();
+    /// assert_eq!(long.kind, Kind::Set(nt4::Value::Double(0.0)));
+    /// ```
+    pub fn long_of(widget: &WidgetContainer) -> Option<KeyAction> {
+        KeyAction::long_for_type(&widget.widget_type, &widget.properties)
+    }
+
+    /// The long-press action of a widget of type `widget_type` with
+    /// settings `props`, as [`KeyAction::long_of`].
+    pub fn long_for_type(widget_type: &str, props: &Map<String, Json>) -> Option<KeyAction> {
+        let short = KeyAction::for_type(widget_type, props);
+        if short.is_some_and(|a| a.kind == Kind::Momentary) {
+            return None;
+        }
+        KeyAction::from_json(props.get(DECK_LONG_ACTION)?).filter(|a| a.kind != Kind::Momentary)
     }
 
     /// The press action of a widget of type `widget_type` with settings
@@ -823,5 +883,44 @@ mod tests {
         };
         assert_eq!(step("A"), Some(Value::String("C".into())));
         assert_eq!(step("C"), Some(Value::String("A".into())));
+    }
+
+    #[test]
+    fn a_long_press_is_read_unless_the_press_is_momentary() {
+        let with = |props: Json| enum_widget("Text Display", props);
+        let set = |v: f64| json!({"kind": "set", "value": v});
+        let w = with(json!({"topic": "/S", "deck_action": set(1.0), "deck_long_action": set(0.0)}));
+        assert_eq!(
+            KeyAction::long_of(&w).unwrap().kind,
+            Kind::Set(Value::Double(0.0))
+        );
+        // None set, none.
+        assert_eq!(KeyAction::long_of(&with(json!({"topic": "/S"}))), None);
+        // A momentary press is held already: no long press.
+        let w = with(json!({"topic": "/S", "deck_action": {"kind": "momentary"},
+                            "deck_long_action": set(0.0)}));
+        assert_eq!(KeyAction::long_of(&w), None);
+        // And a long press is never momentary.
+        let w = with(json!({"topic": "/S", "deck_long_action": {"kind": "momentary"}}));
+        assert_eq!(KeyAction::long_of(&w), None);
+        // A toggle's default press keeps a long press.
+        let w = enum_widget(
+            "Toggle Button",
+            json!({"topic": "/S", "deck_long_action": set(2.0)}),
+        );
+        assert!(KeyAction::long_of(&w).is_some());
+    }
+
+    #[test]
+    fn the_hold_time_is_kept_within_its_range() {
+        let time = |v: Json| {
+            let props = json!({ DECK_HOLD_MS: v });
+            hold_time(props.as_object().unwrap()).as_millis()
+        };
+        assert_eq!(time(json!(800)), 800);
+        assert_eq!(time(json!(10)), 200);
+        assert_eq!(time(json!(-5)), 200);
+        assert_eq!(time(json!(60_000)), 5000);
+        assert_eq!(time(json!("soon")), 500);
     }
 }

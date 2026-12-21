@@ -643,6 +643,12 @@ impl DashboardApp {
         if released && let Some(key) = self.deck_out.screen_key.take() {
             self.press_key(KeySource::Screen, Press::Up(key), values);
         }
+        // A key held for its long press (C6): done once held long enough,
+        // its ring moving till then.
+        self.fire_holds(values);
+        if !self.hold_progress(self.current_tab).is_empty() {
+            ui.ctx().request_repaint();
+        }
         if let Some(key) = self.deck_out.screen_key {
             let (column, row) = (key % deck.columns, key / deck.columns);
             let rect = view.to_screen(&LayoutRect {
@@ -670,6 +676,7 @@ impl DashboardApp {
     ) {
         let Some(tab) = self.tab() else { return };
         let missed = self.missed_keys(self.current_tab);
+        let holding = self.hold_progress(self.current_tab);
         for (key_widget, r) in keys::key_widgets(tab) {
             if !deck.holds(r, view.cell) {
                 continue;
@@ -686,6 +693,9 @@ impl DashboardApp {
             }
             if missed.contains(&key_widget) {
                 keys::draw_missed(painter, rect, 1.0);
+            }
+            if let Some((_, p)) = holding.iter().find(|(k, _)| *k == key_widget) {
+                keys::draw_hold(painter, rect, *p, 1.0);
             }
         }
     }

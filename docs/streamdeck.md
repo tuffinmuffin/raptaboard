@@ -184,7 +184,11 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     reset it), raptaboard leaves it alone.
   - Check whether nt4-rs keeps unsent writes across a reconnect. If it does, clear them when the
     connection drops.
-- **C6** Later: a separate long-press action (held > 500 ms).
+- **C6** Done: a separate long-press action (held > 500 ms). Built 2026-12-20 (see Progress).
+  Decided with the user: the long press happens once the key has been held its hold time, while
+  still down; the hold time is per key (500 ms unless set); a ring fills round the key while it's
+  held. A key with a long press does its press when let go sooner; keys without one still act on
+  the way down. A momentary key has no long press (holding is its press).
 - **C7** Done (asked for 2026-12-13; enums are a common thing to control): **enum widgets as
   outputs on keys.**
   - **Cycle its values:** Enum Toggle and Enum Dropdown keys get a press action that steps through
@@ -748,6 +752,23 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   `deck::splash` (the icon splits, every model's size, the gear turns, the pop, the reveal, the
   fade, the sign's place) and `ui/tests/deck_keys.rs` (the splash then the tab, a press ending it,
   no Deck tab keeping it, the sign with no robot).
+- **Long press (C6), done 2026-12-20:** `deck/action.rs` `DECK_LONG_ACTION` (`deck_long_action`,
+  saved as `deck_action` is, any kind but momentary), `DECK_HOLD_MS` (`deck_hold_ms`, 200 to 5000,
+  `HOLD_MS` 500 unless set: `hold_time`), `KeyAction::long_of` (none on a momentary key).
+  `ui/deck_out.rs`: a key with a long press going down starts a `Hold` (by source and key) instead
+  of acting; `fire_holds` (each frame, from the deck's events and the screen's key input) does the
+  long press once its time is up, and a release before then does the press (`do_action`, shared by
+  both, with a ping-pong direction of its own for each); an unplug drops the deck's holds.
+  `hold_progress` gives each held key's ring, drawn by `deck/keys.rs` `draw_hold` (`hold_ring`: a
+  white line from the top middle, clockwise over a faint whole ring) on the deck and the screen.
+  - Settings: a "Long press" box under the key's press rows, the same choices but momentary, with
+    that kind's rows and "Hold for" (ms); back to nothing removes both settings. Not offered on a
+    momentary key.
+  - Sample layout: "Deck: driver"'s "Setpoint 0/50/100" sets 0 on a long press.
+  - Tests: `deck::action` (reading it, momentary keys, the hold's range), `deck::keys` (the ring
+    filling), `ui/tests/deck_keys.rs` (a tap doing the press on release, a hold doing the long press
+    while down and nothing on release, an unplug while held) and `ui/tests/deck_tabs.rs` (the
+    settings).
 - **Enums on keys (C7), done 2026-12-20:** `deck/action.rs` `Kind::CycleEnum` (saved as
   `"cycle_enum"`, with no topic or values of its own), the default for Enum Toggle and Enum Dropdown
   (`has_enum`, beside `TOGGLES`); `enum_step` (where it writes and what: the next state as a click
@@ -780,7 +801,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 1. **Spike** (above).
 2. **v1:** A1–A6, B1–B5, B7, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1). Done.
 3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the Radio wizard's tree start and enum choices (C8), the splash (B6), blink (D3), rules for
-   background and tint on all widgets (D4). The splash (B6) and enums on keys (C7) done 2026-12-20.
+   background and tint on all widgets (D4). The splash (B6), enums on keys (C7) and long press (C6) done 2026-12-20.
    Then the book chapter (with robot-side code for A4), once all the deck features are done so it
    isn't written twice (the user, 2026-12-20), and `streamdeck-support` merged into `main`.
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).

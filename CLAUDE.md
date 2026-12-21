@@ -173,7 +173,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `ui/tests/deck_keys.rs` runs it on the fake deck, presses included), `deck/action.rs` (keys' press actions,
   `KeyAction`, saved as a widget's `deck_action`; an Enum Toggle's or Enum Dropdown's key steps to its
   next name by default, C7, `Kind::CycleEnum`/`enum_step`, with "Fill from the enum" for a Cycle and
-  "Radio keys from its names…" in its key's menu; Radio keys lit by `deck/keys.rs` `is_lit`, and a press whose
+  "Radio keys from its names…" in its key's menu; a key's long press, C6, `deck_long_action` held
+  `deck_hold_ms`, fired by `ui/deck_out.rs` `fire_holds` with a ring filling, `keys::draw_hold`; Radio keys lit by `deck/keys.rs` `is_lit`, and a press whose
   value is replaced within 500 ms outlined, `ui/deck_out.rs` `check_presses`, on the deck and the screen; the
   tab bar's ⊞ green on the deck's tab; locked, clicking a key on the screen's Deck tab presses it,
   `grid_view.rs` `screen_key_input`, `deck_out.rs` `KeySource`, and the keys area is black with `keys::key_visuals`; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings
@@ -406,7 +407,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   Layout children. Its Groups tab has two Groups (the book's Group pictures): "Drive panel" (6 by 5
   tab cells, 4 rows: 5 columns that fill it exactly; keep that fit if editing) and "Module CAN (no grid lines)". Its Deck tabs, before Overview, are for trying
   the Stream Deck by hand (`docs/streamdeck.md`): "Deck: driver" (MK.2, mostly one-key widgets: the toggle (a press toggles it)
-  and its echo, "Hold: toggle" (momentary on the same topic), enum toggles, "Setpoint 0/50/100" (a cycle), "→ Radio" (bottom right, switches the deck's tab), a 3D Pose
+  and its echo, "Hold: toggle" (momentary on the same topic), enum toggles, "Setpoint 0/50/100" (a cycle; a long press sets 0), "→ Radio" (bottom right, switches the deck's tab), a 3D Pose
   on `Fleet[0]` and a Gyro, battery, match time, "Never published" for a key with no data, and two widgets parked
   past the keys), "Deck: XL
   gauges" (XL: widgets covering several keys, a graph, a mechanism and a gyro, and

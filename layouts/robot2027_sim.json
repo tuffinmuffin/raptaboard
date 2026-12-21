@@ -1844,6 +1844,11 @@
                   50,
                   100
                 ]
+              },
+              "deck_long_action": {
+                "kind": "set",
+                "topic": "/DashTest/Setpoint",
+                "value": 0
               }
             }
           },
