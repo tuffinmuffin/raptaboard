@@ -8,12 +8,22 @@
 //! Widgets that change values call [`NtConnection::write`]. As in Elastic,
 //! only topics the server has announced can be written, with the topic's
 //! own type (see [`convert`]); struct topics can't be written.
+//!
+//! WPILib 2027's alerts aren't on robot code's server but on SystemCore's
+//! own, on port 6810 ([`SYSTEMCORE_PORT`]). So a second, read-only client
+//! connects to the same host there and asks only for `/Netcomm/Alerts/`;
+//! [`NtConnection::topics`] lists its topics with robot code's, so the tree,
+//! widgets and the alert history see them as any other (see
+//! [`crate::types::alerts`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 use nt4::proto::structs::StructDatabase;
+
+pub use crate::types::alerts::SYSTEMCORE_PORT;
+use crate::types::alerts::{ALERTS_TYPE, SYSTEMCORE_ROOT};
 use nt4::{
     Client, ClientConfig, Event, Events, GenericPublisher, NtType, Properties, SubscriptionHandle,
     SubscriptionOptions, Topic, TopicValue, Value,
@@ -87,6 +97,35 @@ impl Watch {
     }
 }
 
+/// The read-only client to SystemCore's own server, for its alerts.
+struct SystemCore {
+    client: Client,
+    // Keeps `/Netcomm/Alerts/` and its values coming.
+    _alerts: SubscriptionHandle,
+}
+
+impl SystemCore {
+    /// Connect to SystemCore's server at `host` and `port`, asking for every
+    /// alert and its values (a few topics, so always).
+    fn start(host: &str, port: u16) -> SystemCore {
+        let mut config = ClientConfig::server(CLIENT_NAME, host, port);
+        config.connect_timeout = Duration::from_secs(2);
+        config.reconnect_delay = Duration::from_millis(500);
+        let client = Client::start(config);
+        let alerts = client.subscribe_multiple(
+            vec![format!("{SYSTEMCORE_ROOT}/")],
+            SubscriptionOptions {
+                prefix: true,
+                ..Default::default()
+            },
+        );
+        SystemCore {
+            client,
+            _alerts: alerts,
+        }
+    }
+}
+
 /// A running client and the address it was started for.
 struct Running {
     host: String,
@@ -115,6 +154,8 @@ struct Running {
     publishers: HashMap<String, (NtType, GenericPublisher)>,
     // Plays the robot state sounds as values arrive; ends with the client.
     _state_sounds: crate::state_sounds::Task,
+    // SystemCore's alerts, if they're asked for (see `systemcore_port`).
+    systemcore: Option<SystemCore>,
 }
 
 /// Why a value couldn't be written, said so the user knows what to do.
@@ -227,6 +268,9 @@ pub struct NtConnection {
     runtime: tokio::runtime::Runtime,
     // What the robot state sound task plays, kept across clients.
     state_sounds: crate::state_sounds::Shared,
+    // The port SystemCore's alerts are read from, or `None` for no second
+    // connection.
+    systemcore_port: Option<u16>,
 }
 
 impl NtConnection {
@@ -241,7 +285,41 @@ impl NtConnection {
             running: None,
             runtime,
             state_sounds: Default::default(),
+            systemcore_port: Some(SYSTEMCORE_PORT),
         })
+    }
+
+    /// Where SystemCore's alerts are read from: `Some(port)` on the same
+    /// host as robot code (6810, [`SYSTEMCORE_PORT`], unless changed), or
+    /// `None` for no second connection (tests that serve no alerts, so the
+    /// computer's own sim doesn't leak into them). Cheap to call every frame.
+    pub fn set_systemcore_port(&mut self, port: Option<u16>) {
+        if self.systemcore_port == port {
+            return;
+        }
+        self.systemcore_port = port;
+        if let Some(r) = &mut self.running {
+            let _guard = self.runtime.enter();
+            r.systemcore = Self::systemcore_for(&r.host, r.port, port);
+        }
+    }
+
+    /// The SystemCore client for robot code at `host` and `port`: none if
+    /// it's turned off, or robot code's port is SystemCore's (connected
+    /// there already). Call inside the runtime.
+    fn systemcore_for(host: &str, port: u16, systemcore: Option<u16>) -> Option<SystemCore> {
+        systemcore
+            .filter(|&p| p != port)
+            .map(|p| SystemCore::start(host, p))
+    }
+
+    /// Whether the SystemCore alerts connection is up: `None` when there's
+    /// none (no target, turned off), else `Some(connected)`. On a robot
+    /// without SystemCore (a 2026 robot, a sim without a stand-in) it stays
+    /// `Some(false)`, which is normal.
+    pub fn systemcore_connected(&self) -> Option<bool> {
+        let sc = self.running.as_ref()?.systemcore.as_ref()?;
+        Some(sc.client.is_connected())
     }
 
     /// Connect to `host` on `port`, or disconnect when `host` is `None` or blank.
@@ -289,6 +367,7 @@ impl NtConnection {
             let events = client.events();
             let state_sounds =
                 crate::state_sounds::spawn(client.clone(), self.state_sounds.clone());
+            let systemcore = Self::systemcore_for(host, port, self.systemcore_port);
             self.running = Some(Running {
                 host: host.to_owned(),
                 port,
@@ -304,6 +383,7 @@ impl NtConnection {
                 traced: HashSet::new(),
                 publishers: HashMap::new(),
                 _state_sounds: state_sounds,
+                systemcore,
             });
         }
     }
@@ -349,10 +429,33 @@ impl NtConnection {
 
     /// Every topic the server has announced, with its newest value if one
     /// has arrived. Empty with no target or before the first connection.
+    ///
+    /// SystemCore's alerts come too, from the second connection: its
+    /// `/Netcomm/Alerts/` topics with their values, and a `.type` of
+    /// `"Alerts"` for each group (`/Netcomm/Alerts/CTRE`), made here (id -1;
+    /// SystemCore doesn't publish them), so they're alert tables.
     pub fn topics(&self) -> Vec<Topic> {
-        self.running
-            .as_ref()
-            .map_or_else(Vec::new, |r| r.client.topics())
+        let Some(r) = &self.running else {
+            return Vec::new();
+        };
+        let mut topics = r.client.topics();
+        if let Some(sc) = &r.systemcore {
+            let alerts = sc.client.topics();
+            let tables = crate::types::alerts::systemcore_tables(alerts.iter().map(|t| &*t.name));
+            topics.extend(tables.into_iter().map(|table| Topic {
+                name: format!("{table}/.type").into(),
+                id: -1,
+                ty: NtType::String,
+                properties: Properties::new(),
+                value: Some(TopicValue {
+                    value: Value::String(ALERTS_TYPE.to_owned()),
+                    server_time_us: 0,
+                    local_time_us: 0,
+                }),
+            }));
+            topics.extend(alerts);
+        }
+        topics
     }
 
     /// Ask the server for the values of exactly these topics (full names),

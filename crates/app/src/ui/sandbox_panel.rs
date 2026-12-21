@@ -43,6 +43,9 @@ impl DashboardApp {
             self.address.mode = AddressMode::Custom;
             self.address.custom = "127.0.0.1".into();
             self.address.port = port;
+            // Its own server serves no SystemCore alerts; a sim on this
+            // computer mustn't show its own.
+            self.nt.set_systemcore_port(None);
         }
         self.sandbox = Some(SandboxView {
             sandbox,

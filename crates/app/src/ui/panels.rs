@@ -21,7 +21,16 @@ use super::DashboardApp;
 
 /// Show the connection state as a colored dot and a line of text.
 /// `no_team` says the address is by team number but none is set.
-pub(super) fn status_label(ui: &mut egui::Ui, status: &ConnectionStatus, no_team: bool) {
+///
+/// `systemcore` is the SystemCore alerts connection's state
+/// ([`crate::nt::NtConnection::systemcore_connected`]): "+ SystemCore
+/// alerts" is added while it's connected, and hovering says which it is.
+pub(super) fn status_label(
+    ui: &mut egui::Ui,
+    status: &ConnectionStatus,
+    no_team: bool,
+    systemcore: Option<bool>,
+) {
     let (color, text) = match status {
         ConnectionStatus::NoTarget if no_team => (Color32::GRAY, "Set a team number".to_owned()),
         ConnectionStatus::NoTarget => (Color32::GRAY, "Waiting for Driver Station".to_owned()),
@@ -34,8 +43,29 @@ pub(super) fn status_label(ui: &mut egui::Ui, status: &ConnectionStatus, no_team
             format!("Connected to {host}:{port}, {topics} topics"),
         ),
     };
+    let connected = matches!(status, ConnectionStatus::Connected { .. });
+    let (text, hover) = match systemcore {
+        Some(true) if connected => (
+            format!("{text} + SystemCore alerts"),
+            format!(
+                "SystemCore's alerts come from its own server, port {}.",
+                crate::nt::SYSTEMCORE_PORT
+            ),
+        ),
+        Some(_) => (
+            text,
+            format!(
+                "No SystemCore alerts server on port {}: normal for a 2026 robot or a sim without one.",
+                crate::nt::SYSTEMCORE_PORT
+            ),
+        ),
+        None => (text, String::new()),
+    };
     ui.label(egui::RichText::new("●").color(color));
-    ui.label(text);
+    let label = ui.label(text);
+    if !hover.is_empty() {
+        label.on_hover_text(hover);
+    }
 }
 
 /// Before a Deck tab's name in the tab bar.
@@ -150,7 +180,12 @@ impl DashboardApp {
             self.server_host = host;
             ui.separator();
             let no_team = self.address.mode == AddressMode::TeamNumber && self.address.team == 0;
-            status_label(ui, &self.nt.status(), no_team);
+            status_label(
+                ui,
+                &self.nt.status(),
+                no_team,
+                self.nt.systemcore_connected(),
+            );
             self.deck_choice_bar(ui);
         });
         ui.horizontal(|ui| {

@@ -359,6 +359,9 @@ fn app_for(robot: &Robot) -> DashboardApp {
     app.address.mode = AddressMode::Custom;
     app.address.custom = "127.0.0.1".into();
     app.address.port = robot.port;
+    // No SystemCore alerts unless a test serves some: this computer's own
+    // sim (robot-2027's stand-in on port 6810) must not leak in.
+    app.nt.set_systemcore_port(None);
     app
 }
 

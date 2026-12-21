@@ -1197,6 +1197,19 @@ raptaboard is meant to rest in, apart from feature requests.
    it does, the last alerts stay, greyed. A tab with an Alerts widget showing an error or a warning
    gets that sign after its name, open or not (alert topics of other tabs' Alerts widgets are
    subscribed too). An alert group in the tree is a draggable row like a chooser.
+   WPILib 2027 on SystemCore (decided with the user 2026-12-21, #184): `Alert` goes through the HAL to
+   SystemCore's own NT server, port 6810, as `/Netcomm/Alerts/<group>/<level>/<name>/active` (int:
+   0 while off, else when it came on, µs) and `/text`, levels 0 HIGH, 1 MEDIUM, 2 LOW; groups are robot
+   code's (`Alerts` by default) and SystemCore's (`CTRE` for Phoenix 6 faults, DataLogManager,
+   Telemetry, ...). The simulator has none (robot-2027's dashboard test example serves a stand-in).
+   `NtConnection` runs a second, read-only client to the same host on that port
+   (`set_systemcore_port`; off in tests that serve no alerts, and when robot code's port is 6810)
+   subscribed to `/Netcomm/Alerts/`, and `topics()` lists its topics with robot code's, adding a
+   `.type` "Alerts" topic (id -1) for each group, so groups are alert tables everywhere (tree,
+   widgets, all groups, tab marks, history) and `types::alerts::read_group` reads them (each level
+   newest first by `active`); a widget bound to `/Netcomm/Alerts` shows every SystemCore alert. The
+   settings bar adds "+ SystemCore alerts" while connected. Unlike Elastic's 2027 beta, which switches
+   its one connection between robot code and SystemCore, both are shown at once.
    Alert history (`alert_history.rs`, `ui/alert_history_panel.rs`, done): every alert group is recorded
    from connect, whether or not an Alerts widget shows it (every table's `.type` and the alert
    groups' lists are subscribed every 0.02 s). An event per alert, known by group, level and text
