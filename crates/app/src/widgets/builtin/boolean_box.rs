@@ -307,18 +307,25 @@ fn picture_row(
             Choice {
                 value: Picture::Image(n.to_owned()),
                 name: n.to_owned(),
+                words: "",
                 thumb: Thumb::Image(n),
             }
         }
         let none = Choice {
             value: Picture::None,
             name: "(none)".to_owned(),
+            words: "",
             thumb: Thumb::Blank,
         };
         let drawn = Icon::ALL.iter().zip(&drawers).map(|(icon, draw)| Choice {
             value: Picture::Icon(*icon),
             name: icon.key().to_owned(),
+            words: "",
             thumb: Thumb::Drawn(draw),
+        });
+        let (outline, filled) = image_pick::tabler_choices(|name, words| Choice {
+            words,
+            ..image(name)
         });
         let sections = [
             ("", "", vec![none]),
@@ -327,6 +334,8 @@ fn picture_row(
                 "",
                 drawn.chain(built_in.iter().map(|n| image(n))).collect(),
             ),
+            ("Tabler", "", outline),
+            ("Tabler, filled", "", filled),
             (
                 "Your images",
                 "None yet: Import… adds one",
@@ -637,13 +646,19 @@ mod tests {
         harness.run();
         harness.get_by_label("Picture when true").click();
         harness.run();
-        // Elastic's drawn icons, then every built-in image, each a tile.
+        // Elastic's drawn icons, then the built-in images, each a tile (the
+        // first rows: those out of view aren't laid out, with thousands of
+        // Tabler's after them).
         for name in ["(none)", "Checkmark", "X", "Exclamation Point"]
             .into_iter()
-            .chain(images::BUILT_IN.iter().map(|(n, _)| *n))
+            .chain(images::BUILT_IN.iter().take(8).map(|(n, _)| *n))
         {
             assert!(harness.query_by_label(name).is_some(), "no tile {name}");
         }
+        assert!(
+            harness.query_by_label("tabler/zoom.svg").is_none(),
+            "far below"
+        );
         harness.get_by_label("Checkmark").click();
         harness.run();
         assert_eq!(harness.state()[TRUE_ICON], "Checkmark");
@@ -665,8 +680,13 @@ mod tests {
         // Opened again, the filter is empty; a filter matching nothing says so.
         harness.get_by_label("Picture when true").click();
         harness.run();
-        assert!(harness.query_by_label("Checkmark").is_some());
-        harness.get_by_label("Filter pictures").type_text("zzz");
+        assert_eq!(
+            harness.get_by_label("Filter pictures").value().as_deref(),
+            Some("")
+        );
+        // Scrolled to the picture picked.
+        assert!(harness.query_by_label("intake.svg").is_some());
+        harness.get_by_label("Filter pictures").type_text("qqqxq");
         harness.run();
         assert!(harness.query_by_label("No pictures match").is_some());
     }

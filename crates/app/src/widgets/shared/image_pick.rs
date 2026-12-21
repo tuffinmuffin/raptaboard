@@ -15,6 +15,18 @@ use crate::images;
 /// `rect`, as big as fits with its shape kept; or says it isn't there.
 /// Nothing while it's still being read (a repaint comes when it's ready).
 pub fn draw(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, name: &str) {
+    draw_tinted(painter, visuals, rect, name, Color32::WHITE);
+}
+
+/// Like [`draw`], its colors multiplied by `tint` (white leaves them as
+/// they are): a white icon, like Tabler's, is drawn in `tint` (E3).
+pub fn draw_tinted(
+    painter: &egui::Painter,
+    visuals: &egui::Visuals,
+    rect: Rect,
+    name: &str,
+    tint: Color32,
+) {
     let Some(path) = images::find(name, &images::default_folders()) else {
         return card::draw_message(painter, visuals, rect, &format!("no image {name}"));
     };
@@ -28,7 +40,7 @@ pub fn draw(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, name: 
         texture.id(),
         fitted,
         Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-        Color32::WHITE,
+        tint,
     );
 }
 
@@ -66,9 +78,10 @@ pub fn import_problem_row(ui: &mut egui::Ui, id: egui::Id) {
 }
 
 /// The hover text of a picker.
-pub const PICKER_HELP: &str = "Built in: raptaboard's own icons. Your images: those in the \
-     images folders (images/ where raptaboard starts, beside the program, and \
-     ~/.raptaboard/images/).";
+pub const PICKER_HELP: &str = "Built in: raptaboard's own icons. Tabler: Tabler Icons' \
+     outline and filled icons (tabler.io, MIT), found by name or by what they show. Your \
+     images: those in the images folders (images/ where raptaboard starts, beside the \
+     program, and ~/.raptaboard/images/).";
 
 /// How a picker's tile draws its small picture.
 pub enum Thumb<'a> {
@@ -88,6 +101,8 @@ pub struct Choice<'a, T> {
     pub value: T,
     /// Its name: the tile's text, and what screen readers and tests find.
     pub name: String,
+    /// More words the filter box finds it by (a Tabler icon's tags).
+    pub words: &'a str,
     /// Its small picture.
     pub thumb: Thumb<'a>,
 }
@@ -98,9 +113,47 @@ impl<'a> Choice<'a, String> {
         Choice {
             value: name.to_owned(),
             name: name.to_owned(),
+            words: "",
             thumb: Thumb::Image(name),
         }
     }
+}
+
+/// The Tabler icons as picker choices, outline then filled (E2), each
+/// made by `choice` from the icon's name and search words.
+pub fn tabler_choices<'a, T>(
+    choice: impl Fn(&'static str, &'static str) -> Choice<'a, T>,
+) -> (Vec<Choice<'a, T>>, Vec<Choice<'a, T>>) {
+    let (mut outline, mut filled) = (Vec::new(), Vec::new());
+    for icon in crate::tabler::icons() {
+        let c = choice(&icon.name, &icon.words);
+        if icon.filled {
+            filled.push(c);
+        } else {
+            outline.push(c);
+        }
+    }
+    (outline, filled)
+}
+
+/// Whether a picker choice named `name`, also found by `words`, matches the
+/// filter box's `filter`: each of its words in the name or the words,
+/// ignoring case.
+///
+/// ```
+/// use raptaboard::widgets::shared::image_pick::choice_matches;
+/// assert!(choice_matches("tabler/arrow-up.svg", "arrows direction north", "north arrow"));
+/// assert!(choice_matches("intake.svg", "", "INT"));
+/// assert!(!choice_matches("intake.svg", "", "intake out"));
+/// assert!(choice_matches("anything.png", "", "  "));
+/// ```
+pub fn choice_matches(name: &str, words: &str, filter: &str) -> bool {
+    let name = name.to_lowercase();
+    let words = words.to_lowercase();
+    filter
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .all(|w| name.contains(&w) || words.contains(&w))
 }
 
 /// The side of a tile's picture, in points.
@@ -209,7 +262,7 @@ pub fn picker<T: PartialEq + Clone>(
             if !enter && ui.memory(|m| m.focused().is_none()) {
                 typed.request_focus();
             }
-            let matching = |c: &&Choice<'_, T>| crate::tree::matches_filter(&c.name, &filter);
+            let matching = |c: &&Choice<'_, T>| choice_matches(&c.name, c.words, &filter);
             let in_grid = || grid.iter().flat_map(|(_, _, c)| c);
             if enter && let Some(first) = in_grid().find(matching) {
                 *picked = first.value.clone();
@@ -236,6 +289,17 @@ pub fn picker<T: PartialEq + Clone>(
                             ui.weak(*empty);
                         }
                         for row in shown.chunks(TILES_PER_ROW) {
+                            // Rows out of view only take their room: there
+                            // are thousands with Tabler's.
+                            let room = egui::vec2(ui.available_width(), TILE.y);
+                            let place = Rect::from_min_size(ui.cursor().min, room);
+                            if !ui.is_rect_visible(place.expand(TILE.y)) {
+                                if !was_open && row.iter().any(|c| *picked == c.value) {
+                                    ui.scroll_to_rect(place, Some(egui::Align::Center));
+                                }
+                                ui.allocate_space(room);
+                                continue;
+                            }
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
                                 for choice in row {
@@ -284,11 +348,12 @@ fn tile<T>(ui: &mut egui::Ui, choice: &Choice<'_, T>, selected: bool) -> egui::R
             egui::vec2(THUMB, THUMB),
         );
         draw_thumb(painter, visuals, thumb, &choice.thumb);
-        let short = choice
-            .name
+        // Without `.svg` and the like, and Tabler's `tabler/` folders.
+        let file = choice.name.rsplit('/').next().unwrap_or(&choice.name);
+        let short = file
             .rsplit_once('.')
             .filter(|(_, ext)| images::is_image_name(&format!("x.{ext}")))
-            .map_or(choice.name.as_str(), |(stem, _)| stem);
+            .map_or(file, |(stem, _)| stem);
         let text = egui::WidgetText::from(short).into_galley(
             ui,
             Some(egui::TextWrapMode::Truncate),
@@ -341,8 +406,13 @@ pub fn image_row(ui: &mut egui::Ui, p: &mut Map<String, Json>, label: &str, key:
         let none = Choice {
             value: String::new(),
             name: "(none)".to_owned(),
+            words: "",
             thumb: Thumb::Blank,
         };
+        let (outline, filled) = tabler_choices(|name, words| Choice {
+            words,
+            ..Choice::image(name)
+        });
         let sections = [
             ("", "", vec![none]),
             (
@@ -350,6 +420,8 @@ pub fn image_row(ui: &mut egui::Ui, p: &mut Map<String, Json>, label: &str, key:
                 "",
                 built_in.iter().map(|n| Choice::image(n)).collect(),
             ),
+            ("Tabler", "", outline),
+            ("Tabler, filled", "", filled),
             (
                 "Your images",
                 "None yet: Import… adds one",

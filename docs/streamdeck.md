@@ -267,6 +267,9 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   (Tabler icons use it).
 - **E4** Built-in names stay stable (layouts save file names). Pack icons are namespaced, for
   example `tabler/arrow-up.svg`, so they can't collide with user images.
+- E2–E4 built 2026-12-20 (see Progress). Decided with the user: all of Tabler built in, outline
+  and filled (about +0.5 MB); a fixed tint per icon now, rules changing the tint and background
+  (D4) next.
 
 ### F. Device handling
 
@@ -752,6 +755,23 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   `deck::splash` (the icon splits, every model's size, the gear turns, the pop, the reveal, the
   fade, the sign's place) and `ui/tests/deck_keys.rs` (the splash then the tab, a press ending it,
   no Deck tab keeping it, the sign with no robot).
+- **Tabler Icons and tint (E2–E4), done 2026-12-20:** `crates/app/src/tabler.rs`: Tabler Icons
+  3.60.0 (MIT), 5,701 outline and 1,376 filled, packed by `scripts/tabler_icons.py` from the npm
+  package into `media/tabler/tabler-icons.zlib` (530 KB: each icon's shapes and its category and
+  tags, one per line; `miniz_oxide`, already built for `png`, unpacks it the first time one is
+  wanted, `tabler::icons`) with `LICENSE` (the About window's credit) and `VERSION`. Named
+  `tabler/arrow-up.svg` and `tabler/filled/arrow-up.svg`; `images::find` gives them as
+  `Source::Tabler` (no file takes their place), drawn white (`Icon::svg`, `currentColor` and the
+  stroke white).
+  - Picker (`widgets/shared/image_pick.rs`): "Tabler" and "Tabler, filled" sections after "Built in",
+    in the Label's icon and the Boolean Box's pictures (`tabler_choices`); the filter box matches
+    each word in the name or Tabler's words (`choice_matches`: "north arrow"); rows out of view only
+    take their room, so thousands of tiles stay quick; tiles show the short name.
+  - Tint: the Label's `icon_tint` ("Icon tint", shown with an icon): the icon's colors multiplied by
+    it (`image_pick::draw_tinted`), so a white icon takes it; white unless set. Rules for it are D4.
+  - Tests: `tabler` (both styles, found by name, every 13th draws white), `images` (found, no file in
+    its place, no path out), `label` (found by a tag and picked, the tint row, drawn green on a key)
+    and `credits`.
 - **Long press (C6), done 2026-12-20:** `deck/action.rs` `DECK_LONG_ACTION` (`deck_long_action`,
   saved as `deck_action` is, any kind but momentary), `DECK_HOLD_MS` (`deck_hold_ms`, 200 to 5000,
   `HOLD_MS` 500 unless set: `hold_time`), `KeyAction::long_of` (none on a momentary key).
@@ -811,7 +831,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 1. **Spike** (above).
 2. **v1:** A1–A6, B1–B5, B7, C1–C5, D1–D2, F1–F6, about 20 FRC icons (E1). Done.
 3. **v1.1:** Tabler pack and icon picker (E2–E4), long-press (C6), enums on keys (C7), the Radio wizard's tree start and enum choices (C8), the splash (B6), blink (D3), rules for
-   background and tint on all widgets (D4). The splash (B6), enums on keys (C7) and long press (C6) done 2026-12-20.
+   background and tint on all widgets (D4). The splash (B6), enums on keys (C7), long press (C6) and Tabler with tint (E2–E4) done
+   2026-12-20; blink (D3) came with the border rules.
    Then the book chapter (with robot-side code for A4), once all the deck features are done so it
    isn't written twice (the user, 2026-12-20), and `streamdeck-support` merged into `main`.
 4. **Fun:** tab plugins on the deck (G1–G2), then the Doom Easter egg (G3).

@@ -276,7 +276,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   the server's `/.schema/` topics (`nt4::proto::structs::StructDatabase` + `DynamicStruct`);
   `types::format_number`; more custom data structures go here), `images.rs` images widgets show (a Boolean Box's: PNG, JPEG, SVG via `resvg`), found in `images/` folders as
   fields are, imported into `~/.raptaboard/images/`, or built in (`BUILT_IN`: the repo's `images/*.svg`, our own
-  CC0 icons; credits for any outside image go in `images/README.md`), with a texture cache; `alert_history.rs` the alert history (every
+  CC0 icons; credits for any outside image go in `images/README.md`; and Tabler Icons, `tabler.rs`, named
+  `tabler/…`, packed into `media/tabler/` by `scripts/tabler_icons.py`), with a texture cache; `alert_history.rs` the alert history (every
   group from connect, count-based; its panel and top-bar button are `ui/alert_history_panel.rs`), `tree/` the read-only NT tree (`mod.rs` building it, `selection.rs` row picking in
   `TreeSelection` and the drag payload `DraggedTopics`, `view.rs` drawing and the right-click menu (Add to grid, Add as ▸
   any type that shows the row via `widgets::types_showing`, Add to list), `format.rs` short value text;

@@ -30,6 +30,7 @@ pub mod sandbox;
 pub mod settings;
 pub mod sound;
 pub mod state_sounds;
+pub mod tabler;
 pub mod tabs;
 pub mod traces;
 pub mod tree;

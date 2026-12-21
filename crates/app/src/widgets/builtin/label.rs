@@ -5,9 +5,9 @@
 //! Radio group's keys), where showing a value would only repeat the topic.
 //!
 //! Settings: `fit_text` (on unless set off), the text's style and size,
-//! `background_color`, and `icon`: a picture (built in, like `intake.svg`,
-//! or from the images folders) filling the key, or above the text if it
-//! has any. With no title place set, the card has no title bar
+//! `background_color`, and `icon`: a picture (built in, like `intake.svg`
+//! or Tabler's `tabler/arrow-up.svg`, or from the images folders) filling
+//! the key, or above the text if it has any, in `icon_tint`'s color. With no title place set, the card has no title bar
 //! (the text is the title), but while editing unlocked it has one, to drag.
 //!
 //! Written by Claude.
@@ -35,15 +35,21 @@ pub const BACKGROUND_COLOR: &str = "background_color";
 /// (`intake.svg`) or in the images folders ([`crate::images`]).
 pub const ICON: &str = "icon";
 
+/// The color the Label's icon is drawn in (raptaboard's, E3): its colors
+/// multiplied by it, so a white icon (Tabler's, most built-in ones) takes
+/// it. White, leaving the icon as it is, unless set.
+pub const ICON_TINT: &str = "icon_tint";
+
 /// The share of the card's height an icon takes when there's text too,
 /// the text under it.
 const ICON_SHARE: f32 = 0.68;
 
 /// A Label's setting keys.
-pub const KEYS: [&str; 8] = [
+pub const KEYS: [&str; 9] = [
     FIT_TEXT,
     BACKGROUND_COLOR,
     ICON,
+    ICON_TINT,
     props::FONT_SIZE,
     text_style::VALUE_STYLE_KEYS[0],
     text_style::VALUE_STYLE_KEYS[1],
@@ -147,17 +153,18 @@ impl WidgetType for Label {
         let style = TextStyle::read(&widget.properties, text_style::VALUE);
         let ink = style.color_or(background.map_or(visuals.text_color(), props::text_color_on));
         let icon = icon(&widget.properties);
+        let tint = props::color_property(&widget.properties, ICON_TINT).unwrap_or(Color32::WHITE);
         card::draw_clipped(painter, body, |painter, body| {
             // An icon fills the card, or its top part above the text.
             let body = match icon {
                 Some(name) if widget.title.trim().is_empty() => {
                     // The icons leave their own margin.
-                    image_pick::draw(painter, visuals, body.shrink(1.0), name);
+                    image_pick::draw_tinted(painter, visuals, body.shrink(1.0), name, tint);
                     return;
                 }
                 Some(name) => {
                     let (top, bottom) = body.split_top_bottom_at_fraction(ICON_SHARE);
-                    image_pick::draw(painter, visuals, top.shrink(1.0), name);
+                    image_pick::draw_tinted(painter, visuals, top.shrink(1.0), name, tint);
                     bottom
                 }
                 None => body,
@@ -212,6 +219,9 @@ impl WidgetType for Label {
         }
         props::color_row_clearable(ui, p, "Background", BACKGROUND_COLOR, Color32::TRANSPARENT);
         image_pick::image_row(ui, p, "Icon", ICON);
+        if icon(p).is_some() {
+            props::color_row(ui, p, "Icon tint", ICON_TINT, Color32::WHITE);
+        }
     }
 
     fn setting_keys(&self) -> &'static [&'static str] {
@@ -343,11 +353,29 @@ mod tests {
         harness.key_press(egui::Key::Enter);
         harness.run();
         assert_eq!(icon(harness.state()), Some("intake-retract.svg"));
+        // A Tabler icon, found by one of its tags and its name together.
+        harness.get_by_label("Icon").click();
+        harness.run();
+        harness
+            .get_by_label("Filter pictures")
+            .type_text("north arrow-up");
+        harness.run();
+        assert!(harness.query_by_label("tabler/arrow-up.svg").is_some());
+        assert!(
+            harness.query_by_label("intake.svg").is_none(),
+            "filtered out"
+        );
+        harness.get_by_label("tabler/arrow-up.svg").click();
+        harness.run();
+        assert_eq!(icon(harness.state()), Some("tabler/arrow-up.svg"));
+        // With an icon, its tint.
+        assert!(harness.query_by_label("Icon tint").is_some());
         harness.get_by_label("Icon").click();
         harness.run();
         harness.get_by_label("(none)").click();
         harness.run();
         assert_eq!(icon(harness.state()), None);
+        assert!(harness.query_by_label("Icon tint").is_none());
         p = harness.state().clone();
         // Drawing it in a list: no body (the list shows the name).
         let ctx = egui::Context::default();
@@ -357,5 +385,47 @@ mod tests {
         });
         out.textures_delta.clear();
         assert!(out.shapes.is_empty());
+    }
+
+    #[test]
+    fn its_icon_is_drawn_in_its_tint() {
+        let mut w = new_label("", 0.0, 0.0, 128.0);
+        w.properties
+            .insert(ICON.into(), Json::from("tabler/arrow-up.svg"));
+        let green = Color32::from_rgb(0, 200, 0);
+        w.properties
+            .insert(ICON_TINT.into(), props::color_json(green));
+        // Drawn on the CPU as a deck key, frames until the picture is read.
+        let mut tab = raptaboard_layout::Tab::new_deck("Deck", "mk2");
+        tab.grid_layout.containers = vec![w];
+        let others = std::collections::HashMap::new();
+        let traces = crate::traces::Traces::default();
+        let effects = std::cell::RefCell::new(Vec::new());
+        let frame = crate::widgets::Frame {
+            traces: &traces,
+            now_us: 0,
+            others: &others,
+            connected: true,
+            effects: &effects,
+            structs: None,
+        };
+        let mut renderer = crate::deck::keys::KeyRenderer::new();
+        let grid = raptaboard_deck::Grid::of(raptaboard_deck::Kind::Mk2);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let picture = renderer.draw(&tab, grid, 128.0, &frame, &|_| None, 0.0);
+            let greenish = (0..72)
+                .flat_map(|y| (0..72).map(move |x| (x, y)))
+                .filter(|&(x, y)| {
+                    let [r, g, b] = picture.get_pixel(x, y).0;
+                    g > 150 && r < 60 && b < 60
+                })
+                .count();
+            if greenish > 50 {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "no green arrow");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 }
