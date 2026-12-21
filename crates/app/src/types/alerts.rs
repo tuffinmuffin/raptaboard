@@ -1,12 +1,24 @@
 //! Robot alerts: what WPILib's `Alert` class publishes, read from the
-//! server's values.
+//! server's values. Two formats:
 //!
-//! Each alert group is a table whose `.type` is `"Alerts"`
-//! (`/SmartDashboard/Alerts` for the default group). It holds three string[]
-//! topics, `errors`, `warnings` and `infos`, each listing the text of the
-//! alerts of that level that are active now, newest first. That's all an
-//! alert carries: its text, and its level from which list it's in. 2027
-//! names the levels HIGH, MEDIUM and LOW; they're the same three lists.
+//! - **WPILib 2026:** each alert group is a table whose `.type` is
+//!   `"Alerts"` (`/SmartDashboard/Alerts` for the default group) on robot
+//!   code's server. It holds three string[] topics, `errors`, `warnings` and
+//!   `infos`, each listing the text of the alerts of that level that are
+//!   active now, newest first.
+//! - **WPILib 2027 on SystemCore:** alerts go through the HAL to
+//!   SystemCore's own NT server (port 6810, [`SYSTEMCORE_PORT`]), as two
+//!   topics each: `/Netcomm/Alerts/<group>/<level>/<name>/active`, an int
+//!   that's 0 while off and otherwise the time it came on (µs), and
+//!   `.../text`. `<level>` is 0 for HIGH (an error), 1 for MEDIUM (a
+//!   warning) and 2 for LOW (an info). Robot code's own alerts are in the
+//!   group `Alerts`; SystemCore adds its own groups, such as `CTRE` for
+//!   Phoenix 6 faults. [`crate::nt::NtConnection`] connects there too and
+//!   gives each group a `.type` of `"Alerts"`, so they're alert groups like
+//!   2026's: [`read_group`] reads either, and `/Netcomm/Alerts` itself as
+//!   every SystemCore alert.
+//!
+//! That's all an alert carries: its text, and its level.
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,6 +26,11 @@ use nt4::Value;
 
 /// The `.type` of an alert group's table.
 pub const ALERTS_TYPE: &str = "Alerts";
+/// SystemCore's own NT server's port, where 2027's alerts are (robot
+/// code's is 5810).
+pub const SYSTEMCORE_PORT: u16 = 6810;
+/// Where SystemCore keeps the alerts: each group is a folder under it.
+pub const SYSTEMCORE_ROOT: &str = "/Netcomm/Alerts";
 
 /// How urgent an alert is. Ordered most urgent first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -49,6 +66,23 @@ impl Level {
     /// ```
     pub fn from_name(name: &str) -> Option<Level> {
         Level::ALL.into_iter().find(|l| l.name(1) == name)
+    }
+
+    /// The level SystemCore's `<level>` folder names: `0` HIGH (an error),
+    /// `1` MEDIUM (a warning) or `2` LOW (an info).
+    ///
+    /// ```
+    /// use raptaboard::types::alerts::Level;
+    /// assert_eq!(Level::from_systemcore("1"), Some(Level::Warning));
+    /// assert_eq!(Level::from_systemcore("7"), None);
+    /// ```
+    pub fn from_systemcore(folder: &str) -> Option<Level> {
+        match folder {
+            "0" => Some(Level::Error),
+            "1" => Some(Level::Warning),
+            "2" => Some(Level::Info),
+            _ => None,
+        }
     }
 
     /// Its name for people, plural when `n` isn't 1.
@@ -100,6 +134,9 @@ pub fn table_topics(table: &str) -> Vec<String> {
 /// ```
 pub fn read_group(table: &str, values: &HashMap<&str, &Value>) -> Option<Vec<ActiveAlert>> {
     let table = table.trim_end_matches('/');
+    if is_systemcore(table) {
+        return read_systemcore(table, values);
+    }
     let group = table.rsplit('/').next().unwrap_or(table).to_owned();
     let mut found = false;
     let mut alerts = Vec::new();
@@ -116,6 +153,110 @@ pub fn read_group(table: &str, values: &HashMap<&str, &Value>) -> Option<Vec<Act
         }
     }
     found.then_some(alerts)
+}
+
+/// Whether `table` is SystemCore's alerts (`/Netcomm/Alerts`) or one of its
+/// groups.
+fn is_systemcore(table: &str) -> bool {
+    table == SYSTEMCORE_ROOT
+        || table
+            .strip_prefix(SYSTEMCORE_ROOT)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The active alerts under `table`, SystemCore's alerts or one of its
+/// groups: errors first, each level newest first (by when each came on).
+/// `None` if it has no alerts at all, on or off.
+///
+/// ```
+/// use std::collections::HashMap;
+/// use nt4::Value;
+/// use raptaboard::types::alerts::{read_group, Level};
+/// let on = Value::Int(5_000_000);
+/// let text = Value::String("Encoder lost".into());
+/// let values = HashMap::from([
+///     ("/Netcomm/Alerts/Alerts/0/encoder/active", &on),
+///     ("/Netcomm/Alerts/Alerts/0/encoder/text", &text),
+/// ]);
+/// let alerts = read_group("/Netcomm/Alerts", &values).unwrap();
+/// assert_eq!((alerts[0].group.as_str(), alerts[0].level), ("Alerts", Level::Error));
+/// assert_eq!(alerts[0].text, "Encoder lost");
+/// ```
+fn read_systemcore(table: &str, values: &HashMap<&str, &Value>) -> Option<Vec<ActiveAlert>> {
+    let prefix = format!("{table}/");
+    let mut found = false;
+    let mut alerts: Vec<(i64, ActiveAlert)> = Vec::new();
+    for (name, value) in values {
+        let Some(alert) = name
+            .strip_prefix(prefix.as_str())
+            .and_then(|_| name.strip_suffix("/active"))
+        else {
+            continue;
+        };
+        // `<group>/<level>/<name>`, after the root.
+        let Some(rest) = alert
+            .strip_prefix(SYSTEMCORE_ROOT)
+            .and_then(|r| r.strip_prefix('/'))
+        else {
+            continue;
+        };
+        let mut parts = rest.splitn(3, '/');
+        let (Some(group), Some(level), Some(_)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        let Some(level) = Level::from_systemcore(level) else {
+            continue;
+        };
+        found = true;
+        let since = match value {
+            Value::Int(t) if *t != 0 => *t,
+            _ => continue,
+        };
+        let text = match values.get(format!("{alert}/text").as_str()) {
+            Some(Value::String(s)) => s.clone(),
+            _ => alert.rsplit('/').next().unwrap_or(alert).to_owned(),
+        };
+        alerts.push((
+            since,
+            ActiveAlert {
+                group: group.to_owned(),
+                level,
+                text,
+            },
+        ));
+    }
+    // Errors first, then newest first; the text breaks ties so the order
+    // doesn't change from frame to frame.
+    alerts.sort_by(|(ta, a), (tb, b)| {
+        (a.level, std::cmp::Reverse(*ta), &a.text).cmp(&(b.level, std::cmp::Reverse(*tb), &b.text))
+    });
+    found.then(|| alerts.into_iter().map(|(_, a)| a).collect())
+}
+
+/// SystemCore's alert groups among topic `names` (`/Netcomm/Alerts/CTRE`),
+/// for [`crate::nt::NtConnection`] to give a `.type` of `"Alerts"`.
+/// `/Netcomm/Alerts` itself isn't one, so the tree shows each group as a
+/// table of its own.
+///
+/// ```
+/// use raptaboard::types::alerts::systemcore_tables;
+/// let names = ["/Netcomm/Alerts/CTRE/0/x/active", "/Netcomm/Alerts/Alerts/2/y/text"];
+/// assert_eq!(
+///     systemcore_tables(names),
+///     ["/Netcomm/Alerts/Alerts", "/Netcomm/Alerts/CTRE"]
+/// );
+/// ```
+pub fn systemcore_tables<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let prefix = format!("{SYSTEMCORE_ROOT}/");
+    let mut groups: Vec<String> = names
+        .into_iter()
+        .filter_map(|n| n.strip_prefix(prefix.as_str()))
+        .filter_map(|rest| rest.split_once('/').map(|(group, _)| group))
+        .map(|group| format!("{prefix}{group}"))
+        .collect();
+    groups.sort();
+    groups.dedup();
+    groups
 }
 
 /// The active alerts in every table of `tables`, errors first across
@@ -135,7 +276,8 @@ pub fn read_groups(tables: &[String], values: &HashMap<&str, &Value>) -> Option<
 }
 
 /// Every alert group's table among `values`: those whose `.type` is
-/// `"Alerts"`, in name order.
+/// `"Alerts"`, in name order. SystemCore's `/Netcomm/Alerts` itself isn't
+/// one: its groups are listed instead, so no alert is counted twice.
 ///
 /// ```
 /// use std::collections::HashMap;
@@ -154,6 +296,7 @@ pub fn alert_tables(values: &HashMap<&str, &Value>) -> Vec<String> {
         .iter()
         .filter(|(_, v)| matches!(v, Value::String(t) if t == ALERTS_TYPE))
         .filter_map(|(name, _)| name.strip_suffix("/.type").map(str::to_owned))
+        .filter(|table| table != SYSTEMCORE_ROOT)
         .collect();
     tables.sort();
     tables

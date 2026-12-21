@@ -1439,7 +1439,7 @@
             "height": 256.0,
             "type": "Alerts",
             "properties": {
-              "topic": "/SmartDashboard/Alerts",
+              "topic": "/Netcomm/Alerts/Alerts",
               "period": 0.06
             }
           },
@@ -1451,7 +1451,7 @@
             "height": 128.0,
             "type": "Alerts",
             "properties": {
-              "topic": "/SmartDashboard/Alerts",
+              "topic": "/Netcomm/Alerts/Alerts",
               "period": 0.06,
               "show_text": false
             }
@@ -1464,7 +1464,7 @@
             "height": 128.0,
             "type": "Alerts",
             "properties": {
-              "topic": "/SmartDashboard/Alerts",
+              "topic": "/Netcomm/Alerts/Alerts",
               "period": 0.06,
               "all_groups": true
             }
@@ -1477,7 +1477,7 @@
             "height": 128.0,
             "type": "Alerts",
             "properties": {
-              "topic": "/SmartDashboard/Alerts",
+              "topic": "/Netcomm/Alerts/Alerts",
               "period": 0.06,
               "min_level": "error"
             }

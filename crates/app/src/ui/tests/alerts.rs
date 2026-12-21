@@ -2,6 +2,7 @@
 
 // Tests written by Claude.
 
+use super::systemcore::SystemCore;
 use super::*;
 
 /// A layout with Alerts widgets: on tab 0, one on `/Test/Alerts` that
@@ -299,4 +300,110 @@ fn an_alerts_widget_can_sound_a_packs_sound() {
         [crate::sound::Clip::Sound(horn)]
     );
     assert!(harness.state().sound.tones().is_empty());
+}
+
+#[test]
+fn systemcore_alerts_come_from_its_own_server() {
+    let robot = Robot::start();
+    let systemcore = SystemCore::start();
+    let (_battery, _t1) = systemcore.alert("Alerts/1/battery", "Battery simulated", 1_000_000);
+    let (fault, _t2) = systemcore.alert("Alerts/0/fault", "Encoder fault", 0);
+    let (_ctre, _t3) = systemcore.alert(
+        "CTRE/0/TalonFX 3 (\"rio\") Fault_Undervoltage",
+        "Undervoltage",
+        2_000_000,
+    );
+
+    let mut harness = harness_for(&robot);
+    let app = harness.state_mut();
+    systemcore.connect(app);
+    let at = |x: f64| LayoutRect {
+        x,
+        y: 0.0,
+        width: 512.0,
+        height: 256.0,
+    };
+    let alerts = |topic: &str, title: &str, x: f64| {
+        let mut w = widget("Alerts", topic, "", at(x));
+        w.properties.remove("data_type");
+        w.title = title.into();
+        w
+    };
+    let mut tab = Tab::new("SystemCore");
+    tab.grid_layout.containers = vec![
+        alerts("/Netcomm/Alerts", "SystemCore", 0.0),
+        alerts("/Netcomm/Alerts/CTRE", "CTRE", 512.0),
+    ];
+    app.layout = ElasticLayout {
+        tabs: vec![tab],
+        ..ElasticLayout::default()
+    };
+    app.file.saved = app.layout.clone();
+    app.history = History::new(&app.layout);
+    app.current_tab = 0;
+    app.locked = true;
+    settle(&mut harness);
+
+    // Every SystemCore alert that's on, and one group's.
+    labelled_soon(&mut harness, "SystemCore: 1 error, 1 warning, 0 infos");
+    labelled_soon(&mut harness, "CTRE: 1 error, 0 warnings, 0 infos");
+    assert_eq!(harness.state().nt.systemcore_connected(), Some(true));
+    // An alert comes on: its active becomes the time it did.
+    fault.set(3_000_000);
+    labelled_soon(&mut harness, "SystemCore: 2 errors, 1 warning, 0 infos");
+    // The alert history records it, in its group.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !harness
+        .state()
+        .alerts
+        .history
+        .events()
+        .any(|e| e.text == "Encoder fault")
+    {
+        assert!(Instant::now() < deadline, "the history never got it");
+        settle(&mut harness);
+    }
+    // And goes off again.
+    fault.set(0);
+    labelled_soon(&mut harness, "SystemCore: 1 error, 1 warning, 0 infos");
+    // Its groups are tables in the tree, with a `.type` of "Alerts".
+    let topics = harness.state().nt.topics();
+    let has_type = |name: &str| topics.iter().any(|t| &*t.name == name);
+    assert!(has_type("/Netcomm/Alerts/Alerts/.type"));
+    assert!(has_type("/Netcomm/Alerts/CTRE/.type"));
+    assert!(!has_type("/Netcomm/Alerts/.type"), "groups only");
+}
+
+#[test]
+fn a_systemcore_alert_group_drags_from_the_tree_as_an_alerts_widget() {
+    let robot = Robot::start();
+    let systemcore = SystemCore::start();
+    let _ctre = systemcore.alert("CTRE/0/TalonFX 3 Fault", "Fault", 5);
+    let mut harness = alerts_harness(&robot);
+    let app = harness.state_mut();
+    systemcore.connect(app);
+    app.locked = false;
+    app.current_tab = 2;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !harness
+        .state()
+        .nt
+        .topics()
+        .iter()
+        .any(|t| &*t.name == "/Netcomm/Alerts/CTRE/.type")
+    {
+        assert!(Instant::now() < deadline, "SystemCore's alerts never came");
+        settle(&mut harness);
+    }
+    open(&mut harness, "Netcomm  (");
+    open(&mut harness, "Alerts  (");
+    let to = harness.state().grid.area.min + egui::vec2(300.0, 300.0);
+    drag_row(&mut harness, "CTRE", 0, to);
+    let made = harness.state().layout.tabs[2]
+        .grid_layout
+        .containers
+        .clone();
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].widget_type, "Alerts");
+    assert_eq!(made[0].topic(), Some("/Netcomm/Alerts/CTRE"));
 }

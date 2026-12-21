@@ -316,6 +316,7 @@ impl DashboardApp {
                     && s.tab == name
                     && s.host == self.server_host
                     && s.port == self.address.port
+                    && s.alerts_port == self.address.alerts()
                     && s.sound == self.alert_sound
             });
             if !same {
@@ -324,6 +325,7 @@ impl DashboardApp {
                     tab: name.clone(),
                     host: self.server_host.clone(),
                     port: self.address.port,
+                    alerts_port: self.address.alerts(),
                     sound: self.alert_sound,
                 };
                 gone = window

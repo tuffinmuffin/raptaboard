@@ -202,6 +202,8 @@ impl DashboardApp {
                 mode: options.mode,
                 custom: options.custom_address,
                 port: options.port,
+                systemcore_alerts: options.systemcore_alerts,
+                alerts_port: options.alerts_port,
             },
             nt: NtConnection::new()?,
             tree: TreeView {
@@ -303,6 +305,8 @@ impl DashboardApp {
             team: Some(self.address.team),
             address: Some(self.address.mode.keyword(&self.address.custom)),
             port: Some(self.address.port),
+            systemcore_alerts: Some(self.address.systemcore_alerts),
+            alerts_port: Some(self.address.alerts_port),
             show_tree: Some(self.tree.shown),
             locked: Some(self.locked),
             alert_sound: Some(self.alert_sound),

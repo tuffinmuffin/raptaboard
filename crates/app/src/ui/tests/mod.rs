@@ -29,6 +29,7 @@ mod sliders;
 mod stats;
 mod struct_view;
 mod swerve;
+mod systemcore;
 mod tree;
 mod window;
 mod writing;
@@ -65,6 +66,20 @@ const TOPICS: &[(&str, &str)] = &[
     ("/Drive/pose", "struct:Pose2d"),
     ("/Drive/speeds", "struct:ChassisSpeeds"),
 ];
+
+/// An NT server on a free localhost port, on its own runtime. Keep both
+/// while the test runs.
+fn local_server() -> (tokio::runtime::Runtime, Server) {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let server = rt
+        .block_on(Server::start(ServerConfig {
+            listen_address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+            port: 0,
+            persist_file: None,
+        }))
+        .unwrap();
+    (rt, server)
+}
 
 /// A server publishing [`TOPICS`], on its own runtime as robot code would
 /// be its own process.
@@ -119,14 +134,7 @@ struct Robot {
 
 impl Robot {
     fn start() -> Robot {
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        let server = rt
-            .block_on(Server::start(ServerConfig {
-                listen_address: IpAddr::V4(Ipv4Addr::LOCALHOST),
-                port: 0,
-                persist_file: None,
-            }))
-            .unwrap();
+        let (rt, server) = local_server();
         let port = server.local_addr().port();
         let number = server.publish::<f64>("/Test/number");
         number.set(0.25);
@@ -359,6 +367,9 @@ fn app_for(robot: &Robot) -> DashboardApp {
     app.address.mode = AddressMode::Custom;
     app.address.custom = "127.0.0.1".into();
     app.address.port = robot.port;
+    // No SystemCore alerts unless a test serves some: this computer's own
+    // sim (robot-2027's stand-in on port 6810) must not leak in.
+    app.address.systemcore_alerts = false;
     app
 }
 

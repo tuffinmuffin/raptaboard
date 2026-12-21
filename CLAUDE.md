@@ -248,7 +248,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   area, such as window, tree, writing, field, deck_tabs, deck_keys, pop_out, plugins and clips); its `egui_kittest` harness finds
   tree rows and menu items by label and clicks or drags them;
   `DashboardApp::show` is one frame without an `eframe::Frame`), `connection.rs` the robot address modes,
-  `cli.rs` the startup flags (`clap` derive, `cli::Args`: `--team`, `--address`, `--port`,
+  `cli.rs` the startup flags (`clap` derive, `cli::Args`: `--team`, `--address`, `--port`, `--alerts-port`,
   `--hide-tree`, `--plugin <folder>`; this run only; `cli::parse_all`) and `cli::Command` (`raptaboard packs …`, in `packs_cli.rs`, with `pack_folder.rs`
   for `--package`; `main.rs` runs it instead of the window, and on Windows release builds joins the terminal;
   `src/bin/raptaboard-cli.rs` is the same commands as a console program, shipped in every package (Windows: on
@@ -407,7 +407,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   and it has three axes), and one on robot-2027's scripted `/DashTest/CommandedSpeeds` against
   `MeasuredSpeeds`, which lag 0.3 s and reach 90% of the speed and 80% of the spin. Below the Gyros, a 3D Pose on robot-2027's `TumblePose` (a
   Pose3d that pitches and rolls). Its Alerts tab shows robot-2027's alerts (its
-  test topics add a warning, an info, and an error on for 3 s every 10 s), and a Driver Station on `/DriverStation` (the sim
+  test topics add a warning, an info, and an error on for 3 s every 10 s, in the group `Alerts` on its stand-in for
+  SystemCore's alerts server, port 6810: `/Netcomm/Alerts/Alerts`; "Every group" adds the pretend `CTRE` fault,
+  on while the battery sags), and a Driver Station on `/DriverStation` (the sim
   runs RobotPy 2027; enabling, disabling or switching modes in the sim's Driver Station plays its sounds). The
   layout turns on the window border by state (cyan with no robot, none while disabled) and the red flash after a
   disable (its `"robot_state"` object). "Writing in a list" holds the toggles and a slider as List

@@ -32,6 +32,13 @@ a count when there's more than one, and the most urgent grows large in the middl
 status light; big, it lists the alerts' text too. Drag an alert group's table from the tree to
 make one.
 
+On a 2027 robot (SystemCore), alerts aren't on robot code's server but on SystemCore's own, port
+6810. raptaboard connects there too, on the same address, and shows them in the tree under
+`Netcomm` › `Alerts`: robot code's own alerts in the group `Alerts`, and SystemCore's groups, such
+as `CTRE` for Phoenix 6 device faults. Drag a group to make an Alerts widget for it. The settings
+bar says "+ SystemCore alerts" while that connection is up. A 2026 robot's alert groups (under
+`SmartDashboard`) work as before.
+
 | Setting | What it does |
 | --- | --- |
 | **Groups** | **Every alert group on the server**, instead of just this one. |
