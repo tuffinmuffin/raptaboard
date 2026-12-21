@@ -3,10 +3,11 @@
 //! [`WidgetType`](crate::widgets::WidgetType), whose default `draw` uses this card;
 //! a widget with its own frame uses the pieces here as it needs.
 
-use eframe::egui::{self, CornerRadius, Rect, Stroke, StrokeKind};
+use eframe::egui::{self, Color32, CornerRadius, Rect, Stroke, StrokeKind};
 use nt4::Value;
 use raptaboard_layout::WidgetContainer;
 
+use super::props;
 use super::text_style::{self, Family, TextStyle};
 
 // How cards look. All sizes are screen points, not grid pixels: they stay
@@ -125,10 +126,14 @@ pub fn draw_card(
     title: &str,
     props: &serde_json::Map<String, serde_json::Value>,
 ) -> Rect {
+    // A background rule's color, while the card's widget is shown (D4).
+    let fill = rule_colors(painter.ctx())
+        .background
+        .unwrap_or(visuals.extreme_bg_color);
     painter.rect(
         rect,
         CornerRadius::same(CORNER_RADIUS),
-        visuals.extreme_bg_color,
+        fill,
         Stroke::new(BORDER_WIDTH, visuals.widgets.noninteractive.bg_stroke.color),
         StrokeKind::Inside,
     );
@@ -176,6 +181,23 @@ pub fn show(
     widget: &WidgetContainer,
     live: &crate::widgets::Live<'_>,
 ) -> Option<Value> {
+    use super::border::{BACKGROUND, TINT, color_in, shown_now};
+    // Its background and tint rules' colors now (D4), for the card and its
+    // pictures while it's drawn; its text black or white on the background.
+    let p = &widget.properties;
+    let pick =
+        |set| color_in(p, set, live.value, live.frame.others).and_then(|c| shown_now(ui.ctx(), c));
+    let colors = RuleColors {
+        background: pick(&BACKGROUND),
+        tint: pick(&TINT),
+    };
+    let before = rule_colors(ui.ctx());
+    set_rule_colors(ui.ctx(), colors);
+    let style = colors.background.map(|fill| {
+        let old = ui.style().clone();
+        ui.visuals_mut().override_text_color = Some(props::text_color_on(fill));
+        old
+    });
     let sent = match crate::widgets::find(&widget.widget_type) {
         Some(ty) => ty.show(ui, rect, widget, live),
         None => {
@@ -183,6 +205,10 @@ pub fn show(
             None
         }
     };
+    if let Some(old) = style {
+        ui.set_style(old);
+    }
+    set_rule_colors(ui.ctx(), before);
     // Its border rules' border, over it (D), inside a Radio key's lit frame.
     let border_rect = crate::deck::keys::border_rect(widget, rect);
     super::border::draw(
@@ -193,6 +219,33 @@ pub fn show(
         live.frame.others,
     );
     sent
+}
+
+/// The colors a widget's background and tint rules give it now (D4), lent
+/// by [`show`] to the drawing while it's shown: the card's fill
+/// ([`draw_card`]) and its pictures' tint
+/// ([`image_pick::draw_tinted`](super::image_pick::draw_tinted)).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RuleColors {
+    /// The card's background, if a rule gives one.
+    pub background: Option<Color32>,
+    /// The pictures' tint, if a rule gives one.
+    pub tint: Option<Color32>,
+}
+
+fn rule_colors_id() -> egui::Id {
+    egui::Id::unique("card_rule_colors")
+}
+
+/// The rule colors of the widget being shown on `ctx` now (none outside
+/// [`show`]).
+pub fn rule_colors(ctx: &egui::Context) -> RuleColors {
+    ctx.data(|d| d.get_temp(rule_colors_id()))
+        .unwrap_or_default()
+}
+
+fn set_rule_colors(ctx: &egui::Context, colors: RuleColors) {
+    ctx.data_mut(|d| d.insert_temp(rule_colors_id(), colors));
 }
 
 /// Run `draw` with a painter that can't draw outside `body`, and the body

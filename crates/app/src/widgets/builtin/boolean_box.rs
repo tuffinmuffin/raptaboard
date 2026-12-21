@@ -535,6 +535,10 @@ impl WidgetType for BooleanBox {
         }
     }
 
+    fn tints_pictures(&self) -> bool {
+        true
+    }
+
     fn setting_keys(&self) -> &'static [&'static str] {
         &[
             SHOW_TEXT,

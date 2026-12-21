@@ -1529,6 +1529,82 @@ fn a_widgets_border_rules_are_set_in_its_settings_and_their_topics_subscribed() 
     assert!(wanted.contains(&"/Test/enabled".to_owned()), "{wanted:?}");
 }
 
+#[test]
+fn background_and_tint_rules_are_set_in_their_own_sections() {
+    use crate::ui::dialogs::Editing;
+    use crate::widgets::shared::border::{self, BACKGROUND, TINT, Test};
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let label = crate::widgets::builtin::label::new_label("Intake", 0.0, 0.0, 128.0);
+    let text = widget(
+        "Text Display",
+        "/Test/number",
+        "double",
+        keys(1.0, 0.0, 1.0),
+    );
+    harness.state_mut().layout.tabs[0].grid_layout.containers = vec![label.clone(), text.clone()];
+    harness.state_mut().editing = Some(Editing::Widget {
+        tab: 0,
+        index: 0,
+        original: label,
+        new: false,
+    });
+    settle(&mut harness);
+    // A Label draws an icon, so it has a tint section too.
+    harness.get_by_label("Background rules").click();
+    settle(&mut harness);
+    harness.get_by_label("+ Add background rule").click();
+    settle(&mut harness);
+    harness.get_by_label("Background rule 1 test").click();
+    settle(&mut harness);
+    harness.get_by_label("is false").click();
+    settle(&mut harness);
+    harness.get_by_label("Picture tint rules").click();
+    settle(&mut harness);
+    harness.get_by_label("+ Add tint rule").click();
+    settle(&mut harness);
+    harness.get_by_label("Tint rule 1 reads").click();
+    settle(&mut harness);
+    harness.get_by_label("topic").click();
+    settle(&mut harness);
+    harness.get_by_label("Tint rule 1 topic").click();
+    settle(&mut harness);
+    harness
+        .get_by_label("Tint rule 1 topic")
+        .type_text("/Test/enabled");
+    settle(&mut harness);
+    harness.get_by_label("Otherwise a tint of").click();
+    settle(&mut harness);
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+    let app = harness.state();
+    let p = &app.layout.tabs[0].grid_layout.containers[0].properties;
+    assert_eq!(border::rules_in(p, &BACKGROUND)[0].test, Test::False);
+    assert!(border::rules(p).is_empty(), "no border rules");
+    let tint = border::rules_in(p, &TINT);
+    assert_eq!(tint[0].topic.as_deref(), Some("/Test/enabled"));
+    assert!(p.contains_key(border::TINT_DEFAULT));
+    let topics = app.nt.topics();
+    let wanted: Vec<String> = app
+        .tab_topics(&topics)
+        .into_iter()
+        .flat_map(|(_, t)| t)
+        .collect();
+    assert!(wanted.contains(&"/Test/enabled".to_owned()), "{wanted:?}");
+    // A Text Display draws no picture: a background, but no tint.
+    harness.state_mut().editing = Some(Editing::Widget {
+        tab: 0,
+        index: 1,
+        original: text,
+        new: false,
+    });
+    settle(&mut harness);
+    assert!(harness.query_by_label("Background rules").is_some());
+    assert!(harness.query_by_label("Picture tint rules").is_none());
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+}
+
 /// A Deck tab with an Enum Toggle on the `/Test/Auto` chooser on its first
 /// key.
 fn enum_key_harness(robot: &Robot) -> Harness {

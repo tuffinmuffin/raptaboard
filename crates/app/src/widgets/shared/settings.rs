@@ -246,7 +246,8 @@ pub fn show(
         ui.weak("This widget type has no other settings yet.");
     }
     ui.add_space(4.0);
-    super::border::settings(ui, &mut widget.properties, topics);
+    let pictures = ty.is_some_and(|t| t.tints_pictures());
+    super::border::settings(ui, &mut widget.properties, topics, pictures);
 }
 
 /// The "Title place" row: the bar on top, inside the card, or hidden

@@ -14,6 +14,13 @@
 //! `border_default`, an ARGB color. On every tab, and on the deck's keys,
 //! where it goes inside a Radio key's lit frame.
 //!
+//! The same rules pick two more colors (D4), each a [`RuleSet`] saved the
+//! same way: the card's background (`background_rules`,
+//! `background_default`; every widget, its text turning black or white to
+//! suit) and a picture's tint (`tint_rules`, `tint_default`; a Label's icon
+//! and a Boolean Box's pictures, in place of their fixed tint). The card
+//! works them out as it shows a widget ([`super::card::show`]).
+//!
 //! Written by Claude.
 
 use std::collections::HashMap;
@@ -31,8 +38,84 @@ pub const BORDER_RULES: &str = "border_rules";
 /// A widget setting: the border's color when no rule passes (no border if
 /// unset).
 pub const BORDER_DEFAULT: &str = "border_default";
+/// A widget setting: its background rules, a list (D4).
+pub const BACKGROUND_RULES: &str = "background_rules";
+/// A widget setting: the background's color when no rule passes (the
+/// card's own if unset).
+pub const BACKGROUND_DEFAULT: &str = "background_default";
+/// A widget setting: its pictures' tint rules, a list (D4).
+pub const TINT_RULES: &str = "tint_rules";
+/// A widget setting: the pictures' tint when no rule passes (their fixed
+/// tint if unset).
+pub const TINT_DEFAULT: &str = "tint_default";
 /// The settings here, for a widget's setting keys.
-pub const KEYS: [&str; 2] = [BORDER_RULES, BORDER_DEFAULT];
+pub const KEYS: [&str; 6] = [
+    BORDER_RULES,
+    BORDER_DEFAULT,
+    BACKGROUND_RULES,
+    BACKGROUND_DEFAULT,
+    TINT_RULES,
+    TINT_DEFAULT,
+];
+
+/// One color rules pick: where its rules and default are saved, and how
+/// its section of the settings names things.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuleSet {
+    /// The setting holding its rules.
+    pub rules: &'static str,
+    /// The setting holding its color when no rule passes.
+    pub default: &'static str,
+    /// Its settings section's heading.
+    heading: &'static str,
+    /// The line under the heading.
+    intro: &'static str,
+    /// The default's checkbox: "Otherwise a border of".
+    otherwise: &'static str,
+    /// What its rows' controls are named by: "Rule" ("Rule 1 test").
+    rule: &'static str,
+    /// The add button's text.
+    add: &'static str,
+}
+
+/// The border round the card (D1–D3).
+pub const BORDER: RuleSet = RuleSet {
+    rules: BORDER_RULES,
+    default: BORDER_DEFAULT,
+    heading: "Border",
+    intro: "A colored border while a rule passes: the first that does, top to bottom. On the \
+            deck too, inside a Radio key's lit frame.",
+    otherwise: "Otherwise a border of",
+    rule: "Rule",
+    add: "+ Add rule",
+};
+
+/// The card's background (D4).
+pub const BACKGROUND: RuleSet = RuleSet {
+    rules: BACKGROUND_RULES,
+    default: BACKGROUND_DEFAULT,
+    heading: "Background rules",
+    intro: "The card's color while a rule passes, the first that does, its text black or white \
+            to suit. A widget filling its card with color of its own (a Boolean Box) covers it.",
+    otherwise: "Otherwise a background of",
+    rule: "Background rule",
+    add: "+ Add background rule",
+};
+
+/// The widget's pictures' tint (D4).
+pub const TINT: RuleSet = RuleSet {
+    rules: TINT_RULES,
+    default: TINT_DEFAULT,
+    heading: "Picture tint rules",
+    intro: "The pictures' color while a rule passes, the first that does, in place of their \
+            tint: white icons (Tabler's) take it exactly.",
+    otherwise: "Otherwise a tint of",
+    rule: "Tint rule",
+    add: "+ Add tint rule",
+};
+
+/// Every set of color rules.
+pub const SETS: [RuleSet; 3] = [BORDER, BACKGROUND, TINT];
 
 /// How wide the border is, in grid pixels: 6 pixels on a 72-pixel key, a
 /// key being 128 grid pixels.
@@ -202,26 +285,39 @@ impl Rule {
 /// A widget's border rules, from its settings `p` (any it can't read left
 /// out).
 pub fn rules(p: &Map<String, Json>) -> Vec<Rule> {
-    p.get(BORDER_RULES)
+    rules_in(p, &BORDER)
+}
+
+/// A widget's rules of `set`, from its settings `p` (any it can't read
+/// left out).
+pub fn rules_in(p: &Map<String, Json>, set: &RuleSet) -> Vec<Rule> {
+    p.get(set.rules)
         .and_then(Json::as_array)
         .map(|list| list.iter().filter_map(Rule::from_json).collect())
         .unwrap_or_default()
 }
 
-/// Saves `rules` in a widget's settings `p`, leaving the setting out when
-/// there are none.
+/// Saves `rules` as a widget's border rules in its settings `p`, leaving
+/// the setting out when there are none.
 pub fn set_rules(p: &mut Map<String, Json>, rules: &[Rule]) {
+    set_rules_in(p, &BORDER, rules);
+}
+
+/// Saves `rules` as a widget's rules of `set` in its settings `p`, leaving
+/// the setting out when there are none.
+pub fn set_rules_in(p: &mut Map<String, Json>, set: &RuleSet, rules: &[Rule]) {
     let value = (!rules.is_empty()).then(|| Json::Array(rules.iter().map(Rule::to_json).collect()));
-    props::set_property(p, BORDER_RULES, value);
+    props::set_property(p, set.rules, value);
 }
 
-/// Whether a widget with settings `p` can have a border: any rules or a
-/// default color.
-pub fn has_border(p: &Map<String, Json>) -> bool {
-    p.contains_key(BORDER_RULES) || p.contains_key(BORDER_DEFAULT)
+/// Whether a widget with settings `p` has any rules or a default color of
+/// `set`.
+pub fn has_any(p: &Map<String, Json>, set: &RuleSet) -> bool {
+    p.contains_key(set.rules) || p.contains_key(set.default)
 }
 
-/// The other topics a widget's border rules read, to subscribe.
+/// The other topics a widget's color rules (all of [`SETS`]) read, to
+/// subscribe.
 ///
 /// ```
 /// use raptaboard::widgets::shared::border::topics;
@@ -232,8 +328,8 @@ pub fn has_border(p: &Map<String, Json>) -> bool {
 /// assert_eq!(topics(p.as_object().unwrap()), ["/Intake/on"]);
 /// ```
 pub fn topics(p: &Map<String, Json>) -> Vec<String> {
-    rules(p)
-        .into_iter()
+    SETS.iter()
+        .flat_map(|set| rules_in(p, set))
         .filter_map(|r| r.topic)
         .filter(|t| !t.trim().is_empty())
         .collect()
@@ -268,7 +364,19 @@ pub fn border(
     own: Option<&Value>,
     others: &HashMap<&str, &Value>,
 ) -> Option<(Color32, bool)> {
-    rules(p)
+    color_in(p, &BORDER, own, others)
+}
+
+/// The color `set`'s rules give a widget with settings `p` whose own value
+/// is `own`, other topics' newest values being `others`: the first passing
+/// rule's color and whether it blinks, else its default color, else none.
+pub fn color_in(
+    p: &Map<String, Json>,
+    set: &RuleSet,
+    own: Option<&Value>,
+    others: &HashMap<&str, &Value>,
+) -> Option<(Color32, bool)> {
+    rules_in(p, set)
         .into_iter()
         .find(|r| {
             let value = match &r.topic {
@@ -278,7 +386,23 @@ pub fn border(
             r.test.passes(value)
         })
         .map(|r| (r.color, r.blink))
-        .or_else(|| props::color_property(p, BORDER_DEFAULT).map(|c| (c, false)))
+        .or_else(|| props::color_property(p, set.default).map(|c| (c, false)))
+}
+
+/// A rule's color as shown now on `ctx`: `None` while a blinking one is
+/// off, asking to be drawn again at its next change.
+pub fn shown_now(ctx: &egui::Context, (color, blink): (Color32, bool)) -> Option<Color32> {
+    if blink {
+        let now = ctx.input(|i| i.time);
+        // Back at the next change, on or off.
+        let half = 0.5 / BLINK_HZ;
+        let next = half - now.rem_euclid(half);
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(next.max(0.01)));
+        if !blink_on(now) {
+            return None;
+        }
+    }
+    Some(color)
 }
 
 /// Whether a blinking border shows at `seconds` (on for the first half of
@@ -296,20 +420,9 @@ pub fn draw(
     own: Option<&Value>,
     others: &HashMap<&str, &Value>,
 ) {
-    let Some((color, blink)) = border(p, own, others) else {
+    let Some(color) = border(p, own, others).and_then(|c| shown_now(ui.ctx(), c)) else {
         return;
     };
-    if blink {
-        let now = ui.input(|i| i.time);
-        // Back at the next change, on or off.
-        let half = 0.5 / BLINK_HZ;
-        let next = half - now.rem_euclid(half);
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs_f64(next.max(0.01)));
-        if !blink_on(now) {
-            return;
-        }
-    }
     ui.painter().rect_stroke(
         rect,
         super::card::CORNER_RADIUS,
@@ -337,32 +450,50 @@ const NEW_RULE_COLOR: Color32 = Color32::from_rgb(0x4C, 0xAF, 0x50);
 /// The settings dialog's "Border" section for a widget's settings `p`: its
 /// rules, each read from its own value or a topic (picked from the server's
 /// `topics`, (name, NT type)), with a test, a color and whether it blinks;
-/// "+ Add rule"; and the color when none passes.
-pub fn settings(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(String, String)]) {
-    let mut list = rules(p);
+/// "+ Add rule"; and the color when none passes. Then "Background rules"
+/// the same way, and with `pictures` (a widget showing pictures, or one with
+/// tint rules already), "Picture tint rules".
+pub fn settings(
+    ui: &mut egui::Ui,
+    p: &mut Map<String, Json>,
+    topics: &[(String, String)],
+    pictures: bool,
+) {
+    rule_settings(ui, p, topics, &BORDER);
+    rule_settings(ui, p, topics, &BACKGROUND);
+    if pictures || has_any(p, &TINT) {
+        rule_settings(ui, p, topics, &TINT);
+    }
+}
+
+/// One set of rules' section of the settings dialog.
+fn rule_settings(
+    ui: &mut egui::Ui,
+    p: &mut Map<String, Json>,
+    topics: &[(String, String)],
+    set: &RuleSet,
+) {
+    let mut list = rules_in(p, set);
     let before = list.clone();
-    egui::CollapsingHeader::new("Border")
-        .id_salt("border_rules")
-        .default_open(has_border(p))
+    egui::CollapsingHeader::new(set.heading)
+        .id_salt(set.rules)
+        .default_open(has_any(p, set))
         .show(ui, |ui| {
-            ui.weak(
-                "A colored border while a rule passes: the first that does, top to bottom. On the \
-                 deck too, inside a Radio key's lit frame.",
-            );
+            ui.weak(set.intro);
             let mut remove = None;
-            egui::Grid::new("border_rule_rows")
+            egui::Grid::new((set.rules, "rows"))
                 .num_columns(6)
                 .spacing([6.0, 6.0])
                 .show(ui, |ui| {
                     for (i, rule) in list.iter_mut().enumerate() {
-                        rule_row(ui, i + 1, rule, topics, &mut remove);
+                        rule_row(ui, set, i + 1, rule, topics, &mut remove);
                         ui.end_row();
                     }
                 });
             if let Some(i) = remove {
                 list.remove(i);
             }
-            if ui.button("+ Add rule").clicked() {
+            if ui.button(set.add).clicked() {
                 list.push(Rule {
                     topic: None,
                     test: Test::True,
@@ -371,11 +502,11 @@ pub fn settings(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(String,
                 });
             }
             ui.horizontal(|ui| {
-                let mut color = props::color_property(p, BORDER_DEFAULT);
+                let mut color = props::color_property(p, set.default);
                 let mut on = color.is_some();
                 if ui
-                    .checkbox(&mut on, "Otherwise a border of")
-                    .on_hover_text("The border while no rule passes; none if unticked")
+                    .checkbox(&mut on, set.otherwise)
+                    .on_hover_text("The color while no rule passes; none if unticked")
                     .changed()
                 {
                     color = on.then_some(Color32::GRAY);
@@ -386,19 +517,19 @@ pub fn settings(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(String,
                         c,
                         egui::color_picker::Alpha::Opaque,
                     );
-                    props::name_control(
-                        &picked,
-                        egui::accesskit::Role::ColorWell,
-                        "Otherwise color",
-                    );
+                    let name = match set.rule {
+                        "Rule" => "Otherwise color".to_owned(),
+                        rule => format!("{rule}s' otherwise color"),
+                    };
+                    props::name_control(&picked, egui::accesskit::Role::ColorWell, &name);
                 }
-                if color != props::color_property(p, BORDER_DEFAULT) {
-                    props::set_property(p, BORDER_DEFAULT, color.map(props::color_json));
+                if color != props::color_property(p, set.default) {
+                    props::set_property(p, set.default, color.map(props::color_json));
                 }
             });
         });
     if list != before {
-        set_rules(p, &list);
+        set_rules_in(p, set, &list);
     }
 }
 
@@ -406,6 +537,7 @@ pub fn settings(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(String,
 /// it blinks, and ×. Controls are named "Rule `n` …".
 fn rule_row(
     ui: &mut egui::Ui,
+    set: &RuleSet,
     n: usize,
     rule: &mut Rule,
     topics: &[(String, String)],
@@ -414,7 +546,7 @@ fn rule_row(
     use egui::accesskit::Role;
     // What it reads.
     let mut other = rule.topic.is_some();
-    let reads = egui::ComboBox::from_id_salt(("border_rule_reads", n))
+    let reads = egui::ComboBox::from_id_salt((set.rules, "reads", n))
         .selected_text(if other { "topic" } else { "its value" })
         .width(80.0)
         .show_ui(ui, |ui| {
@@ -422,7 +554,7 @@ fn rule_row(
             ui.selectable_value(&mut other, true, "topic");
         })
         .response;
-    props::name_control(&reads, Role::ComboBox, &format!("Rule {n} reads"));
+    props::name_control(&reads, Role::ComboBox, &format!("{} {n} reads", set.rule));
     if other != rule.topic.is_some() {
         rule.topic = other.then(String::new);
     }
@@ -433,7 +565,7 @@ fn rule_row(
                     .hint_text("/Intake/Enabled")
                     .desired_width(150.0),
             );
-            props::name_control(&typed, Role::TextInput, &format!("Rule {n} topic"));
+            props::name_control(&typed, Role::TextInput, &format!("{} {n} topic", set.rule));
             if let Some(name) =
                 props::topic_menu(ui, "…", "Pick one of the server's topics", topics, topic)
             {
@@ -445,7 +577,7 @@ fn rule_row(
     ui.horizontal(|ui| {
         let mut picked = rule.test.name();
         let label = |name: &str| TESTS.iter().find(|t| t.0 == name).map_or("", |t| t.1);
-        let test = egui::ComboBox::from_id_salt(("border_rule_test", n))
+        let test = egui::ComboBox::from_id_salt((set.rules, "test", n))
             .selected_text(label(picked))
             .width(100.0)
             .show_ui(ui, |ui| {
@@ -454,7 +586,7 @@ fn rule_row(
                 }
             })
             .response;
-        props::name_control(&test, Role::ComboBox, &format!("Rule {n} test"));
+        props::name_control(&test, Role::ComboBox, &format!("{} {n} test", set.rule));
         if picked != rule.test.name() {
             // A value typed or a number set is kept when the test changes.
             let kept = match &mut rule.test {
@@ -484,20 +616,24 @@ fn rule_row(
                         .hint_text("1, true or text")
                         .desired_width(80.0),
                 );
-                props::name_control(&typed, Role::TextInput, &format!("Rule {n} value"));
+                props::name_control(&typed, Role::TextInput, &format!("{} {n} value", set.rule));
             }
             Test::Between(min, max) => {
                 let from = ui.add(egui::DragValue::new(min).speed(0.1));
-                props::name_control(&from, Role::SpinButton, &format!("Rule {n} from"));
+                props::name_control(&from, Role::SpinButton, &format!("{} {n} from", set.rule));
                 ui.label("up to");
                 let to = ui.add(egui::DragValue::new(max).speed(0.1));
-                props::name_control(&to, Role::SpinButton, &format!("Rule {n} up to"));
+                props::name_control(&to, Role::SpinButton, &format!("{} {n} up to", set.rule));
             }
             Test::True | Test::False => {}
             other => {
                 if let Some(x) = other.limit_mut() {
-                    let set = ui.add(egui::DragValue::new(x).speed(0.1));
-                    props::name_control(&set, Role::SpinButton, &format!("Rule {n} value"));
+                    let typed = ui.add(egui::DragValue::new(x).speed(0.1));
+                    props::name_control(
+                        &typed,
+                        Role::SpinButton,
+                        &format!("{} {n} value", set.rule),
+                    );
                 }
             }
         }
@@ -507,13 +643,17 @@ fn rule_row(
         &mut rule.color,
         egui::color_picker::Alpha::Opaque,
     );
-    props::name_control(&color, Role::ColorWell, &format!("Rule {n} color"));
+    props::name_control(&color, Role::ColorWell, &format!("{} {n} color", set.rule));
     let blink = ui
         .checkbox(&mut rule.blink, "blinks")
         .on_hover_text("Blinks twice a second while the rule passes, to get attention");
-    props::name_control(&blink, Role::CheckBox, &format!("Rule {n} blinks"));
+    props::name_control(&blink, Role::CheckBox, &format!("{} {n} blinks", set.rule));
     let x = ui.small_button("×").on_hover_text("Remove this rule");
-    props::name_control(&x, Role::Button, &format!("Remove rule {n}"));
+    props::name_control(
+        &x,
+        Role::Button,
+        &format!("Remove {} {n}", set.rule.to_lowercase()),
+    );
     if x.clicked() {
         *remove = Some(n - 1);
     }
@@ -590,7 +730,7 @@ mod tests {
             p[BORDER_RULES][5],
             json!({"when": "less_than", "value": 0.25, "color": props::color_json(red)})
         );
-        assert!(has_border(&p));
+        assert!(has_any(&p, &BORDER));
         // The empty topic, being typed, isn't subscribed.
         assert_eq!(topics(&p), ["/A"]);
         // A rule with no test or no color is skipped; a number value reads as text.
@@ -601,7 +741,46 @@ mod tests {
         assert_eq!(rules(&p).len(), 1);
         assert_eq!(rules(&p)[0].test, Test::Equals("3".into()));
         set_rules(&mut p, &[]);
-        assert!(!has_border(&p));
+        assert!(!has_any(&p, &BORDER));
+    }
+
+    #[test]
+    fn each_set_keeps_its_own_rules_and_default_and_all_their_topics_are_read() {
+        let (red, blue) = (
+            Color32::from_rgb(200, 30, 30),
+            Color32::from_rgb(30, 30, 200),
+        );
+        let rule = |topic: &str, color| Rule {
+            topic: Some(topic.into()),
+            test: Test::True,
+            color,
+            blink: false,
+        };
+        let mut p = Map::new();
+        set_rules_in(&mut p, &BORDER, &[rule("/A", red)]);
+        set_rules_in(&mut p, &BACKGROUND, &[rule("/B", blue)]);
+        set_rules_in(&mut p, &TINT, &[rule("/C", red)]);
+        p.insert(TINT_DEFAULT.into(), props::color_json(blue));
+        assert_eq!(rules_in(&p, &BACKGROUND), [rule("/B", blue)]);
+        assert!(p.contains_key(BACKGROUND_RULES) && p.contains_key(TINT_RULES));
+        assert_eq!(topics(&p), ["/A", "/B", "/C"]);
+        let on = Value::Boolean(true);
+        let only_b = HashMap::from([("/B", &on)]);
+        assert_eq!(color_in(&p, &BORDER, None, &only_b), None);
+        assert_eq!(
+            color_in(&p, &BACKGROUND, None, &only_b),
+            Some((blue, false))
+        );
+        // No tint rule passes: its default.
+        assert_eq!(color_in(&p, &TINT, None, &only_b), Some((blue, false)));
+        // Every set's keys are reset with the widget's settings.
+        for set in &SETS {
+            assert!(KEYS.contains(&set.rules) && KEYS.contains(&set.default));
+        }
+        set_rules_in(&mut p, &TINT, &[]);
+        assert!(has_any(&p, &TINT), "its default is left");
+        p.remove(TINT_DEFAULT);
+        assert!(!has_any(&p, &TINT));
     }
 
     #[test]

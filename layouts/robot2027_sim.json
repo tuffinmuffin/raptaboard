@@ -1792,7 +1792,14 @@
               "deck_action": {
                 "kind": "momentary",
                 "topic": "/DashTest/Toggle"
-              }
+              },
+              "tint_rules": [
+                {
+                  "when": "true",
+                  "topic": "/DashTest/Blink",
+                  "color": 4294951175
+                }
+              ]
             }
           },
           {
@@ -1853,7 +1860,19 @@
                 "kind": "set",
                 "topic": "/DashTest/Setpoint",
                 "value": 0
-              }
+              },
+              "background_rules": [
+                {
+                  "when": "greater_than",
+                  "value": 75,
+                  "color": 4291176488
+                },
+                {
+                  "when": "less_than",
+                  "value": 25,
+                  "color": 4279592384
+                }
+              ]
             }
           },
           {
