@@ -1,4 +1,6 @@
-//! The settings dialogs for widgets and List Layouts.
+//! The settings dialogs for widgets, List Layouts and Groups. A widget's is
+//! in pages: General, Colors (border, background and tint rules) and, on a
+//! Deck tab, Deck key.
 
 use eframe::egui::{self, Color32, Sense};
 use raptaboard_layout::{LayoutContainer, WidgetContainer};

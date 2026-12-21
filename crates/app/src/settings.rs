@@ -1,5 +1,8 @@
 //! App settings kept between runs: team, robot address, port, the last
-//! layout file, whether the tree shows, and the window's size and place.
+//! layout file, whether the tree shows, the window's size and place, and
+//! the sound, alert history, content pack and Stream Deck settings (the
+//! example below lists every key). How things look is the layout's, not
+//! these.
 //!
 //! The last layout opened or saved is always remembered, even one named on
 //! the command line: it's the file last used, not an option for one run.

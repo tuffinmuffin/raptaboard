@@ -5,12 +5,14 @@ project threads, so keep everything a new session needs in the repo.
 
 ## Project
 
-raptaboard is an FRC driver dashboard in Rust for Team 3200 (Raptacon): Elastic feature parity,
-Elastic layout compatibility, and WebAssembly widget plugins bound to NetworkTables tables.
+raptaboard is an FRC driver dashboard in Rust for Team 3200 (Raptacon): it started from Elastic's
+features and layouts and goes past them, with WebAssembly widget plugins bound to NetworkTables
+tables, Stream Deck support and pop-out tabs.
 The spec is `docs/spec.md` (also a Claude Doc: https://claude.ai/artifact/ExMFgLUirHFxwjPBW5wEdb).
 Read its "Goal and decisions" and "Milestones" sections before starting work. Stream Deck support
-(Deck tabs, key actions, border rules, icons) has its own spec, `docs/streamdeck.md`, built on the
-`streamdeck-support` branch, with the book's chapter `book/src/guide/stream-deck.md`.
+(Deck tabs, key actions, border rules, icons) has its own spec, `docs/streamdeck.md`, and the book's
+chapter `book/src/guide/stream-deck.md`; it was built on the `streamdeck-support` branch and merged
+into `main` on 2026-12-21 (#140), so new deck work branches from `main` like anything else.
 
 Decisions already made (don't reopen without asking the user): egui/eframe UI; our own NT4.1 client
 (the published `nt4` crate, from `tuffinmuffin/nt4-rs`); plugins are WASM components only
@@ -142,7 +144,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   log; `Instance::usage` its call times and memory; `Limits::for_manifest`: 100 ms a call, 3 s for the first render
   (loading), 64 MiB, unless plugin.toml's `[limits]` asks for more: `memory_mb` at most 512, `call_ms` at most 1000); `dev.rs` builds a plugins workspace
   (`repo_plugins()`: `plugins/`, once per test run). `tests/runtime.rs` runs them. `docs/spec.md` "Plugin system"
-  has the plan (next the example-widgets pack, then Doom, graphs, a 3D robot viewer, a log viewer).
+  has the plan (the example-widgets pack and Doom are done; next custom graphs, a 3D robot viewer, a log viewer).
 - `crates/plugin-test`: `raptaboard-plugin-test`, the harness for testing a plugin with `cargo test`: `Harness::build`
   builds the plugin crate for wasm32-wasip2 (into `target/raptaboard-plugin-test/`, as the running `cargo test` may hold
   its own target folder) and runs it in `plugin-host`'s runtime with the real limits; a test sets values, properties,
@@ -150,8 +152,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   summary, redraw), the tab mark, sounds, published values and log lines. Its `dark_theme`/`light_theme` are checked
   against the app's (`plugins/convert.rs`); `measure_text` is an estimate. The `plugins/` workspace dev-depends on it
   (native only); its `Cargo.lock` pins the same versions as this one's.
-- `crates/deck`: `raptaboard-deck`, Stream Deck support (`docs/streamdeck.md`; built on the `streamdeck-support` branch,
-  PRs go there). `thread.rs` is the deck thread (`Deck`: `start`, `show` the whole deck's picture, `events`, `status`,
+- `crates/deck`: `raptaboard-deck`, Stream Deck support (`docs/streamdeck.md`). `thread.rs` is the deck thread (`Deck`: `start`, `show` the whole deck's picture, `events`, `status`,
   `set_brightness`; it finds the deck twice a second, notices unplugs by read error or USB's list, sends only keys
   that changed, clears the keys when dropped, and leaves the deck alone while Elgato's app runs). USB is behind
   `device.rs`'s `Usb` and `Device` traits: `hid.rs` is the real one (`HidUsb`, over `elgato-streamdeck` and `hidapi`;
@@ -164,7 +165,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `hid::tests::a_real_deck_takes_pictures_and_reads` is ignored: run it
   with a deck plugged in. Examples for a real deck: `probe` (times key pictures, shows presses) and `watch` (the deck
   thread's events while unplugging), `cargo run -p raptaboard-deck --release --example probe`; quit Elgato's app first.
-  In the app, `deck/` so far: `deck/model.rs` (Deck tabs' models, `DeckModel`/`MODELS`, and `keep_on_deck`,
+  In the app (`deck/mod.rs` lists the modules): `deck/model.rs` (Deck tabs' models, `DeckModel`/`MODELS`, and `keep_on_deck`,
   which keeps edits on the keys or in the parking area past them (`parking`, `PARK_KEYS`; widgets parked
   there are off the deck); a Deck tab is a `Tab` with a `"deck": {"model": …}` object, `Tab::new_deck`,
   `deck_model`; `TabAction::NewDeck`/`SetDeckModel`; the grid view sizes `room` to the deck and draws its keys,
@@ -244,7 +245,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   its own `impl DashboardApp` block; `ui/tests/` runs the whole window headless against an
   in-process `nt4::Server` with one widget of every type (and struct and struct-array topics),
   the place for new UI tests (`mod.rs` the harness, test server, layouts and shared helpers; one file per
-  area: window, tree, writing, sliders, choosers, enums, alerts, files, field, gyro, pose3d, swerve, chassis, struct_view, mechanism, clips); its `egui_kittest` harness finds
+  area, such as window, tree, writing, field, deck_tabs, deck_keys, pop_out, plugins and clips); its `egui_kittest` harness finds
   tree rows and menu items by label and clicks or drags them;
   `DashboardApp::show` is one frame without an `eframe::Frame`), `connection.rs` the robot address modes,
   `cli.rs` the startup flags (`clap` derive, `cli::Args`: `--team`, `--address`, `--port`,
@@ -278,7 +279,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   states and where their names come from, with `guess`; `types/field.rs` a field's size, image bounds and AprilTags, and poses in WPILib 2027's frame;
   `types/structs.rs` struct values decoded with (and `nested_struct`, a struct inside one, as its own type and bytes)
   the server's `/.schema/` topics (`nt4::proto::structs::StructDatabase` + `DynamicStruct`);
-  `types::format_number`; more custom data structures go here), `images.rs` images widgets show (a Boolean Box's: PNG, JPEG, SVG via `resvg`), found in `images/` folders as
+  `types::format_number`; more custom data structures go here), `images.rs` images widgets show (a Boolean Box's, a Label's icon: PNG, JPEG, SVG via `resvg`), found in `images/` folders as
   fields are, imported into `~/.raptaboard/images/`, or built in (`BUILT_IN`: the repo's `images/*.svg`, our own
   CC0 icons; credits for any outside image go in `images/README.md`; and Tabler Icons, `tabler.rs`, named
   `tabler/…`, packed into `media/tabler/` by `scripts/tabler_icons.py`), with a texture cache; `alert_history.rs` the alert history (every
@@ -317,8 +318,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `state_sounds.rs` plays it on the NT thread as values arrive (`Watch` finds the changes), so it works with the
   window in the background); writing widgets return the value to send
   from `show`, and `Place::locked` says whether their input covers the whole card; `show_body` is
-  the same for a List Layout child, which `list_layout::show` gives a `Ui` of its own); other types
-  draw as placeholders), widget files in `widgets/builtin/`, `widgets/group.rs` (the Group: an inner grid at `INNER_CELL` pixels a cell, drawn on a scaled `Area` layer, `Mapping`, `place`; its `shared` settings reach children through `with_shared`, used wherever a child is drawn, subscribed or recorded), `widgets/list_layout.rs` (List Layout drawing
+  the same for a List Layout child, which `list_layout::show` gives a `Ui` of its own); a type raptaboard
+  doesn't have, such as Elastic's Camera Stream or a plugin not installed, draws as a placeholder), widget files in `widgets/builtin/`, `widgets/group.rs` (the Group: an inner grid at `INNER_CELL` pixels a cell, drawn on a scaled `Area` layer, `Mapping`, `place`; its `shared` settings reach children through `with_shared`, used wherever a child is drawn, subscribed or recorded), `widgets/list_layout.rs` (List Layout drawing
   and its settings dialog), helpers in `widgets/shared/`:
   `card.rs`, `entry.rs` (the box a value is typed into: Number Slider, editable Text Display), `pointer.rs` (where a
   tap really was: a touchscreen on macOS sends a whole tap in one frame and puts the cursor back, so
@@ -358,11 +359,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   hidden; prints % of one core and of the machine); its `other_dashboard` test runs the same load against Elastic for comparison
   (set `RAPTABOARD_CPU_OTHER=elastic_dashboard`, Elastic on localhost, port 5810 free).
   Results are in `docs/spec.md`; VMs without hardware DX12 render in software, so their numbers
-  don't count. Milestone 2 has tabs, the snap grid, the lock and layout open/save
-  (`layout_file.rs`, native dialogs via `rfd`); topics and struct fields drag from the tree onto the grid (`tree::DraggedTopic`,
-  `widgets::for_topic`; struct fields use Elastic's `struct_meta`, read with
-  `types::structs::field_value`); widgets can be selected, duplicated, deleted and edited (settings dialog),
-  with undo; next is List Layout editing.
+  don't count. Layout files open and save through native dialogs (`rfd`). Topics and struct fields
+  drag from the tree onto the grid (`tree::DraggedTopic`, `widgets::for_topic`; struct fields use
+  Elastic's `struct_meta`, read with `types::structs::field_value`).
 - Pop-out tabs (`docs/spec.md` milestone 7): a tab in a window of its own (`Tab::window`, `"window"` in the
   layout), each window a program of its own (`raptaboard window`, a hidden subcommand: its own taskbar button
   or Dock icon). `window_link.rs` (no egui) the messages, lines of JSON over the window's stdin/stdout;

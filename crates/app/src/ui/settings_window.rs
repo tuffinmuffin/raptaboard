@@ -1,5 +1,6 @@
 //! The ⚙ Settings window (robot connection, sound, the robot state's
-//! border and e-stop pop-up) and the "About and
+//! border and e-stop pop-up, the Stream Deck's refresh and brightness,
+//! content packs) and the "About and
 //! licenses" window it opens: raptaboard's version and license, where the
 //! built-in sounds, images and fields came from, and every Rust crate it's
 //! built from with its license (from [`crate::credits`]).

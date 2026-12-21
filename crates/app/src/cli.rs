@@ -101,7 +101,7 @@ pub fn run_deck(program: &str) -> i32 {
 pub enum PluginCommand {
     /// Try a plugin in a sandbox: the dashboard with only that plugin's
     /// widget and a NetworkTables server of its own, serving its sample
-    /// values ([sandbox] in plugin.toml) for you to change, add and remove.
+    /// values (plugin.toml's sandbox section) for you to change, add and remove.
     /// The widget restarts whenever the plugin's .wasm is rebuilt. Nothing
     /// is saved. With --address, it shows the robot or sim instead.
     Dev {
