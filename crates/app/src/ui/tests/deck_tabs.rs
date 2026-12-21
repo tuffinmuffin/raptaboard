@@ -191,6 +191,7 @@ fn a_deck_tab_widgets_settings_set_its_key_press() {
         settle(harness);
     };
     open_settings(&mut harness);
+    settings_page(&mut harness, "Deck key");
     assert!(harness.query_by_label("Key press").is_some());
     harness.get_by_label("Key press").click();
     settle(&mut harness);
@@ -411,6 +412,7 @@ fn a_switch_tab_keys_settings_pick_the_deck_tab() {
         new: false,
     });
     settle(&mut harness);
+    settings_page(&mut harness, "Deck key");
     harness.get_by_label("Key press").click();
     settle(&mut harness);
     harness.get_by_label("Switch deck tab").click();
@@ -495,6 +497,7 @@ fn a_radio_keys_settings_take_its_value() {
         new: false,
     });
     settle(&mut harness);
+    settings_page(&mut harness, "Deck key");
     harness.get_by_label("Key press").click();
     settle(&mut harness);
     harness.get_by_label("Radio (one of a group)").click();
@@ -1258,6 +1261,7 @@ fn a_radio_keys_settings_tint_its_whole_group_and_cancel_puts_it_back() {
     };
     harness.state_mut().layout.tabs[0].grid_layout.containers = vec![radio(0.0, 1), radio(1.0, 2)];
     open_settings(&mut harness);
+    settings_page(&mut harness, "Deck key");
     // No tint yet: only the group's row.
     assert!(harness.query_by_label("Tinted with its group").is_none());
     harness.get_by_label("Tint").click();
@@ -1472,6 +1476,7 @@ fn a_widgets_border_rules_are_set_in_its_settings_and_their_topics_subscribed() 
         new: false,
     });
     settle(&mut harness);
+    settings_page(&mut harness, "Colors");
     harness.get_by_label("Border").click();
     settle(&mut harness);
     harness.get_by_label("+ Add rule").click();
@@ -1551,6 +1556,7 @@ fn background_and_tint_rules_are_set_in_their_own_sections() {
     });
     settle(&mut harness);
     // A Label draws an icon, so it has a tint section too.
+    settings_page(&mut harness, "Colors");
     harness.get_by_label("Background rules").click();
     settle(&mut harness);
     harness.get_by_label("+ Add background rule").click();
@@ -1645,6 +1651,7 @@ fn an_enum_keys_settings_step_its_names_or_fill_a_cycle_with_them() {
         new: false,
     });
     settle(&mut harness);
+    settings_page(&mut harness, "Deck key");
     // By default its key steps to the next name, which the dialog lists.
     let saved =
         |h: &Harness| KeyAction::of(&h.state().layout.tabs[0].grid_layout.containers[0]).unwrap();
@@ -1698,6 +1705,7 @@ fn only_an_enums_key_offers_its_next_name() {
         new: false,
     });
     settle(&mut harness);
+    settings_page(&mut harness, "Deck key");
     harness.get_by_label("Key press").click();
     settle(&mut harness);
     assert!(harness.query_by_label("Cycle through values").is_some());
@@ -1788,6 +1796,7 @@ fn a_keys_settings_set_its_long_press_and_hold_time() {
             .properties
             .clone()
     };
+    settings_page(&mut harness, "Deck key");
     // None to start, and no hold time to set.
     assert!(harness.query_by_label("Long press").is_some());
     assert!(harness.query_by_label("Hold for").is_none());
@@ -1920,4 +1929,48 @@ fn a_key_on_the_screen_has_its_long_press_when_held_and_its_press_when_tapped() 
     right(&mut harness, false);
     assert_eq!(harness.state().deck_out.screen_key, None);
     assert!(harness.state().deck_out.holding.is_empty());
+}
+
+#[test]
+fn the_settings_pages_are_kept_and_deck_key_is_only_on_deck_tabs() {
+    use crate::ui::dialogs::Editing;
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let label = crate::widgets::builtin::label::new_label("Intake", 0.0, 0.0, 128.0);
+    let mut plain = Tab::new("Plain");
+    plain.grid_layout.containers = vec![label.clone()];
+    let app = harness.state_mut();
+    app.layout.tabs[0].grid_layout.containers = vec![label.clone()];
+    app.layout.tabs.push(plain);
+    let open = |harness: &mut Harness, tab: usize| {
+        harness.state_mut().editing = Some(Editing::Widget {
+            tab,
+            index: 0,
+            original: label.clone(),
+            new: false,
+        });
+        settle(harness);
+    };
+    // The General page first, with three pages on a Deck tab.
+    open(&mut harness, 0);
+    assert!(harness.query_by_label("Title").is_some());
+    assert!(harness.query_by_label("Key press").is_none());
+    settings_page(&mut harness, "Deck key");
+    assert!(harness.query_by_label("Key press").is_some());
+    assert!(harness.query_by_label("Title").is_none());
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+    // The page picked stays for the next widget's settings.
+    open(&mut harness, 0);
+    assert!(harness.query_by_label("Key press").is_some());
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
+    // A normal tab has no Deck key page: General instead.
+    open(&mut harness, 1);
+    assert!(harness.query_by_label("Deck key").is_none());
+    assert!(harness.query_by_label("Title").is_some());
+    settings_page(&mut harness, "Colors");
+    assert!(harness.query_by_label("Border").is_some());
+    harness.get_by_label("Done").click();
+    settle(&mut harness);
 }
