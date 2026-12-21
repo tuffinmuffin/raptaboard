@@ -913,6 +913,7 @@ mod tests {
             connected: true,
             effects: &effects,
             structs: None,
+            units: None,
         };
         let place = crate::widgets::Place {
             locked: true,

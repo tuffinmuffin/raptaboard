@@ -462,4 +462,78 @@ mod tests {
         assert_eq!(scale::value_with_unit(12.345, false, &none, "V"), "12.35 V");
         assert_eq!(scale::value_with_unit(3.0, true, &none, ""), "3");
     }
+
+    /// The texts `ty` draws for `/Battery` at 12.4, with `props` and the
+    /// topic units `units`.
+    fn drawn(ty: &dyn WidgetType, props: serde_json::Value, units: &[(&str, &str)]) -> Vec<String> {
+        let mut widget: WidgetContainer = serde_json::from_value(serde_json::json!({
+            "title": "Battery", "x": 0.0, "y": 0.0, "width": 256.0, "height": 128.0,
+            "type": ty.names()[0], "properties": props,
+        }))
+        .unwrap();
+        widget.properties.insert("topic".into(), "/Battery".into());
+        let units: std::collections::HashMap<String, String> = units
+            .iter()
+            .map(|(t, u)| (t.to_string(), u.to_string()))
+            .collect();
+        let value = Value::Double(12.4);
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(256.0, 128.0));
+            let (others, effects, traces) = Default::default();
+            let frame = crate::widgets::Frame {
+                traces: &traces,
+                now_us: 0,
+                others: &others,
+                connected: true,
+                effects: &effects,
+                structs: None,
+                units: Some(&units),
+            };
+            ty.show(
+                ui,
+                rect,
+                &widget,
+                &frame.live(Some(&value), Default::default()),
+            );
+        });
+        output.textures_delta.clear();
+        output
+            .shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_topics_unit_shows_unless_the_widget_sets_its_own() {
+        let has = |texts: Vec<String>, want: &str| {
+            assert!(texts.iter().any(|t| t == want), "{want} in {texts:?}");
+        };
+        let volts = [("/Battery", "V")];
+        has(drawn(&NumberBar, serde_json::json!({}), &volts), "12.40 V");
+        // Its own unit wins; set empty, no unit at all.
+        has(
+            drawn(&NumberBar, serde_json::json!({"unit": "volts"}), &volts),
+            "12.40 volts",
+        );
+        has(
+            drawn(&NumberBar, serde_json::json!({"unit": ""}), &volts),
+            "12.40",
+        );
+        // Another topic's unit isn't this one's.
+        has(
+            drawn(&NumberBar, serde_json::json!({}), &[("/Other", "A")]),
+            "12.40",
+        );
+        // A Voltage View's own default is volts, unless the topic says.
+        has(drawn(&VoltageView, serde_json::json!({}), &[]), "12.40 V");
+        has(
+            drawn(&VoltageView, serde_json::json!({}), &[("/Battery", "mV")]),
+            "12.40 mV",
+        );
+    }
 }

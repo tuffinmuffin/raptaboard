@@ -788,6 +788,7 @@ impl DashboardApp {
                 ),
                 effects: &effects,
                 structs: self.nt.structs(),
+                units: self.nt.units(),
             };
             let renderer = self.deck_out.renderer.get_or_insert_with(KeyRenderer::new);
             renderer.missed = missed;
@@ -1044,6 +1045,7 @@ mod tests {
             connected: false,
             effects: &effects,
             structs: None,
+            units: None,
         };
         let picture =
             KeyRenderer::new().draw(&tab, Grid::of(Kind::Mk2), 128.0, &frame, &|_| None, 0.0);

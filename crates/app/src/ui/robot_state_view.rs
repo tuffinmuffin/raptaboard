@@ -123,7 +123,7 @@ pub struct StateColors {
     /// Enabled in autonomous.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub autonomous: Option<String>,
-    /// Enabled in teleop.
+    /// Enabled in teleop, or in a mode the robot doesn't say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub teleop: Option<String>,
     /// Enabled in test.
@@ -165,9 +165,9 @@ pub const FLASH_COLOR: Color32 = Color32::from_rgb(0xE5, 0x39, 0x35);
 /// disable instead).
 pub fn default_color(mode: Mode) -> Option<Color32> {
     match mode {
-        Mode::NoRobot | Mode::Disabled => None,
+        Mode::NoRobot | Mode::NoDs | Mode::Disabled => None,
         Mode::Autonomous => Some(Color32::from_rgb(0x15, 0x65, 0xC0)),
-        Mode::Teleop => Some(Color32::from_rgb(0x2E, 0x7D, 0x32)),
+        Mode::Teleop | Mode::Enabled => Some(Color32::from_rgb(0x2E, 0x7D, 0x32)),
         Mode::Test => Some(Color32::from_rgb(0xEF, 0x6C, 0x00)),
         Mode::EStop => Some(Color32::from_rgb(0xD5, 0x00, 0x00)),
     }
@@ -176,10 +176,10 @@ pub fn default_color(mode: Mode) -> Option<Color32> {
 /// The setting for `mode` in `colors`.
 fn slot(colors: &mut StateColors, mode: Mode) -> &mut Option<String> {
     match mode {
-        Mode::NoRobot => &mut colors.no_robot,
+        Mode::NoRobot | Mode::NoDs => &mut colors.no_robot,
         Mode::Disabled => &mut colors.disabled,
         Mode::Autonomous => &mut colors.autonomous,
-        Mode::Teleop => &mut colors.teleop,
+        Mode::Teleop | Mode::Enabled => &mut colors.teleop,
         Mode::Test => &mut colors.test,
         Mode::EStop => &mut colors.estop,
     }
@@ -311,7 +311,12 @@ pub(super) fn settings_rows(ui: &mut egui::Ui, look: &mut Look) {
         .spacing([12.0, 4.0])
         .show(ui, |ui| {
             for mode in MODES {
-                ui.label(mode.label());
+                // No robot's color is also no DS's, and teleop's an enabled
+                // robot's whose mode isn't known.
+                ui.label(match mode {
+                    Mode::NoRobot => "No robot or DS",
+                    _ => mode.label(),
+                });
                 let shown = color_for(&view.border_colors, mode);
                 let setting = slot(&mut view.border_colors, mode);
                 let mut on = shown.is_some();

@@ -101,7 +101,7 @@ Locked, the window is as a driver sees it:
 ## The robot's state
 
 The window's border can show the robot's state from any tab: a color for autonomous, teleop, test,
-e-stop and no robot (disabled has none unless you pick one), a red flash for 3 s when the robot is
+e-stop and no robot or no Driver Station (disabled has none unless you pick one), a red flash for 3 s when the robot is
 disabled, and a pop-up over the whole window when it's e-stopped. Set them in ⚙ Settings, under
 **Robot state**. They're kept in the layout file, so save the layout to keep them.
 

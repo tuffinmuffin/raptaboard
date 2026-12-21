@@ -1472,6 +1472,7 @@ mod tests {
                 connected: true,
                 effects: &effects,
                 structs: None,
+                units: None,
             };
             let live = frame.live(None, Place::default());
             let ty = crate::widgets::find(&w.widget_type).unwrap();

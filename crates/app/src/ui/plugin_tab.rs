@@ -52,6 +52,7 @@ impl DashboardApp {
             ),
             effects: &effects,
             structs: self.nt.structs(),
+            units: self.nt.units(),
         };
         let live = frame.live(
             None,

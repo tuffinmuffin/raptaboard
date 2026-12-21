@@ -1088,6 +1088,7 @@ impl DashboardApp {
             ),
             effects,
             structs: self.nt.structs(),
+            units: self.nt.units(),
         };
         let place = widgets::Place {
             locked: self.locked,

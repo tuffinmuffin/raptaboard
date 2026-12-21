@@ -42,7 +42,7 @@ an end shows the value is beyond the bar. Voltage View is the same widget set up
 | **Direction** | **Fill from the far end** fills from the maximum instead. |
 | **Orientation** | Horizontal or vertical. |
 | **Fill** | One color, or a color by the value (the same thresholds or gradient as Color by value). |
-| **Unit** | Written after the value, such as `V` or `rpm`. **Value** shows or hides the value and unit, and the second **Labels** row shows or hides the labels. |
+| **Unit** | Written after the value, such as `V` or `rpm`. Left unset, the topic's own unit shows, if robot code gives it one (WPILib 2027's `unit` topic property); set it empty for none. **Value** shows or hides the value and unit, and the second **Labels** row shows or hides the labels. |
 | **Min / max** | As on a Text Display. |
 
 ## Radial Gauge

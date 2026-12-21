@@ -231,3 +231,75 @@ fn the_sound_picker_offers_each_packs_sound_and_the_built_in_one() {
     harness.get_by_label("not installed");
     assert_eq!(plays(&harness), crate::sound::Playable::Nothing);
 }
+
+/// A Driver Station on WPILib 2027's table, `/DriverStation`, with its
+/// `ControlWord` (`mode` in bits 56-57, enabled 58, DS attached 61) and
+/// `OpMode` set.
+#[test]
+fn a_2027_driver_station_says_no_ds_unknown_modes_and_its_op_mode() {
+    let robot = Robot::start();
+    let server = &robot._server;
+    let table_type = server.publish::<String>("/DriverStation/.type");
+    table_type.set(crate::types::robot_state::TYPE_2027.into());
+    server.add_schema(
+        "struct:ControlWord",
+        "structschema",
+        b"uint64 opModeHash:56;enum{unknown=0,autonomous=1,teleoperated=2,utility=3} \
+          int8 robotMode:2;bool enabled:1;bool eStop:1;bool fmsAttached:1;bool dsAttached:1",
+    );
+    let control = server.publish_generic(
+        "/DriverStation/ControlWord",
+        nt4::NtType::Raw,
+        nt4::Properties::new(),
+    );
+    let word = |bits: u64| nt4::Value::Raw(bits.to_le_bytes().to_vec());
+    // Connected, but no DS: the robot's there, with nothing driving it.
+    control.set(word(0)).unwrap();
+    let op_mode = server.publish::<String>("/DriverStation/OpMode");
+    op_mode.set(String::new());
+
+    let mut harness = harness_for(&robot);
+    let app = harness.state_mut();
+    let mut ds = widget(
+        "Driver Station",
+        "/DriverStation",
+        "",
+        LayoutRect {
+            x: 0.0,
+            y: 0.0,
+            width: 384.0,
+            height: 256.0,
+        },
+    );
+    ds.properties.remove("data_type");
+    ds.title = "Robot".into();
+    let mut tab = Tab::new("Robot");
+    tab.grid_layout.containers = vec![ds];
+    app.layout = ElasticLayout {
+        tabs: vec![tab],
+        ..ElasticLayout::default()
+    };
+    app.file.saved = app.layout.clone();
+    app.history = History::new(&app.layout);
+    app.current_tab = 0;
+    app.locked = true;
+    settle(&mut harness);
+    labelled_soon(&mut harness, "Robot: No DS; No match; no DS   no FMS");
+
+    // A DS attaches and enables the robot in teleop, with an op mode.
+    control
+        .set(word((2 << 56) | (1 << 58) | (1 << 61)))
+        .unwrap();
+    op_mode.set("Drive".into());
+    labelled_soon(
+        &mut harness,
+        "Robot: Teleop; No match; OpMode: Drive; DS   no FMS",
+    );
+
+    // Enabled in a mode the robot doesn't say: not taken for teleop.
+    control.set(word((1 << 58) | (1 << 61))).unwrap();
+    labelled_soon(
+        &mut harness,
+        "Robot: Enabled; No match; OpMode: Drive; DS   no FMS",
+    );
+}

@@ -390,6 +390,8 @@ fn show_in(
     live: &Live<'_>,
     defaults: (f64, f64),
 ) {
+    let united = with_topic_unit(widget, live);
+    let widget = united.as_ref().unwrap_or(widget);
     let scaled = with_autoscale(widget, live, defaults);
     let shown = scaled.as_ref().unwrap_or(widget);
     let (top, line) = super::stats::split(area, widget);
@@ -405,6 +407,20 @@ fn show_in(
         super::stats::draw(ui, line, widget, live);
     }
     describe(ui, area, shown, defaults);
+}
+
+/// `widget` showing its topic's unit (WPILib 2027's `unit` property,
+/// [`Live::topic_unit`]), if it has no `unit` setting of its own and the
+/// topic gives one; `None` to show it as it is. A `unit` set empty means no
+/// unit, and stays so.
+pub fn with_topic_unit(widget: &WidgetContainer, live: &Live<'_>) -> Option<WidgetContainer> {
+    if widget.properties.contains_key(UNIT) {
+        return None;
+    }
+    let unit = live.topic_unit(widget)?;
+    let mut shown = widget.clone();
+    shown.properties.insert(UNIT.into(), unit.into());
+    Some(shown)
 }
 
 /// The settings dialog rows for autoscale: on or off, and whether the set

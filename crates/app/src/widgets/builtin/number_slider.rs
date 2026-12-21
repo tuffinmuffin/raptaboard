@@ -288,6 +288,8 @@ fn show_slider(
     widget: &WidgetContainer,
     live: &Live<'_>,
 ) -> Option<Value> {
+    let united = scale::with_topic_unit(widget, live);
+    let widget = united.as_ref().unwrap_or(widget);
     let p = &widget.properties;
     let visuals = ui.visuals().clone();
     let topic = live.value.and_then(number_of);

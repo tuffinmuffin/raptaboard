@@ -115,7 +115,8 @@ text size. `Large Text Display` is also a name `find` knows for Text Display.
 | DSInfo | DSInfo / DriverStation, FMSInfo | ControlWord, MatchState/* | no |
 | Camera Stream | Camera Stream | CameraPublisher table (MJPEG, WHEP) | no |
 
-Not in Elastic: Mechanism2d, any display of the 2027 `unit` topic property.
+Not in Elastic: Mechanism2d, any display of the 2027 `unit` topic property (raptaboard's bars,
+gauges and sliders show it when their own `unit` isn't set; `types/units.rs`).
 
 ### ElasticLib hooks
 
@@ -198,7 +199,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `red_start_time`, `yellow_start_time` (Elastic) | `builtin/match_time.rs` | Match Time | seconds left when the time turns red / yellow | 20, 30 |
 | `fill_color` | `shared/scale.rs` | Number Bar, Voltage View, Radial Gauge | the fill, ARGB | blue (Voltage: yellow) |
 | `gradient`, `low_color`, `mid_color`, `mid_value`, `high_color` | `shared/scale.rs` | the same | blend the fill by value: low → middle (optional, at `mid_value`, else the range's middle) → high | off; red, none, green |
-| `unit` | `shared/scale.rs` | the same | text after the value (`V`, `m/s`) | none (Voltage: `V`) |
+| `unit` | `shared/scale.rs` | the same | text after the value (`V`, `m/s`) | the topic's `unit` property, else none (Voltage: `V`) |
 | `thickness` | `shared/scale.rs` | the same | bar or track thickness, points (1–200) | 8 bars, 6 gauges |
 | `show_value` | `shared/scale.rs` | the same | show the current value and unit | true |
 | `show_labels` | `shared/scale.rs` | the same | show the numbers along the scale | true |
@@ -974,9 +975,10 @@ raptaboard is meant to rest in, apart from feature requests.
        raptaboard reads the bits, as WPILib's Glass does. 2026 publishes `/FMSInfo` (`.type`
        `FMSInfo`) with an integer `FMSControlData` (enabled 0x01, auto 0x02, test 0x04, e-stop
        0x08, FMS 0x10, DS 0x20). Either table works; the widget reads `ControlWord` first.
-     - Shows one large state: Disabled, Autonomous, Teleop, Test, E-Stop, or No robot (not connected
-       or no DS), each with its own color (E-Stop red and blinking, Test striped orange), plus small
-       DS and FMS marks.
+     - Shows one large state: Disabled, Autonomous, Teleop, Test, E-Stop, Enabled (2027's unknown
+       mode, enabled), No DS (connected, no DS attached) or No robot (not connected, or no state
+       published), each with its own color (E-Stop red and blinking, Test striped orange), plus
+       small DS and FMS marks, and 2027's `OpMode` string as a line (`show_op_mode`).
      - Sounds: one row per event (disabled, autonomous, teleop, test, e-stop, and robot connected and
        lost), each Off, a built-in clip, or a file the team picks (MP3 or WAV, played with `rodio`),
        plus a widget volume. Saved in the widget's properties, so they travel with the layout.

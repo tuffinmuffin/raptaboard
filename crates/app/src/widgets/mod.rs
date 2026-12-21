@@ -86,9 +86,20 @@ pub struct Frame<'a> {
     /// The server's struct schemas, for widgets that decode a whole struct
     /// (a Field's pose); `None` before they arrive.
     pub structs: Option<&'a nt4::proto::structs::StructDatabase>,
+    /// Each topic's unit, from its `unit` property (WPILib 2027's
+    /// `{"unit": "V"}`), by full name, for widgets with no `unit` of their
+    /// own; `None` with no connection.
+    pub units: Option<&'a HashMap<String, String>>,
 }
 
 impl<'a> Live<'a> {
+    /// The unit `widget`'s topic gives itself (its `unit` property), if it
+    /// gives one.
+    pub fn topic_unit(&self, widget: &WidgetContainer) -> Option<&'a str> {
+        let units = self.frame.units?;
+        units.get(widget.topic()?).map(String::as_str)
+    }
+
     /// The newest value of `widget`'s own topic, not the one taken once per
     /// `period`, for widgets that draw it with other topics' newest values
     /// (a Field's robot under robot-relative layers). For a widget bound to

@@ -15,6 +15,7 @@
 //! - [`motion`]: a robot's velocity and spin (`ChassisSpeeds`).
 //! - [`pose3d`]: poses and rotations in 3D (quaternions, roll, pitch, yaw).
 //! - [`swerve`]: swerve modules' speeds and angles.
+//! - [`units`]: a topic's unit, from its `unit` property.
 //! - [`enums`]: named states on a string or int topic, and where their
 //!   names come from.
 
@@ -29,6 +30,7 @@ pub mod pose3d;
 pub mod robot_state;
 pub mod structs;
 pub mod swerve;
+pub mod units;
 
 /// A number with up to 4 decimal places and no trailing zeros, as the
 /// tree and struct fields show numbers.

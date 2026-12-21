@@ -5,13 +5,15 @@
 ![Driver Station](../../images/widgets/driver-station.png)
 
 The Driver Station's view of the robot and the match: the robot's state large, with an icon and
-in its own color (Disabled, Autonomous, Teleop, Test, E-Stop or No robot); the alliance color; the
-match, station and event; and whether the DS and FMS are attached. It was called FMSInfo before; layouts
+in its own color (Disabled, Autonomous, Teleop, Test or E-Stop); the alliance color; the match,
+station and event; the op mode robot code has chosen (WPILib 2027); and whether the DS and FMS are
+attached. With no robot connected it says **No robot**, and with the robot connected but no Driver
+Station attached, **No DS**. A 2027 robot enabled in a mode it doesn't name shows **Enabled**. It was called FMSInfo before; layouts
 with an FMSInfo widget, and Elastic's (FMSInfo, or DSInfo in 2027), open with it. Drag the Driver Station's table
 from the tree to make one: `/DriverStation` (WPILib 2027) or `/FMSInfo` (2026).
 
 Each part (robot state, state icon, alliance color, match, station, replay, event name, game data,
-DS and FMS) can be shown or hidden in the settings; replay and game data are hidden unless turned
+OpMode, DS and FMS) can be shown or hidden in the settings; replay and game data are hidden unless turned
 on.
 
 **Sounds.** Driver Station can play a sound when the robot's state changes: disabled, autonomous, teleop
