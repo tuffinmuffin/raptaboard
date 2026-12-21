@@ -59,7 +59,6 @@ pub(super) fn deck_key_rows(
     key: &DeckKey<'_>,
     tints: &mut Map<String, Json>,
 ) {
-    ui.heading("Deck key");
     egui::Grid::new("deck_key")
         .num_columns(2)
         .spacing([12.0, 8.0])

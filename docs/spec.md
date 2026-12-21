@@ -1093,7 +1093,11 @@ raptaboard is meant to rest in, apart from feature requests.
    Widget choice switches to any type that can show the value (`WidgetType::shows`), keeping the
    other types' settings. The settings dialogs (widget and list) are windows that can be dragged
    by their title bar out of the way of the widget being changed; they reopen where they were left
-   (for the run), and the grid behind stays blocked but only lightly dimmed. Graph (with `egui_plot`): numbers and booleans over time, Elastic's
+   (for the run), and the grid behind stays blocked but only lightly dimmed. Since 2026-12-20
+   (the settings had outgrown the screen, the user said) they can be resized and never open larger
+   than the window, the settings scrolling between the pinned top and Done/Cancel; a widget's
+   settings are on pages (General, Colors for the border, background and tint rules, and Deck key
+   on Deck tabs), the page picked kept for the next widget's (for the run). Graph (with `egui_plot`): numbers and booleans over time, Elastic's
    settings, and raptaboard's multiple lines on one graph (drop more topics or struct fields from
    the tree onto it; a legend shows when there's more than one). All lines are equal: the
    settings list them with ↑/↓ and Remove, the first being the main line, saved as the widget's own

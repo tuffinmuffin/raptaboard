@@ -793,7 +793,9 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Settings: "Background rules" under every widget's settings, and "Picture tint rules" for widgets
     that draw pictures (`WidgetType::tints_pictures`: the Label and the Boolean Box) or already have
     tint rules; controls named "Background rule 1 test", "Tint rule 1 topic", "+ Add background rule",
-    "Otherwise a tint of". Reset settings clears them (`border::KEYS`).
+    "Otherwise a tint of". Reset settings clears them (`border::KEYS`). The settings dialog was
+    split into pages after this (General, Colors with these sections, Deck key; `ui/dialogs.rs`),
+    as it had grown taller than the screen.
   - Sample layout: "Deck: driver"'s "Setpoint 0/50/100" is red over 75 and blue under 25, and
     "Hold: toggle"'s picture is tinted amber while `/DashTest/Blink` is true.
   - Tests: `border` (each set apart, their topics, defaults), `label` (a tint rule and a background

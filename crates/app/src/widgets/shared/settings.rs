@@ -245,8 +245,14 @@ pub fn show(
     if ty.is_none() {
         ui.weak("This widget type has no other settings yet.");
     }
-    ui.add_space(4.0);
-    let pictures = ty.is_some_and(|t| t.tints_pictures());
+}
+
+/// The settings dialog's "Colors" page for `widget`: its border and
+/// background rules, and its pictures' tint rules if it draws pictures
+/// ([`border::settings`](super::border::settings)). `topics` is every topic
+/// on the server, as (full name, NT type), for rules reading other topics.
+pub fn colors(ui: &mut egui::Ui, widget: &mut WidgetContainer, topics: &[(String, String)]) {
+    let pictures = find(&widget.widget_type).is_some_and(|t| t.tints_pictures());
     super::border::settings(ui, &mut widget.properties, topics, pictures);
 }
 
@@ -542,6 +548,7 @@ mod tests {
                             w.properties.insert(k.clone(), v.clone());
                         }
                         show(ui, &mut w, Some(nt), None, &topics);
+                        colors(ui, &mut w, &topics);
                     });
                 }
             }

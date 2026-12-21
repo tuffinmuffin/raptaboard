@@ -540,6 +540,13 @@ fn settle(harness: &mut Harness) {
     }
 }
 
+/// Opens page `name` ("General", "Colors", "Deck key") of the widget
+/// settings dialog that's open.
+fn settings_page(harness: &mut Harness, name: &str) {
+    harness.get_by_label(name).click();
+    settle(harness);
+}
+
 /// Open the folder or struct whose header starts with `start`, waiting for
 /// it to be drawn first: a struct's row shows once its value has arrived,
 /// which a slow machine (CI's Windows) takes longer to do.

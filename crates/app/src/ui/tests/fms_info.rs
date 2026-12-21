@@ -150,6 +150,9 @@ fn combo<'h>(harness: &'h Harness, name: &'h str) -> egui_kittest::Node<'h> {
 
 /// Open the dropdown named `name`, and pick `entry` in it.
 fn pick_sound(harness: &mut Harness, name: &str, entry: &str) {
+    // The dialog scrolls: bring the dropdown into view first.
+    combo(harness, name).scroll_to_me();
+    settle(harness);
     let combo = combo(harness, name).rect().center();
     click_at(
         harness,
