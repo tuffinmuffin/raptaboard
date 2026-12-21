@@ -376,8 +376,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   screenshot). `ui/tests/pop_out.rs` runs a window as a second headless app over real pipes (`PipeLaunch`).
 - `layouts/robot2027_sim.json`: a layout for trying widgets against the robot-2027 sim
   (`cargo run -p raptaboard -- --address sim layouts/robot2027_sim.json`). Its `/DashTest/`
-  topics come from robot-2027's `utils/dashboard_test_topics.py` (sim only), on robot-2027's
-  `raptaboard-test` branch: commit test-topic changes there (never robot-2027's `main`).
+  topics come from robot-2027's `examples/dashboard-test` (`dashboard_test_topics.py`; run its own
+  sim there, `python -m robotpy sim`, on the RobotPy 2027 beta in a Python 3.15 environment of its
+  own, as its `robot.py` says; changes go through PRs to robot-2027's `main`).
   It also keeps widgets for things that don't exist, on purpose, to test that handling: "Never
   published" and "Missing text" (topics never sent), "Missing field" (a field `OrbitPose` doesn't
   have), and the "Missing child" row in Module CAN. Keep them when editing the layout.
@@ -394,7 +395,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   it every 5 s, names in `IntakeModeOptions`) and `/DashTest/ArmLevel` (int, names listed), an
   Enum Toggle on the Test chooser, and watch-only (not editable) widgets. Its Widgets tab has a Boolean Box on `IntakeDeployed` showing the built-in `motor-on.svg` / `motor-off.svg`, a Struct on `/DashTest/CyclingMode` (an enum that
   steps through values, one with no name) and a Mechanism2d on robot-2027's
-  `/SmartDashboard/DashTest/Lift` (an elevator rising and falling with an arm swinging on top). Its Field tab has Fields on `OrbitPose` (blue-corner origin, robot-2027 being on RobotPy 2026),
+  `/SmartDashboard/DashTest/Lift` (an elevator rising and falling with an arm swinging on top). Its Field tab has Fields on `OrbitPose` (WPILib 2027's centered frame),
   one with layers for `Fleet`, `OrbitPath`, `SeenTags` (the tags Robot-2026's cameras would see), `Fuel` (balls,
   field positions) and `SeenFuel` (the balls ahead, robot-relative: each ring should land on a ball), with Robot-2026's two
   cameras and an intake (on `IntakeDeployed`, reaching `IntakeExtensionIn` inches) attached to the robot. Below them, two Gyros: one on `OrbitHeading` (a Rotation2d) and one on the `Gyro` table (degrees,
@@ -406,7 +407,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `MeasuredSpeeds`, which lag 0.3 s and reach 90% of the speed and 80% of the spin. Below the Gyros, a 3D Pose on robot-2027's `TumblePose` (a
   Pose3d that pitches and rolls). Its Alerts tab shows robot-2027's alerts (its
   test topics add a warning, an info, and an error on for 3 s every 10 s), and an FMSInfo on `/FMSInfo` (the sim
-  runs RobotPy 2026; enabling, disabling or switching modes in the sim's Driver Station plays its sounds). The
+  runs RobotPy 2027; enabling, disabling or switching modes in the sim's Driver Station plays its sounds). The
   layout turns on the window border by state (cyan with no robot, none while disabled) and the red flash after a
   disable (its `"robot_state"` object). "Writing in a list" holds the toggles and a slider as List
   Layout children. Its Groups tab has two Groups (the book's Group pictures): "Drive panel" (6 by 5

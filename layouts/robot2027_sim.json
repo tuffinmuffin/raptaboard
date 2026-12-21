@@ -1503,7 +1503,7 @@
         "layouts": [],
         "containers": [
           {
-            "title": "OrbitPose (blue-corner origin)",
+            "title": "OrbitPose",
             "x": 0.0,
             "y": 0.0,
             "width": 1024.0,
@@ -1513,7 +1513,6 @@
               "topic": "/DashTest/OrbitPose",
               "period": 0.02,
               "data_type": "struct:Pose2d",
-              "origin": "blue_corner",
               "robot_length": 0.673,
               "robot_width": 0.711,
               "layers": [
@@ -1603,7 +1602,6 @@
               "topic": "/DashTest/OrbitPose",
               "period": 0.02,
               "data_type": "struct:Pose2d",
-              "origin": "blue_corner",
               "robot_length": 0.673,
               "robot_width": 0.711,
               "field_rotation": 180.0
@@ -2506,7 +2504,6 @@
               "topic": "/DashTest/OrbitPose",
               "period": 0.02,
               "data_type": "struct:Pose2d",
-              "origin": "blue_corner",
               "robot_length": 0.673,
               "robot_width": 0.711,
               "layers": [
