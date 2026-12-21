@@ -411,19 +411,19 @@ pub fn blink_on(seconds: f64) -> bool {
     (seconds * BLINK_HZ).fract() < 0.5
 }
 
-/// Draws a widget's border for its card at `rect`, if it has one now, on
-/// `ui` (asking to be drawn again while it blinks).
-pub fn draw(
-    ui: &egui::Ui,
+/// Draws a widget's border for its card at `rect`, if it has one now, with
+/// `painter` (asking to be drawn again while it blinks).
+pub fn draw_on(
+    painter: &egui::Painter,
     rect: Rect,
     p: &Map<String, Json>,
     own: Option<&Value>,
     others: &HashMap<&str, &Value>,
 ) {
-    let Some(color) = border(p, own, others).and_then(|c| shown_now(ui.ctx(), c)) else {
+    let Some(color) = border(p, own, others).and_then(|c| shown_now(painter.ctx(), c)) else {
         return;
     };
-    ui.painter().rect_stroke(
+    painter.rect_stroke(
         rect,
         super::card::CORNER_RADIUS,
         egui::Stroke::new(WIDTH, color),

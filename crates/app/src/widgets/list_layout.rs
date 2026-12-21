@@ -9,6 +9,8 @@
 //! A List Layout isn't a [`WidgetType`](super::WidgetType): it holds widgets rather than
 //! showing a topic, and is saved in a tab's `layouts`, not `containers`.
 
+use std::collections::HashMap;
+
 use eframe::egui::{self, Rect};
 use nt4::Value;
 use raptaboard_layout::{LayoutContainer, WidgetContainer};
@@ -402,29 +404,28 @@ pub fn insert_line_y(rows: &[ChildRow], at: usize, body: Rect) -> f32 {
 }
 
 /// Draw a List Layout in `rect`: its card and title, then each child's
-/// label and value. `value_of` gives a child's value. For a list that's
-/// being dragged, say; on the grid, [`show`] lets children take input.
+/// label and value. `value_of` gives a child's value, and `others` other
+/// topics' newest values, for the children's rules. For a list that's being
+/// dragged, or drawn whole on the deck's keys; on the grid, [`show`] lets
+/// children take input.
 pub fn draw(
     painter: &egui::Painter,
     visuals: &egui::Visuals,
     rect: Rect,
     list: &LayoutContainer,
     value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
+    others: &HashMap<&str, &Value>,
 ) {
     draw_with(
         painter,
         visuals,
         rect,
         list,
-        &mut |painter, content, _, _, child| match find(&child.widget_type) {
-            Some(ty) => ty.draw_body(
-                painter,
-                visuals,
-                content,
-                &child.properties,
-                value_of(child).as_ref(),
-            ),
-            None => card::draw_message(painter, visuals, content, &child.widget_type),
+        value_of,
+        others,
+        &mut |at, child, value| match find(&child.widget_type) {
+            Some(ty) => ty.draw_body(at.painter, at.visuals, at.content, &child.properties, value),
+            None => card::draw_message(at.painter, at.visuals, at.content, &child.widget_type),
         },
     );
 }
@@ -451,13 +452,17 @@ pub fn show(
         &visuals,
         rect,
         list,
-        &mut |painter, content, inside, index, child| {
-            let value = value_of(child);
+        value_of,
+        frame.others,
+        &mut |at, child, value| {
+            let content = at.content;
             // Unlocked, an inside label is the child's handle for dragging.
-            let free = inside.map(|label| beside_label(content, label, position));
+            let free = at
+                .inside
+                .map(|label| beside_label(content, label, position));
             let input = free.filter(|_| !place.locked);
             let child_live = frame.live(
-                value.as_ref(),
+                value,
                 crate::widgets::Place {
                     input,
                     free,
@@ -467,18 +472,20 @@ pub fn show(
             let mut child_ui = ui.new_child(
                 egui::UiBuilder::new()
                     .max_rect(content)
-                    .id_salt(("list_child", index)),
+                    .id_salt(("list_child", at.index)),
             );
-            child_ui.set_clip_rect(content.intersect(painter.clip_rect()));
+            child_ui.set_clip_rect(content.intersect(at.painter.clip_rect()));
+            // Black or white text on a background rule's color.
+            child_ui.visuals_mut().override_text_color = at.visuals.override_text_color;
             let sent = match find(&child.widget_type) {
                 Some(ty) => ty.show_body(&mut child_ui, content, child, &child_live),
                 None => {
-                    card::draw_message(painter, &visuals, content, &child.widget_type);
+                    card::draw_message(at.painter, at.visuals, content, &child.widget_type);
                     None
                 }
             };
             if let Some(v) = sent {
-                writes.push((index, v));
+                writes.push((at.index, v));
             }
         },
     );
@@ -508,18 +515,39 @@ pub fn beside_label(content: Rect, label: Rect, position: LabelPosition) -> Rect
     r
 }
 
-/// The function that draws one child's body for [`draw_with`]: given the
-/// painter, the content rect, the inside label's rect (if labels are
-/// inside), the child's index and the child.
-type ChildBody<'a> = dyn FnMut(&egui::Painter, Rect, Option<Rect>, usize, &WidgetContainer) + 'a;
+/// Where and how [`draw_with`] has a child's body drawn.
+struct ChildAt<'a> {
+    /// The painter, clipped to the list's body.
+    painter: &'a egui::Painter,
+    /// The list's visuals, with the text black or white while a background
+    /// rule colors the child's row.
+    visuals: &'a egui::Visuals,
+    /// Where the child's value goes.
+    content: Rect,
+    /// The inside label's rect, if labels are inside.
+    inside: Option<Rect>,
+    /// The child's index in the list's `children`.
+    index: usize,
+}
+
+/// The function that draws one child's body for [`draw_with`]: given where,
+/// the child (with the list's shared settings) and its value.
+type ChildBody<'a> = dyn FnMut(&ChildAt<'_>, &WidgetContainer, Option<&Value>) + 'a;
 
 /// The list's card, title, labels and dividers, with each shown child's
-/// body drawn by `child_body`.
+/// body drawn by `child_body`. Each child's rules, as a card's
+/// ([`card::show`]), are drawn round its whole row, label and value: its
+/// background rule's color under them (the text turned black or white to
+/// suit), its tint rule's lent to its pictures, and its border rule's
+/// border over them. `value_of` gives a child's value and `others` other
+/// topics' newest values.
 fn draw_with(
     painter: &egui::Painter,
     visuals: &egui::Visuals,
     rect: Rect,
     list: &LayoutContainer,
+    value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
+    others: &HashMap<&str, &Value>,
     child_body: &mut ChildBody<'_>,
 ) {
     let body = card::draw_card(painter, visuals, rect, &list.title, &list.properties);
@@ -558,7 +586,19 @@ fn draw_with(
         }
         for place in placed {
             let child = &*shown[place.index];
+            let value = value_of(child);
+            let colors =
+                card::rule_colors_for(painter.ctx(), &child.properties, value.as_ref(), others);
+            let mut row_visuals = visuals.clone();
             let (font, color) = label_font(place.index);
+            // A label beside the value is on the row's background; one
+            // inside is on a backing of its own, so keeps its color.
+            let mut beside_color = color;
+            if let Some(fill) = colors.background {
+                painter.rect_filled(place.row, card::BODY_CORNER_RADIUS, fill);
+                row_visuals.override_text_color = Some(props::text_color_on(fill));
+                beside_color = props::text_color_on(fill);
+            }
             if let Some(label) = place.label
                 && !labels.inside
             {
@@ -569,11 +609,19 @@ fn draw_with(
                         egui::Align2::LEFT_CENTER,
                         &child.title,
                         font.clone(),
-                        color,
+                        beside_color,
                     );
             }
-            let inside = place.label.filter(|_| labels.inside);
-            child_body(painter, place.content, inside, place.index, child);
+            let at = ChildAt {
+                painter,
+                visuals: &row_visuals,
+                content: place.content,
+                inside: place.label.filter(|_| labels.inside),
+                index: place.index,
+            };
+            card::with_rule_colors(painter.ctx(), colors, || {
+                child_body(&at, child, value.as_ref());
+            });
             // Inside: over the value, on a backing so it reads over anything.
             if let Some(label) = place.label
                 && labels.inside
@@ -588,6 +636,14 @@ fn draw_with(
                     color,
                 );
             }
+            // Its border rules' border round the whole row, over it.
+            super::shared::border::draw_on(
+                painter,
+                place.row,
+                &child.properties,
+                value.as_ref(),
+                others,
+            );
         }
     });
 }
@@ -1363,7 +1419,14 @@ mod tests {
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(256.0, 512.0));
-            draw(ui.painter(), ui.visuals(), rect, l, &|_| None);
+            draw(
+                ui.painter(),
+                ui.visuals(),
+                rect,
+                l,
+                &|_| None,
+                &HashMap::new(),
+            );
         });
         output.textures_delta.clear();
         output
@@ -1426,5 +1489,126 @@ mod tests {
             label(&text, "b"),
             (18.0, egui::Color32::from_rgb(0, 255, 0))
         );
+    }
+
+    /// A list whose first child, "a", has a yellow background and a border
+    /// rule turning red while `/Other` is true; "b" has neither.
+    fn list_with_rules() -> LayoutContainer {
+        use crate::widgets::shared::border::{self, Rule, Test};
+        let mut a = child("a", 128.0);
+        a.properties
+            .insert(border::BACKGROUND_DEFAULT.into(), props::color_json(YELLOW));
+        border::set_rules(
+            &mut a.properties,
+            &[Rule {
+                topic: Some("/Other".into()),
+                test: Test::True,
+                color: RED,
+                blink: false,
+            }],
+        );
+        list(vec![a, child("b", 128.0)], Some("TOP"))
+    }
+
+    const YELLOW: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xEB, 0x3B);
+    const RED: egui::Color32 = egui::Color32::from_rgb(0xF4, 0x43, 0x36);
+
+    /// What one frame of `run` painted: the rectangles' fills and stroke
+    /// colors, and each text with its color.
+    #[derive(Default, Debug)]
+    struct Painted {
+        fills: Vec<(Rect, egui::Color32)>,
+        strokes: Vec<(Rect, egui::Color32)>,
+        texts: Vec<(String, egui::Color32)>,
+    }
+
+    fn painted(run: impl FnMut(&mut egui::Ui)) -> Painted {
+        fn walk(shape: egui::epaint::Shape, out: &mut Painted) {
+            match shape {
+                egui::epaint::Shape::Vec(v) => v.into_iter().for_each(|s| walk(s, out)),
+                egui::epaint::Shape::Rect(r) => {
+                    out.fills.push((r.rect, r.fill));
+                    if r.stroke.width > 0.0 {
+                        out.strokes.push((r.rect, r.stroke.color));
+                    }
+                }
+                egui::epaint::Shape::Text(t) => {
+                    let color = t
+                        .override_text_color
+                        .or_else(|| t.galley.job.sections.first().map(|s| s.format.color))
+                        .unwrap_or_default();
+                    out.texts.push((t.galley.text().to_owned(), color));
+                }
+                _ => {}
+            }
+        }
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), run);
+        output.textures_delta.clear();
+        let mut out = Painted::default();
+        for s in output.shapes {
+            walk(s.shape, &mut out);
+        }
+        out
+    }
+
+    /// Checks one list's drawing: "a"'s row filled yellow, its label black
+    /// on it, a red border round the row while `/Other` is true, and
+    /// nothing of the kind for "b".
+    fn check_rules_drawn(p: &Painted, other_true: bool) {
+        let rows = rows_on_screen(card_rect(), &list_with_rules());
+        let (a, b) = (rows[0].row, rows[1].row);
+        let filled = |row: Rect| {
+            p.fills
+                .iter()
+                .any(|(r, c)| *c == YELLOW && r.contains_rect(row))
+        };
+        assert!(filled(a), "a's row filled yellow: {:?}", p.fills);
+        assert!(!filled(b), "b's row left plain");
+        let label = p.texts.iter().find(|(t, _)| t == "a").expect("a's label");
+        assert_eq!(label.1, egui::Color32::BLACK, "black text on yellow");
+        let bordered = |row: Rect| p.strokes.iter().any(|(r, c)| *c == RED && *r == row);
+        assert_eq!(bordered(a), other_true, "a's border: {:?}", p.strokes);
+        assert!(!bordered(b));
+    }
+
+    fn card_rect() -> Rect {
+        Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(256.0, 512.0))
+    }
+
+    #[test]
+    fn a_childs_background_and_border_rules_are_drawn_round_its_row() {
+        let l = list_with_rules();
+        for other_true in [true, false] {
+            let other = Value::Boolean(other_true);
+            let others = HashMap::from([("/Other", &other)]);
+            let traces = crate::traces::Traces::default();
+            let effects = std::cell::RefCell::new(Vec::new());
+            let frame = crate::widgets::Frame {
+                traces: &traces,
+                now_us: 0,
+                others: &others,
+                connected: true,
+                effects: &effects,
+                structs: None,
+            };
+            // On the grid, children taking input.
+            let shown = painted(|ui| {
+                show(ui, card_rect(), &l, &|_| None, &frame, Default::default());
+            });
+            check_rules_drawn(&shown, other_true);
+            // With a painter only: a drag's preview, or drawn whole on the deck.
+            let drawn = painted(|ui| {
+                draw(
+                    ui.painter(),
+                    ui.visuals(),
+                    card_rect(),
+                    &l,
+                    &|_| None,
+                    &others,
+                );
+            });
+            check_rules_drawn(&drawn, other_true);
+        }
     }
 }

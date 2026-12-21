@@ -931,7 +931,14 @@ mod drawn {
         for _ in 0..3 {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(256.0, 256.0));
-                card::draw(ui.painter(), ui.visuals(), rect, &w, Some(&value));
+                card::draw(
+                    ui.painter(),
+                    ui.visuals(),
+                    rect,
+                    &w,
+                    Some(&value),
+                    &Default::default(),
+                );
             });
             output.textures_delta.clear();
             shapes = output.shapes;

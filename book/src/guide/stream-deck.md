@@ -174,6 +174,8 @@ page of a widget's settings has three sets of rules:
 - **Background rules**: the card's background; the text turns black or white to suit.
 - **Picture tint rules** (Labels and Boolean Boxes): the color of the icon or picture.
 
+In a List Layout, a widget's border and background go round its whole row, its label included.
+
 Each rule reads the widget's own value (**its value**) or any other topic, and has a test: **is
 true**, **is false**, **equals**, **doesn't equal**, **is less than**, **is at most**, **is more
 than**, **is at least**, or **is from** one number **up to** another. Then a color, and **blinks**
