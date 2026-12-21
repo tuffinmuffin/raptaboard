@@ -1229,7 +1229,8 @@ raptaboard is meant to rest in, apart from feature requests.
      settings pick one from those found, or a JSON chosen with a file dialog. A `raptaboard` object
      in the JSON may hold mapping details WPILib's format doesn't (reserved; none yet).
    - Bound to a `Pose2d` (or `Pose3d`, drawn flat) struct topic, or a WPILib `Field2d` table
-     (`.type` "Field2d", `Robot` and other objects as `double[]` x, y, degrees), as Elastic reads.
+     (`.type` "Field2d", `Robot` and other objects as WPILib 2027's `struct:Pose2d[]`, or 2026's
+     `double[]` x, y, degrees, as Elastic reads; `types::field::field2d_poses`).
      The robot is an outline with a heading arrow, sized in meters (`robot_length`, `robot_width`).
      A red-side view turns the field 180°.
    - Overlays, each a layer fed by its own topic: other poses (`Pose2d`, `Pose2d[]`, `Field2d`

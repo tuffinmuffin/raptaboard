@@ -278,6 +278,27 @@ pub fn pose_of(
     }
 }
 
+/// The NT type of a WPILib 2027 `Field2d` object (`Robot` and the others).
+pub const FIELD2D_OBJECT_TYPE: &str = "struct:Pose2d[]";
+
+/// The poses in one object of a `Field2d` table (its `Robot` or another),
+/// in either year's form: 2027's `struct:Pose2d[]` or 2026's `double[]` of
+/// x, y and degrees. `structs` decodes the 2027 form; empty until the
+/// server's schemas arrive.
+///
+/// ```
+/// use nt4::Value;
+/// use raptaboard::types::field::field2d_poses;
+/// let old = Value::DoubleArray(vec![1.0, 2.0, 90.0]);
+/// assert_eq!(field2d_poses(&old, None)[0].x, 1.0);
+/// ```
+pub fn field2d_poses(value: &Value, structs: Option<&StructDatabase>) -> Vec<FieldPose> {
+    match value {
+        Value::Raw(_) => poses_of(value, FIELD2D_OBJECT_TYPE, structs),
+        _ => poses_of(value, "double[]", None),
+    }
+}
+
 /// Every pose in `value`, a topic of NT type `nt_type`: a `Pose2d`,
 /// `Pose3d`, `Translation2d` or `Translation3d` (facing +X; 3D ones drawn
 /// flat) or an array of them, or a
@@ -472,6 +493,11 @@ mod tests {
         .unwrap();
         assert_eq!((p3.x, p3.y), (3.0, 4.0));
         assert!((p3.heading - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
+        // A 2027 Field2d object: an array of Pose2d, read without its type.
+        let two = field2d_poses(&bytes(&[1.0, 2.0, 0.0, -3.0, 4.0, 0.5]), Some(&db));
+        assert_eq!(two.len(), 2);
+        assert_eq!((two[1].x, two[1].y, two[1].heading), (-3.0, 4.0, 0.5));
+        assert!(field2d_poses(&bytes(&[1.0, 2.0, 0.0]), None).is_empty());
         // Without schemas yet, or an array type, nothing.
         assert_eq!(pose_of(&bytes(&[0.0; 3]), "struct:Pose2d", None), None);
         assert_eq!(

@@ -399,7 +399,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `/Telemetry/DashTest/Lift` (an elevator rising and falling with an arm swinging on top). Its Field tab has Fields on `OrbitPose` (WPILib 2027's centered frame),
   one with layers for `Fleet`, `OrbitPath`, `SeenTags` (the tags Robot-2026's cameras would see), `Fuel` (balls,
   field positions) and `SeenFuel` (the balls ahead, robot-relative: each ring should land on a ball), with Robot-2026's two
-  cameras and an intake (on `IntakeDeployed`, reaching `IntakeExtensionIn` inches) attached to the robot. Below them, two Gyros: one on `OrbitHeading` (a Rotation2d) and one on the `Gyro` table (degrees,
+  cameras and an intake (on `IntakeDeployed`, reaching `IntakeExtensionIn` inches) attached to the robot. Below the red-side one, "Field2d table (2027)" on robot-2027's `/Telemetry/DashTest/Field` (a WPILib Field2d: `Robot` on `OrbitPose` and the `Fleet`, each a `struct:Pose2d[]`). Below them, two Gyros: one on `OrbitHeading` (a Rotation2d) and one on the `Gyro` table (degrees,
   clockwise), which should read the same, and two swerve views: `ModuleStates` (spinning) and robot-2027's
   drivetrain, `/Telemetry/Drive/MeasuredStates` against `SetpointStates` with `MeasuredSpeeds` against
   `CommandedSpeeds`, turned by `Pose` (the main robot's sim, not the example). Beside the red-side Field, a Chassis Speeds on `/Telemetry/Drive/MeasuredSpeeds` against
