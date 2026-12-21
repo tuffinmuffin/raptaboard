@@ -1749,7 +1749,11 @@
               "data_type": "boolean",
               "show_text": true,
               "true_text": "Robot: on",
-              "false_text": "Robot: off"
+              "false_text": "Robot: off",
+              "deck_long_action": {
+                "kind": "toggle",
+                "topic": "/DashTest/Toggle"
+              }
             }
           },
           {

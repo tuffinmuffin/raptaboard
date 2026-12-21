@@ -407,7 +407,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   Layout children. Its Groups tab has two Groups (the book's Group pictures): "Drive panel" (6 by 5
   tab cells, 4 rows: 5 columns that fill it exactly; keep that fit if editing) and "Module CAN (no grid lines)". Its Deck tabs, before Overview, are for trying
   the Stream Deck by hand (`docs/streamdeck.md`): "Deck: driver" (MK.2, mostly one-key widgets: the toggle (a press toggles it)
-  and its echo, "Hold: toggle" (momentary on the same topic), enum toggles, "Setpoint 0/50/100" (a cycle; a long press sets 0), "→ Radio" (bottom right, switches the deck's tab), a 3D Pose
+  and its echo (only a long press, toggling it: a tap does nothing), "Hold: toggle" (momentary on the same topic), enum toggles, "Setpoint 0/50/100" (a cycle; a long press sets 0), "→ Radio" (bottom right, switches the deck's tab), a 3D Pose
   on `Fleet[0]` and a Gyro, battery, match time, "Never published" for a key with no data, and two widgets parked
   past the keys), "Deck: XL
   gauges" (XL: widgets covering several keys, a graph, a mechanism and a gyro, and

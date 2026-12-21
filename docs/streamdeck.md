@@ -764,7 +764,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   - Settings: a "Long press" box under the key's press rows, the same choices but momentary, with
     that kind's rows and "Hold for" (ms); back to nothing removes both settings. Not offered on a
     momentary key.
-  - Sample layout: "Deck: driver"'s "Setpoint 0/50/100" sets 0 on a long press.
+  - Sample layout: "Deck: driver"'s "Setpoint 0/50/100" sets 0 on a long press, and "Toggle echo"
+    (no press of its own) toggles `/DashTest/Toggle` on one: a key a tap can't set off.
   - Tests: `deck::action` (reading it, momentary keys, the hold's range), `deck::keys` (the ring
     filling), `ui/tests/deck_keys.rs` (a tap doing the press on release, a hold doing the long press
     while down and nothing on release, an unplug while held) and `ui/tests/deck_tabs.rs` (the
