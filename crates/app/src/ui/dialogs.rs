@@ -97,17 +97,20 @@ pub(super) fn show_settings(
             );
         });
     let room = (screen.size() - egui::Vec2::splat(2.0 * SETTINGS_MARGIN)).max(SETTINGS_MIN);
+    let size = SETTINGS_SIZE.min(room);
     egui::Window::new(title)
         .id(egui::Id::unique(name))
         .order(egui::Order::Foreground)
         .collapsible(false)
         .resizable(true)
-        .default_size(SETTINGS_SIZE.min(room))
+        .default_size(size)
         .min_size(SETTINGS_MIN)
         .max_size(room)
         .constrain(true)
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(screen.center())
+        // Placed by its top left corner, in the middle: centered on its
+        // middle instead, egui moved its far side as it was resized,
+        // jiggling it to and fro under the pointer.
+        .default_pos(screen.center() - size / 2.0)
         .show(ctx, |ui| {
             let part = |id: &str| egui::Id::unique((name, id));
             egui::Panel::bottom(part("bottom"))
@@ -881,5 +884,40 @@ mod tests {
             at.height() <= small.y - 2.0 * SETTINGS_MARGIN + 1.0,
             "{at:?}"
         );
+    }
+
+    #[test]
+    fn resizing_a_settings_dialog_from_its_corner_leaves_its_other_sides_still() {
+        let ctx = egui::Context::default();
+        let size = egui::vec2(1600.0, 1200.0);
+        for _ in 0..5 {
+            frame_on(&ctx, size, vec![], 10);
+        }
+        let start = frame_on(&ctx, size, vec![], 10);
+        let grab = start.max - egui::vec2(3.0, 3.0);
+        let press = |down| Event::PointerButton {
+            pos: grab,
+            button: PointerButton::Primary,
+            pressed: down,
+            modifiers: Default::default(),
+        };
+        frame_on(&ctx, size, vec![Event::PointerMoved(grab)], 10);
+        frame_on(&ctx, size, vec![press(true)], 10);
+        // Narrower and a little taller, a frame at a time: the left and top
+        // edges never move (centered on its middle, they jiggled).
+        let mut last = start;
+        for step in 1..=12 {
+            let at = grab + egui::vec2(-8.0 * step as f32, 2.0 * step as f32);
+            let now = frame_on(&ctx, size, vec![Event::PointerMoved(at)], 10);
+            assert_eq!(now.min, start.min, "step {step}: {now:?}");
+            assert!(
+                now.width() <= last.width(),
+                "step {step}: {last:?} -> {now:?}"
+            );
+            last = now;
+        }
+        frame_on(&ctx, size, vec![press(false)], 10);
+        assert!(last.width() < start.width() - 80.0, "{start:?} -> {last:?}");
+        assert_eq!(frame_on(&ctx, size, vec![], 10).min, start.min);
     }
 }
