@@ -9,7 +9,8 @@ raptaboard is an FRC driver dashboard in Rust for Team 3200 (Raptacon): Elastic 
 Elastic layout compatibility, and WebAssembly widget plugins bound to NetworkTables tables.
 The spec is `docs/spec.md` (also a Claude Doc: https://claude.ai/artifact/ExMFgLUirHFxwjPBW5wEdb).
 Read its "Goal and decisions" and "Milestones" sections before starting work. Stream Deck support
-(Deck tabs, key actions, border rules, icons) has its own spec, `docs/streamdeck.md`, not built yet.
+(Deck tabs, key actions, border rules, icons) has its own spec, `docs/streamdeck.md`, built on the
+`streamdeck-support` branch, with the book's chapter `book/src/guide/stream-deck.md`.
 
 Decisions already made (don't reopen without asking the user): egui/eframe UI; our own NT4.1 client
 (the published `nt4` crate, from `tuffinmuffin/nt4-rs`); plugins are WASM components only
