@@ -28,6 +28,7 @@ pub mod nt;
 pub mod pack_folder;
 pub mod packs_cli;
 pub mod plugins;
+pub mod quit;
 pub mod sampling;
 pub mod sandbox;
 pub mod settings;

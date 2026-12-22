@@ -1055,3 +1055,22 @@ fn a_plugins_deck_tab_plays_with_no_robot() {
         plugin_says(&ctx, app).ends_with("Keys: 1, deck key 3,0")
     });
 }
+
+#[test]
+fn the_splash_is_left_on_the_deck_when_raptaboard_closes() {
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_deck(&robot);
+    let ctx = egui::Context::default();
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_color(&fake) == Some(rgb(DEFAULT_FALSE_COLOR))
+    });
+    drop(app);
+    use crate::deck::splash::{SPLASH_S, splash};
+    let keys = raptaboard_deck::Grid::of(raptaboard_deck::Kind::Mk2);
+    let want = raptaboard_deck::tiles(&splash(keys, SPLASH_S), keys);
+    let fake = fake.lock().unwrap();
+    assert!(
+        want.iter()
+            .eq(fake.shown.iter().map(|k| k.as_ref().unwrap()))
+    );
+}

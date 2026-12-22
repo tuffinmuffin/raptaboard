@@ -6,6 +6,8 @@ What changes in each raptaboard release. Newest first.
 
 - **Tab plugins on the Stream Deck:** an empty Deck tab with a tab plugin's name shows the plugin
   across the deck's keys, and its keys go to the plugin.
+- Closing raptaboard leaves its logo on the Stream Deck, not the last keys, also when it's stopped with
+  Ctrl+C.
 
 ## 0.6.0
 

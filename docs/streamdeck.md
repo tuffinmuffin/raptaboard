@@ -287,7 +287,10 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
 - **F4** Linux: ship a udev rule (`40-streamdeck.rules`, vendor 0fd9) in `install.sh`. Windows and
   macOS need no driver. macOS might ask for Input Monitoring permission: check on the test
   machine.
-- **F5** Deck brightness in settings. On exit, clear the keys (or show the raptaboard logo).
+- **F5** Deck brightness in settings. On exit, the splash's last picture stays on the deck (the user,
+  2026-12-22): a deck keeps what it was last sent, and icons left there look live. `Deck::set_goodbye`,
+  sent when the `Deck` is dropped, and on Ctrl+C, `kill` or a shutdown (`quit.rs`, `Deck::stopper`),
+  which end the program without dropping it.
 - **F6** Debug: `raptaboard-cli deck` lists connected decks (model, serial number, firmware).
 - Built 2026-12-19 (see Progress), F4–F6. Checked 2026-12-20: `raptaboard-cli deck` on the test Mac
   with the MK.2 (with raptaboard closed and running), and the udev rule on Ubuntu 26.04 (Parallels,
