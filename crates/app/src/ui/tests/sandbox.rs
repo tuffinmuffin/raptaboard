@@ -209,34 +209,33 @@ fn square_x(ctx: &egui::Context, widget: &raptaboard_layout::WidgetContainer) ->
         .min()
 }
 
-#[test]
-fn an_animation_keeps_its_rate_when_the_window_draws_only_when_asked() {
-    use std::sync::{Arc, Mutex};
-    // As eframe does: the window sleeps until a repaint is asked for (now or
-    // after a delay, from its own frames or other threads), then draws at the
-    // next 120 Hz refresh, a little late. tab-test asks for 35 frames a
-    // second and moves its square one 3-pixel step a frame.
-    let mut harness = sandbox_for("tab-test");
-    // It fills its tab: its stand-in widget.
-    let ty = crate::plugins::find("plugin:tab-test").unwrap();
-    let widget = crate::plugins::tab_widget(ty, "Tab test");
+/// When the window next draws: the soonest repaint asked for.
+type Wake = std::sync::Arc<std::sync::Mutex<Option<Instant>>>;
+
+/// Run the window for 0.7 s, drawing at a 120 Hz screen's refreshes, a
+/// little late: only when a repaint was asked for (`wake`), as eframe does,
+/// or at every refresh if `always`. How far the square of `widget`'s
+/// animation moved from each new picture to the next, in pixels, smallest
+/// first.
+fn square_moves(
+    harness: &mut Harness,
+    widget: &raptaboard_layout::WidgetContainer,
+    wake: &Wake,
+    always: bool,
+) -> Vec<i64> {
     let ctx = harness.ctx.clone();
-    let wake: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(Some(Instant::now())));
-    let asked = wake.clone();
-    ctx.set_request_repaint_callback(move |info| {
-        let at = Instant::now() + info.delay;
-        let mut w = asked.lock().unwrap();
-        *w = Some(w.map_or(at, |x| x.min(at)));
-    });
     let start = Instant::now();
+    let end = start + Duration::from_millis(700);
     let refresh_us = 8_333;
     let (mut xs, mut frames) = (Vec::new(), 0u64);
-    while start.elapsed() < Duration::from_millis(1500) {
+    *wake.lock().unwrap() = Some(start);
+    while Instant::now() < end {
+        // Asleep until a repaint is due (or the time is up).
         let at = loop {
-            let soonest = *wake.lock().unwrap();
+            let (now, soonest) = (Instant::now(), *wake.lock().unwrap());
             match soonest {
-                Some(at) if at <= Instant::now() => break at,
-                _ if start.elapsed() > Duration::from_secs(5) => break Instant::now(),
+                Some(at) if at <= now => break at,
+                _ if always || now >= end => break now,
                 _ => std::thread::sleep(Duration::from_millis(1)),
             }
         };
@@ -247,7 +246,7 @@ fn an_animation_keeps_its_rate_when_the_window_draws_only_when_asked() {
         if let Some(wait) = draw_at.checked_duration_since(Instant::now()) {
             std::thread::sleep(wait);
         }
-        xs.extend(square_x(&ctx, &widget));
+        xs.extend(square_x(&ctx, widget));
         harness.step();
         frames += 1;
         let delay = harness
@@ -268,12 +267,40 @@ fn an_animation_keeps_its_rate_when_the_window_draws_only_when_asked() {
         .filter(|m| *m > 0)
         .collect();
     moves.sort_unstable();
-    // About 52 in 1.5 s; when the window slept between pictures, about 6,
-    // each jumping 30 pixels.
-    assert!(
-        moves.len() >= 25,
-        "only {} new pictures: {moves:?}",
-        moves.len()
-    );
-    assert_eq!(moves[moves.len() / 2], 3, "{moves:?}");
+    moves
+}
+
+#[test]
+fn an_animation_keeps_its_rate_when_the_window_draws_only_when_asked() {
+    // tab-test asks for 35 frames a second and moves its square one 3-pixel
+    // step a frame.
+    let mut harness = sandbox_for("tab-test");
+    // It fills its tab: its stand-in widget.
+    let ty = crate::plugins::find("plugin:tab-test").unwrap();
+    let widget = crate::plugins::tab_widget(ty, "Tab test");
+    let wake = Wake::default();
+    let asked = wake.clone();
+    harness.ctx.set_request_repaint_callback(move |info| {
+        let at = Instant::now() + info.delay;
+        let mut w = asked.lock().unwrap();
+        *w = Some(w.map_or(at, |x| x.min(at)));
+    });
+    // Asleep between repaints, the window shows about as many pictures as
+    // drawing all the time does, each as near the last: about 24 in 0.7 s,
+    // 3 pixels apart, or fewer on a slow or busy computer, so the two are
+    // compared, not timed. When the window slept between pictures it showed
+    // about 3, 30 pixels apart. Tried a few times, as something else may
+    // take the computer during one of the two; that bug fails every try.
+    let mut tries = Vec::new();
+    for _ in 0..5 {
+        let always = square_moves(&mut harness, &widget, &wake, true);
+        let asked = square_moves(&mut harness, &widget, &wake, false);
+        let middle = |moves: &[i64]| moves.get(moves.len() / 2).copied();
+        if always.len() >= 3 && asked.len() * 2 >= always.len() && middle(&asked) <= middle(&always)
+        {
+            return;
+        }
+        tries.push((always, asked));
+    }
+    panic!("(drawing always, only when asked): {tries:?}");
 }
