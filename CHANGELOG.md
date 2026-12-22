@@ -2,12 +2,41 @@
 
 What changes in each raptaboard release. Newest first.
 
-## 0.5.1 (not released yet)
+## 0.6.0
 
+Stream Deck keys, robots on WPILib 2027, tabs in windows of their own, and widgets for commands, PID
+controllers and game controllers. 2026 robots work as before.
+
+- **Stream Deck:** plug in an Elgato Stream Deck (MK.2, Original, V2, Mini, XL or Neo) and lay out its
+  keys as a tab: right-click the tab bar's **+** → **New Deck tab**. Any widget works on a key, or
+  across several. A press can toggle, set, step, cycle or hold a value, or switch the deck's tab, and
+  a long press can do something else. A wizard makes radio groups (Low, Mid, High), and robot code
+  can choose which tab the deck shows. Quit Elgato's own app first: both can't use the deck at once.
+- **WPILib 2027:** choosers, Field2d, the Driver Station's state and alerts are read in 2027's
+  formats as well as 2026's. Alerts come from SystemCore's own server too (port 6810, changed in
+  ⚙ Settings or with `--alerts-port`).
+- **Pop-out tabs:** right-click a tab → **Pop out** to give it a window of its own, for a second
+  screen or a coach's monitor.
+- **Command, Subsystem and Scheduler widgets:** what's running on the robot. A Command can show a
+  name and icon meant for the driver, and with **Allow control** on, a click starts or cancels it.
+- **PIDController widget:** the gains, setpoint and measurement, with a graph of how well it's
+  following. With **Allow control** on, click a gain or the setpoint to type a new one.
+- **Controller widget:** the buttons, sticks and triggers of a game controller that robot code
+  logs, on one picture, with each type of controller's own names.
+- **Colors that follow values:** rules for any widget's border and background, and for a picture's
+  tint, from its own value or another topic's.
+- **Labels and icons:** a Label shows fixed text, an icon or both. Pictures now include thousands of
+  Tabler icons, with a search box.
+- **Units:** a unit the robot publishes with a topic is shown by bars, gauges, sliders, Text Displays
+  and the tree. Each widget can show its own unit instead, or none.
+- **FMSInfo is now Driver Station:** the same widget, renamed; layouts with the old name still
+  open. It also shows the OpMode, and says **No DS** when no Driver Station is connected.
+- **Smoother tables:** a tab with only table widgets, such as a Mechanism2d, redraws smoothly
+  instead of four times a second.
 - **Starts on every Windows computer:** raptaboard no longer needs Microsoft's Visual C++
   runtime (`vcruntime140.dll`), so it starts on computers that don't have it installed.
-- **Smaller downloads:** raptaboard itself is about a quarter smaller on Windows (32 MB, from 43),
-  and smaller on macOS and Linux too.
+- **Smaller program:** even with everything new, raptaboard itself is about a fifth smaller on Windows
+  (34 MB, from 43), and a little smaller on macOS and Linux.
 
 ## 0.5.0
 

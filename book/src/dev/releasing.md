@@ -5,7 +5,8 @@ A release is a version number, a changelog section, and a tag. GitHub Actions do
 ## Make a release
 
 1. **Bump the version** in the workspace `Cargo.toml` (`[workspace.package] version`), and run
-   `cargo build` so `Cargo.lock` follows.
+   `cargo build` so `Cargo.lock` follows, then build `plugins/` too, as its own `Cargo.lock` names
+   two of raptaboard's crates.
 2. **Write its changelog section** in `CHANGELOG.md`: a `## x.y.z` heading with what's in it for
    users, short, not every pull request. During development it's `## x.y.z (not released yet)`;
    take that off.
