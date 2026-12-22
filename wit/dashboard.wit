@@ -223,6 +223,9 @@ interface types {
     /// digits "0" to "9").
     /// The modifier keys come as keys of their own too, pressed and let go:
     /// "Shift", "Ctrl", "Alt" and "Command" (a game fires with Ctrl).
+    /// A tab plugin shown on a Stream Deck gets the deck's keys too, whether or
+    /// not it has focus: "Deck 5x3 key 7" is the eighth key of a deck with 5
+    /// keys across and 3 down, counted from the top left along each row.
     record key {
         name: string,
         modifiers: modifiers,

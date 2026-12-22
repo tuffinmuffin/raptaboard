@@ -76,6 +76,27 @@ the screen. Clicks arrive as `PointerDown` and `PointerUp`.
 If the plugin stops, with a panic or a limit reached, the dashboard takes the keyboard and mouse back
 and shows why, with **Restart**.
 
+## On a Stream Deck
+
+An empty **Deck tab** with the plugin's tab name shows the plugin across the whole
+[Stream Deck](../guide/stream-deck.md), cut into its keys. It needs nothing in `plugin.toml`. It's one
+running plugin: the window's tab and the deck show the same pictures. While the window shows
+another tab, the plugin is asked for pictures the deck's size (360 × 216 on an MK.2), at most 30 a
+second.
+
+The deck's keys arrive as `KeyDown` and `KeyUp`, whether or not the plugin has the keyboard, and with
+no robot too. Their names say which deck and key, and `deck_key` reads them:
+
+```rust,ignore
+if let Input::KeyDown(key) = &event
+    && let Some(key) = deck_key(&key.name)
+    && (key.columns, key.rows) == (5, 3)
+    && key.column == 4
+{
+    self.fire();
+}
+```
+
 ## Sound
 
 With `sound = true`, a plugin can play the dashboard's sounds (`play_sound`), and stream its own:

@@ -162,6 +162,12 @@ impl DashboardApp {
         );
         // The Deck tab on the deck, if it's not the open tab.
         if self.deck_tab() != Some(self.current_tab) {
+            if let Some((ty, widget)) = self.deck_plugin() {
+                add(
+                    props::period_s(&widget),
+                    widgets::WidgetType::extra_topics(ty, &widget.properties, server),
+                );
+            }
             for w in self.deck_widgets() {
                 let mut wanted = border::topics(&w.properties);
                 let Some(topic) = w.topic() else {

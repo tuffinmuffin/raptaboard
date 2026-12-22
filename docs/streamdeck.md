@@ -301,13 +301,23 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   multi-key widget (A2).
   - 5×3 at 72 px gives 360×216, close to Doom's 320×200.
   - The XL gives 768×384.
-- **G2** Input comes from the keyboard, mouse or gamepad, as it does now. A key press reaches the
-  plugin as `pointer-down` and `pointer-up` at that key's center, so a plugin can lay out
-  on-deck controls if it wants (for example the XL's bottom row as fire, use and turn).
-- **G3** It's hidden: Doom takes over the deck after a key sequence on the deck (to be picked) and
-  gives it back when that tab closes. The no-pack Doom tab stays as it is.
+- **G2** Input comes from the keyboard and mouse, as it does now. A deck key reaches the plugin as
+  `key-down` and `key-up` with a name of its own, "Deck 5x3 key 7" (the deck's size, and the key
+  counted from the top left), whether or not the plugin has the keyboard, so a plugin can lay out
+  controls for each deck. (Changed 2026-12-22 from pointer presses at the key's center, which a
+  game can't tell from the mouse's buttons. A table in plugin.toml was considered too: older
+  raptaboards refuse a manifest with a key they don't know, so it would have broken the pack for
+  them.)
+- **G3** An empty Deck tab named "Doom" becomes the game, as an ordinary tab does (the user,
+  2026-12-22, in place of a key sequence on the deck). Without the pack it stays a plain Deck
+  tab, with no hint.
 - **G4** A frame rate of 10–20 fps is fine. Measure what the MK.2 allows with all 15 keys changing
   every frame.
+- G1 and G2 built 2026-12-22 for any tab plugin: `DashboardApp::plugin_picture` (`ui/deck_out.rs`)
+  and `KeyRenderer::draw_plugin` (`deck/keys.rs`). The deck and the window show one running plugin.
+  While the window shows its tab, the deck shows the same pictures scaled down; otherwise the deck
+  asks for them at its own size. A picture that's one image fits by the image, without the bars its
+  tab left. No disconnected sign over it. Next: Doom's deck controls, in raptaboard-doom.
 
 ## Rendering
 

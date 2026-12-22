@@ -65,6 +65,9 @@ face to the value. Titles go to their place once the layout is locked. **Preview
 bottom of the settings, shows the keys as the deck draws them while the dialog is open, and starts
 on for Deck tabs.
 
+A plugin that fills a tab can fill the deck too: name an empty Deck tab as the plugin's page or pack
+says to. Its keys are then the plugin's, and press nothing on the robot.
+
 ### Labels and icons
 
 A **Label** is a widget with no topic: fixed text, an icon, or both, for a key whose face just says

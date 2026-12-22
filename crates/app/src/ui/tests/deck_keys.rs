@@ -934,3 +934,124 @@ fn a_long_press_held_as_the_deck_unplugs_does_nothing() {
     }
     assert_eq!(robot.seen_setpoint.get(), Some(0.0));
 }
+
+/// The app on `robot` with a normal tab (open) and an empty Deck tab named
+/// for the tab-test plugin, which fills it, and a pretend MK.2.
+fn app_with_plugin_deck(robot: &Robot) -> (DashboardApp, Shared) {
+    raptaboard_plugin_host::dev::repo_plugins();
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/tab-test");
+    crate::plugins::load(&folder).unwrap();
+    let (mut app, fake) = app_with_keys(robot, vec![]);
+    app.layout.tabs[1].name = "Tab test".into();
+    (app, fake)
+}
+
+/// The tab-test plugin's summary in the window `ctx`, if it has drawn.
+fn plugin_says(ctx: &egui::Context, app: &DashboardApp) -> String {
+    app.deck_plugin()
+        .and_then(|(ty, widget)| {
+            ty.with_latest(ctx, &widget, |l| l.picture.as_ref()?.summary.clone())
+        })
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// The size the plugin's newest picture was drawn for.
+fn plugin_size(ctx: &egui::Context, app: &DashboardApp) -> (f32, f32) {
+    app.deck_plugin()
+        .and_then(|(ty, widget)| ty.with_latest(ctx, &widget, |l| l.picture_size))
+        .unwrap_or_default()
+}
+
+/// Whether the deck shows the plugin's dark blue frame on its second or
+/// fourth key (a tall tab's picture has black either side, on the first and
+/// last): its square covers one of them at most.
+fn shows_plugin(fake: &Shared) -> bool {
+    let fake = fake.lock().unwrap();
+    [1, 3].iter().any(|&k| {
+        fake.shown
+            .get(k)
+            .and_then(Option::as_ref)
+            .is_some_and(|key| key.get_pixel(36, 40).0 == [10, 20, 60])
+    })
+}
+
+#[test]
+fn a_plugins_deck_tab_plays_on_the_deck_and_gets_its_keys() {
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_plugin_deck(&robot);
+    let ctx = egui::Context::default();
+    // Drawn for the deck, at its size, while another tab is open, and moving.
+    run_until(&ctx, &mut app, &robot, |_| shows_plugin(&fake));
+    assert_eq!(plugin_size(&ctx, &app), (360.0, 216.0));
+    let sent = fake.lock().unwrap().set_log.len();
+    run_until(&ctx, &mut app, &robot, |_| {
+        fake.lock().unwrap().set_log.len() > sent + 10
+    });
+    // Its keys reach the plugin, though it doesn't have the keyboard.
+    press(&fake, Press::Down(7));
+    run_until(&ctx, &mut app, &robot, |app| {
+        plugin_says(&ctx, app).ends_with("Keys: 1, deck key 2,1")
+    });
+    // And when it's let go.
+    press(&fake, Press::Up(7));
+    run_until(&ctx, &mut app, &robot, |app| {
+        plugin_says(&ctx, app).ends_with("Keys: 1")
+    });
+    // Unplugged with a key held: let go too.
+    press(&fake, Press::Down(0));
+    run_until(&ctx, &mut app, &robot, |app| {
+        plugin_says(&ctx, app).ends_with("Keys: 2, deck key 0,0")
+    });
+    fake.lock().unwrap().plugged = false;
+    run_until(&ctx, &mut app, &robot, |app| app.deck_out_keys().is_none());
+    fake.lock().unwrap().plugged = true;
+    run_until(&ctx, &mut app, &robot, |app| {
+        plugin_says(&ctx, app).ends_with("Keys: 2")
+    });
+}
+
+#[test]
+fn a_plugin_on_the_screen_and_the_deck_is_one_game_at_the_screens_size() {
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_plugin_deck(&robot);
+    app.current_tab = 1;
+    let ctx = egui::Context::default();
+    run_until(&ctx, &mut app, &robot, |_| shows_plugin(&fake));
+    // The tab's size, not the deck's, and it stays that.
+    for _ in 0..20 {
+        frame(&ctx, &mut app, vec![]);
+        std::thread::sleep(Duration::from_millis(10));
+        assert!(plugin_size(&ctx, &app).0 > 500.0, "drawn for the tab");
+    }
+    press(&fake, Press::Down(14));
+    run_until(&ctx, &mut app, &robot, |app| {
+        plugin_says(&ctx, app).ends_with("Keys: 1, deck key 4,2")
+    });
+    // The window opens another tab: the game goes on, at the deck's size.
+    app.current_tab = 0;
+    run_until(&ctx, &mut app, &robot, |app| {
+        plugin_size(&ctx, app) == (360.0, 216.0)
+    });
+    assert!(plugin_says(&ctx, &app).contains("Keys: 1"), "the same game");
+}
+
+#[test]
+fn a_plugins_deck_tab_plays_with_no_robot() {
+    let robot = Robot::start();
+    let (mut app, fake) = app_with_plugin_deck(&robot);
+    let ctx = egui::Context::default();
+    run_until(&ctx, &mut app, &robot, |app| {
+        connected(app) && shows_plugin(&fake)
+    });
+    app.address.port = 1;
+    run_until(&ctx, &mut app, &robot, |app| !app.nt_connected());
+    // No sign over it, and its keys work.
+    let shown = Instant::now() + Duration::from_millis(500);
+    run_until(&ctx, &mut app, &robot, |_| Instant::now() > shown);
+    assert!(shows_plugin(&fake), "not dimmed");
+    press(&fake, Press::Down(3));
+    run_until(&ctx, &mut app, &robot, |app| {
+        plugin_says(&ctx, app).ends_with("Keys: 1, deck key 3,0")
+    });
+}

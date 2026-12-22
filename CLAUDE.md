@@ -188,7 +188,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `deck_tick`), `deck/splash.rs` (B6: the splash, raptaboard's icon with its
   gear turning for 2 s when a deck is found, then a circle from the middle dissolving into the Deck tab, staying
   with no Deck tab picked; and while disconnected, a red circle and X fading in and out over the dimmed keys; shown
-  by `ui/deck_out.rs`, `DeckOut::splash_for`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
+  by `ui/deck_out.rs`, `DeckOut::splash_for`), a tab plugin on the deck (G1, G2: an empty Deck tab with its tab name: `ui/deck_out.rs` `plugin_picture` and `press_plugin`, `KeyRenderer::draw_plugin`; its keys go to the plugin as "Deck 5x3 key 7", the SDK's `deck_key`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
   on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
   (`cargo run -p raptaboard --release --example deck_render`; needs a GPU). `examples/deck_press.rs` times key

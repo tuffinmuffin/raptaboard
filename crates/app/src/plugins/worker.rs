@@ -35,6 +35,8 @@ pub struct Latest {
     pub subscriptions: Option<Vec<Subscription>>,
     /// The newest picture finished.
     pub picture: Option<Picture>,
+    /// The width and height that picture was drawn for, in pixels.
+    pub picture_size: (f32, f32),
     /// Counts pictures, so pixel images are sent to the GPU only when new.
     pub picture_number: u64,
     /// The mark for the tab, from after the last update.
@@ -345,6 +347,7 @@ fn run(
             }
         }
         if let Some(frame) = frame {
+            let size = (frame.size.width, frame.size.height);
             match instance.render(frame) {
                 Ok(picture) => {
                     let again = picture
@@ -354,6 +357,7 @@ fn run(
                     {
                         let mut latest = latest.lock().unwrap();
                         latest.picture = Some(picture);
+                        latest.picture_size = size;
                         latest.picture_number += 1;
                         let now = Instant::now();
                         let was_due = latest.drawing_due.take();

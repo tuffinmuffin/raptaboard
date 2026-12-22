@@ -28,6 +28,8 @@ struct TabTest {
     /// How far the held mouse has moved across, in pixels, and its clicks.
     mouse_x: f32,
     clicks: u32,
+    /// The Stream Deck key held down, if one is.
+    deck: Option<DeckKey>,
     /// Whether it has the keyboard (and the mouse): clicks count only then,
     /// not the one that gave it the keyboard.
     focused: bool,
@@ -113,6 +115,9 @@ impl Widget for TabTest {
                 self.mouse_x, self.clicks
             ));
         }
+        if let Some(key) = self.deck {
+            line.push_str(&format!(", deck key {},{}", key.column, key.row));
+        }
         picture.text(Text {
             pos: Point {
                 x: 8.0,
@@ -137,6 +142,8 @@ impl Widget for TabTest {
             Input::Focus(f) => self.focused = *f,
             Input::MouseMotion(d) => self.mouse_x += d.x,
             Input::PointerDown(_) if self.focused => self.clicks += 1,
+            Input::KeyDown(key) => self.deck = deck_key(&key.name).or(self.deck),
+            Input::KeyUp(key) if deck_key(&key.name) == self.deck => self.deck = None,
             _ => {}
         }
         if let Input::KeyDown(key) = event {
