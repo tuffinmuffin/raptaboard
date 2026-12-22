@@ -116,7 +116,9 @@ text size. `Large Text Display` is also a name `find` knows for Text Display.
 | Camera Stream | Camera Stream | CameraPublisher table (MJPEG, WHEP) | no |
 
 Not in Elastic: Mechanism2d, any display of the 2027 `unit` topic property (raptaboard's bars,
-gauges and sliders show it when their own `unit` isn't set; `types/units.rs`).
+gauges and sliders show it when their own `unit` isn't set; `types/units.rs`). The sim layout's
+More widgets tab has bars and a gauge on robot-2027's `telemetry.log_unit` values (`LiftHeight` m,
+`ArmAngle` deg, `ShooterSpeed` rpm) and `IntakeExtensionIn` (in), none with a unit of its own.
 
 ### ElasticLib hooks
 
