@@ -7,6 +7,8 @@ table from the tree to make one.
 
 ## Command
 
+![A Command named Intaking, with an icon, while it runs](../../images/widgets/command.png)
+
 The command's name in a pill, green while the command is scheduled and outlined while it isn't.
 For a table whose `.type` is `Command`, which robot code makes with `telemetry.log("Intake/Run",
 command)`.
@@ -20,16 +22,23 @@ its settings:
   beside the name, or above it when the widget is narrow.
 - **Show name**: turn it off to show only the icon.
 
+![Commands, a Subsystem and the Scheduler while IntakeRun runs: at the bottom, the same command
+with a driver's name and icon, and with only an icon](../../images/tabs/commands.png)
+
 The title bar still shows the widget's title, which you can change or hide. Hover over a Command
 that allows control to see robot code's name for it.
 
 ## Subsystem
+
+![The Subsystem widget](../../images/widgets/subsystem.png)
 
 The command using the subsystem now, and its default command: **Running: IntakeRun** with a green
 dot, **Running: IntakeIdle (default)** with a grey one when the default command is the one running,
 or **Running: nothing**. For a table whose `.type` is `Subsystem`.
 
 ## Scheduler
+
+![The Scheduler widget](../../images/widgets/scheduler.png)
 
 The commands the command scheduler is running, one a line, or **Nothing running**. When they don't
 all fit, the last line says how many more there are. For the scheduler's table (`.type`

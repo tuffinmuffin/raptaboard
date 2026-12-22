@@ -398,7 +398,15 @@ const BOOK_IMAGES: &str = "book/src/images";
 const PICTURED: &[(&str, &str)] = &[
     ("Graph", "Sine and orbit"),
     ("Chassis Speeds", "Scripted speeds (lagging robot)"),
+    ("Command", "IntakeRun, named for a driver"),
 ];
+
+/// Tabs pictured at a certain moment: (tab, what a widget on it says then,
+/// to a screen reader). The Commands tab while IntakeRun runs, 2 s of 4.
+const MOMENTS: &[(&str, &str)] = &[(
+    "Commands",
+    "IntakeRun, named for a driver: Intaking, running",
+)];
 
 /// Whether the card titled `title` is the one to cut out for `kind`: the
 /// one [`PICTURED`] names, or else the first (`seen` has the types done).
@@ -467,6 +475,25 @@ fn record_docs_screenshots() {
         if cards.is_empty() {
             continue;
         }
+        // Only the tabs a picture asked for comes from: 9 s each.
+        let only = std::env::var("RAPTABOARD_SHOTS").ok();
+        let asked = |path: String| wanted(&format!("{BOOK_IMAGES}/{path}"), only.as_deref());
+        let mut first = seen.clone();
+        let needed = asked(format!("tabs/{}.png", slug(tab)))
+            | cards
+                .iter()
+                .filter(|(kind, title, _)| {
+                    pictured(kind, title, &first) && {
+                        first.insert(kind.clone());
+                        true
+                    }
+                })
+                .map(|(kind, _, _)| asked(format!("widgets/{}.png", slug(kind))))
+                .fold(false, |a, b| a | b);
+        if !needed {
+            seen = first;
+            continue;
+        }
         // The window just big enough for every card: the grid starts below
         // the tab bar, at the area's top left.
         show_tab(&mut harness, tab, 1);
@@ -484,6 +511,18 @@ fn record_docs_screenshots() {
             top.y + bottom + MARGIN,
         ));
         show_tab(&mut harness, tab, 8);
+        if let Some((_, says)) = MOMENTS.iter().find(|(t, _)| t == tab) {
+            // Not running, then running: the moment it starts.
+            for running in [false, true] {
+                let until = Instant::now() + Duration::from_secs(10);
+                while harness.query_by_label(says).is_some() != running {
+                    assert!(Instant::now() < until, "never {running}: {says:?}");
+                    harness.step();
+                    std::thread::sleep(Duration::from_millis(16));
+                }
+            }
+            show_tab(&mut harness, tab, 1);
+        }
         let image = harness.render().expect("render a frame");
         save_png(&image, &format!("{BOOK_IMAGES}/tabs/{}.png", slug(tab)));
         // Each widget type's first card, cut out with a little of the grid
