@@ -317,7 +317,10 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
   and `KeyRenderer::draw_plugin` (`deck/keys.rs`). The deck and the window show one running plugin.
   While the window shows its tab, the deck shows the same pictures scaled down; otherwise the deck
   asks for them at its own size. A picture that's one image fits by the image, without the bars its
-  tab left. No disconnected sign over it. Next: Doom's deck controls, in raptaboard-doom.
+  tab left. No disconnected sign over it. Doom's deck controls are in raptaboard-doom.
+- Tried by the user on a real deck 2026-12-22: it works. The controls are hard to follow with
+  nothing on the keys saying what they do; a tinted overlay with icons was considered and left out, as
+  not worth it for an Easter egg.
 
 ## Rendering
 
