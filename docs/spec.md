@@ -206,7 +206,8 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `show_unit` | `shared/scale.rs` | the same | `false` shows no unit, the widget's or the topic's | true |
 | `command_label` | `builtin/commands.rs` | Command | the name shown, for the driver, in place of robot code's | robot code's name |
 | `show_name` | `builtin/commands.rs` | Command | with an icon, show the name too (with none, the name always shows) | true |
-| `allow_control` | `builtin/commands.rs` | Command, Subsystem | a click starts or cancels the command (Command), or cancels the subsystem's command so its default runs (Subsystem) | false |
+| `allow_control` | `builtin/commands.rs` | Command, Subsystem, PIDController | a click starts or cancels the command (Command), cancels the subsystem's command so its default runs (Subsystem), or types in a new gain, setpoint or goal (PIDController) | false |
+| `show_graph` | `builtin/pid.rs` | PIDController | graph the setpoint and measurement, where there's room; `time_displayed` is how many seconds of them | true |
 | `thickness` | `shared/scale.rs` | the same | bar or track thickness, points (1–200) | 8 bars, 6 gauges |
 | `show_value` | `shared/scale.rs` | the same | show the current value and unit | true |
 | `show_labels` | `shared/scale.rs` | the same | show the numbers along the scale | true |
@@ -332,8 +333,16 @@ under 5% CPU on a DS laptop with 30 widgets at 50 Hz.
   `tunables.publish` tables (and 2026's SmartDashboard); `/Telemetry/` ones are read-only. A subsystem can't be
   a 2027 tunable, so it's logged and the scheduler is the tunable. Enabling and disabling a whole subsystem
   waits. commands2 (v2) only; WPILib's
-  Java-only Commands v3 isn't read. PIDController (5b) and HID controllers (5c, drawn with Robot-2026's
+  Java-only Commands v3 isn't read. HID controllers (5c, drawn with Robot-2026's
   CC0 `images/Xbox_Controller.svg` and its controller editor's hit regions) follow.
+- PID controllers (#184, PR 5b): `builtin/pid.rs`'s PIDController shows a `PIDController` or
+  `ProfiledPIDController` table, read by `types/pid.rs`. 2027 splits one over two tables: `/Telemetry/X` has
+  the measurement and error but is read-only, `/Tunables/X` is read by robot code but has only the gains and
+  setpoint. The widget, on either, joins the two by name: it shows what's logged and writes to the tunable. With
+  `allow_control` on (off by default, as for commands), a click on a gain, the setpoint or a profiled
+  controller's goal types in a new one; negative and non-finite gains are refused. A gain sent that the robot
+  isn't logging back is amber. A 2027 profiled controller's gains are in `controller/`, and its constraints
+  aren't shown.
 
 ## Plugin system
 

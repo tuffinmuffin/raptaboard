@@ -1,6 +1,6 @@
 # Commands and control
 
-These widgets show what robot code's command-based parts are doing, and a Command or
+These widgets show what robot code's commands and controllers are doing, and a Command or
 Subsystem can cancel commands too, once you [allow it](#starting-and-cancelling-commands). Each one is bound to the table robot code publishes,
 in WPILib 2027's format (`telemetry.log`, under `/Telemetry/`) or 2026's (SmartDashboard). Drag the
 table from the tree to make one.
@@ -70,3 +70,41 @@ scheduler is published this way. If two running commands have the same name, it 
 to cancel: give them different names. 2026's SmartDashboard tables take clicks as they are.
 
 These are WPILib's commands2 (version 2) tables; the Java-only Commands v3 isn't shown yet.
+
+## PIDController
+
+![The PIDController widget: gains on the left, the measurement following the setpoint on the right](../../images/widgets/pidcontroller.png)
+
+A PID controller's gains (**P**, **I**, **D**), its **Setpoint** (where it should be), what it
+**Measured** (where it is) and the **Error** between them. The graph shows the measurement (blue)
+following the setpoint (orange), which is what to watch while tuning. **IZone** is listed only
+while I isn't 0, as it does nothing otherwise.
+
+For a table whose `.type` is `PIDController` or `ProfiledPIDController`. A profiled controller also
+has a **Goal**: where it's going in the end, while the setpoint is where it should be on the way.
+
+In its settings, **Show graph** and **Time shown** set the graph. A widget too small for the graph
+shows only the numbers.
+
+### Tuning
+
+Turn on **Allow control** to change gains from the dashboard. Click a gain, the setpoint or the
+goal, type a new number and press Enter; Escape leaves it as it was. The robot uses the new gain
+right away, so be ready to disable it.
+
+In WPILib 2027, publish the controller both ways, by the same name:
+
+```python
+tunables.publish("Lift/PID", self.pid)  # once: takes changes from the dashboard
+telemetry.log("Lift/PID", self.pid)     # every loop: the measurement and error
+```
+
+The widget joins the two, whichever you drag from the tree. With only `telemetry.log` it can't
+change anything, and with only `tunables.publish` there's no measurement, so no graph. 2026's
+SmartDashboard controllers work as they are.
+
+- A gain in **amber** was sent, but the robot is using another. That's normal for a moment; if it
+  stays, robot code is setting that gain itself.
+- Robot code that gives the setpoint each loop, as in `pid.calculate(measurement, setpoint)`,
+  overwrites a setpoint typed in.
+- Changes last until robot code restarts. Copy the gains you like into the code.

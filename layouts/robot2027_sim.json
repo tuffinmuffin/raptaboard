@@ -1642,6 +1642,33 @@
               "icon": "tabler/current-location.svg",
               "show_name": false
             }
+          },
+          {
+            "title": "Lift PID (follows the Lift)",
+            "x": 0.0,
+            "y": 384.0,
+            "width": 512.0,
+            "height": 256.0,
+            "type": "PIDController",
+            "properties": {
+              "topic": "/Telemetry/DashTest/LiftPID",
+              "allow_control": true,
+              "period": 0.06
+            }
+          },
+          {
+            "title": "Turret PID (type a goal)",
+            "x": 512.0,
+            "y": 384.0,
+            "width": 512.0,
+            "height": 256.0,
+            "type": "PIDController",
+            "properties": {
+              "topic": "/Tunables/DashTest/TurretPID",
+              "allow_control": true,
+              "period": 0.06,
+              "time_displayed": 10.0
+            }
           }
         ]
       }

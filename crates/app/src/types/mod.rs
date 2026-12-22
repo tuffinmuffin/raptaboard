@@ -6,6 +6,8 @@
 //! - [`alerts`]: WPILib's alert groups (errors, warnings, infos).
 //! - [`chooser`]: a SendableChooser's table (options, default, active,
 //!   selected).
+//! - [`pid`]: WPILib's PID controllers, 2027's logged and tunable tables
+//!   joined.
 //! - [`commands`]: WPILib's command-based tables (a command, a subsystem,
 //!   the scheduler).
 //! - [`structs`]: WPILib struct values, decoded with the schemas the server
@@ -29,6 +31,7 @@ pub mod enums;
 pub mod field;
 pub mod mechanism;
 pub mod motion;
+pub mod pid;
 pub mod pose3d;
 pub mod robot_state;
 pub mod structs;

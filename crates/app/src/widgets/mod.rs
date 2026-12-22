@@ -454,6 +454,7 @@ pub static TYPES: &[&dyn WidgetType] = &[
     &builtin::commands::CommandWidget,
     &builtin::commands::SubsystemWidget,
     &builtin::commands::SchedulerWidget,
+    &builtin::pid::PidWidget,
     &builtin::graph::Graph,
     &builtin::xy_graph::XyGraph,
     &builtin::xy_graph::PolarGraph,

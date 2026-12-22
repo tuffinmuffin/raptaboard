@@ -38,10 +38,37 @@ fn harness_with(robot: &Robot) -> Harness {
     harness
 }
 
+/// Wait until the server sends every change of `/Test/number`, not only the
+/// newest, then start its statistics again at 0.25. Its first value can come
+/// from the widget's other subscription, before the one for every change has
+/// reached the server: a peak sent then would be missed.
+fn every_change_arrives(robot: &Robot, harness: &mut Harness) {
+    let key = crate::traces::SeriesKey {
+        topic: "/Test/number".into(),
+        field: None,
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        robot.number.set(2.0);
+        robot.number.set(0.25);
+        settle(harness);
+        let mut seen = harness.state().traces.points(&key).map(|(_, v)| v);
+        let peak = seen.any(|v| v == 2.0);
+        let back = seen.last() == Some(0.25);
+        if peak && back {
+            break;
+        }
+        assert!(Instant::now() < deadline, "changes are being skipped");
+    }
+    harness.state_mut().traces.reset(&key);
+}
+
 #[test]
 fn min_max_and_average_count_every_value_and_reset_from_the_menu() {
     let robot = Robot::start();
     let mut harness = harness_with(&robot);
+    labelled_soon(&mut harness, "Text: min 0.25, avg 0.25, max 0.25");
+    every_change_arrives(&robot, &mut harness);
     labelled_soon(&mut harness, "Text: min 0.25, avg 0.25, max 0.25");
     // A peak and a dip between frames count, each value once.
     robot.number.set(5.0);

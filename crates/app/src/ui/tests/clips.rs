@@ -275,7 +275,11 @@ fn sim_harness(size: egui::Vec2, pixels_per_point: f32) -> Harness {
     app.sound = crate::sound::Sound::silent();
     app.address.mode = AddressMode::Custom;
     app.address.custom = "127.0.0.1".into();
-    app.address.port = nt4::proto::ROBOT_CODE_PORT;
+    // Another port's sim with RAPTABOARD_SIM_PORT, to leave one in use alone.
+    app.address.port = std::env::var("RAPTABOARD_SIM_PORT")
+        .ok()
+        .and_then(|port| port.parse().ok())
+        .unwrap_or(nt4::proto::ROBOT_CODE_PORT);
     app.locked = true;
     app.tree.shown = false;
     let mut harness = egui_kittest::Harness::builder()
