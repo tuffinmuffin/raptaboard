@@ -1570,7 +1570,8 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/Telemetry/DashTest/IntakeRun",
+              "topic": "/Tunables/DashTest/IntakeRun",
+              "allow_control": true,
               "period": 0.06
             }
           },
@@ -1582,7 +1583,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/Telemetry/DashTest/IntakeIdle",
+              "topic": "/Tunables/DashTest/IntakeIdle",
               "period": 0.06
             }
           },
@@ -1595,6 +1596,7 @@
             "type": "Subsystem",
             "properties": {
               "topic": "/Telemetry/DashTest/Intake",
+              "allow_control": true,
               "period": 0.06
             }
           },
@@ -1606,7 +1608,7 @@
             "height": 256.0,
             "type": "Scheduler",
             "properties": {
-              "topic": "/Telemetry/DashTest/Scheduler",
+              "topic": "/Tunables/DashTest/Scheduler",
               "period": 0.06
             }
           }

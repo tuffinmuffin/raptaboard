@@ -2,16 +2,22 @@
 //! command, a subsystem, and the command scheduler. Each is a table with a
 //! `.type`, in either year's format:
 //!
-//! - **WPILib 2027** (`telemetry.log`, under `/Telemetry/`): a command
-//!   (`.type` `"Command"`) has `name`, `running`, `runsWhenDisabled`,
+//! - **WPILib 2027**, logged with `telemetry.log` (under `/Telemetry/`): a
+//!   command (`.type` `"Command"`) has `name`, `running`, `runsWhenDisabled`,
 //!   `interruptBehavior` and `isParented`; a subsystem (`"Subsystem"`)
 //!   `.command` and `.default` (the commands' names), `.hasCommand` and
 //!   `.hasDefault`; the scheduler (`"Scheduler"`) `Names` and `Ids` of the
-//!   running commands. Robot code doesn't read any of them back.
-//! - **WPILib 2026** (SmartDashboard Sendables): the same, except that a
-//!   command's name is `.name`, and dashboards could write `running` and
-//!   the scheduler's `Cancel` to start and cancel commands. raptaboard only
-//!   shows them.
+//!   running commands. Robot code doesn't read these back.
+//! - **WPILib 2027**, published with `tunables.publish` (under
+//!   `/Tunables/`): a command's `name` and `running`, and the scheduler's
+//!   `Names`, `Ids` and `Cancel`, which robot code does read: a dashboard
+//!   writing a command's `running` false cancels it (its subsystem goes back
+//!   to its default command) and true schedules it, and writing a command's
+//!   id to `Cancel` cancels it. A subsystem can't be published this way.
+//! - **WPILib 2026** (SmartDashboard Sendables): the same as 2027's
+//!   tunables, except that a command's name is `.name`.
+//!
+//! [`is_controllable`] says whether a table takes those writes.
 //!
 //! This is commands2's (v2) format; WPILib's Java-only Commands v3 isn't
 //! read.
@@ -26,6 +32,29 @@ pub const COMMAND_TYPE: &str = "Command";
 pub const SUBSYSTEM_TYPE: &str = "Subsystem";
 /// The command scheduler's table's `.type`.
 pub const SCHEDULER_TYPE: &str = "Scheduler";
+
+/// A command's topic that says whether it's scheduled; writing it starts
+/// or cancels the command, on a table that [`is_controllable`].
+pub const RUNNING: &str = "running";
+/// The scheduler's topic that cancels the commands whose ids are written
+/// to it.
+pub const CANCEL: &str = "Cancel";
+/// The scheduler's running commands' ids, in the order of their names.
+const SCHEDULER_IDS: &str = "Ids";
+
+/// Whether robot code reads a dashboard's writes to the command-based table
+/// at `table`: not for one logged with `telemetry.log` (under
+/// `/Telemetry/`), yes for a tunable or a 2026 SmartDashboard one.
+///
+/// ```
+/// use raptaboard::types::commands::is_controllable;
+/// assert!(is_controllable("/Tunables/Intake/Run"));
+/// assert!(is_controllable("/SmartDashboard/Run"));
+/// assert!(!is_controllable("/Telemetry/Intake/Run"));
+/// ```
+pub fn is_controllable(table: &str) -> bool {
+    !(table == "/Telemetry" || table.starts_with("/Telemetry/"))
+}
 
 /// A command's topics, under its table: 2027's name, 2026's, and the rest.
 const COMMAND_TOPICS: [&str; 4] = ["name", ".name", "running", "runsWhenDisabled"];
@@ -75,6 +104,28 @@ pub fn subsystem_topics(table: &str) -> Vec<String> {
 /// The topics the scheduler's table at `table` is read from.
 pub fn scheduler_topics(table: &str) -> Vec<String> {
     under(table, &[SCHEDULER_NAMES])
+}
+
+/// The topics needed to cancel a command through a scheduler
+/// ([`cancel_target`]), of the server's `topics` (their full names): the
+/// `.type`, names and ids of each table with a `Cancel` that robot code
+/// reads.
+///
+/// ```
+/// use raptaboard::types::commands::cancel_topics;
+/// let topics = ["/Tunables/Scheduler/Cancel", "/Telemetry/Scheduler/Names"];
+/// assert_eq!(
+///     cancel_topics(topics),
+///     ["/Tunables/Scheduler/.type", "/Tunables/Scheduler/Names", "/Tunables/Scheduler/Ids"]
+/// );
+/// ```
+pub fn cancel_topics<'a>(topics: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    topics
+        .into_iter()
+        .filter_map(|t| t.strip_suffix(CANCEL)?.strip_suffix('/'))
+        .filter(|table| is_controllable(table))
+        .flat_map(|table| under(table, &[".type", SCHEDULER_NAMES, SCHEDULER_IDS]))
+        .collect()
 }
 
 fn under(table: &str, names: &[&str]) -> Vec<String> {
@@ -166,6 +217,52 @@ pub fn read_scheduler(table: &str, values: &HashMap<&str, &Value>) -> Option<Vec
     }
 }
 
+/// Where to cancel the running command named `name`, and how: a
+/// controllable scheduler's `Cancel` topic and the command's id, from the
+/// server's `values` (which need [`cancel_topics`] for each scheduler).
+/// `None` if no such scheduler is running it, or if it's running two by that
+/// name: the wrong one might be cancelled.
+///
+/// ```
+/// use std::collections::HashMap;
+/// use nt4::Value;
+/// use raptaboard::types::commands::cancel_target;
+/// let ty = Value::String("Scheduler".into());
+/// let names = Value::StringArray(vec!["Drive".into(), "Shoot".into()]);
+/// let ids = Value::IntArray(vec![11, 22]);
+/// let values = HashMap::from([
+///     ("/Tunables/Scheduler/.type", &ty),
+///     ("/Tunables/Scheduler/Names", &names),
+///     ("/Tunables/Scheduler/Ids", &ids),
+/// ]);
+/// assert_eq!(
+///     cancel_target("Shoot", &values),
+///     Some(("/Tunables/Scheduler/Cancel".to_string(), 22))
+/// );
+/// ```
+pub fn cancel_target(name: &str, values: &HashMap<&str, &Value>) -> Option<(String, i64)> {
+    let mut schedulers: Vec<&str> = values
+        .iter()
+        .filter(|(_, v)| matches!(v, Value::String(t) if t == SCHEDULER_TYPE))
+        .filter_map(|(k, _)| k.strip_suffix("/.type"))
+        .filter(|t| is_controllable(t))
+        .collect();
+    schedulers.sort_unstable();
+    schedulers.into_iter().find_map(|table| {
+        let t = Table { table, values };
+        let (Some(Value::StringArray(names)), Some(Value::IntArray(ids))) =
+            (t.get(SCHEDULER_NAMES), t.get(SCHEDULER_IDS))
+        else {
+            return None;
+        };
+        let mut found = (0..names.len()).filter(|&i| names[i] == name);
+        let (at, None) = (found.next()?, found.next()) else {
+            return None;
+        };
+        Some((format!("{table}/{CANCEL}"), *ids.get(at)?))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     // Tests written by Claude.
@@ -239,6 +336,38 @@ mod tests {
             Some(Subsystem::default())
         );
         assert_eq!(read_subsystem("/S", &HashMap::new()), None);
+    }
+
+    #[test]
+    fn a_command_is_cancelled_through_a_controllable_scheduler_only() {
+        let ty = || Value::String(SCHEDULER_TYPE.into());
+        let names = || Value::StringArray(vec!["Run".into()]);
+        let ids = || Value::IntArray(vec![7]);
+        let logged = values(&[
+            ("/Telemetry/Scheduler/.type", ty()),
+            ("/Telemetry/Scheduler/Names", names()),
+            ("/Telemetry/Scheduler/Ids", ids()),
+        ]);
+        assert_eq!(cancel_target("Run", &refs(&logged)), None, "read-only");
+        let tuned = values(&[
+            ("/Tunables/Scheduler/.type", ty()),
+            ("/Tunables/Scheduler/Names", names()),
+            ("/Tunables/Scheduler/Ids", ids()),
+        ]);
+        assert_eq!(
+            cancel_target("Run", &refs(&tuned)),
+            Some(("/Tunables/Scheduler/Cancel".into(), 7))
+        );
+        assert_eq!(cancel_target("Other", &refs(&tuned)), None);
+        let twice = values(&[
+            ("/Tunables/Scheduler/.type", ty()),
+            (
+                "/Tunables/Scheduler/Names",
+                Value::StringArray(vec!["Run".into(), "Run".into()]),
+            ),
+            ("/Tunables/Scheduler/Ids", Value::IntArray(vec![7, 8])),
+        ]);
+        assert_eq!(cancel_target("Run", &refs(&twice)), None, "which one?");
     }
 
     #[test]

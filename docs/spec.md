@@ -204,6 +204,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `gradient`, `low_color`, `mid_color`, `mid_value`, `high_color` | `shared/scale.rs` | the same | blend the fill by value: low → middle (optional, at `mid_value`, else the range's middle) → high | off; red, none, green |
 | `unit` | `shared/scale.rs` | the same, Number Slider, Text Display (numbers) | text after the value (`V`, `m/s`) | the topic's `unit` property, else none (Voltage: `V`) |
 | `show_unit` | `shared/scale.rs` | the same | `false` shows no unit, the widget's or the topic's | true |
+| `allow_control` | `builtin/commands.rs` | Command, Subsystem | a click starts or cancels the command (Command), or cancels the subsystem's command so its default runs (Subsystem) | false |
 | `thickness` | `shared/scale.rs` | the same | bar or track thickness, points (1–200) | 8 bars, 6 gauges |
 | `show_value` | `shared/scale.rs` | the same | show the current value and unit | true |
 | `show_labels` | `shared/scale.rs` | the same | show the numbers along the scale | true |
@@ -322,8 +323,13 @@ under 5% CPU on a DS laptop with 30 widgets at 50 Hz.
   we move to `Telemetry.log`.
 - Command-based tables (#184, PR 5a): `builtin/commands.rs` has Command, Subsystem and Scheduler, read by
   `types/commands.rs` in either year's format (2027's `name`, 2026's `.name`; `.command`, `.default` and
-  `.has*`; the scheduler's `Names`). Display only, decided with the user 2026-12-22: 2027's `/Telemetry/`
-  tables are read-only, and 2026's run and Cancel writes are left out. commands2 (v2) only; WPILib's
+  `.has*`; the scheduler's `Names`). They only show unless a Command's or Subsystem's `allow_control` is on
+  (off by default, decided with the user 2026-12-22): then a click on a Command writes its `running`, and one
+  on a Subsystem cancels its command, unless that's the default, by writing its id to a scheduler's `Cancel`
+  (`cancel_target`; refused if two running commands share the name). Robot code reads those writes only from
+  `tunables.publish` tables (and 2026's SmartDashboard); `/Telemetry/` ones are read-only. A subsystem can't be
+  a 2027 tunable, so it's logged and the scheduler is the tunable. Enabling and disabling a whole subsystem
+  waits. commands2 (v2) only; WPILib's
   Java-only Commands v3 isn't read. PIDController (5b) and HID controllers (5c, drawn with Robot-2026's
   CC0 `images/Xbox_Controller.svg` and its controller editor's hit regions) follow.
 

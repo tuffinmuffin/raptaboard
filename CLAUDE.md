@@ -317,7 +317,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   from `WidgetType::state_sounds`: the first Driver Station's plan goes to `NtConnection::set_state_sounds`, and
   `state_sounds.rs` plays it on the NT thread as values arrive (`Watch` finds the changes), so it works with the
   window in the background), Command, Subsystem and Scheduler (`builtin/commands.rs`: WPILib's command-based tables,
-  read by `types/commands.rs` in 2027's or 2026's format, display only); writing widgets return the value to send
+  read by `types/commands.rs` in 2027's or 2026's format; a Command's or Subsystem's `allow_control`, off by default, lets a click start or cancel commands); writing widgets return the value to send
   from `show`, and `Place::locked` says whether their input covers the whole card; `show_body` is
   the same for a List Layout child, which `list_layout::show` gives a `Ui` of its own); a type raptaboard
   doesn't have, such as Elastic's Camera Stream or a plugin not installed, draws as a placeholder), widget files in `widgets/builtin/`, `widgets/group.rs` (the Group: an inner grid at `INNER_CELL` pixels a cell, drawn on a scaled `Area` layer, `Mapping`, `place`; its `shared` settings reach children through `with_shared`, used wherever a child is drawn, subscribed or recorded), `widgets/list_layout.rs` (List Layout drawing
@@ -407,8 +407,10 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `CommandedSpeeds` (the keyboard joystick can't spin the sim drivetrain: rotation is Xbox axis 4
   and it has three axes), and one on robot-2027's scripted `/DashTest/CommandedSpeeds` against
   `MeasuredSpeeds`, which lag 0.3 s and reach 90% of the speed and 80% of the spin. Below the Gyros, a 3D Pose on robot-2027's `TumblePose` (a
-  Pose3d that pitches and rolls). Its Commands tab (after Alerts) has Commands on robot-2027's `/Telemetry/DashTest/IntakeRun` (scheduled 2 s of
-  every 4) and `IntakeIdle`, the `Intake` Subsystem and the `Scheduler`. Its Alerts tab shows robot-2027's alerts (its
+  Pose3d that pitches and rolls). Its Commands tab (after Alerts) has Commands on robot-2027's `/Tunables/DashTest/IntakeRun` (scheduled 2 s of
+  every 4) and `IntakeIdle`, the `Intake` Subsystem (`/Telemetry/DashTest/`, as a subsystem can't be a tunable) and the
+  `/Tunables/` `Scheduler`; IntakeRun and the Subsystem have `allow_control` on, so clicking them starts or cancels
+  IntakeRun. Its Alerts tab shows robot-2027's alerts (its
   test topics add a warning, an info, and an error on for 3 s every 10 s, in the group `Alerts` on its stand-in for
   SystemCore's alerts server, port 6810: `/Netcomm/Alerts/Alerts`; "Every group" adds the pretend `CTRE` fault,
   on while the battery sags), and a Driver Station on `/DriverStation` (the sim

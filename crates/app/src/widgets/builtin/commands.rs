@@ -1,5 +1,4 @@
-//! Command, Subsystem and Scheduler: WPILib's command-based tables, shown
-//! (not changed). Each is bound to its table, which dragging it from the
+//! Command, Subsystem and Scheduler: WPILib's command-based tables. Each is bound to its table, which dragging it from the
 //! tree makes one for, and reads it with [`crate::types::commands`], in
 //! WPILib 2027's format (`telemetry.log`) or 2026's (SmartDashboard).
 //!
@@ -8,20 +7,28 @@
 //!   the default command) and its default command.
 //! - **Scheduler**: the commands the scheduler is running, one a line.
 //!
-//! None has settings of its own. 2026's tables could start and cancel
-//! commands from a dashboard; raptaboard leaves that to robot code.
+//! They only show, unless a Command's or Subsystem's `allow_control` is
+//! turned on. Then a click on a Command starts or cancels it, and a click on
+//! a Subsystem cancels the command using it, so its default command takes
+//! over. Robot code must read the writes ([`commands::is_controllable`]):
+//! what `telemetry.log` publishes is read-only, and the widget's hover text
+//! says so.
 
-use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Stroke};
-use nt4::Value;
+use std::collections::HashMap;
+
+use eframe::egui::{self, Color32, CornerRadius, CursorIcon, Rect, Sense, Stroke};
+use nt4::{NtType, Value};
 use raptaboard_layout::WidgetContainer;
 use serde_json::{Map, Value as Json};
 
 use crate::types::commands::{self, Command, Subsystem};
-use crate::widgets::shared::{card, colors};
-use crate::widgets::{Live, Server, ValueInfo, WidgetType};
+use crate::widgets::shared::{card, colors, props};
+use crate::widgets::{Effect, Live, Server, ValueInfo, WidgetType};
 
 /// The color of something running.
 const RUNNING: Color32 = colors::GREEN;
+/// Whether a click starts or cancels commands (off unless turned on).
+pub const ALLOW_CONTROL: &str = "allow_control";
 /// The tallest a line of text gets, points.
 const MAX_LINE: f32 = 28.0;
 
@@ -84,6 +91,80 @@ fn describe(ui: &mut egui::Ui, rect: Rect, salt: &str, summary: &str) {
         .widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Status, true, summary));
 }
 
+/// What a click does on a widget with [`ALLOW_CONTROL`] on.
+#[derive(Debug, PartialEq)]
+struct Click {
+    /// What it does, or why it does nothing: the hover text.
+    hint: String,
+    /// The write it sends, if it does something.
+    write: Option<Effect>,
+}
+
+impl Click {
+    fn nothing(why: impl Into<String>) -> Click {
+        Click {
+            hint: why.into(),
+            write: None,
+        }
+    }
+}
+
+/// Whether `p` lets a click start and cancel commands.
+fn allows_control(p: &Map<String, Json>) -> bool {
+    props::flag(p, ALLOW_CONTROL, false)
+}
+
+/// Draw the card in `rect`: its body, and where a click counts (the whole
+/// card when locked; when not, the body, as the title bar moves the widget).
+fn card_areas(
+    ui: &egui::Ui,
+    rect: Rect,
+    widget: &WidgetContainer,
+    live: &Live<'_>,
+) -> (Rect, Rect) {
+    let body = card::draw_card(
+        ui.painter(),
+        ui.visuals(),
+        rect,
+        &widget.title,
+        &widget.properties,
+    );
+    let area = if live.place.locked { rect } else { body };
+    (body.shrink(card::BODY_MARGIN), area)
+}
+
+/// Name the widget `summary` as [`describe`] does, and with a `click`, take
+/// clicks in `area` and send what it writes.
+fn control(
+    ui: &mut egui::Ui,
+    area: Rect,
+    salt: &str,
+    summary: &str,
+    click: Option<Click>,
+    live: &Live<'_>,
+) {
+    let Some(Click { hint, write }) = click else {
+        return describe(ui, area, salt, summary);
+    };
+    let response = ui.interact(area, ui.scope_id().with(salt), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::accesskit::Role::Button, write.is_some(), summary)
+    });
+    let response = response.on_hover_text(hint);
+    let Some(write) = write else { return };
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    if response.clicked() {
+        live.frame.effects.borrow_mut().push(write);
+    }
+}
+
+/// The settings row that turns clicks on, saying what one does.
+fn control_row(ui: &mut egui::Ui, p: &mut Map<String, Json>, what: &str) {
+    props::flag_row(ui, p, "Allow control", what, ALLOW_CONTROL, false);
+}
+
 /// The table a widget is bound to (its `topic`).
 fn table(p: &Map<String, Json>) -> Option<&str> {
     p.get("topic")
@@ -100,6 +181,29 @@ fn command_summary(title: &str, command: Option<&Command>) -> String {
         Some(c) if c.running => format!("{title}: {}, running", c.name),
         Some(c) => format!("{title}: {}, not running", c.name),
         None => format!("{title}: no value"),
+    }
+}
+
+/// What a click on the Command at `table` does: cancel it if it's running,
+/// else start it.
+fn command_click(table: &str, command: Option<&Command>, connected: bool) -> Click {
+    let Some(command) = command.filter(|_| connected) else {
+        return Click::nothing("No command to control now");
+    };
+    if !commands::is_controllable(table) {
+        return Click::nothing(
+            "Read-only: robot code logs it with telemetry.log. Publish it with \
+             tunables.publish to control it",
+        );
+    }
+    let verb = if command.running { "cancel" } else { "start" };
+    Click {
+        hint: format!("Click to {verb} {}", command.name),
+        write: Some(Effect::Write {
+            topic: format!("{table}/{}", commands::RUNNING),
+            value: Value::Boolean(!command.running),
+            ty: NtType::Boolean,
+        }),
     }
 }
 
@@ -129,6 +233,32 @@ fn draw_command(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, co
     card::draw_fitted(painter, text, name, ink);
 }
 
+/// Show a Command in `rect`, taking clicks in `area` if it allows them.
+fn show_command(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    area: Rect,
+    widget: &WidgetContainer,
+    live: &Live<'_>,
+) {
+    let p = &widget.properties;
+    let command = table(p).and_then(|t| commands::read_command(t, live.frame.others));
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    match &command {
+        Some(c) => draw_command(&painter, ui.visuals(), rect, c),
+        None => card::draw_message(&painter, ui.visuals(), rect, "no value"),
+    }
+    let click = allows_control(p).then(|| {
+        command_click(
+            table(p).unwrap_or_default(),
+            command.as_ref(),
+            live.frame.connected,
+        )
+    });
+    let summary = command_summary(&widget.title, command.as_ref());
+    control(ui, area, "command", &summary, click, live);
+}
+
 impl WidgetType for CommandWidget {
     fn names(&self) -> &'static [&'static str] {
         &["Command"]
@@ -153,7 +283,9 @@ impl WidgetType for CommandWidget {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        card::show_body_in_card(self, ui, rect, widget, live)
+        let (body, area) = card_areas(ui, rect, widget, live);
+        show_command(ui, body, area, widget, live);
+        None
     }
 
     fn show_body(
@@ -163,19 +295,7 @@ impl WidgetType for CommandWidget {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        let command =
-            table(&widget.properties).and_then(|t| commands::read_command(t, live.frame.others));
-        let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-        match &command {
-            Some(c) => draw_command(&painter, ui.visuals(), rect, c),
-            None => card::draw_message(&painter, ui.visuals(), rect, "no value"),
-        }
-        describe(
-            ui,
-            rect,
-            "command",
-            &command_summary(&widget.title, command.as_ref()),
-        );
+        show_command(ui, rect, live.place.input.unwrap_or(rect), widget, live);
         None
     }
 
@@ -194,10 +314,12 @@ impl WidgetType for CommandWidget {
         draw_command(painter, visuals, rect, &idle);
     }
 
-    fn settings(&self, _: &mut egui::Ui, _: &mut Map<String, Json>, _: ValueInfo<'_>) {}
+    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
+        control_row(ui, p, "click starts or cancels it");
+    }
 
     fn setting_keys(&self) -> &'static [&'static str] {
-        &[]
+        &[ALLOW_CONTROL]
     }
 }
 
@@ -224,6 +346,69 @@ fn subsystem_lines(subsystem: &Subsystem) -> Vec<Line> {
     vec![running, default]
 }
 
+/// What a click on a Subsystem does: cancel the command using it, unless
+/// that's its default command, through a scheduler in the server's `values`.
+fn subsystem_click(
+    subsystem: Option<&Subsystem>,
+    values: &HashMap<&str, &Value>,
+    connected: bool,
+) -> Click {
+    let Some(subsystem) = subsystem.filter(|_| connected) else {
+        return Click::nothing("No subsystem to control now");
+    };
+    let Some(command) = &subsystem.command else {
+        return Click::nothing("Nothing to cancel");
+    };
+    if subsystem.running_default() {
+        return Click::nothing("Running its default command: nothing to cancel");
+    }
+    let Some((topic, id)) = commands::cancel_target(command, values) else {
+        return Click::nothing(format!(
+            "Can't cancel {command}: no scheduler published with tunables.publish is running \
+             just one command of that name"
+        ));
+    };
+    let back = match &subsystem.default {
+        Some(default) => format!(" (back to {default})"),
+        None => String::new(),
+    };
+    Click {
+        hint: format!("Click to cancel {command}{back}"),
+        write: Some(Effect::Write {
+            topic,
+            value: Value::IntArray(vec![id]),
+            ty: NtType::IntArray,
+        }),
+    }
+}
+
+/// Show a Subsystem in `rect`, taking clicks in `area` if it allows them.
+fn show_subsystem(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    area: Rect,
+    widget: &WidgetContainer,
+    live: &Live<'_>,
+) {
+    let p = &widget.properties;
+    let subsystem = table(p).and_then(|t| commands::read_subsystem(t, live.frame.others));
+    let summary = match &subsystem {
+        Some(s) => {
+            let lines = subsystem_lines(s);
+            draw_lines(ui.painter(), ui.visuals(), rect, &lines);
+            let texts: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
+            format!("{}: {}", widget.title, texts.join("; "))
+        }
+        None => {
+            card::draw_message(ui.painter(), ui.visuals(), rect, "no value");
+            format!("{}: no value", widget.title)
+        }
+    };
+    let click = allows_control(p)
+        .then(|| subsystem_click(subsystem.as_ref(), live.frame.others, live.frame.connected));
+    control(ui, area, "subsystem", &summary, click, live);
+}
+
 impl WidgetType for SubsystemWidget {
     fn names(&self) -> &'static [&'static str] {
         &["Subsystem"]
@@ -237,8 +422,14 @@ impl WidgetType for SubsystemWidget {
         &[commands::SUBSYSTEM_TYPE]
     }
 
-    fn extra_topics(&self, p: &Map<String, Json>, _: Server<'_>) -> Vec<String> {
-        table(p).map_or_else(Vec::new, commands::subsystem_topics)
+    fn extra_topics(&self, p: &Map<String, Json>, server: Server<'_>) -> Vec<String> {
+        let mut topics = table(p).map_or_else(Vec::new, commands::subsystem_topics);
+        if allows_control(p) {
+            topics.extend(commands::cancel_topics(
+                server.topics.iter().map(|t| &*t.name),
+            ));
+        }
+        topics
     }
 
     fn show(
@@ -248,7 +439,9 @@ impl WidgetType for SubsystemWidget {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        card::show_body_in_card(self, ui, rect, widget, live)
+        let (body, area) = card_areas(ui, rect, widget, live);
+        show_subsystem(ui, body, area, widget, live);
+        None
     }
 
     fn show_body(
@@ -258,21 +451,7 @@ impl WidgetType for SubsystemWidget {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        let subsystem =
-            table(&widget.properties).and_then(|t| commands::read_subsystem(t, live.frame.others));
-        let summary = match &subsystem {
-            Some(s) => {
-                let lines = subsystem_lines(s);
-                draw_lines(ui.painter(), ui.visuals(), rect, &lines);
-                let texts: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
-                format!("{}: {}", widget.title, texts.join("; "))
-            }
-            None => {
-                card::draw_message(ui.painter(), ui.visuals(), rect, "no value");
-                format!("{}: no value", widget.title)
-            }
-        };
-        describe(ui, rect, "subsystem", &summary);
+        show_subsystem(ui, rect, live.place.input.unwrap_or(rect), widget, live);
         None
     }
 
@@ -292,10 +471,12 @@ impl WidgetType for SubsystemWidget {
         );
     }
 
-    fn settings(&self, _: &mut egui::Ui, _: &mut Map<String, Json>, _: ValueInfo<'_>) {}
+    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
+        control_row(ui, p, "click cancels its command");
+    }
 
     fn setting_keys(&self) -> &'static [&'static str] {
-        &[]
+        &[ALLOW_CONTROL]
     }
 }
 
@@ -430,6 +611,32 @@ mod tests {
         let lines = scheduler_lines(&[]);
         assert_eq!(lines[0].text, "Nothing running");
         assert_eq!(scheduler_lines(&["A".into(), "B".into()]).len(), 2);
+    }
+
+    #[test]
+    fn a_click_says_why_it_does_nothing() {
+        let run = Command {
+            name: "Run".into(),
+            ..Command::default()
+        };
+        let write = |table, connected| command_click(table, Some(&run), connected).write;
+        assert!(write("/Tunables/Run", true).is_some());
+        assert!(write("/Tunables/Run", false).is_none());
+        assert!(write("/Telemetry/Run", true).is_none());
+        assert!(command_click("/Tunables/Run", None, true).write.is_none());
+
+        let using = |command: Option<&str>| Subsystem {
+            command: command.map(Into::into),
+            default: Some("Idle".into()),
+        };
+        let hint = |s: Subsystem| {
+            let click = subsystem_click(Some(&s), &HashMap::new(), true);
+            assert!(click.write.is_none());
+            click.hint
+        };
+        assert_eq!(hint(using(None)), "Nothing to cancel");
+        assert!(hint(using(Some("Idle"))).contains("default command"));
+        assert!(hint(using(Some("Run"))).starts_with("Can't cancel Run"));
     }
 
     #[test]
