@@ -39,6 +39,19 @@ struct Shown {
     due: Instant,
     /// Asked for since the last [`Sampler::finish_frame`].
     used: bool,
+    /// Only a beat to redraw on ([`Sampler::beat`]), with no value.
+    beat: bool,
+}
+
+impl Shown {
+    /// Keep to the beat even if this frame came a little late; after a long
+    /// gap (window hidden), start a new beat from now.
+    fn next_due(&mut self, period: Duration, now: Instant) {
+        self.due += period;
+        if self.due <= now {
+            self.due = now + period;
+        }
+    }
 }
 
 impl Sampler {
@@ -61,18 +74,45 @@ impl Sampler {
                 value: None,
                 due: now,
                 used: true,
+                beat: false,
             });
         shown.used = true;
         if now >= shown.due && latest.is_some() {
             shown.value = latest.cloned();
-            // Keep to the beat even if this frame came a little late; after
-            // a long gap (window hidden), start a new beat from now.
-            shown.due += period;
-            if shown.due <= now {
-                shown.due = now + period;
-            }
+            shown.next_due(period, now);
         }
         shown.value.clone()
+    }
+
+    /// Redraw every `period_s` seconds for a widget that draws other topics'
+    /// newest values and has none of its own: one bound to `table` (a PID
+    /// controller, a command). Without this the window would redraw for it
+    /// only when idle, a few times a second.
+    ///
+    /// ```
+    /// use std::time::{Duration, Instant};
+    /// use raptaboard::sampling::Sampler;
+    /// let mut sampler = Sampler::default();
+    /// let now = Instant::now();
+    /// sampler.beat("/Tunables/Lift", 0.05, now);
+    /// assert_eq!(sampler.finish_frame(now), Some(Duration::from_millis(50)));
+    /// ```
+    pub fn beat(&mut self, table: &str, period_s: f64, now: Instant) {
+        let period = Duration::from_secs_f64(period_s.max(0.001));
+        let shown = self
+            .shown
+            .entry((table.to_owned(), period_s.to_bits()))
+            .or_insert(Shown {
+                value: None,
+                due: now,
+                used: true,
+                beat: true,
+            });
+        shown.used = true;
+        shown.beat = true;
+        if now >= shown.due {
+            shown.next_due(period, now);
+        }
     }
 
     /// Call once a frame after drawing: forgets values no widget asked for
@@ -82,7 +122,7 @@ impl Sampler {
         self.shown.retain(|_, s| std::mem::take(&mut s.used));
         self.shown
             .values()
-            .filter(|s| s.value.is_some())
+            .filter(|s| s.beat || s.value.is_some())
             .map(|s| s.due.saturating_duration_since(now))
             .min()
     }

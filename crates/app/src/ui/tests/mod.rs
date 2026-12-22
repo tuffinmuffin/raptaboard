@@ -20,6 +20,7 @@ mod files;
 mod grid_scroll;
 mod gyro;
 mod mechanism;
+mod pid;
 mod plugin_tabs;
 mod plugins;
 mod pop_out;

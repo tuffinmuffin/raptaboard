@@ -19,6 +19,7 @@ pub mod match_time;
 pub mod mechanism;
 pub mod number_bar;
 pub mod number_slider;
+pub mod pid;
 pub mod pose3d;
 pub mod radial_gauge;
 pub mod struct_view;

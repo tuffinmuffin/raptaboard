@@ -318,7 +318,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   from `WidgetType::state_sounds`: the first Driver Station's plan goes to `NtConnection::set_state_sounds`, and
   `state_sounds.rs` plays it on the NT thread as values arrive (`Watch` finds the changes), so it works with the
   window in the background), Command, Subsystem and Scheduler (`builtin/commands.rs`: WPILib's command-based tables,
-  read by `types/commands.rs` in 2027's or 2026's format; a Command can show a name for the driver, `command_label`, and an icon, with or without the name; a Command's or Subsystem's `allow_control`, off by default, lets a click start or cancel commands); writing widgets return the value to send
+  read by `types/commands.rs` in 2027's or 2026's format; a Command can show a name for the driver, `command_label`, and an icon, with or without the name; a Command's or Subsystem's `allow_control`, off by default, lets a click start or cancel commands), PIDController (`builtin/pid.rs`: a PID controller's gains, setpoint, measurement and a graph of them, read by `types/pid.rs`, which joins 2027's `/Telemetry/X` and `/Tunables/X` by name; `allow_control` lets a click type in a gain, setpoint or goal); writing widgets return the value to send
   from `show`, and `Place::locked` says whether their input covers the whole card; `show_body` is
   the same for a List Layout child, which `list_layout::show` gives a `Ui` of its own); a type raptaboard
   doesn't have, such as Elastic's Camera Stream or a plugin not installed, draws as a placeholder), widget files in `widgets/builtin/`, `widgets/group.rs` (the Group: an inner grid at `INNER_CELL` pixels a cell, drawn on a scaled `Area` layer, `Mapping`, `place`; its `shared` settings reach children through `with_shared`, used wherever a child is drawn, subscribed or recorded), `widgets/list_layout.rs` (List Layout drawing
@@ -357,7 +357,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `Traces::range`, for autoscaled bars and gauges: `shared/scale.rs` `with_autoscale`; and statistics, min, max and
   average, since reset or reconnect, `since_reset`, or over the last seconds, `window`, for number widgets'
   `shared/stats.rs`; both reset from the right-click menu through `WidgetType::resettable`), `sampling.rs` (`Sampler`) has each widget take a new value only once per its period, so
-  fast redraws (mouse moves) or the tree watching the same topic don't make it jump ahead.
+  fast redraws (mouse moves) or the tree watching the same topic don't make it jump ahead. A widget bound to a table has no value of its own, so `WidgetValues::of` gives it a `Sampler::beat`: without one the window redraws only when idle, 4 times a second. For any new widget, read "When the window redraws" in `book/src/dev/widget-tutorial.md`, and test its redraw rate alone on a tab (`ui/tests/pid.rs` `next_frame`).
   `tests/cpu_load.rs` is the ignored 30-widgets-at-50-Hz CPU test (runs with the tree shown and
   hidden; prints % of one core and of the machine); its `other_dashboard` test runs the same load against Elastic for comparison
   (set `RAPTABOARD_CPU_OTHER=elastic_dashboard`, Elastic on localhost, port 5810 free).
@@ -411,7 +411,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   Pose3d that pitches and rolls). Its Commands tab (after Alerts) has Commands on robot-2027's `/Tunables/DashTest/IntakeRun` (scheduled 2 s of
   every 4) and `IntakeIdle`, the `Intake` Subsystem (`/Telemetry/DashTest/`, as a subsystem can't be a tunable) and the
   `/Tunables/` `Scheduler`; IntakeRun and the Subsystem have `allow_control` on, so clicking them starts or cancels
-  IntakeRun. Its Alerts tab shows robot-2027's alerts (its
+  IntakeRun. Below them, PIDControllers on `LiftPID` (following the Lift) and `TurretPID` (profiled; it turns to a goal typed in). Its Alerts tab shows robot-2027's alerts (its
   test topics add a warning, an info, and an error on for 3 s every 10 s, in the group `Alerts` on its stand-in for
   SystemCore's alerts server, port 6810: `/Netcomm/Alerts/Alerts`; "Every group" adds the pretend `CTRE` fault,
   on while the battery sags), and a Driver Station on `/DriverStation` (the sim

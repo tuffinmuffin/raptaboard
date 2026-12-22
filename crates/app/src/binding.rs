@@ -47,6 +47,14 @@ impl<'a> WidgetValues<'a> {
     pub fn of(&self, widget: &WidgetContainer) -> Option<Value> {
         let topic = widget.topic()?;
         let latest = self.values.get(topic).copied();
+        // A table has no value of its own: its widget draws what's in it.
+        let draws_tables =
+            || widgets::find(&widget.widget_type).is_some_and(|ty| !ty.table_types().is_empty());
+        if latest.is_none() && draws_tables() {
+            let period = props::period_s(widget);
+            self.sampler.borrow_mut().beat(topic, period, self.now);
+            return None;
+        }
         let value =
             self.sampler
                 .borrow_mut()
