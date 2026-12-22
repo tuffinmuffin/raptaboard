@@ -317,7 +317,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   from `WidgetType::state_sounds`: the first Driver Station's plan goes to `NtConnection::set_state_sounds`, and
   `state_sounds.rs` plays it on the NT thread as values arrive (`Watch` finds the changes), so it works with the
   window in the background), Command, Subsystem and Scheduler (`builtin/commands.rs`: WPILib's command-based tables,
-  read by `types/commands.rs` in 2027's or 2026's format; a Command's or Subsystem's `allow_control`, off by default, lets a click start or cancel commands); writing widgets return the value to send
+  read by `types/commands.rs` in 2027's or 2026's format; a Command can show a name for the driver, `command_label`, and an icon, with or without the name; a Command's or Subsystem's `allow_control`, off by default, lets a click start or cancel commands); writing widgets return the value to send
   from `show`, and `Place::locked` says whether their input covers the whole card; `show_body` is
   the same for a List Layout child, which `list_layout::show` gives a `Ui` of its own); a type raptaboard
   doesn't have, such as Elastic's Camera Stream or a plugin not installed, draws as a placeholder), widget files in `widgets/builtin/`, `widgets/group.rs` (the Group: an inner grid at `INNER_CELL` pixels a cell, drawn on a scaled `Area` layer, `Mapping`, `place`; its `shared` settings reach children through `with_shared`, used wherever a child is drawn, subscribed or recorded), `widgets/list_layout.rs` (List Layout drawing

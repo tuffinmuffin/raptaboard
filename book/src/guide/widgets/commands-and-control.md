@@ -11,6 +11,18 @@ The command's name in a pill, green while the command is scheduled and outlined 
 For a table whose `.type` is `Command`, which robot code makes with `telemetry.log("Intake/Run",
 command)`.
 
+Robot code's names are for programmers. To make a Command that means something to a driver, set in
+its settings:
+
+- **Name shown**: what to call it, such as **Aligning** for `alignToDetectedTag`. Left empty, it's
+  the command's own name.
+- **Icon**: a picture, picked as for a [Label](../stream-deck.md#labels-and-icons): try searching for `target`. It goes
+  beside the name, or above it when the widget is narrow.
+- **Show name**: turn it off to show only the icon.
+
+The title bar still shows the widget's title, which you can change or hide. Hover over a Command
+that allows control to see robot code's name for it.
+
 ## Subsystem
 
 The command using the subsystem now, and its default command: **Running: IntakeRun** with a green

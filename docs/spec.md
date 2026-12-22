@@ -204,6 +204,8 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `gradient`, `low_color`, `mid_color`, `mid_value`, `high_color` | `shared/scale.rs` | the same | blend the fill by value: low → middle (optional, at `mid_value`, else the range's middle) → high | off; red, none, green |
 | `unit` | `shared/scale.rs` | the same, Number Slider, Text Display (numbers) | text after the value (`V`, `m/s`) | the topic's `unit` property, else none (Voltage: `V`) |
 | `show_unit` | `shared/scale.rs` | the same | `false` shows no unit, the widget's or the topic's | true |
+| `command_label` | `builtin/commands.rs` | Command | the name shown, for the driver, in place of robot code's | robot code's name |
+| `show_name` | `builtin/commands.rs` | Command | with an icon, show the name too (with none, the name always shows) | true |
 | `allow_control` | `builtin/commands.rs` | Command, Subsystem | a click starts or cancels the command (Command), or cancels the subsystem's command so its default runs (Subsystem) | false |
 | `thickness` | `shared/scale.rs` | the same | bar or track thickness, points (1–200) | 8 bars, 6 gauges |
 | `show_value` | `shared/scale.rs` | the same | show the current value and unit | true |
@@ -227,10 +229,10 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `fit_text` | `builtin/text_display.rs` | Text Display, Label | the text as large as fits the card, instead of `font_size` | off (Label: on); on for an opened Large Text Display |
 | `background_color` | `builtin/label.rs` | Label | the color behind a Label's text (its title, as no topic is bound), with black or white text to suit unless the text style sets a color | the card's |
 | `true_icon`, `false_icon` (Elastic) | `builtin/boolean_box.rs` | Boolean Box | `None`, `Checkmark`, `X` or `Exclamation Point`, drawn on the state's color in black or white | `None` |
-| `icon` | `builtin/label.rs` | Label | a picture's file name (built in, like `intake.svg`; a Tabler icon, `tabler/arrow-up.svg` or `tabler/filled/heart.svg`; or in the images folders): filling the card, or above the text if the Label has any | none |
-| `icon_tint` | `builtin/label.rs` | Label | the icon's colors multiplied by this color (ARGB number), so a white icon (Tabler's) is drawn in it | white (as it is) |
+| `icon` | `builtin/label.rs` | Label, Command | a picture's file name (built in, like `intake.svg`; a Tabler icon, `tabler/arrow-up.svg` or `tabler/filled/heart.svg`; or in the images folders): filling the card, or above the text if the Label has any (a Command's is left of its name in a wide pill) | none |
+| `icon_tint` | `builtin/label.rs` | Label, Command | the icon's colors multiplied by this color (ARGB number), so a white icon (Tabler's) is drawn in it | white (as it is); a Command's Tabler icon: its text's color |
 | `true_image`, `false_image` | `builtin/boolean_box.rs` | Boolean Box | an image's file name in the images folders, in place of an icon, drawn on the state's color (for a plain background, set the color to black or white) | none |
-| `true_image_tint`, `false_image_tint` | `builtin/boolean_box.rs` | Boolean Box | that state's image's colors multiplied by this color (ARGB number), so a white icon (Tabler's) is drawn in it | white (as it is) |
+| `true_image_tint`, `false_image_tint` | `builtin/boolean_box.rs` | Boolean Box | that state's image's colors multiplied by this color (ARGB number), so a white icon (Tabler's) is drawn in it | white (as it is); a Command's Tabler icon: its text's color |
 | `text_backing`, `true_text_color`, `false_text_color` | `builtin/boolean_box.rs` | Boolean Box | a see-through box behind the text; the text's color per state | off; automatic |
 | `warn_below`, `low_below` | `builtin/battery.rs` | Battery | volts below which it's yellow, red; `min_value`/`max_value` (Elastic's keys) are empty and full | 12, 11.5; 11 to 13 |
 | `color`, `line_width` (Elastic) | `builtin/graph.rs` | Graph | the first line's color; line width in points | cyan, 2 |
@@ -261,7 +263,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `border_rules` | `shared/border.rs` | any widget | border rules, checked in order: `{"when": "true"/"false"/"equals"/"not_equals"/"less_than"/"at_most"/"greater_than"/"at_least"/"between", "value" (a number for the comparisons), "min", "max", "topic" (else its own value), "color" (ARGB), "blink"}`; the first that passes colors the border | none |
 | `border_default` | `shared/border.rs` | any widget | the border's color when no rule passes (ARGB) | no border |
 | `background_rules`, `background_default` | `shared/border.rs` | any widget | rules for the card's background, saved as `border_rules` are, and its color when none passes; the text drawn black or white to suit, and a Label's own `background_color` replaced while one applies | the card's own |
-| `tint_rules`, `tint_default` | `shared/border.rs` | Label, Boolean Box | rules for the pictures' tint (the Label's icon, the Boolean Box's images), saved as `border_rules` are, and the tint when none passes; replacing `icon_tint` / `*_image_tint` while one applies | the widget's own tint |
+| `tint_rules`, `tint_default` | `shared/border.rs` | Label, Command, Boolean Box | rules for the pictures' tint (the Label's or Command's icon, the Boolean Box's images), saved as `border_rules` are, and the tint when none passes; replacing `icon_tint` / `*_image_tint` while one applies | the widget's own tint |
 | `deck_tint` | `deck/tint.rs` | any widget on a Deck tab | `false`: its Radio key leaves out its group's tint (the tint itself is the Deck tab's `"deck": {"radio_tints": {topic: ARGB}}`) | tinted |
 | `shared` | `group.rs` | Group, List Layout | settings for the widgets inside: any of `period`, `font_size`, the value text's style keys and the title's (`group::SHARED_KEYS`; a List Layout's title keys style its labels) | none |
 | `shared_on` | `group.rs` | Group, List Layout | `true`: `shared` replaces those settings of every widget inside (the usual where `shared` leaves one unset) | off |

@@ -2,7 +2,8 @@
 //! tree makes one for, and reads it with [`crate::types::commands`], in
 //! WPILib 2027's format (`telemetry.log`) or 2026's (SmartDashboard).
 //!
-//! - **Command**: the command's name in a pill, green while it's scheduled.
+//! - **Command**: the command's name in a pill, green while it's scheduled;
+//!   or a name for the driver (`command_label`), with an `icon` or only it.
 //! - **Subsystem**: the command using the subsystem now (green unless it's
 //!   the default command) and its default command.
 //! - **Scheduler**: the commands the scheduler is running, one a line.
@@ -22,13 +23,19 @@ use raptaboard_layout::WidgetContainer;
 use serde_json::{Map, Value as Json};
 
 use crate::types::commands::{self, Command, Subsystem};
-use crate::widgets::shared::{card, colors, props};
+use crate::widgets::builtin::label::{self, ICON, ICON_TINT};
+use crate::widgets::shared::{card, colors, image_pick, props};
 use crate::widgets::{Effect, Live, Server, ValueInfo, WidgetType};
 
 /// The color of something running.
 const RUNNING: Color32 = colors::GREEN;
 /// Whether a click starts or cancels commands (off unless turned on).
 pub const ALLOW_CONTROL: &str = "allow_control";
+/// The name a Command shows in place of robot code's ("Aligning" for
+/// `alignToDetectedTag`); robot code's if empty.
+pub const COMMAND_LABEL: &str = "command_label";
+/// Whether a Command with an icon shows its name too (on unless turned off).
+pub const SHOW_NAME: &str = "show_name";
 /// The tallest a line of text gets, points.
 const MAX_LINE: f32 = 28.0;
 
@@ -172,21 +179,54 @@ fn table(p: &Map<String, Json>) -> Option<&str> {
         .filter(|t| !t.is_empty())
 }
 
+/// How many times wider than tall a pill is for its icon to go left of the
+/// name, not above it.
+const WIDE: f32 = 1.5;
+/// The share of the pill's height an icon above the name takes.
+const ICON_SHARE: f32 = 0.68;
+
 /// The Command widget.
 pub struct CommandWidget;
 
-/// What a Command widget says: "IntakeRun: running".
-fn command_summary(title: &str, command: Option<&Command>) -> String {
+/// The name a Command with settings `p` shows for `command`: its own label,
+/// else robot code's name.
+///
+/// ```
+/// use raptaboard::types::commands::Command;
+/// use raptaboard::widgets::builtin::commands::shown_name;
+/// let align = Command { name: "alignToDetectedTag".into(), ..Command::default() };
+/// let p = serde_json::json!({"command_label": "Aligning"});
+/// assert_eq!(shown_name(p.as_object().unwrap(), &align), "Aligning");
+/// assert_eq!(shown_name(&serde_json::Map::new(), &align), "alignToDetectedTag");
+/// ```
+pub fn shown_name<'a>(p: &'a Map<String, Json>, command: &'a Command) -> &'a str {
+    let label = props::text(p, COMMAND_LABEL, "").trim();
+    match (label.is_empty(), command.name.is_empty()) {
+        (false, _) => label,
+        (true, false) => &command.name,
+        (true, true) => "(unnamed)",
+    }
+}
+
+/// What a Command widget says: "Intake: IntakeRun, running", by the name it
+/// shows ([`shown_name`]) even when only its icon is drawn.
+fn command_summary(title: &str, p: &Map<String, Json>, command: Option<&Command>) -> String {
     match command {
-        Some(c) if c.running => format!("{title}: {}, running", c.name),
-        Some(c) => format!("{title}: {}, not running", c.name),
+        Some(c) if c.running => format!("{title}: {}, running", shown_name(p, c)),
+        Some(c) => format!("{title}: {}, not running", shown_name(p, c)),
         None => format!("{title}: no value"),
     }
 }
 
 /// What a click on the Command at `table` does: cancel it if it's running,
-/// else start it.
-fn command_click(table: &str, command: Option<&Command>, connected: bool) -> Click {
+/// else start it. The hover text gives robot code's name too, if the widget
+/// shows another.
+fn command_click(
+    p: &Map<String, Json>,
+    table: &str,
+    command: Option<&Command>,
+    connected: bool,
+) -> Click {
     let Some(command) = command.filter(|_| connected) else {
         return Click::nothing("No command to control now");
     };
@@ -197,8 +237,14 @@ fn command_click(table: &str, command: Option<&Command>, connected: bool) -> Cli
         );
     }
     let verb = if command.running { "cancel" } else { "start" };
+    let shown = shown_name(p, command);
+    let robots = if shown == command.name || command.name.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", command.name)
+    };
     Click {
-        hint: format!("Click to {verb} {}", command.name),
+        hint: format!("Click to {verb} {shown}{robots}"),
         write: Some(Effect::Write {
             topic: format!("{table}/{}", commands::RUNNING),
             value: Value::Boolean(!command.running),
@@ -208,8 +254,15 @@ fn command_click(table: &str, command: Option<&Command>, connected: bool) -> Cli
 }
 
 /// Draw `command` as a pill filling `rect`: green with white text while
-/// it's running, an outline while not.
-fn draw_command(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, command: &Command) {
+/// it's running, an outline while not. In it, the icon and name its settings
+/// `p` ask for: the icon left of the name in a wide pill, else above it.
+fn draw_command(
+    painter: &egui::Painter,
+    visuals: &egui::Visuals,
+    rect: Rect,
+    p: &Map<String, Json>,
+    command: &Command,
+) {
     let pill = rect.shrink(2.0);
     let round = CornerRadius::same((pill.height() / 2.0).min(24.0) as u8);
     let ink = if command.running {
@@ -224,12 +277,34 @@ fn draw_command(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, co
         );
         visuals.text_color()
     };
-    let name = if command.name.is_empty() {
-        "(unnamed)"
-    } else {
-        &command.name
+    let name = shown_name(p, command);
+    let Some(icon) = label::icon(p) else {
+        let text = pill.shrink2(egui::vec2(
+            (pill.height() * 0.3).min(pill.width() * 0.08),
+            pill.height() * 0.15,
+        ));
+        return card::draw_fitted(painter, text, name, ink);
     };
-    let text = pill.shrink2(egui::vec2(pill.height() * 0.3, pill.height() * 0.15));
+    // Tabler's icons are white: drawn as the text is, unless given a color.
+    let tint = props::color_property(p, ICON_TINT).unwrap_or(if icon.starts_with("tabler/") {
+        ink
+    } else {
+        Color32::WHITE
+    });
+    let inside = pill.shrink(pill.height().min(pill.width()) * 0.1);
+    let draw_icon = |at| image_pick::draw_tinted(painter, visuals, at, icon, tint);
+    if !props::flag(p, SHOW_NAME, true) {
+        return draw_icon(inside);
+    }
+    let text = if inside.width() > inside.height() * WIDE {
+        let (left, right) = inside.split_left_right_at_x(inside.left() + inside.height());
+        draw_icon(left);
+        right.shrink2(egui::vec2(inside.height() * 0.1, 0.0))
+    } else {
+        let (top, bottom) = inside.split_top_bottom_at_fraction(ICON_SHARE);
+        draw_icon(top);
+        bottom
+    };
     card::draw_fitted(painter, text, name, ink);
 }
 
@@ -245,17 +320,18 @@ fn show_command(
     let command = table(p).and_then(|t| commands::read_command(t, live.frame.others));
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     match &command {
-        Some(c) => draw_command(&painter, ui.visuals(), rect, c),
+        Some(c) => draw_command(&painter, ui.visuals(), rect, p, c),
         None => card::draw_message(&painter, ui.visuals(), rect, "no value"),
     }
     let click = allows_control(p).then(|| {
         command_click(
+            p,
             table(p).unwrap_or_default(),
             command.as_ref(),
             live.frame.connected,
         )
     });
-    let summary = command_summary(&widget.title, command.as_ref());
+    let summary = command_summary(&widget.title, p, command.as_ref());
     control(ui, area, "command", &summary, click, live);
 }
 
@@ -304,22 +380,52 @@ impl WidgetType for CommandWidget {
         painter: &egui::Painter,
         visuals: &egui::Visuals,
         rect: Rect,
-        _: &Map<String, Json>,
+        p: &Map<String, Json>,
         _: Option<&Value>,
     ) {
         let idle = Command {
             name: "Command".into(),
             ..Command::default()
         };
-        draw_command(painter, visuals, rect, &idle);
+        draw_command(painter, visuals, rect, p, &idle);
     }
 
     fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
+        let row_name = ui.label("Name shown").id;
+        let mut text = props::text(p, COMMAND_LABEL, "").to_owned();
+        let edit = egui::TextEdit::singleline(&mut text)
+            .hint_text("automatic")
+            .desired_width(180.0);
+        if ui
+            .add(edit)
+            .labelled_by(row_name)
+            .on_hover_text("A name for the driver. Left empty, the command's name in robot code")
+            .changed()
+        {
+            props::set_property(p, COMMAND_LABEL, (!text.is_empty()).then(|| text.into()));
+        }
+        ui.end_row();
+        image_pick::image_row(ui, p, "Icon", ICON);
+        if label::icon(p).is_some() {
+            props::color_row(ui, p, "Icon tint", ICON_TINT, Color32::WHITE);
+            props::flag_row(
+                ui,
+                p,
+                "Show name",
+                "The name with the icon",
+                SHOW_NAME,
+                true,
+            );
+        }
         control_row(ui, p, "click starts or cancels it");
     }
 
     fn setting_keys(&self) -> &'static [&'static str] {
-        &[ALLOW_CONTROL]
+        &[COMMAND_LABEL, ICON, ICON_TINT, SHOW_NAME, ALLOW_CONTROL]
+    }
+
+    fn tints_pictures(&self) -> bool {
+        true
     }
 }
 
@@ -604,13 +710,84 @@ mod tests {
             runs_when_disabled: false,
         };
         assert_eq!(
-            command_summary("Intake", Some(&run)),
+            command_summary("Intake", &Map::new(), Some(&run)),
             "Intake: IntakeRun, running"
         );
-        assert_eq!(command_summary("Intake", None), "Intake: no value");
+        assert_eq!(
+            command_summary("Intake", &Map::new(), None),
+            "Intake: no value"
+        );
         let lines = scheduler_lines(&[]);
         assert_eq!(lines[0].text, "Nothing running");
         assert_eq!(scheduler_lines(&["A".into(), "B".into()]).len(), 2);
+    }
+
+    /// The texts a Command named `alignToDetectedTag` draws with settings
+    /// `p`, in a pill `size`. A missing icon says so, which shows that one
+    /// is drawn.
+    fn command_texts(p: Json, size: egui::Vec2) -> Vec<String> {
+        let align = Command {
+            name: "alignToDetectedTag".into(),
+            ..Command::default()
+        };
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let rect = Rect::from_min_size(egui::Pos2::ZERO, size);
+            draw_command(
+                ui.painter(),
+                ui.visuals(),
+                rect,
+                p.as_object().unwrap(),
+                &align,
+            );
+        });
+        out.textures_delta.clear();
+        out.shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_command_shows_the_drivers_name_and_an_icon_with_or_without_it() {
+        let (wide, square) = (egui::vec2(300.0, 80.0), egui::vec2(100.0, 100.0));
+        let named = serde_json::json!({"command_label": "Aligning"});
+        assert_eq!(
+            command_texts(serde_json::json!({}), wide),
+            ["alignToDetectedTag"]
+        );
+        assert_eq!(command_texts(named, wide), ["Aligning"]);
+        for size in [wide, square] {
+            let both = serde_json::json!({"command_label": "Aligning", "icon": "none-such.svg"});
+            assert_eq!(
+                command_texts(both, size),
+                ["no image none-such.svg", "Aligning"]
+            );
+            let only = serde_json::json!({"icon": "none-such.svg", "show_name": false});
+            assert_eq!(command_texts(only, size), ["no image none-such.svg"]);
+        }
+        // Without an icon the name always shows: never an empty pill.
+        let neither = serde_json::json!({"show_name": false});
+        assert_eq!(command_texts(neither, wide), ["alignToDetectedTag"]);
+    }
+
+    #[test]
+    fn a_renamed_command_still_says_robot_codes_name_on_hover() {
+        let align = Command {
+            name: "alignToDetectedTag".into(),
+            ..Command::default()
+        };
+        let p = serde_json::json!({"command_label": "Aligning"});
+        let p = p.as_object().unwrap();
+        let click = command_click(p, "/Tunables/Align", Some(&align), true);
+        assert_eq!(click.hint, "Click to start Aligning (alignToDetectedTag)");
+        assert_eq!(
+            command_summary("Align", p, Some(&align)),
+            "Align: Aligning, not running"
+        );
     }
 
     #[test]
@@ -619,11 +796,16 @@ mod tests {
             name: "Run".into(),
             ..Command::default()
         };
-        let write = |table, connected| command_click(table, Some(&run), connected).write;
+        let write =
+            |table, connected| command_click(&Map::new(), table, Some(&run), connected).write;
         assert!(write("/Tunables/Run", true).is_some());
         assert!(write("/Tunables/Run", false).is_none());
         assert!(write("/Telemetry/Run", true).is_none());
-        assert!(command_click("/Tunables/Run", None, true).write.is_none());
+        assert!(
+            command_click(&Map::new(), "/Tunables/Run", None, true)
+                .write
+                .is_none()
+        );
 
         let using = |command: Option<&str>| Subsystem {
             command: command.map(Into::into),
