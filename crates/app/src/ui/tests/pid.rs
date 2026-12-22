@@ -159,18 +159,6 @@ fn a_controller_only_logged_has_nothing_to_click() {
     assert!(harness.query_by_label("Set Lift P").is_none());
 }
 
-/// How long the window waits before its next frame, from the widgets shown.
-fn next_frame(harness: &mut Harness) -> Duration {
-    harness.step();
-    harness
-        .output()
-        .viewport_output
-        .values()
-        .map(|v| v.repaint_delay)
-        .min()
-        .expect("a window")
-}
-
 #[test]
 fn a_tab_of_tables_redraws_as_often_as_its_widgets_ask() {
     let robot = Robot::start();
@@ -178,12 +166,11 @@ fn a_tab_of_tables_redraws_as_often_as_its_widgets_ask() {
     let mut harness = pid_harness(&robot, "/Tunables/Robot/Lift", false);
     labelled_soon(&mut harness, AT_START);
     // Nothing on the tab has a value of its own, only a table's.
-    let longest = |harness: &mut Harness| (0..20).map(|_| next_frame(harness)).max().unwrap();
-    let graph = longest(&mut harness);
+    let graph = longest_wait(&mut harness);
     assert!(graph <= Duration::from_millis(20), "{graph:?}");
     let widgets = &mut harness.state_mut().layout.tabs[0].grid_layout.containers;
     widgets[0].properties.insert("period".into(), json!(0.06));
-    let slower = longest(&mut harness);
+    let slower = longest_wait(&mut harness);
     assert!(slower <= Duration::from_millis(60), "{slower:?}");
     assert!(slower > Duration::from_millis(20), "{slower:?}");
 }

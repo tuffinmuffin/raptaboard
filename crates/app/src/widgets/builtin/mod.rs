@@ -9,6 +9,7 @@ pub mod chassis_speeds;
 pub mod chooser;
 pub mod color_view;
 pub mod commands;
+pub mod controller;
 pub mod driver_station;
 pub mod enums;
 pub mod field;

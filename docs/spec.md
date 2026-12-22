@@ -333,8 +333,7 @@ under 5% CPU on a DS laptop with 30 widgets at 50 Hz.
   `tunables.publish` tables (and 2026's SmartDashboard); `/Telemetry/` ones are read-only. A subsystem can't be
   a 2027 tunable, so it's logged and the scheduler is the tunable. Enabling and disabling a whole subsystem
   waits. commands2 (v2) only; WPILib's
-  Java-only Commands v3 isn't read. HID controllers (5c, drawn with Robot-2026's
-  CC0 `images/Xbox_Controller.svg` and its controller editor's hit regions) follow.
+  Java-only Commands v3 isn't read.
 - PID controllers (#184, PR 5b): `builtin/pid.rs`'s PIDController shows a `PIDController` or
   `ProfiledPIDController` table, read by `types/pid.rs`. 2027 splits one over two tables: `/Telemetry/X` has
   the measurement and error but is read-only, `/Tunables/X` is read by robot code but has only the gains and
@@ -343,6 +342,11 @@ under 5% CPU on a DS laptop with 30 widgets at 50 Hz.
   controller's goal types in a new one; negative and non-finite gains are refused. A gain sent that the robot
   isn't logging back is amber. A 2027 profiled controller's gains are in `controller/`, and its constraints
   aren't shown.
+- Game controllers (#184, PR 5c): `builtin/controller.rs`'s Controller shows any of WPILib 2027's `HID:*`
+  tables, read by `types/hid.rs`, which knows a button by its place, so every type is drawn on one picture with
+  its own names. The picture is Robot-2026's controller map's (CC0, `media/controller/`), to keep the two looking
+  alike, with the sticks and names taken out and drawn by the widget. Display only. Pictures of other
+  controllers, and choosing one, can come later (decided with the user 2026-12-22).
 
 ## Plugin system
 

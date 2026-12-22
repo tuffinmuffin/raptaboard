@@ -232,6 +232,8 @@ pub const BUILT_IN: [(&str, &[u8]); 68] = [
 /// The widest an image is made into a texture, pixels (shown on a card,
 /// so small is plenty); an SVG is drawn this big on its longer side.
 const MAX_TEXTURE_SIZE: u32 = 256;
+/// The same for a [`Source::Drawing`], which fills its widget.
+const MAX_DRAWING_SIZE: u32 = 1024;
 
 /// Where an image comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -240,6 +242,9 @@ pub enum Source {
     File(PathBuf),
     /// One of [`BUILT_IN`]: its name and bytes.
     BuiltIn(&'static str, &'static [u8]),
+    /// A picture a widget is drawn on (its name and bytes), not offered as
+    /// an image to pick, and big enough to fill a large widget.
+    Drawing(&'static str, &'static [u8]),
     /// One of Tabler's icons ([`crate::tabler`]).
     Tabler(&'static crate::tabler::Icon),
 }
@@ -250,6 +255,7 @@ impl Source {
         match self {
             Source::File(path) => path.display().to_string(),
             Source::BuiltIn(name, _) => format!("built in {name}"),
+            Source::Drawing(name, _) => format!("drawing {name}"),
             Source::Tabler(icon) => icon.name.clone(),
         }
     }
@@ -262,8 +268,16 @@ impl Source {
                 .and_then(|n| n.to_str())
                 .unwrap_or_default()
                 .to_owned(),
-            Source::BuiltIn(name, _) => (*name).to_owned(),
+            Source::BuiltIn(name, _) | Source::Drawing(name, _) => (*name).to_owned(),
             Source::Tabler(icon) => icon.name.clone(),
+        }
+    }
+
+    /// The widest its texture is made, pixels.
+    fn max_size(&self) -> u32 {
+        match self {
+            Source::Drawing(..) => MAX_DRAWING_SIZE,
+            _ => MAX_TEXTURE_SIZE,
         }
     }
 
@@ -271,7 +285,7 @@ impl Source {
     fn bytes(&self) -> Option<Cow<'static, [u8]>> {
         match self {
             Source::File(path) => std::fs::read(path).ok().map(Cow::Owned),
-            Source::BuiltIn(_, bytes) => Some(Cow::Borrowed(bytes)),
+            Source::BuiltIn(_, bytes) | Source::Drawing(_, bytes) => Some(Cow::Borrowed(bytes)),
             Source::Tabler(icon) => Some(Cow::Owned(icon.svg().into_bytes())),
         }
     }
@@ -515,7 +529,7 @@ pub fn texture(ctx: &egui::Context, source: &Source) -> Option<egui::TextureHand
         std::thread::spawn(move || {
             let decoded = source
                 .bytes()
-                .and_then(|b| decode(&b, &source.name(), MAX_TEXTURE_SIZE));
+                .and_then(|b| decode(&b, &source.name(), source.max_size()));
             *filled.lock().unwrap_or_else(|e| e.into_inner()) = Some(decoded);
             repaint.request_repaint();
         });

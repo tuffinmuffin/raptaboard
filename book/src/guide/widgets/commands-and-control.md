@@ -109,3 +109,31 @@ SmartDashboard controllers work as they are.
 - Robot code that gives the setpoint each loop, as in `pid.calculate(measurement, setpoint)`,
   overwrites a setpoint typed in.
 - Changes last until robot code restarts. Copy the gains you like into the code.
+
+## Controller
+
+![An Xbox controller with A and the left bumper lit, the right trigger partly pulled and both sticks pushed](../../images/widgets/controller.png)
+
+What a driver is doing with their controller: buttons light up while they're pressed, the sticks
+move, and the triggers fill as they're pulled. A stick is outlined once it's pushed more than a
+tenth of the way. Use it to check that a controller is on the right port, to spot a stick that
+drifts, or to see what the driver pressed. Hover over it for the exact numbers.
+
+It only shows. Robot code logs the controller every loop, in WPILib 2027:
+
+```python
+telemetry.log("Driver", self.driver)  # an XboxController, DualSenseController, ...
+```
+
+Then drag its table from the tree. It works for each of WPILib's controllers: Xbox, Gamepad,
+DualSense and DualSense Edge, DualShock 4, GameCube, Logitech F310, Steam, and the Switch ones
+(Pro, Pro 2, GameCube and N64). All are drawn on the same picture, with their own names on the
+buttons, or PlayStation's colored shapes.
+
+![An Xbox controller and a DualSense, side by side](../../images/tabs/controllers.png)
+
+- Buttons the picture has no place for, such as paddles and touchpads, are named below it while
+  they're pressed.
+- A plain `Joystick` or `GenericHID` logs nothing in WPILib 2027, so there's nothing to show. The
+  same goes for 2026's controllers.
+- In numbers, a stick pushed **away** from the driver reads **negative** Y, as in robot code.
