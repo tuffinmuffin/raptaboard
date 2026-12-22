@@ -1674,6 +1674,38 @@
       }
     },
     {
+      "name": "Controllers",
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Driver (Xbox, port 0)",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 640.0,
+            "height": 512.0,
+            "type": "Controller",
+            "properties": {
+              "topic": "/Telemetry/DashTest/Driver",
+              "period": 0.016
+            }
+          },
+          {
+            "title": "Pretend co-driver (DualSense)",
+            "x": 640.0,
+            "y": 0.0,
+            "width": 640.0,
+            "height": 512.0,
+            "type": "Controller",
+            "properties": {
+              "topic": "/Telemetry/DashTest/CoDriver",
+              "period": 0.016
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "Field",
       "grid_layout": {
         "layouts": [],

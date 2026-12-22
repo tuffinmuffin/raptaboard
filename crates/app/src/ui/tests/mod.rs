@@ -11,6 +11,7 @@ mod choosers;
 mod clips;
 mod commands;
 mod content;
+mod controller;
 mod deck_keys;
 mod deck_tabs;
 mod driver_station;
@@ -862,6 +863,21 @@ fn chooser_layout() -> ElasticLayout {
         tabs: vec![tab],
         ..ElasticLayout::default()
     }
+}
+
+/// The longest the window waits between frames, over the next 20, with
+/// nothing but the open tab's widgets asking for them: a widget that asks
+/// for none is redrawn only every 250 ms.
+fn longest_wait(harness: &mut Harness) -> Duration {
+    let next = |harness: &mut Harness| {
+        harness.step();
+        let windows = &harness.output().viewport_output;
+        windows.values().map(|v| v.repaint_delay).min()
+    };
+    (0..20)
+        .filter_map(|_| next(harness))
+        .max()
+        .expect("a window")
 }
 
 /// Wait until something is labelled exactly `label`.

@@ -6,6 +6,7 @@
 //! - [`alerts`]: WPILib's alert groups (errors, warnings, infos).
 //! - [`chooser`]: a SendableChooser's table (options, default, active,
 //!   selected).
+//! - [`hid`]: game controllers' buttons and axes, by where they are.
 //! - [`pid`]: WPILib's PID controllers, 2027's logged and tunable tables
 //!   joined.
 //! - [`commands`]: WPILib's command-based tables (a command, a subsystem,
@@ -29,6 +30,7 @@ pub mod chooser;
 pub mod commands;
 pub mod enums;
 pub mod field;
+pub mod hid;
 pub mod mechanism;
 pub mod motion;
 pub mod pid;

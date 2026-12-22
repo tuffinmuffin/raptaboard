@@ -177,8 +177,8 @@ Three things to get right:
 - **Save that period on the sim layout too**, as a `period` in a layout file wins over the default.
 - **Test it on a tab of its own.** Other widgets on the tab, or moving the mouse, wake the window
   and hide the problem, and so does a UI test that only checks values. Look at it with the mouse
-  still, and check the time between frames as `a_tab_of_tables_redraws_as_often_as_its_widgets_ask`
-  does (`ui/tests/pid.rs`).
+  still, and check the time between frames with `longest_wait` (`ui/tests/mod.rs`), as
+  `ui/tests/controller.rs` does.
 
 The Command and PIDController widgets got this wrong at first: every test passed, but alone on a
 tab they moved 4 times a second.
@@ -198,7 +198,7 @@ tab they moved 4 times a second.
 | `resettable` | A **Reset** item in its right-click menu. | Min/max, autoscale |
 | `tab_mark` | A sign on its tab, seen from other tabs. | Alerts |
 | `state_sounds` | Playing sounds when the robot's state changes. | Driver Station |
-| `default_period` | Wanting values, and [redraws](#when-the-window-redraws), more often than 16 a second. | Graphs, PIDController |
+| `default_period` | Wanting values, and [redraws](#when-the-window-redraws), more often than 16 a second. | Graphs, PIDController, Controller |
 
 The doc comments on each method in `crates/app/src/widgets/mod.rs` have the details, and the
 widgets listed show them in use.

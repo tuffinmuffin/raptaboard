@@ -335,6 +335,16 @@ pub const MEDIA: &[MediaCredit] = &[
     },
     MediaCredit {
         kind: "Image",
+        files: &["gamepad.svg"],
+        what: "The Controller widget's picture",
+        source: "Xbox Controller.svg, Wikimedia Commons, \
+                 https://commons.wikimedia.org/wiki/File:Xbox_Controller.svg",
+        license: "CC0 1.0 (public domain)",
+        link: Some("https://creativecommons.org/publicdomain/zero/1.0/"),
+        note: "Changed: the sticks' caps, the names and the logo are taken out.",
+    },
+    MediaCredit {
+        kind: "Image",
         files: &["raptaboard.svg"],
         what: "raptaboard's app icon: the raptor in a gear",
         source: "Raptacon's raptor mark, from Raptacon's brand kit \
@@ -474,6 +484,7 @@ mod tests {
                 assert!(credited.contains(name.as_str()), "no credit for {name}");
             }
         }
+        assert!(credited.contains("gamepad.svg"));
         for (name, _) in crate::images::BUILT_IN {
             assert!(credited.contains(name), "no credit for {name}");
         }
