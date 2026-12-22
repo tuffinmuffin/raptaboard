@@ -112,9 +112,10 @@ fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
 }
 
 /// A Text Display's setting keys.
-pub const KEYS: [&str; 20] = [
+pub const KEYS: [&str; 21] = [
     EDITABLE,
     scale::UNIT,
+    scale::SHOW_UNIT,
     stats::SHOW_STATS,
     stats::STATS_WINDOW,
     FIT_TEXT,
@@ -156,7 +157,7 @@ pub fn text(props: &Map<String, Json>, value: Option<&Value>) -> Result<String, 
     let value = value.ok_or("no value")?;
     let text = format::value_text(value, props).ok_or("not text")?;
     let number = matches!(value, Value::Double(_) | Value::Float(_) | Value::Int(_));
-    Ok(match props::text(props, scale::UNIT, "").trim() {
+    Ok(match scale::unit(props, "") {
         unit if number && !unit.is_empty() => format!("{text} {unit}"),
         _ => text,
     })
@@ -412,6 +413,11 @@ mod tests {
             "3120.5",
         );
         has(drawn(json!({}), Value::Double(3120.5), &[]), "3120.5");
+        // Turned off, no unit at all: neither its own nor the topic's.
+        let off = json!({"show_unit": false});
+        has(drawn(off, Value::Double(3120.5), &rpm), "3120.5");
+        let off = json!({"show_unit": false, "unit": "RPM"});
+        has(drawn(off, Value::Double(3120.5), &rpm), "3120.5");
         // Only numbers: text is shown as it is.
         has(
             drawn(json!({}), Value::String("Blue 1".into()), &rpm),

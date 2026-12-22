@@ -203,6 +203,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `fill_color` | `shared/scale.rs` | Number Bar, Voltage View, Radial Gauge | the fill, ARGB | blue (Voltage: yellow) |
 | `gradient`, `low_color`, `mid_color`, `mid_value`, `high_color` | `shared/scale.rs` | the same | blend the fill by value: low → middle (optional, at `mid_value`, else the range's middle) → high | off; red, none, green |
 | `unit` | `shared/scale.rs` | the same, Number Slider, Text Display (numbers) | text after the value (`V`, `m/s`) | the topic's `unit` property, else none (Voltage: `V`) |
+| `show_unit` | `shared/scale.rs` | the same | `false` shows no unit, the widget's or the topic's | true |
 | `thickness` | `shared/scale.rs` | the same | bar or track thickness, points (1–200) | 8 bars, 6 gauges |
 | `show_value` | `shared/scale.rs` | the same | show the current value and unit | true |
 | `show_labels` | `shared/scale.rs` | the same | show the numbers along the scale | true |

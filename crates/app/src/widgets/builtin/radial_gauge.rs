@@ -41,7 +41,7 @@ pub const SHOW_POINTER: &str = "show_pointer";
 /// Draw tick marks at the labels (Elastic).
 pub const SHOW_TICKS: &str = "show_ticks";
 
-const KEYS: [&str; 25] = [
+const KEYS: [&str; 26] = [
     scale::AUTOSCALE,
     scale::AUTOSCALE_KEEP_RANGE,
     stats::SHOW_STATS,
@@ -66,6 +66,7 @@ const KEYS: [&str; 25] = [
     scale::MID_VALUE,
     scale::HIGH_COLOR,
     scale::UNIT,
+    scale::SHOW_UNIT,
     scale::SHOW_LABELS,
 ];
 
