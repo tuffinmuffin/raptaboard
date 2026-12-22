@@ -85,17 +85,8 @@ another tab, the plugin is asked for pictures the deck's size (360 × 216 on an 
 second.
 
 The deck's keys arrive as `KeyDown` and `KeyUp`, whether or not the plugin has the keyboard, and with
-no robot too. Their names say which deck and key, and `deck_key` reads them:
-
-```rust,ignore
-if let Input::KeyDown(key) = &event
-    && let Some(key) = deck_key(&key.name)
-    && (key.columns, key.rows) == (5, 3)
-    && key.column == 4
-{
-    self.fire();
-}
-```
+no robot too. `deck_key` reads which key, and `deck_keys` lists them all, to draw a label on each.
+[Stream Deck plugins](stream-deck.md) has the whole of it, with an example.
 
 ## Sound
 

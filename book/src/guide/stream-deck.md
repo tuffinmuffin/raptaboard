@@ -67,7 +67,9 @@ bottom of the settings, shows the keys as the deck draws them while the dialog i
 on for Deck tabs.
 
 A plugin that fills a tab can fill the deck too: name an empty Deck tab as the plugin's page or pack
-says to. Its keys are then the plugin's, and press nothing on the robot.
+says to. Its keys are then the plugin's. A plugin can also be a widget on the keys you choose, with presses
+of its own ([Send to the plugin](#what-a-key-does-when-pressed)); to write one, see
+[Stream Deck plugins](../plugins/stream-deck.md).
 
 ### Labels and icons
 
@@ -115,6 +117,7 @@ ms](../images/window/deck-key-settings.png)
 | **Step up or down** | Adds **Step by** (negative to go down) to a number, kept between **Lowest** and **Highest**. |
 | **Momentary (true while held)** | Sends `true` while the key is held and `false` when it's let go: "hold to intake". |
 | **Radio (one of a group)** | Sends this key's value; see [Radio groups](#radio-groups). |
+| **Send to the plugin** | Plugin widgets: the plugin decides what its keys do. |
 | **Switch deck tab** | Shows another Deck tab on the deck (and on the screen). It works with no robot connected. |
 
 - **Writes to**: the widget's own topic, unless another is typed or picked here. A key can show
@@ -123,7 +126,8 @@ ms](../images/window/deck-key-settings.png)
 - **If it doesn't exist**: a topic nobody has published yet is published with the type picked
   here; with **don't write**, the press does nothing and the status line says why.
 - Toggle Switches and Toggle Buttons toggle, and Enum Toggles and Enum Dropdowns step to their
-  next name, without any setting; **Nothing** turns that off.
+  next name, without any setting, and a plugin's widget gets its presses; **Nothing** turns that
+  off.
 
 The key always shows what the robot reports, not what was sent. If robot code (or another
 dashboard) replaces the value within half a second of a press, the key flashes an amber outline,

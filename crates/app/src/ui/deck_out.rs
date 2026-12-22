@@ -23,11 +23,13 @@ use image::RgbImage;
 use nt4::Value;
 use raptaboard_deck::{Deck, DeckEvent, Grid, Press};
 use raptaboard_layout::{Tab, WidgetContainer};
+use raptaboard_plugin_host::deck_key_name;
 
 use super::DashboardApp;
 use crate::binding::WidgetValues;
 use crate::deck::action::KeyAction;
-use crate::deck::keys::{KeyRenderer, KeyWidget, key_visuals, key_widgets, plugin_key_name};
+use crate::deck::keys::{KeyRenderer, KeyWidget, key_visuals, key_widgets};
+use crate::deck::model::DeckModel;
 use crate::deck::splash;
 use crate::grid::Item;
 use crate::plugins::PluginType;
@@ -108,6 +110,14 @@ pub(super) struct Hold {
     fired: bool,
 }
 
+/// A key a plugin was told went down (G2, G5).
+pub(super) struct PluginKey {
+    plugin: &'static PluginType,
+    widget: WidgetContainer,
+    /// The key as the plugin knows it, from [`deck_key_name`].
+    name: String,
+}
+
 /// The disconnected sign's frames, apart: about 15 a second is smooth for
 /// a slow fade.
 const FADE_FRAME: Duration = Duration::from_millis(66);
@@ -163,9 +173,9 @@ pub(super) struct DeckOut {
     /// Keys whose press didn't take, by Deck tab and widget, and when
     /// their outline started.
     pub(super) missed: HashMap<(usize, KeyWidget), Instant>,
-    /// Keys held down on a tab a plugin fills, and the plugin told of each:
-    /// it's told when they come up, whatever the deck shows by then.
-    plugin_keys: HashMap<u8, (&'static PluginType, WidgetContainer, Grid)>,
+    /// Keys held down that a plugin was told of, and what it was told: it's
+    /// told when they come up, whatever the deck shows by then.
+    pub(super) plugin_keys: HashMap<(KeySource, u8), PluginKey>,
     /// The key held down on the screen's Deck tab (A6), let go when the
     /// mouse button comes up anywhere.
     pub(super) screen_key: Option<u8>,
@@ -300,30 +310,87 @@ impl DashboardApp {
         self.deck_out.keys?;
         let tab = self.layout.tabs.get(self.deck_tab()?)?;
         let ty = crate::plugins::tab_plugin(tab)?;
-        Some((ty, crate::plugins::tab_widget(ty, &tab.name)))
+        Some((ty, crate::plugins::tab_widget(ty, tab)))
     }
 
-    /// Tells the plugin on the deck that a key of its went down or came up
-    /// (G2). True if it was a plugin's: it's no widget's then.
-    fn press_plugin(&mut self, press: Press) -> bool {
+    /// Tells a plugin that a key of its own went down, or came up: the one
+    /// filling the deck's tab (G2), its keys counted from the deck's top left.
+    /// True if the press was a plugin's, so nothing else's.
+    fn press_plugin(&mut self, source: KeySource, press: Press) -> bool {
         match press {
-            Press::Down(key) => {
-                let (Some((ty, widget)), Some(keys)) = (self.deck_plugin(), self.deck_out.keys)
+            Press::Down(key) if source == KeySource::Deck => {
+                let (Some((plugin, widget)), Some(keys), Some(tab)) =
+                    (self.deck_plugin(), self.deck_out.keys, self.deck_tab())
                 else {
                     return false;
                 };
-                ty.deck_key(&widget, plugin_key_name(keys, key), true);
-                self.deck_out.plugin_keys.insert(key, (ty, widget, keys));
+                let model = DeckModel::of_tab(&self.layout.tabs[tab]);
+                let (column, row) = (key % keys.columns, key / keys.columns);
+                // Past the keys its tab has: no one's.
+                if let Some(m) = model.filter(|m| column < m.columns && row < m.rows) {
+                    let name = deck_key_name(m.columns, m.rows, row * m.columns + column);
+                    self.tell_plugin((source, key), plugin, widget, name);
+                }
                 true
             }
+            Press::Down(_) => false,
             Press::Up(key) => {
-                let Some((ty, widget, keys)) = self.deck_out.plugin_keys.remove(&key) else {
+                let Some(k) = self.deck_out.plugin_keys.remove(&(source, key)) else {
                     return false;
                 };
-                ty.deck_key(&widget, plugin_key_name(keys, key), false);
+                k.plugin.deck_key(&k.widget, k.name, false);
                 true
             }
         }
+    }
+
+    /// Tells `plugin`, running as `widget`, that its key `name` went down,
+    /// at `from`, whose release it's told of too.
+    fn tell_plugin(
+        &mut self,
+        from: (KeySource, u8),
+        plugin: &'static PluginType,
+        widget: WidgetContainer,
+        name: String,
+    ) {
+        plugin.deck_key(&widget, name.clone(), true);
+        let held = PluginKey {
+            plugin,
+            widget,
+            name,
+        };
+        self.deck_out.plugin_keys.insert(from, held);
+    }
+
+    /// Tells the plugin `widget`, at `at` on Deck tab `tab`, that `from`
+    /// went down (G5): the key counted from the widget's own top left, so a
+    /// widget two keys by two has keys 0 to 3 wherever it is.
+    fn press_plugin_widget(
+        &mut self,
+        from: (KeySource, u8),
+        tab: usize,
+        at: KeyWidget,
+        widget: &WidgetContainer,
+    ) {
+        let Some((_, keys)) = self.pressed_tab(from.0) else {
+            return;
+        };
+        let cell = f64::from(self.layout.grid_size());
+        let Some(plugin) = crate::plugins::find(&widget.widget_type) else {
+            return;
+        };
+        let Some((_, r)) = key_widgets(&self.layout.tabs[tab])
+            .into_iter()
+            .find(|(w, _)| *w == at)
+        else {
+            return;
+        };
+        let count = |length: f64| (length / cell).round().max(0.0) as u8;
+        let (columns, rows) = (count(r.width).max(1), count(r.height).max(1));
+        let column = (from.1 % keys.columns).saturating_sub(count(r.x));
+        let row = (from.1 / keys.columns).saturating_sub(count(r.y));
+        let name = deck_key_name(columns, rows, row * columns + column);
+        self.tell_plugin(from, plugin, widget.clone(), name);
     }
 
     /// The picture for the deck of the tab plugin `ty` fills, and when it
@@ -339,7 +406,15 @@ impl DashboardApp {
         seconds: f64,
     ) -> (RgbImage, Option<Duration>) {
         let hidden = ctx.input(|i| i.viewport().visible()) == Some(false);
-        let on_screen = !hidden && self.tab_plugin().is_some_and(|t| std::ptr::eq(t, *ty));
+        let on_screen = !hidden
+            && self.tab_plugin().is_some_and(|t| std::ptr::eq(t, *ty))
+            && self
+                .tab()
+                .is_some_and(|t| crate::plugins::tab_widget(ty, t).properties == widget.properties);
+        let model = self
+            .deck_tab()
+            .and_then(|i| DeckModel::of_tab(&self.layout.tabs[i]))
+            .unwrap_or(DeckModel::of(""));
         let effects = RefCell::new(Vec::new());
         let mut next = None;
         if !on_screen {
@@ -356,8 +431,8 @@ impl DashboardApp {
                 locked: true,
                 ..Default::default()
             };
-            let (width, height) = keys.picture_size();
-            let size = egui::vec2(width as f32, height as f32);
+            let size = egui::vec2(f32::from(model.columns), f32::from(model.rows))
+                * keys.key_pixels as f32;
             let live = frame.live(None, place);
             next = ty
                 .run_for_deck(ctx, widget, &live, size, &key_visuals())
@@ -374,7 +449,7 @@ impl DashboardApp {
             }
             let shapes = latest.picture.as_ref().map_or(&[][..], |p| &p.shapes);
             let size = latest.picture_size.into();
-            renderer.draw_plugin(keys, shapes, size, latest.picture_number, seconds)
+            renderer.draw_plugin(keys, model, shapes, size, latest.picture_number, seconds)
         });
         let (width, height) = keys.picture_size();
         (
@@ -445,7 +520,7 @@ impl DashboardApp {
         press: Press,
         values: &HashMap<&str, &Value>,
     ) {
-        if source == KeySource::Deck && self.press_plugin(press) {
+        if self.press_plugin(source, press) {
             return;
         }
         match press {
@@ -457,6 +532,8 @@ impl DashboardApp {
                     {
                         let at = (hold.tab, hold.widget, false);
                         self.do_action(source, key, at, &widget, &action, values);
+                        // A plugin's key with a long press: down and up at once.
+                        self.press_plugin(source, Press::Up(key));
                     }
                     return;
                 }
@@ -620,6 +697,10 @@ impl DashboardApp {
             return;
         }
         if !self.nt_connected() {
+            return;
+        }
+        if action.kind == crate::deck::action::Kind::Plugin {
+            self.press_plugin_widget((source, key), tab_index, index, widget);
             return;
         }
         if action.kind == crate::deck::action::Kind::CycleEnum {
@@ -794,6 +875,7 @@ impl DashboardApp {
     /// due its next value.
     fn widgets_picture(
         &mut self,
+        ctx: &egui::Context,
         tab: usize,
         keys: Grid,
         values: &HashMap<&str, &Value>,
@@ -804,8 +886,21 @@ impl DashboardApp {
         let missed = self.missed_keys(tab);
         let holding = self.hold_progress(tab);
         let sampler = RefCell::new(std::mem::take(&mut self.deck_out.sampler));
-        // Widgets' tones and other effects come from the screen's copies.
+        // Widgets' tones and other effects come from the screen's copies;
+        // plugins have one copy, which the window looks after while it shows
+        // this tab, and the deck while it doesn't.
         let effects = RefCell::new(Vec::new());
+        let asked = RefCell::new(Vec::new());
+        let hidden = ctx.input(|i| i.viewport().visible()) == Some(false);
+        let follow = !hidden && self.current_tab == tab;
+        let deck_plugins: Vec<(&'static PluginType, WidgetContainer)> = if follow {
+            Vec::new()
+        } else {
+            self.deck_widgets()
+                .into_iter()
+                .filter_map(|w| Some((crate::plugins::find(&w.widget_type)?, w.into_owned())))
+                .collect()
+        };
         let picture = {
             let bound = WidgetValues::new(&sampler, values, self.nt.structs(), now);
             let frame = widgets::Frame {
@@ -821,6 +916,14 @@ impl DashboardApp {
                 units: self.nt.units(),
             };
             let renderer = self.deck_out.renderer.get_or_insert_with(KeyRenderer::new);
+            renderer.share_plugins(ctx, follow);
+            let asks = widgets::Frame {
+                effects: &asked,
+                ..frame
+            };
+            for (ty, widget) in &deck_plugins {
+                ty.carry_out_for_deck(ctx, widget, &asks.live(None, Default::default()));
+            }
             renderer.missed = missed;
             renderer.holding = holding;
             renderer.draw(
@@ -835,6 +938,9 @@ impl DashboardApp {
         let mut sampler = sampler.into_inner();
         let next_value = sampler.finish_frame(now);
         self.deck_out.sampler = sampler;
+        for effect in asked.into_inner() {
+            self.apply_effect(effect);
+        }
         (picture, next_value)
     }
 
@@ -871,7 +977,13 @@ impl DashboardApp {
                         .filter(|(from, _)| *from == KeySource::Deck)
                         .map(|(_, key)| *key)
                         .collect();
-                    let plugin: Vec<u8> = self.deck_out.plugin_keys.keys().copied().collect();
+                    let plugin: Vec<u8> = self
+                        .deck_out
+                        .plugin_keys
+                        .keys()
+                        .filter(|(from, _)| *from == KeySource::Deck)
+                        .map(|(_, key)| *key)
+                        .collect();
                     for key in held.into_iter().chain(plugin) {
                         self.press_key(KeySource::Deck, Press::Up(key), values);
                     }
@@ -927,7 +1039,7 @@ impl DashboardApp {
         let plugin = self.deck_plugin();
         let (mut picture, next_value) = match &plugin {
             Some(plugin) => self.plugin_picture(ctx, plugin, keys, values, seconds),
-            None => self.widgets_picture(tab, keys, values, now, seconds),
+            None => self.widgets_picture(ctx, tab, keys, values, now, seconds),
         };
         let Some(deck) = &self.deck_out.deck else {
             return;

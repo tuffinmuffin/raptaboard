@@ -1074,3 +1074,220 @@ fn the_splash_is_left_on_the_deck_when_raptaboard_closes() {
             .eq(fake.shown.iter().map(|k| k.as_ref().unwrap()))
     );
 }
+
+/// Loads the deck-picker plugin (the book's Stream Deck guide's): each key
+/// it covers writes its number to the widget's topic.
+fn load_deck_picker() {
+    raptaboard_plugin_host::dev::repo_plugins();
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/deck-picker");
+    crate::plugins::load(&folder).unwrap();
+}
+
+/// A deck-picker on `/Test/setpoint`, its top left on key (`column`, `row`).
+fn picker(column: f64, row: f64, wide: f64, high: f64) -> WidgetContainer {
+    let rect = LayoutRect {
+        x: column * 128.0,
+        y: row * 128.0,
+        width: wide * 128.0,
+        height: high * 128.0,
+    };
+    widget("plugin:deck-picker", "/Test/setpoint", "double", rect)
+}
+
+/// Runs frames until key 0's Boolean Box and the picker's key `key` are
+/// drawn on the deck.
+fn picker_ready(
+    ctx: &egui::Context,
+    app: &mut DashboardApp,
+    robot: &Robot,
+    fake: &Shared,
+    key: usize,
+) {
+    ready(ctx, app, robot, fake, "/Test/setpoint");
+    run_until(ctx, app, robot, |_| {
+        key_pixels(fake, key, PICKER_UNLIT) > 500 || key_pixels(fake, key, PICKER_LIT) > 500
+    });
+}
+
+/// The deck-picker's colors.
+const PICKER_LIT: egui::Color32 = egui::Color32::from_rgb(60, 210, 100);
+const PICKER_UNLIT: egui::Color32 = egui::Color32::from_rgb(45, 48, 56);
+
+/// Presses and lets go of the deck's `key`, until the server has `want` for
+/// the setpoint.
+fn picks(
+    ctx: &egui::Context,
+    app: &mut DashboardApp,
+    robot: &Robot,
+    fake: &Shared,
+    key: u8,
+    want: f64,
+) {
+    press(fake, Press::Down(key));
+    press(fake, Press::Up(key));
+    run_until(ctx, app, robot, |_| robot.seen_setpoint.get() == Some(want));
+}
+
+#[test]
+fn a_plugin_widgets_keys_are_counted_from_its_own_corner() {
+    load_deck_picker();
+    let robot = Robot::start();
+    let flag = widget("Boolean Box", "/Test/enabled", "boolean", key_rect(0.0));
+    // Two keys by two, from the deck's third key across and second down; and
+    // one of one key at the bottom left.
+    let (mut app, fake) = app_with_keys(
+        &robot,
+        vec![flag, picker(2.0, 1.0, 2.0, 2.0), picker(0.0, 2.0, 1.0, 1.0)],
+    );
+    let ctx = egui::Context::default();
+    picker_ready(&ctx, &mut app, &robot, &fake, 7);
+    // Its picture is the whole of its keys, so each key's part is that key:
+    // no title bar, and no key's box runs onto the next.
+    let two_by_two = app.layout.tabs[1].grid_layout.containers[1].clone();
+    let size = crate::plugins::find("plugin:deck-picker")
+        .unwrap()
+        .with_latest(&ctx, &two_by_two, |l| l.picture_size);
+    assert_eq!(size, Some((256.0, 256.0)));
+    let box_on = |key| key_pixels(&fake, key, PICKER_UNLIT).max(key_pixels(&fake, key, PICKER_LIT));
+    let boxes = [7, 8, 12, 13].map(box_on);
+    assert!(
+        boxes.iter().all(|n| n.abs_diff(boxes[0]) < 400),
+        "{boxes:?}"
+    );
+    // Another tab is open: what the deck's copy publishes still goes.
+    for (key, want) in [(8, 1.0), (12, 2.0), (13, 3.0), (7, 0.0)] {
+        picks(&ctx, &mut app, &robot, &fake, key, want);
+    }
+    // The key picked is lit, on the deck.
+    picks(&ctx, &mut app, &robot, &fake, 13, 3.0);
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_pixels(&fake, 13, PICKER_LIT) > 500 && key_pixels(&fake, 7, PICKER_LIT) == 0
+    });
+    // One key is always its first.
+    picks(&ctx, &mut app, &robot, &fake, 10, 0.0);
+    // With the Deck tab open the window's copy is the deck's too.
+    app.current_tab = 1;
+    for (key, want) in [(8, 1.0), (13, 3.0)] {
+        picks(&ctx, &mut app, &robot, &fake, key, want);
+    }
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_pixels(&fake, 13, PICKER_LIT) > 500
+    });
+}
+
+#[test]
+fn a_plugin_widget_can_have_a_long_press_beside_its_own_keys() {
+    load_deck_picker();
+    let robot = Robot::start();
+    let flag = widget("Boolean Box", "/Test/enabled", "boolean", key_rect(0.0));
+    let held = with_props(
+        picker(1.0, 0.0, 2.0, 1.0),
+        json!({
+            "deck_long_action": {"kind": "set", "topic": "/Test/setpoint", "value": 42},
+            "deck_hold_ms": 300,
+        }),
+    );
+    let (mut app, fake) = app_with_keys(&robot, vec![flag, held]);
+    let ctx = egui::Context::default();
+    picker_ready(&ctx, &mut app, &robot, &fake, 2);
+    // Let go sooner: the plugin's, down and up at once.
+    picks(&ctx, &mut app, &robot, &fake, 2, 1.0);
+    assert!(app.deck_out.plugin_keys.is_empty(), "let go");
+    // Held: the long press, and nothing for the plugin.
+    press(&fake, Press::Down(1));
+    run_until(&ctx, &mut app, &robot, |_| {
+        robot.seen_setpoint.get() == Some(42.0)
+    });
+    press(&fake, Press::Up(1));
+    for _ in 0..10 {
+        frame(&ctx, &mut app, vec![]);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(robot.seen_setpoint.get(), Some(42.0));
+}
+
+#[test]
+fn a_plugin_widgets_key_is_let_go_when_the_deck_unplugs() {
+    load_deck_picker();
+    let robot = Robot::start();
+    let flag = widget("Boolean Box", "/Test/enabled", "boolean", key_rect(0.0));
+    let (mut app, fake) = app_with_keys(&robot, vec![flag, picker(1.0, 0.0, 1.0, 1.0)]);
+    let ctx = egui::Context::default();
+    picker_ready(&ctx, &mut app, &robot, &fake, 1);
+    press(&fake, Press::Down(1));
+    run_until(&ctx, &mut app, &robot, |app| {
+        !app.deck_out.plugin_keys.is_empty()
+    });
+    fake.lock().unwrap().plugged = false;
+    run_until(&ctx, &mut app, &robot, |app| {
+        app.deck_out_keys().is_none() && app.deck_out.plugin_keys.is_empty()
+    });
+}
+
+#[test]
+fn a_plugin_widget_is_told_its_keys_only_on_a_deck_tab() {
+    load_deck_picker();
+    let robot = Robot::start();
+    let (mut app, _fake) = app_with_keys(&robot, vec![picker(0.0, 0.0, 2.0, 2.0)]);
+    let ctx = egui::Context::default();
+    let told = |app: &DashboardApp, tab: usize| {
+        app.layout.tabs[tab].grid_layout.containers[0]
+            .properties
+            .get(raptaboard_plugin_host::DECK_KEYS)
+            .cloned()
+    };
+    frame(&ctx, &mut app, vec![]);
+    assert_eq!(told(&app, 1), Some(json!("2x2")));
+    // Being told is no edit: nothing to undo.
+    app.history = History::new(&app.layout);
+    app.layout.tabs[1].grid_layout.containers[0]
+        .properties
+        .remove(raptaboard_plugin_host::DECK_KEYS);
+    frame(&ctx, &mut app, vec![]);
+    assert_eq!(told(&app, 1), Some(json!("2x2")));
+    assert!(!app.history.can_undo());
+    // Made one key wide.
+    app.layout.tabs[1].grid_layout.containers[0].rect.width = 128.0;
+    frame(&ctx, &mut app, vec![]);
+    assert_eq!(told(&app, 1), Some(json!("1x2")));
+    // Moved to a normal tab.
+    let moved = app.layout.tabs[1].grid_layout.containers.remove(0);
+    app.layout.tabs[0].grid_layout.containers.push(moved);
+    frame(&ctx, &mut app, vec![]);
+    assert_eq!(told(&app, 0), None);
+}
+
+/// Makes the picture in the book's Stream Deck plugin guide: deck-pickers
+/// of three sizes on a pretend MK.2.
+#[test]
+#[ignore = "makes book/src/images/plugins/deck-picker.png: run with --ignored"]
+fn record_deck_picker_picture() {
+    load_deck_picker();
+    let robot = Robot::start();
+    let named = |w, names: &str| with_props(w, json!({ "names": names }));
+    let (mut app, fake) = app_with_keys(
+        &robot,
+        vec![
+            named(picker(0.0, 0.0, 3.0, 1.0), "Low, Mid, High"),
+            picker(3.0, 0.0, 2.0, 2.0),
+            named(picker(0.0, 2.0, 1.0, 1.0), "Home"),
+        ],
+    );
+    let ctx = egui::Context::default();
+    picker_ready(&ctx, &mut app, &robot, &fake, 1);
+    picks(&ctx, &mut app, &robot, &fake, 1, 1.0);
+    run_until(&ctx, &mut app, &robot, |_| {
+        key_pixels(&fake, 1, PICKER_LIT) > 500 && key_pixels(&fake, 4, PICKER_LIT) > 500
+    });
+    const GAP: u32 = 16;
+    let step = 72 + GAP;
+    let mut out = image::RgbImage::from_pixel(5 * step + GAP, 3 * step + GAP, image::Rgb([24; 3]));
+    for (k, key) in fake.lock().unwrap().shown.iter().enumerate() {
+        let blank = image::RgbImage::new(72, 72);
+        let (x, y) = (k as u32 % 5 * step + GAP, k as u32 / 5 * step + GAP);
+        image::imageops::replace(&mut out, key.as_ref().unwrap_or(&blank), x.into(), y.into());
+    }
+    let to = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../book/src/images/plugins/deck-picker.png");
+    out.save(to).unwrap();
+}

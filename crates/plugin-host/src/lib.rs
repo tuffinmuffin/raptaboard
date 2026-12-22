@@ -38,6 +38,24 @@ pub const MAX_MEMORY_MB: u32 = 512;
 /// milliseconds.
 pub const MAX_CALL_MS: u32 = 1000;
 
+/// The setting that tells a plugin on a Stream Deck how many keys it has, as
+/// text: `"2x3"` is 2 across and 3 down. The dashboard sets it; it isn't in
+/// plugin.toml, and a plugin that isn't on a deck doesn't have it.
+pub const DECK_KEYS: &str = "deck_keys";
+
+/// The name of a Stream Deck key in a plugin's input: `key` counts from 0 at
+/// the top left of the plugin's own `columns` by `rows` keys, along each row,
+/// wherever on the deck they are. The plugin SDK's `deck_key` reads it.
+///
+/// ```
+/// use raptaboard_plugin_host::deck_key_name;
+/// assert_eq!(deck_key_name(5, 3, 7), "Deck 5x3 key 7");
+/// assert_eq!(deck_key_name(1, 1, 0), "Deck 1x1 key 0");
+/// ```
+pub fn deck_key_name(columns: u8, rows: u8, key: u8) -> String {
+    format!("Deck {columns}x{rows} key {key}")
+}
+
 /// Errors reading a plugin manifest.
 #[derive(Debug, thiserror::Error)]
 pub enum ManifestError {

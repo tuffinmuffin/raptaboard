@@ -101,6 +101,33 @@ pub fn shapes(painter: &egui::Painter, origin: Pos2, shapes: &[Shape], pixels: (
     }
 }
 
+/// Draw `shapes`, made for `size` pixels, in the middle of `rect`, as large
+/// as fits with their shape kept. `pixels` as for [`shapes`].
+pub fn scaled(
+    painter: &egui::Painter,
+    rect: Rect,
+    list: &[Shape],
+    size: (f32, f32),
+    pixels: (egui::Id, u64),
+) {
+    let size = Vec2::new(size.0.max(1.0), size.1.max(1.0));
+    let scale = (rect.size() / size).min_elem();
+    let to = Rect::from_center_size(rect.center(), size * scale);
+    let transform = egui::emath::TSTransform::new(to.min.to_vec2(), scale);
+    let layer = painter.layer_id();
+    let next = || painter.ctx().graphics_mut(|g| g.entry(layer).next_idx());
+    let first = next();
+    let clip = transform.inverse() * painter.clip_rect().intersect(rect);
+    // Set, as `with_clip_rect` would keep only what's inside the old one.
+    let mut at_origin = painter.clone();
+    at_origin.set_clip_rect(clip);
+    shapes(&at_origin, Pos2::ZERO, list, pixels);
+    let end = next();
+    painter
+        .ctx()
+        .graphics_mut(|g| g.entry(layer).transform_range(first, end, transform));
+}
+
 fn v(p: &Point) -> Vec2 {
     Vec2::new(p.x, p.y)
 }

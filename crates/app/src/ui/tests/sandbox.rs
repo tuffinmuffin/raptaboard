@@ -277,7 +277,7 @@ fn an_animation_keeps_its_rate_when_the_window_draws_only_when_asked() {
     let mut harness = sandbox_for("tab-test");
     // It fills its tab: its stand-in widget.
     let ty = crate::plugins::find("plugin:tab-test").unwrap();
-    let widget = crate::plugins::tab_widget(ty, "Tab test");
+    let widget = crate::plugins::tab_widget(ty, &Tab::new("Tab test"));
     let wake = Wake::default();
     let asked = wake.clone();
     harness.ctx.set_request_repaint_callback(move |info| {

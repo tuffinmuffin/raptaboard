@@ -133,7 +133,7 @@ impl DashboardApp {
         // A tab a plugin fills: what its subscriptions need (it has no
         // topic of its own).
         if let Some(ty) = crate::plugins::tab_plugin(tab) {
-            let widget = crate::plugins::tab_widget(ty, &tab.name);
+            let widget = crate::plugins::tab_widget(ty, tab);
             add(
                 props::period_s(&widget),
                 widgets::WidgetType::extra_topics(ty, &widget.properties, server),

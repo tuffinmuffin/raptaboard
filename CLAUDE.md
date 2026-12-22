@@ -188,7 +188,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `deck_tick`), `deck/splash.rs` (B6: the splash, raptaboard's icon with its
   gear turning for 2 s when a deck is found, then a circle from the middle dissolving into the Deck tab, staying
   with no Deck tab picked; and while disconnected, a red circle and X fading in and out over the dimmed keys; shown
-  by `ui/deck_out.rs`, `DeckOut::splash_for`), a tab plugin on the deck (G1, G2: an empty Deck tab with its tab name: `ui/deck_out.rs` `plugin_picture` and `press_plugin`, `KeyRenderer::draw_plugin`; its keys go to the plugin as "Deck 5x3 key 7", the SDK's `deck_key`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
+  by `ui/deck_out.rs`, `DeckOut::splash_for`), a tab plugin on the deck (G1, G2: an empty Deck tab with its tab name: `ui/deck_out.rs` `plugin_picture` and `press_plugin`, `KeyRenderer::draw_plugin`; its keys go to the plugin as "Deck 5x3 key 7", the SDK's `deck_key`), a plugin widget's keys (G5: `Kind::Plugin`, `press_plugin_widget`, counted from its own top left; `deck::model::tell_plugins_their_keys` keeps its `deck_keys` setting; one copy for the window and the deck, `plugins::share_workers`), `deck/raster.rs` draws egui's tessellated output on the CPU (the renderer chosen for
   keys, so it runs off the UI thread and is testable without a GPU). `examples/deck_render.rs` draws real widgets
   on a 5×3 deck on the CPU and the GPU, compares and times them, and shows them on a deck if one is plugged in
   (`cargo run -p raptaboard --release --example deck_render`; needs a GPU). `examples/deck_press.rs` times key
@@ -229,7 +229,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   group's with `all_groups`, a tone for a new error, its tab mark while closed), `limits-test` a plugin that misbehaves on purpose for the
   runtime and harness tests (its `region` mode draws a "Bell" button, `files` tries files in and out of `/pack`), and
   `tab-test` a plugin that fills a tab ("Tab test": a bouncing pixel frame at 35 Hz, keys, a beep through
-  `play-audio`, a file from `/pack`), the small stand-in for Doom. The example plugins (Number, Alerts) moved to raptaboard-examples (2026-11-25), with
+  `play-audio`, a file from `/pack`), the small stand-in for Doom, and `deck-picker` the Stream Deck example of the
+  book's `plugins/stream-deck.md` (its picture: `record_deck_picker_picture`, ignored, no GPU needed). The example plugins (Number, Alerts) moved to raptaboard-examples (2026-11-25), with
   their harness tests; its releases feed the content repo's `example-widgets` pack. CI lints and tests `plugins/` in the lint job.
 - `crates/app`: the eframe app. `ui/` holds the window (`DashboardApp` in `ui/mod.rs` with file open/save and the edit and tab
   actions; its state is grouped in `ui/state.rs`: `file` (`LayoutFile`), `address`, `tree` (`TreeView`), `grid`

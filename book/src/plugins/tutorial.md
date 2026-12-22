@@ -360,7 +360,9 @@ Neither example takes clicks, but a widget can. Add **regions** to the picture: 
 clicked, tapped or reached with the keyboard, each with a label for screen readers and tests. The
 dashboard sends `Input::Activate(name)` to `on_input` when one is used. Pointer, wheel, key and text
 input come to `on_input` too. To send a value to the robot, the plugin needs `publish = true` and
-calls `host::publish` with a key under its table.
+calls `host::publish` with a key under its table (`""` for its own topic).
+
+On a Stream Deck, the keys it covers are its input too: see [Stream Deck plugins](stream-deck.md).
 
 ## Sharing it
 
