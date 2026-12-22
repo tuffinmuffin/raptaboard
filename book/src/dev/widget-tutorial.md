@@ -155,6 +155,34 @@ sure a test goes red, then put it back. A test that passes whatever the code doe
 RAPTABOARD_SHOTS=battery cargo test -p raptaboard --lib record_docs_screenshots -- --ignored
 ```
 
+## When the window redraws
+
+raptaboard doesn't draw all the time: that would waste the driver station's battery. After each
+frame, the window sleeps until the next widget on the tab is due, and wakes early for the mouse and
+keyboard. With nothing due, it draws only 4 times a second. A widget is due once every `period`
+(its **Update period** setting, or `default_period`), in one of two ways:
+
+- **Its own topic has a value.** This is the usual case, and there's nothing to do.
+- **It's bound to a table**, so `table_types` isn't empty. A table has no value of its own, so
+  raptaboard sets a beat for the widget instead (`Sampler::beat`, from `WidgetValues::of` in
+  `binding.rs`).
+
+A widget that's neither, such as one that draws only its `extra_topics`, gets no redraws of its own
+and stutters. It needs a beat too: add its case to `WidgetValues::of`.
+
+Three things to get right:
+
+- **Pick a `default_period` that fits.** The usual 0.06 s, 16 times a second, suits numbers and
+  text. Anything that scrolls or moves needs `graph::DEFAULT_PERIOD_S`, about 60 a second.
+- **Save that period on the sim layout too**, as a `period` in a layout file wins over the default.
+- **Test it on a tab of its own.** Other widgets on the tab, or moving the mouse, wake the window
+  and hide the problem, and so does a UI test that only checks values. Look at it with the mouse
+  still, and check the time between frames as `a_tab_of_tables_redraws_as_often_as_its_widgets_ask`
+  does (`ui/tests/pid.rs`).
+
+The Command and PIDController widgets got this wrong at first: every test passed, but alone on a
+tab they moved 4 times a second.
+
 ## Other things a widget can do
 
 `WidgetType` has more methods, each with a default that does nothing. Override the ones you need:
@@ -170,7 +198,7 @@ RAPTABOARD_SHOTS=battery cargo test -p raptaboard --lib record_docs_screenshots 
 | `resettable` | A **Reset** item in its right-click menu. | Min/max, autoscale |
 | `tab_mark` | A sign on its tab, seen from other tabs. | Alerts |
 | `state_sounds` | Playing sounds when the robot's state changes. | Driver Station |
-| `default_period` | Wanting values more often than 16 a second. | Graphs |
+| `default_period` | Wanting values, and [redraws](#when-the-window-redraws), more often than 16 a second. | Graphs, PIDController |
 
 The doc comments on each method in `crates/app/src/widgets/mod.rs` have the details, and the
 widgets listed show them in use.

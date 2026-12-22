@@ -357,7 +357,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `Traces::range`, for autoscaled bars and gauges: `shared/scale.rs` `with_autoscale`; and statistics, min, max and
   average, since reset or reconnect, `since_reset`, or over the last seconds, `window`, for number widgets'
   `shared/stats.rs`; both reset from the right-click menu through `WidgetType::resettable`), `sampling.rs` (`Sampler`) has each widget take a new value only once per its period, so
-  fast redraws (mouse moves) or the tree watching the same topic don't make it jump ahead. A widget bound to a table has no value of its own, so `WidgetValues::of` gives it a `Sampler::beat`: without one the window redraws only when idle, 4 times a second.
+  fast redraws (mouse moves) or the tree watching the same topic don't make it jump ahead. A widget bound to a table has no value of its own, so `WidgetValues::of` gives it a `Sampler::beat`: without one the window redraws only when idle, 4 times a second. For any new widget, read "When the window redraws" in `book/src/dev/widget-tutorial.md`, and test its redraw rate alone on a tab (`ui/tests/pid.rs` `next_frame`).
   `tests/cpu_load.rs` is the ignored 30-widgets-at-50-Hz CPU test (runs with the tree shown and
   hidden; prints % of one core and of the machine); its `other_dashboard` test runs the same load against Elastic for comparison
   (set `RAPTABOARD_CPU_OTHER=elastic_dashboard`, Elastic on localhost, port 5810 free).

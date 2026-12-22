@@ -318,14 +318,21 @@ pub trait WidgetType: Sync {
     }
 
     /// How often this widget wants new values when its `period` isn't set,
-    /// in seconds: Elastic's 0.06 unless a widget needs more.
+    /// in seconds: Elastic's 0.06 unless a widget needs more. The window
+    /// redraws for the widget this often too, so one that scrolls or moves
+    /// needs about 0.016
+    /// ([`graph::DEFAULT_PERIOD_S`](builtin::graph::DEFAULT_PERIOD_S)).
     fn default_period(&self) -> f64 {
         props::DEFAULT_PERIOD_S
     }
 
     /// The `.type`s of the tables this widget is made for, when a table is
     /// dragged from the tree: a SendableChooser's is `"String Chooser"`.
-    /// None by default (it's made for single topics).
+    /// None by default (it's made for single topics). A table has no value
+    /// of its own to time redraws by, so widgets with any of these get a
+    /// beat ([`Sampler::beat`](crate::sampling::Sampler::beat)); one that
+    /// draws only its [`extra_topics`](Self::extra_topics) without being
+    /// bound to a table doesn't, and would redraw 4 times a second.
     fn table_types(&self) -> &'static [&'static str] {
         &[]
     }
