@@ -72,11 +72,16 @@ pub enum Kind {
     /// topic, a chooser), so it follows the robot's list as it changes.
     /// Written where the widget writes ([`enum_step`]).
     CycleEnum,
+    /// A plugin widget's press goes to the plugin (G5), which does as it
+    /// likes: it's told which of its keys went down, and when it's let go.
+    /// Writes nothing itself.
+    Plugin,
 }
 
 impl Kind {
     /// The names kinds are saved as, in the settings dialog's order.
-    pub const NAMES: [&str; 8] = [
+    pub const NAMES: [&str; 9] = [
+        "plugin",
         "toggle",
         "set",
         "cycle",
@@ -98,6 +103,7 @@ impl Kind {
             Kind::SwitchTab(_) => "switch_tab",
             Kind::Radio(_) => "radio",
             Kind::CycleEnum => "cycle_enum",
+            Kind::Plugin => "plugin",
         }
     }
 
@@ -119,6 +125,7 @@ impl Kind {
             "switch_tab" => Kind::SwitchTab(String::new()),
             "radio" => Kind::Radio(Value::Double(1.0)),
             "cycle_enum" => Kind::CycleEnum,
+            "plugin" => Kind::Plugin,
             _ => return None,
         })
     }
@@ -164,6 +171,12 @@ pub fn has_enum(widget_type: &str) -> bool {
     crate::widgets::builtin::enums::is_enum(widget_type)
 }
 
+/// Whether widgets of type `widget_type` are a plugin's, whose keys can go
+/// to it ([`Kind::Plugin`]).
+pub fn is_plugin(widget_type: &str) -> bool {
+    widget_type.starts_with(crate::plugins::TYPE_PREFIX)
+}
+
 /// What a press on enum `widget`'s key writes ([`Kind::CycleEnum`]): the
 /// topic, the next state's value, and the type to publish it as if nobody
 /// has. `values` are the topics' values now (the widget's, its options
@@ -203,7 +216,8 @@ pub fn enum_choices(
 impl KeyAction {
     /// `widget`'s press action: the one in its settings, else a toggle of
     /// its own topic for a Toggle Switch or Toggle Button, the next state
-    /// for an Enum Toggle or Enum Dropdown (C7), else none.
+    /// for an Enum Toggle or Enum Dropdown (C7), the plugin's own for a
+    /// plugin's widget (G5), else none.
     ///
     /// ```
     /// use raptaboard::deck::action::{KeyAction, Kind};
@@ -220,7 +234,8 @@ impl KeyAction {
     }
 
     /// `widget`'s long-press action (C6), if it has one: none on a key whose
-    /// press is momentary (held is its press), and never momentary itself.
+    /// press is momentary (held is its press), and never momentary or a
+    /// plugin's itself (a plugin times its own holds).
     ///
     /// ```
     /// use raptaboard::deck::action::{KeyAction, Kind};
@@ -244,7 +259,8 @@ impl KeyAction {
         if short.is_some_and(|a| a.kind == Kind::Momentary) {
             return None;
         }
-        KeyAction::from_json(props.get(DECK_LONG_ACTION)?).filter(|a| a.kind != Kind::Momentary)
+        KeyAction::from_json(props.get(DECK_LONG_ACTION)?)
+            .filter(|a| !matches!(a.kind, Kind::Momentary | Kind::Plugin))
     }
 
     /// The press action of a widget of type `widget_type` with settings
@@ -259,6 +275,11 @@ impl KeyAction {
             }),
             None if has_enum(widget_type) => Some(KeyAction {
                 kind: Kind::CycleEnum,
+                topic: None,
+                nt_type: None,
+            }),
+            None if is_plugin(widget_type) => Some(KeyAction {
+                kind: Kind::Plugin,
                 topic: None,
                 nt_type: None,
             }),
@@ -303,6 +324,7 @@ impl KeyAction {
             "switch_tab" => Kind::SwitchTab(text("tab").unwrap_or_default()),
             "radio" => Kind::Radio(value_of(o.get("value")?)?),
             "cycle_enum" => Kind::CycleEnum,
+            "plugin" => Kind::Plugin,
             _ => return None,
         };
         Some(KeyAction {
@@ -337,7 +359,7 @@ impl KeyAction {
             Kind::SwitchTab(tab) => {
                 o.insert("tab".into(), tab.clone().into());
             }
-            Kind::Toggle | Kind::Momentary | Kind::CycleEnum => {}
+            Kind::Toggle | Kind::Momentary | Kind::CycleEnum | Kind::Plugin => {}
         }
         if let Some(topic) = &self.topic {
             o.insert("topic".into(), topic.clone().into());
@@ -349,9 +371,10 @@ impl KeyAction {
     }
 
     /// The topic a press writes: the action's, else `widget`'s own; none
-    /// for [`Kind::SwitchTab`], which writes no topic of its own.
+    /// for [`Kind::SwitchTab`] and [`Kind::Plugin`], which write no topic of
+    /// their own.
     pub fn target<'a>(&'a self, widget: &'a WidgetContainer) -> Option<&'a str> {
-        if matches!(self.kind, Kind::SwitchTab(_)) {
+        if matches!(self.kind, Kind::SwitchTab(_) | Kind::Plugin) {
             return None;
         }
         self.topic.as_deref().or(widget.topic())
@@ -405,7 +428,7 @@ impl KeyAction {
             Kind::Set(v) | Kind::Radio(v) => Some(v.clone()),
             Kind::Momentary => Some(Value::Boolean(true)),
             // The widget's states are needed: see `enum_step`.
-            Kind::SwitchTab(_) | Kind::CycleEnum => None,
+            Kind::SwitchTab(_) | Kind::CycleEnum | Kind::Plugin => None,
             Kind::Step { by, min, max } => {
                 let now = current.and_then(number).unwrap_or(0.0);
                 Some(Value::Double((now + by).clamp(*min, *max)))

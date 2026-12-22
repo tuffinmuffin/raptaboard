@@ -1,0 +1,21 @@
+# The Stream Deck plugin the book's guide is about: each key it covers writes
+# its number to the widget's topic, and the key whose number the topic holds is
+# lit. It works at any size, from one key to the whole deck.
+name = "deck-picker"
+version = "0.1.0"
+api = "0.3"
+
+[match]
+topic_types = ["int", "double", "float"]
+
+[properties]
+# What the keys say, in order, separated by commas; a key past the last says
+# its number.
+names = { type = "string", default = "" }
+
+[permissions]
+# A press writes the topic.
+publish = true
+
+[sandbox]
+value = 1

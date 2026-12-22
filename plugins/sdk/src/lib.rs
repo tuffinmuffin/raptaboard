@@ -50,8 +50,8 @@ pub mod prelude {
     pub use crate::bindings::raptaboard::dashboard::host;
     pub use crate::bindings::raptaboard::dashboard::types::*;
     pub use crate::{
-        DeckKey, Widget, centered_text, color, deck_key, format_number, number, pack_file,
-        property_bool, property_number, property_string,
+        DeckKey, Widget, centered_text, color, deck_key, deck_keys, format_number, number,
+        pack_file, property_bool, property_number, property_string,
     };
 }
 
@@ -209,20 +209,70 @@ pub fn property_string(name: &str, default: &str) -> String {
     }
 }
 
-/// A key of the Stream Deck showing a tab plugin, from [`deck_key`].
+/// One of the Stream Deck keys a plugin covers, counted from the plugin's own
+/// top left: a widget two keys by two has columns 0 and 1 and rows 0 and 1
+/// wherever on the deck it is, and one a single key big has only 0, 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DeckKey {
-    /// How many keys the deck has across and down.
+    /// How many keys the plugin covers, across and down.
     pub columns: u8,
     pub rows: u8,
-    /// Which key: 0 across is the left one, 0 down the top one.
+    /// Which of them: 0 across is the left one, 0 down the top one.
     pub column: u8,
     pub row: u8,
 }
 
+impl DeckKey {
+    /// Every key of `columns` by `rows`, along each row from the top left.
+    ///
+    /// ```
+    /// use raptaboard_plugin::DeckKey;
+    /// let keys = DeckKey::all(2, 2);
+    /// assert_eq!(keys.len(), 4);
+    /// assert_eq!((keys[1].column, keys[1].row), (1, 0));
+    /// ```
+    pub fn all(columns: u8, rows: u8) -> Vec<DeckKey> {
+        (0..rows)
+            .flat_map(|row| (0..columns).map(move |column| (column, row)))
+            .map(|(column, row)| DeckKey {
+                columns,
+                rows,
+                column,
+                row,
+            })
+            .collect()
+    }
+
+    /// Its place counting along each row from the top left: 0 is the first.
+    ///
+    /// ```
+    /// use raptaboard_plugin::deck_key;
+    /// assert_eq!(deck_key("Deck 5x3 key 7").unwrap().index(), 7);
+    /// ```
+    pub fn index(&self) -> usize {
+        usize::from(self.row) * usize::from(self.columns) + usize::from(self.column)
+    }
+
+    /// Where it is in a picture of `size` pixels (`frame.size`): its top left
+    /// and bottom right corners.
+    pub fn area(&self, size: Size) -> (Point, Point) {
+        let width = size.width / f32::from(self.columns.max(1));
+        let height = size.height / f32::from(self.rows.max(1));
+        let min = Point {
+            x: f32::from(self.column) * width,
+            y: f32::from(self.row) * height,
+        };
+        let max = Point {
+            x: min.x + width,
+            y: min.y + height,
+        };
+        (min, max)
+    }
+}
+
 /// The Stream Deck key a `KeyDown` or `KeyUp` is about, from the key's name
-/// (`"Deck 5x3 key 7"`), or `None` for a keyboard's. A tab plugin shown on a
-/// deck gets its keys whether or not it has the keyboard.
+/// (`"Deck 5x3 key 7"`), or `None` for a keyboard's. Deck keys come whether
+/// or not the plugin has the keyboard.
 ///
 /// ```
 /// use raptaboard_plugin::deck_key;
@@ -233,8 +283,7 @@ pub struct DeckKey {
 /// ```
 pub fn deck_key(name: &str) -> Option<DeckKey> {
     let (size, key) = name.strip_prefix("Deck ")?.split_once(" key ")?;
-    let (columns, rows) = size.split_once('x')?;
-    let (columns, rows): (u8, u8) = (columns.parse().ok()?, rows.parse().ok()?);
+    let (columns, rows) = parse_keys(size)?;
     let key: u8 = key.parse().ok()?;
     let (column, row) = (key.checked_rem(columns)?, key.checked_div(columns)?);
     (row < rows).then_some(DeckKey {
@@ -243,6 +292,22 @@ pub fn deck_key(name: &str) -> Option<DeckKey> {
         column,
         row,
     })
+}
+
+/// The Stream Deck keys this plugin covers, to draw a label on each: a tab
+/// plugin on a Deck tab has all the deck's, a widget there those it's on.
+/// Empty when it isn't on a Deck tab (and always in raptaboard 0.6.0 and
+/// older).
+pub fn deck_keys() -> Vec<DeckKey> {
+    parse_keys(&property_string("deck_keys", ""))
+        .map(|(columns, rows)| DeckKey::all(columns, rows))
+        .unwrap_or_default()
+}
+
+/// `"5x3"` as 5 across and 3 down.
+fn parse_keys(size: &str) -> Option<(u8, u8)> {
+    let (columns, rows) = size.split_once('x')?;
+    Some((columns.parse().ok()?, rows.parse().ok()?))
 }
 
 /// One line of text in the middle of the widget, in the theme's text color.

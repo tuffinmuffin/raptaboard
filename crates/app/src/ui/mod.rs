@@ -366,6 +366,7 @@ impl DashboardApp {
         let mut layout = layout;
         crate::widgets::upgrade(&mut layout);
         crate::deck::model::fit_layout_groups(&mut layout);
+        crate::deck::model::tell_plugins_their_keys(&mut layout);
         self.file.saved = layout.clone();
         self.file.fixes = layout.sanitize();
         self.layout = layout;
@@ -814,6 +815,8 @@ impl DashboardApp {
         if let Err(e) = self.settings.update(now, closing) {
             self.status = e;
         }
+        // Before the layout's changes are recorded, as part of them.
+        crate::deck::model::tell_plugins_their_keys(&mut self.layout);
         // Whatever changed the layout this frame can be undone. Changes in
         // the settings dialog are recorded once, when it closes.
         if self.editing.is_none() {

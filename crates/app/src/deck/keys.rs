@@ -25,7 +25,7 @@ use crate::widgets::{Frame, Place, group, list_layout};
 
 /// The room left around each widget on a key, in grid pixels, as on screen
 /// (`ui::style::CELL_GAP`).
-const KEY_GAP: f32 = 4.0;
+pub const KEY_GAP: f32 = 4.0;
 
 /// How dark keys are made while NetworkTables isn't connected, 0 to 255
 /// (the deck's sign over them says why: `deck::splash::disconnected`).
@@ -300,39 +300,6 @@ fn on_deck_keys(tab: &Tab, keys: Grid, cell: f64) -> impl Fn(&LayoutRect) -> boo
     move |r| model.holds(*r, cell) && deck.holds(*r, cell)
 }
 
-/// The part of a plugin's picture, drawn for `size` pixels, to show on the
-/// deck: a lone image's rectangle, or all of it.
-fn plugin_area(shapes: &[Shape], size: Vec2) -> Rect {
-    let whole = Rect::from_min_size(Pos2::ZERO, size.max(Vec2::splat(1.0)));
-    match shapes {
-        [Shape::Pixels(p)] => {
-            let image =
-                Rect::from_two_pos(Pos2::new(p.min.x, p.min.y), Pos2::new(p.max.x, p.max.y))
-                    .intersect(whole);
-            if image.width() >= 1.0 && image.height() >= 1.0 {
-                image
-            } else {
-                whole
-            }
-        }
-        _ => whole,
-    }
-}
-
-/// What a tab plugin is told a key on a deck with `keys` is called, `key`
-/// counting from 0 at the top left along each row: the deck's size is in the
-/// name, so a plugin can lay out its controls for it. The plugin SDK's
-/// `deck_key` reads it.
-///
-/// ```
-/// use raptaboard::deck::keys::plugin_key_name;
-/// use raptaboard_deck::{Grid, Kind};
-/// assert_eq!(plugin_key_name(Grid::of(Kind::Mk2), 7), "Deck 5x3 key 7");
-/// ```
-pub fn plugin_key_name(keys: Grid, key: u8) -> String {
-    format!("Deck {}x{} key {key}", keys.columns, keys.rows)
-}
-
 impl KeyRenderer {
     /// A renderer with dark visuals on black, as the deck is.
     pub fn new() -> KeyRenderer {
@@ -463,31 +430,35 @@ impl KeyRenderer {
         })
     }
 
-    /// A tab plugin's picture drawn for a deck with `keys`, across them all:
-    /// `shapes`, drawn for `size` pixels, as large as fits with its shape
-    /// kept, black either side. A game's picture (one image and nothing
-    /// else) fits by the image, not the room its tab left round it.
-    /// `number` says which picture it is (`Latest::picture_number`).
+    /// Have plugins on the deck be the window `ctx`'s own copies; with
+    /// `follow`, drawn there now ([`crate::plugins::share_workers`]).
+    pub fn share_plugins(&self, ctx: &egui::Context, follow: bool) {
+        crate::plugins::share_workers(&self.ctx, ctx, follow);
+    }
+
+    /// A tab plugin's picture drawn for a deck with `keys`, on the keys its
+    /// Deck tab's `model` has, from the top left: `shapes`, drawn for `size`
+    /// pixels, as large as fits with its shape kept. `number` says which
+    /// picture it is (`Latest::picture_number`).
     pub fn draw_plugin(
         &mut self,
         keys: Grid,
+        model: DeckModel,
         shapes: &[Shape],
         size: Vec2,
         number: u64,
         seconds: f64,
     ) -> RgbImage {
-        let (width, height) = keys.picture_size();
-        let deck = Vec2::new(width as f32, height as f32);
-        let area = plugin_area(shapes, size);
-        let ppp = (deck / area.size()).min_elem();
+        let area = Vec2::new(f32::from(model.columns), f32::from(model.rows));
+        let area = Rect::from_min_size(Pos2::ZERO, area * keys.key_pixels as f32);
+        // Text is made at the size it's shown, so it stays sharp.
+        let ppp = (area.size() / size.max(Vec2::splat(1.0))).min_elem();
         let picture = self.run(keys, ppp, seconds, |ui| {
-            let whole = Rect::from_min_size(Pos2::ZERO, deck / ppp);
-            ui.painter().rect_filled(whole, 0.0, Color32::BLACK);
-            let shown = Rect::from_center_size(whole.center(), area.size());
+            ui.painter().rect_filled(ui.max_rect(), 0.0, Color32::BLACK);
+            let shown = Rect::from_center_size((area / ppp).center(), size);
             let painter = ui.painter().with_clip_rect(shown);
-            let origin = shown.min - area.min.to_vec2();
             let pixels = (egui::Id::unique("deck plugin pixels"), number);
-            crate::plugins::draw::shapes(&painter, origin, shapes, pixels);
+            crate::plugins::draw::shapes(&painter, shown.min, shapes, pixels);
         });
         // The plugin says when it's drawn next, not egui.
         self.redraw = None;
@@ -651,27 +622,38 @@ mod tests {
     }
 
     #[test]
-    fn a_games_image_fills_the_deck_whatever_room_its_tab_left() {
-        let mk2 = Grid::of(raptaboard_deck::Kind::Mk2);
+    fn a_plugins_picture_fills_its_models_keys_with_its_shape_kept() {
+        let (mk2, mini) = (Grid::of(Kind::Mk2), Grid::of(Kind::Mini));
+        let model = DeckModel::of("mk2");
         let mut renderer = KeyRenderer::new();
-        // Half as wide as its tab, but the deck's shape (5 to 3).
-        let size = Vec2::new(1000.0, 300.0);
-        let red = [image((250.0, 0.0), (750.0, 300.0), [255, 0, 0, 255])];
-        let picture = renderer.draw_plugin(mk2, &red, size, 1, 0.0);
+        // The deck's shape, twice its size: every key's.
+        let red = [image((0.0, 0.0), (720.0, 432.0), [255, 0, 0, 255])];
+        let size = Vec2::new(720.0, 432.0);
+        let picture = renderer.draw_plugin(mk2, model, &red, size, 1, 0.0);
         assert_eq!(picture.dimensions(), (360, 216));
         for at in [(2, 2), (357, 2), (180, 108), (2, 213), (357, 213)] {
             assert_eq!(picture.get_pixel(at.0, at.1).0, [255, 0, 0], "{at:?}");
         }
         // The next picture replaces it; a square one has black either side.
         let blue = [image((0.0, 0.0), (300.0, 300.0), [0, 0, 255, 255])];
-        let picture = renderer.draw_plugin(mk2, &blue, size, 2, 0.1);
+        let size = Vec2::splat(300.0);
+        let picture = renderer.draw_plugin(mk2, model, &blue, size, 2, 0.1);
         assert_eq!(picture.get_pixel(180, 108).0, [0, 0, 255]);
         assert_eq!(picture.get_pixel(20, 108).0, [0, 0, 0]);
         assert_eq!(picture.get_pixel(340, 108).0, [0, 0, 0]);
-        // With anything beside the image, the whole picture is shown.
-        let both = [red[0].clone(), blue[0].clone()];
-        assert_eq!(plugin_area(&both, size).size(), size);
         assert!(renderer.wants_redraw().is_none(), "the plugin says when");
+        // A Deck tab for a Mini on an MK.2: its 3 by 2 keys at the top left.
+        let size = Vec2::new(240.0, 160.0);
+        let green = [image((0.0, 0.0), (240.0, 160.0), [0, 255, 0, 255])];
+        let small = DeckModel::of("mini");
+        let picture = renderer.draw_plugin(mk2, small, &green, size, 3, 0.2);
+        assert_eq!(picture.get_pixel(213, 141).0, [0, 255, 0]);
+        assert_eq!(picture.get_pixel(219, 141).0, [0, 0, 0], "past its keys");
+        assert_eq!(picture.get_pixel(213, 147).0, [0, 0, 0], "below its keys");
+        // And an MK.2's on a Mini: what fits.
+        let picture = renderer.draw_plugin(mini, model, &red, Vec2::new(720.0, 432.0), 4, 0.3);
+        assert_eq!(picture.dimensions(), mini.picture_size());
+        assert_eq!(picture.get_pixel(5, 5).0, [255, 0, 0]);
     }
 
     #[test]

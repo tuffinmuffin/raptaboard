@@ -80,8 +80,9 @@ impl DashboardApp {
                     widget_section(ui, view, &mut self.layout, &mut self.locked);
                     // The plugin's widget, or for a tab plugin its stand-in.
                     let widget = match &view.sandbox.tab {
-                        Some(tab) => crate::plugins::find(&view.sandbox.type_name)
-                            .map(|ty| crate::plugins::tab_widget(ty, tab)),
+                        Some(tab) => crate::plugins::find(&view.sandbox.type_name).map(|ty| {
+                            crate::plugins::tab_widget(ty, &raptaboard_layout::Tab::new(tab))
+                        }),
                         None => self
                             .layout
                             .tabs

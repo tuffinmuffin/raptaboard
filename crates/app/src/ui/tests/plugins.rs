@@ -385,11 +385,15 @@ fn a_packs_plugin_needing_more_than_its_catalog_said_isnt_loaded() {
     use crate::content::InstalledPlugin;
     use crate::plugins::use_packs;
     let dir = plugin_pack("pack-tab", "tab-test");
+    // A tab of its own: tests running beside this one use tab-test's.
+    let toml = dir.join("pack-tab.toml");
+    let manifest = std::fs::read_to_string(&toml).unwrap();
+    std::fs::write(&toml, manifest.replace("\"Tab test\"", "\"Pack tab\"")).unwrap();
     let pack = crate::pack_folder::load(&dir).unwrap();
     // What it needs is shown, the tab and mouse first.
     assert_eq!(
         pack.plugin_lines(),
-        ["Plugin pack-tab: fills the Tab test tab, \
+        ["Plugin pack-tab: fills the Pack tab tab, \
           holds the mouse while its tab has the keyboard, plays sounds"]
     );
     let installed = |needs| InstalledPlugin {
@@ -403,7 +407,8 @@ fn a_packs_plugin_needing_more_than_its_catalog_said_isnt_loaded() {
         permissions: vec!["sound".into()],
         needs,
     };
-    let store = crate::content::tests::folder("pack-tab-store");
+    // The packs folder: what's gone from it is dropped.
+    let store = dir.clone();
     // A catalog that hides that it holds the mouse.
     let mut hidden = pack.plugins[0].needs.clone().unwrap();
     hidden.capture_mouse = false;
@@ -419,6 +424,7 @@ fn a_packs_plugin_needing_more_than_its_catalog_said_isnt_loaded() {
         assert!(use_packs(&store, &[installed(needs)]).is_empty());
         assert!(crate::plugins::find("plugin:pack-tab").is_some());
         assert!(use_packs(&store, &[]).is_empty());
+        assert!(crate::plugins::find("plugin:pack-tab").is_none());
     }
 }
 

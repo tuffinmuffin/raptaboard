@@ -136,6 +136,30 @@ thread_local! {
     static CURRENT: std::cell::RefCell<Option<egui::Context>> = const { std::cell::RefCell::new(None) };
 }
 
+/// What a context drawing for the deck is told by [`share_workers`].
+#[derive(Clone)]
+struct Shared {
+    window: egui::Context,
+    follow: bool,
+}
+
+/// Have plugins drawn on `deck` (the Stream Deck's own egui context) be the
+/// window's, so one copy of each runs for both. With `follow`, the window is
+/// drawing them now: the deck shows the pictures the window asks for.
+pub fn share_workers(deck: &egui::Context, window: &egui::Context, follow: bool) {
+    let window = window.clone();
+    let id = egui::Id::unique(SHARED);
+    deck.data_mut(|d| d.insert_temp(id, Shared { window, follow }));
+}
+
+const SHARED: &str = "raptaboard plugin workers shared";
+
+/// The window `ctx` shares plugins with ([`share_workers`]), if it's the
+/// deck's, and whether it only follows it.
+fn shared(ctx: &egui::Context) -> Option<Shared> {
+    ctx.data(|d| d.get_temp(egui::Id::unique(SHARED)))
+}
+
 /// The number of the window `ctx` draws, given out the first time it's asked.
 fn owner(ctx: &egui::Context) -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -410,11 +434,17 @@ pub fn tab_plugin(tab: &raptaboard_layout::Tab) -> Option<&'static PluginType> {
     })
 }
 
-/// The stand-in widget a tab plugin runs as: its type, no topic, titled
-/// with the tab's name. The same each frame, so its worker is kept.
-pub fn tab_widget(ty: &PluginType, tab_name: &str) -> WidgetContainer {
+/// The stand-in widget a tab plugin runs as on `tab`: its type, no topic,
+/// titled with the tab's name, and a Deck tab's keys. The same each frame,
+/// so its worker is kept.
+pub fn tab_widget(ty: &PluginType, tab: &raptaboard_layout::Tab) -> WidgetContainer {
+    let mut properties = serde_json::Map::new();
+    if let Some(m) = crate::deck::model::DeckModel::of_tab(tab) {
+        let keys = format!("{}x{}", m.columns, m.rows);
+        properties.insert(raptaboard_plugin_host::DECK_KEYS.into(), keys.into());
+    }
     WidgetContainer {
-        title: tab_name.to_string(),
+        title: tab.name.clone(),
         rect: raptaboard_layout::Rect {
             x: 0.0,
             y: 0.0,
@@ -422,7 +452,7 @@ pub fn tab_widget(ty: &PluginType, tab_name: &str) -> WidgetContainer {
             height: 0.0,
         },
         widget_type: ty.names[0].to_string(),
-        properties: Default::default(),
+        properties,
         extra: Default::default(),
     }
 }
@@ -453,7 +483,13 @@ fn worker_for(
     ctx: Option<&egui::Context>,
 ) -> Option<Arc<Worker>> {
     let ctx = match ctx {
-        Some(c) => c.clone(),
+        // The deck can be drawn before its window ever was: egui has no
+        // fonts then, which a plugin measuring text needs, so it waits.
+        Some(c) => match shared(c) {
+            Some(s) if s.window.cumulative_pass_nr() == 0 => return None,
+            Some(s) => s.window,
+            None => c.clone(),
+        },
         None => CURRENT.with(|c| c.borrow().clone())?,
     };
     let owner = owner(&ctx);
@@ -466,7 +502,13 @@ fn worker_for(
         return Some(w.clone());
     }
     let runtime = runtime().ok()?;
-    let properties = convert::properties(&loaded.plugin.manifest.properties, &widget.properties);
+    let mut properties =
+        convert::properties(&loaded.plugin.manifest.properties, &widget.properties);
+    let deck_keys = raptaboard_plugin_host::DECK_KEYS;
+    if let Some(keys) = widget.properties.get(deck_keys).and_then(|k| k.as_str()) {
+        let keys = raptaboard_plugin_host::runtime::NtValue::Str(keys.to_owned());
+        properties.insert(deck_keys.to_owned(), keys);
+    }
     let audio = reg
         .audio
         .lock()
@@ -488,7 +530,8 @@ fn worker_for(
 /// Start `widget`'s plugin in the window `ctx` again (after it stopped).
 fn restart(ty: &PluginType, widget: &WidgetContainer, ctx: &egui::Context) {
     let key = key(ty, ty.loaded().generation, widget);
-    if let Some(workers) = registry().workers.lock().unwrap().get_mut(&owner(ctx)) {
+    let owner = shared(ctx).map_or_else(|| owner(ctx), |s| owner(&s.window));
+    if let Some(workers) = registry().workers.lock().unwrap().get_mut(&owner) {
         workers.remove(&key);
     }
 }
@@ -543,7 +586,7 @@ pub fn frame_started(ctx: &egui::Context, layout: &ElasticLayout, audio: &crate:
     let tab_widgets: Vec<WidgetContainer> = layout
         .tabs
         .iter()
-        .filter_map(|t| tab_plugin(t).map(|ty| tab_widget(ty, &t.name)))
+        .filter_map(|t| tab_plugin(t).map(|ty| tab_widget(ty, t)))
         .collect();
     let wanted: Vec<String> = layout
         .widgets()

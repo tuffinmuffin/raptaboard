@@ -316,11 +316,26 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
 - G1 and G2 built 2026-12-22 for any tab plugin: `DashboardApp::plugin_picture` (`ui/deck_out.rs`)
   and `KeyRenderer::draw_plugin` (`deck/keys.rs`). The deck and the window show one running plugin.
   While the window shows its tab, the deck shows the same pictures scaled down; otherwise the deck
-  asks for them at its own size. A picture that's one image fits by the image, without the bars its
-  tab left. No disconnected sign over it. Doom's deck controls are in raptaboard-doom.
+  asks for them at its own size. On screen, a Deck tab's plugin area has the deck's shape, so what
+  it draws lines up with the keys. No disconnected sign over it. Doom's deck controls are in raptaboard-doom.
 - Tried by the user on a real deck 2026-12-22: it works. The controls are hard to follow with
   nothing on the keys saying what they do; a tinted overlay with icons was considered and left out, as
   not worth it for an Easter egg.
+- **G5** A plugin **widget** on a Deck tab gets its keys' presses too (the user, 2026-12-22),
+  counted from the widget's own top left: one two keys by two gets 0,0 to 1,1 ("Deck 2x2 key 0" to
+  "key 3") wherever it is, and one on a single key only 0,0. Built 2026-12-22:
+  - The press action `Kind::Plugin` ("Send to the plugin") is a plugin widget's default; another
+    action takes its place. With a long press (C6) set, a shorter press is sent as down and up at once.
+    Ignored with no robot, as other widgets' keys; a tab plugin's always go.
+  - A plugin knows its keys from the setting `deck_keys` ("2x2"), which raptaboard keeps right
+    (`deck::model::tell_plugins_their_keys`, before undo looks for edits) and takes off elsewhere.
+    The SDK's `deck_keys()` and `DeckKey::area` are for drawing a label on each.
+  - Its picture is the whole of its keys, with no title bar once locked (`card::title_place`), so each
+    key's part of the picture is that key. "Inside" titles are drawn over it.
+  - One copy of the plugin runs for the window and the deck (`plugins::share_workers`). While the
+    window shows the Deck tab the deck shows its pictures, scaled; otherwise the deck asks for them
+    and carries out what the plugin asks (publishing, sounds).
+  - The example is `plugins/deck-picker`, and the guide the book's `plugins/stream-deck.md`.
 
 ## Rendering
 

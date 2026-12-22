@@ -1974,3 +1974,35 @@ fn the_settings_pages_are_kept_and_deck_key_is_only_on_deck_tabs() {
     harness.get_by_label("Done").click();
     settle(&mut harness);
 }
+
+#[test]
+fn clicking_a_plugins_key_on_the_screen_presses_it_once_locked() {
+    raptaboard_plugin_host::dev::repo_plugins();
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/deck-picker");
+    crate::plugins::load(&folder).unwrap();
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[]);
+    let app = harness.state_mut();
+    // Two keys, from the second across and down.
+    app.layout.tabs[0].grid_layout.containers = vec![widget(
+        "plugin:deck-picker",
+        "/Test/setpoint",
+        "double",
+        keys(1.0, 1.0, 2.0),
+    )];
+    app.locked = true;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while harness.query_by_label_contains("Picked ").is_none() {
+        assert!(Instant::now() < deadline, "never drawn");
+        settle(&mut harness);
+    }
+    // Its second key.
+    let second = at(&harness, 320.0, 192.0);
+    mouse(&mut harness, second, true);
+    mouse(&mut harness, second, false);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while robot.seen_setpoint.get() != Some(1.0) {
+        assert!(Instant::now() < deadline, "never picked");
+        settle(&mut harness);
+    }
+}

@@ -223,9 +223,11 @@ interface types {
     /// digits "0" to "9").
     /// The modifier keys come as keys of their own too, pressed and let go:
     /// "Shift", "Ctrl", "Alt" and "Command" (a game fires with Ctrl).
-    /// A tab plugin shown on a Stream Deck gets the deck's keys too, whether or
-    /// not it has focus: "Deck 5x3 key 7" is the eighth key of a deck with 5
-    /// keys across and 3 down, counted from the top left along each row.
+    /// On a Stream Deck, a plugin gets the keys it covers too, whether or not
+    /// it has focus: "Deck 5x3 key 7" is the eighth of 5 keys across and 3
+    /// down, counted from the plugin's own top left along each row. A tab
+    /// plugin covers its Deck tab's keys; a widget those it's on, so one a
+    /// single key big gets "Deck 1x1 key 0" wherever it is.
     record key {
         name: string,
         modifiers: modifiers,
@@ -280,6 +282,8 @@ interface host {
     publish: func(key: string, value: nt-value) -> result<_, string>;
     /// A widget property set in the edit dialog (declared in plugin.toml). A
     /// `sound` property gives its choice as a string, ready for `play-sound`.
+    /// "deck_keys", which isn't declared, is the keys a plugin on a Stream Deck
+    /// covers, across and down, like "5x3"; `none` when it isn't on one.
     property: func(name: string) -> option<nt-value>;
     /// How big text would be drawn: one line, or wrapped at `max-width`.
     measure-text: func(text: string, size: f32, max-width: option<f32>, monospace: bool) -> size;
