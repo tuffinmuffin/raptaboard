@@ -122,7 +122,8 @@ instead, for trying the process; delete it afterwards with `gh release delete vx
 `CHANGELOG.md` isn't one, so ordinary PRs stay quick).
 
 CI (`.github/workflows/ci.yml`) runs fmt, clippy with `-D warnings` and tests on Linux, Windows and
-macOS. Run the same locally before pushing. Its `coverage` job (cargo-llvm-cov, as in nt4-rs) posts a
+macOS. Run the same locally before pushing. The tests run once more if one fails
+(`scripts/retry_tests.sh`), with a warning on the run naming it: look at those, as they're flaky tests to fix. Its `coverage` job (cargo-llvm-cov, as in nt4-rs) posts a
 coverage report on each PR, compared with the base branch, via `scripts/coverage_summary.py`
 (one comment, edited each push; its first line links the commit measured and gives the time).
 Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|benches)/' --html`.

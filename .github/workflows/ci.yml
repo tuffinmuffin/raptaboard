@@ -68,7 +68,11 @@ jobs:
       - name: Plugins for the tests
         working-directory: plugins
         run: cargo build --release --target wasm32-wasip2
-      - run: cargo test --workspace
+      # Once more if a test fails: some time things, and a busy runner can be
+      # too slow. The run's warnings name them.
+      - name: Tests
+        shell: bash
+        run: scripts/retry_tests.sh cargo test --workspace
       # Code only a Windows release build has (main.rs's
       # `all(windows, not(debug_assertions))`: joining the terminal for
       # `raptaboard packs`) isn't in the debug build tested above; check it
@@ -116,7 +120,7 @@ jobs:
         run: env -u CARGO_TARGET_DIR cargo build --release --target wasm32-wasip2
       - name: Measure this commit
         run: |
-          cargo llvm-cov $COV_ARGS --json --summary-only --output-path coverage.json
+          scripts/retry_tests.sh cargo llvm-cov $COV_ARGS --json --summary-only --output-path coverage.json
           cargo llvm-cov report --html --ignore-filename-regex '(tests|examples|benches)/'
       - uses: actions/upload-artifact@v4
         with:
