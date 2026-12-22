@@ -36,6 +36,17 @@ pub struct TopicEntry {
     pub ty: String,
     /// Newest value, if this topic's value has been received.
     pub value: Option<Value>,
+    /// The topic's properties (`persistent`, `retained`, WPILib 2027's
+    /// `unit`, and any robot code sets), shown on hover; the unit also
+    /// after the value.
+    pub properties: nt4::Properties,
+}
+
+impl TopicEntry {
+    /// The unit the topic gives itself (its `unit` property), if any.
+    pub fn unit(&self) -> Option<&str> {
+        crate::types::units::from_properties(&self.properties)
+    }
 }
 
 impl From<nt4::Topic> for TopicEntry {
@@ -44,6 +55,7 @@ impl From<nt4::Topic> for TopicEntry {
             name: t.name.to_string(),
             ty: t.ty.to_string(),
             value: t.value.map(|v| v.value),
+            properties: t.properties,
         }
     }
 }
@@ -86,7 +98,12 @@ impl Folder {
     ///
     /// ```
     /// use raptaboard::tree::{Folder, TopicEntry};
-    /// let topic = |name: &str| TopicEntry { name: name.into(), ty: "double".into(), value: None };
+    /// let topic = |name: &str| TopicEntry {
+    ///     name: name.into(),
+    ///     ty: "double".into(),
+    ///     value: None,
+    ///     properties: Default::default(),
+    /// };
     /// let tree = Folder::build([topic("/Arm/angle"), topic("/Arm/.type")], false, "");
     /// assert!(tree.folders["Arm"].topics.contains_key("angle"));
     /// assert!(!tree.folders["Arm"].topics.contains_key(".type"));
@@ -193,6 +210,7 @@ mod tests {
             name: name.into(),
             ty: "double".into(),
             value: None,
+            properties: Default::default(),
         }
     }
 

@@ -80,7 +80,11 @@ and its tabs come back in their windows.
 
 The tree lists every topic the server has, in folders, with their values for the folders you
 open. **Filter topics** narrows it to names containing what you type; **Show metadata** also lists
-the topics that describe others (`.type`, `.schema`). WPILib structs show their fields. Every
+the topics that describe others (`.type`, `.schema`). WPILib structs show their fields. A topic
+whose robot code gives it a unit (WPILib 2027's `unit` property, set by `telemetry.log_unit`) shows
+it after the value, such as `3120.5 rpm`. Hover over a topic to see its full name and its
+properties (`unit`, `persistent`, `retained` and any others robot code sets): they travel with the
+topic, so they aren't topics of their own in the tree. Every
 list of topics in a widget's settings has the same **Filter topics** box at its top: type part
 of a name, then click the topic, or press Enter for the first one listed.
 

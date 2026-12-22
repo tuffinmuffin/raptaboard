@@ -272,11 +272,13 @@ impl Folder {
                     ty: topic.ty.clone(),
                     field: None,
                 };
-                let hover = if draggable {
-                    format!("{}\n{DRAG_HINT}", topic.name)
-                } else {
-                    topic.name.clone()
-                };
+                let mut hover = topic.name.clone();
+                if let Some(props) = properties_text(&topic.properties) {
+                    hover = format!("{hover}\n{props}");
+                }
+                if draggable {
+                    hover = format!("{hover}\n{DRAG_HINT}");
+                }
                 selectable_row(ui, sel, row, draggable, &hover, |ui| {
                     plain_row(ui, key, topic);
                 });
@@ -296,6 +298,29 @@ impl Folder {
     }
 }
 
+/// A topic's value as shown, with its unit after it if it gives one:
+/// `3120.5 rpm`.
+fn with_unit(value: String, topic: &TopicEntry) -> String {
+    match topic.unit() {
+        Some(unit) => format!("{value} {unit}"),
+        None => value,
+    }
+}
+
+/// A topic's properties for its hover text, one `key: value` a line (values
+/// as JSON, sorted by key) under "properties:"; `None` with none.
+fn properties_text(properties: &nt4::Properties) -> Option<String> {
+    if properties.is_empty() {
+        return None;
+    }
+    let mut lines: Vec<String> = properties
+        .iter()
+        .map(|(k, v)| format!("  {k}: {v}"))
+        .collect();
+    lines.sort();
+    Some(format!("properties:\n{}", lines.join("\n")))
+}
+
 /// The hover hint on rows that can become widgets.
 const DRAG_HINT: &str = "Drag onto the grid, or right-click to add. Ctrl+click or Shift+click \
                          to select several.";
@@ -308,7 +333,7 @@ fn plain_row(ui: &mut egui::Ui, key: &str, topic: &TopicEntry) {
     };
     ui.horizontal(|ui| {
         ui.label(key);
-        ui.monospace(value);
+        ui.monospace(with_unit(value, topic));
         ui.weak(&topic.ty);
     });
 }
@@ -338,6 +363,9 @@ fn show_topic(
         Some(schema) => format!("{}\nschema: {schema}", topic.name),
         None => topic.name.clone(),
     };
+    if let Some(props) = properties_text(&topic.properties) {
+        hover = format!("{hover}\n{props}");
+    }
     if !note.is_empty() {
         hover = format!("{hover}\n{note}");
     }
@@ -463,7 +491,7 @@ fn show_topic(
     };
     ui.horizontal(|ui| {
         ui.label(key);
-        ui.monospace(value);
+        ui.monospace(with_unit(value, topic));
         ui.weak(&topic.ty);
     })
     .response

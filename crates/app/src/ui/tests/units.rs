@@ -1,6 +1,6 @@
 //! Topic units (WPILib 2027's `unit` property): known as the server
 //! announces them, set later or changed, for widgets with no unit of their
-//! own.
+//! own, and shown in the tree after the value.
 
 // Tests written by Claude.
 
@@ -46,4 +46,31 @@ fn a_topics_unit_comes_with_it_and_follows_changes() {
     none.insert("unit".into(), serde_json::Value::Null);
     server.set_properties("/Robot/lift", none);
     unit_soon(&mut harness, "/Robot/lift", None);
+}
+
+#[test]
+fn the_tree_shows_a_unit_after_the_value_and_properties_on_hover() {
+    let robot = Robot::start();
+    let mut volts = nt4::Properties::new();
+    volts.insert("unit".into(), "V".into());
+    volts.insert("retained".into(), true.into());
+    let battery = robot
+        ._server
+        .publish_generic("/Robot/battery", nt4::NtType::Double, volts);
+    battery.set(nt4::Value::Double(12.5)).unwrap();
+    let plain = robot._server.publish::<f64>("/Robot/plain");
+    plain.set(3.5);
+    let mut harness = harness_for(&robot);
+    open(&mut harness, "Robot  (");
+    labelled_soon(&mut harness, "12.5 V");
+    // A topic with no unit shows its value alone.
+    labelled_soon(&mut harness, "3.5");
+    // The row's hover text lists every property.
+    harness.get_by_label("12.5 V").hover();
+    settle(&mut harness);
+    let tip = "/Robot/battery\nproperties:\n  retained: true\n  unit: \"V\"";
+    assert!(
+        harness.query_by_label_contains(tip).is_some(),
+        "no hover text {tip:?}"
+    );
 }
