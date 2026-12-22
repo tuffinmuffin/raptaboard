@@ -465,9 +465,98 @@ impl PluginType {
         }
     }
 
+    /// A tab plugin's work for the Stream Deck while the window `ctx` isn't
+    /// showing its tab: what it asked for carried out, its values sent, and
+    /// a picture `size` pixels big asked for if it's due one. Returns when it
+    /// wants drawing next. While its tab is on screen, that does all this.
+    pub fn run_for_deck(
+        &self,
+        ctx: &egui::Context,
+        widget: &WidgetContainer,
+        live: &Live<'_>,
+        size: egui::Vec2,
+        visuals: &egui::Visuals,
+    ) -> Option<std::time::Instant> {
+        let worker = self.worker(widget, ctx)?;
+        self.carry_out(&worker, widget, live);
+        let subs = {
+            let latest = worker.latest.lock().unwrap();
+            if latest.stopped.is_some() {
+                return None;
+            }
+            latest.subscriptions.clone()?
+        };
+        ask_picture(&worker, widget, &subs, live, size, visuals)
+    }
+
+    /// Calls `draw` with what `widget`'s worker in the window `ctx` has made:
+    /// its newest picture, or why it stopped. `None` if it isn't running.
+    pub fn with_latest<R>(
+        &self,
+        ctx: &egui::Context,
+        widget: &WidgetContainer,
+        draw: impl FnOnce(&super::worker::Latest) -> R,
+    ) -> Option<R> {
+        let worker = self.worker(widget, ctx)?;
+        let latest = worker.latest.lock().unwrap();
+        Some(draw(&latest))
+    }
+
+    /// Tell `widget`'s plugin that a Stream Deck key showing it went down or
+    /// came up: a key named `name` (`deck::keys::plugin_key_name`), sent
+    /// whether or not it has the keyboard.
+    pub fn deck_key(&self, widget: &WidgetContainer, name: String, down: bool) {
+        let Some(worker) = super::worker_for(self, widget, None) else {
+            return;
+        };
+        let key = Key {
+            name,
+            modifiers: Modifiers::empty(),
+        };
+        worker.input(if down {
+            Input::KeyDown(key)
+        } else {
+            Input::KeyUp(key)
+        });
+    }
+
     fn worker(&self, widget: &WidgetContainer, ctx: &egui::Context) -> Option<Arc<Worker>> {
         super::worker_for(self, widget, Some(ctx))
     }
+}
+
+/// Send `worker` the values it wants (`subs`) that changed, and ask it for a
+/// picture `size` pixels big if it's due one. Returns when it wants drawing
+/// next.
+fn ask_picture(
+    worker: &Worker,
+    widget: &WidgetContainer,
+    subs: &[Subscription],
+    live: &Live<'_>,
+    size: egui::Vec2,
+    visuals: &egui::Visuals,
+) -> Option<std::time::Instant> {
+    feed(
+        worker,
+        seen(widget, subs, live.value, live.frame.others),
+        live.frame.now_us,
+    );
+    let drawn = Drawn {
+        size: (size.x, size.y),
+        connected: live.frame.connected,
+        locked: live.place.locked,
+        dark: visuals.dark_mode,
+    };
+    worker.render_if_needed(drawn, |time_s| FrameInfo {
+        size: Size {
+            width: size.x,
+            height: size.y,
+        },
+        time_s,
+        connected: live.frame.connected,
+        locked: live.place.locked,
+        theme: convert::theme(visuals),
+    })
 }
 
 impl WidgetType for PluginType {
@@ -573,28 +662,7 @@ impl WidgetType for PluginType {
             return None;
         }
         let subs = subs?;
-        feed(
-            &worker,
-            seen(widget, &subs, live.value, live.frame.others),
-            live.frame.now_us,
-        );
-        let visuals = ui.visuals().clone();
-        let drawn = Drawn {
-            size: (rect.width(), rect.height()),
-            connected: live.frame.connected,
-            locked: live.place.locked,
-            dark: visuals.dark_mode,
-        };
-        let next = worker.render_if_needed(drawn, |time_s| FrameInfo {
-            size: Size {
-                width: rect.width(),
-                height: rect.height(),
-            },
-            time_s,
-            connected: live.frame.connected,
-            locked: live.place.locked,
-            theme: convert::theme(&visuals),
-        });
+        let next = ask_picture(&worker, widget, &subs, live, rect.size(), ui.visuals());
         // An animation: wake when its next frame is due.
         if let Some(at) = next {
             ui.ctx()

@@ -2,6 +2,11 @@
 
 What changes in each raptaboard release. Newest first.
 
+## 0.7.0 (not released yet)
+
+- **Tab plugins on the Stream Deck:** an empty Deck tab with a tab plugin's name shows the plugin
+  across the deck's keys, and its keys go to the plugin.
+
 ## 0.6.0
 
 Stream Deck keys, robots on WPILib 2027, tabs in windows of their own, and widgets for commands, PID

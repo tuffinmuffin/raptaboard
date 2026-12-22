@@ -50,8 +50,8 @@ pub mod prelude {
     pub use crate::bindings::raptaboard::dashboard::host;
     pub use crate::bindings::raptaboard::dashboard::types::*;
     pub use crate::{
-        Widget, centered_text, color, format_number, number, pack_file, property_bool,
-        property_number, property_string,
+        DeckKey, Widget, centered_text, color, deck_key, format_number, number, pack_file,
+        property_bool, property_number, property_string,
     };
 }
 
@@ -207,6 +207,42 @@ pub fn property_string(name: &str, default: &str) -> String {
         Some(NtValue::Str(s)) => s,
         _ => default.to_string(),
     }
+}
+
+/// A key of the Stream Deck showing a tab plugin, from [`deck_key`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DeckKey {
+    /// How many keys the deck has across and down.
+    pub columns: u8,
+    pub rows: u8,
+    /// Which key: 0 across is the left one, 0 down the top one.
+    pub column: u8,
+    pub row: u8,
+}
+
+/// The Stream Deck key a `KeyDown` or `KeyUp` is about, from the key's name
+/// (`"Deck 5x3 key 7"`), or `None` for a keyboard's. A tab plugin shown on a
+/// deck gets its keys whether or not it has the keyboard.
+///
+/// ```
+/// use raptaboard_plugin::deck_key;
+/// let key = deck_key("Deck 5x3 key 7").unwrap();
+/// assert_eq!((key.columns, key.rows), (5, 3));
+/// assert_eq!((key.column, key.row), (2, 1));
+/// assert_eq!(deck_key("Space"), None);
+/// ```
+pub fn deck_key(name: &str) -> Option<DeckKey> {
+    let (size, key) = name.strip_prefix("Deck ")?.split_once(" key ")?;
+    let (columns, rows) = size.split_once('x')?;
+    let (columns, rows): (u8, u8) = (columns.parse().ok()?, rows.parse().ok()?);
+    let key: u8 = key.parse().ok()?;
+    let (column, row) = (key.checked_rem(columns)?, key.checked_div(columns)?);
+    (row < rows).then_some(DeckKey {
+        columns,
+        rows,
+        column,
+        row,
+    })
 }
 
 /// One line of text in the middle of the widget, in the theme's text color.

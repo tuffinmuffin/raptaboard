@@ -27,9 +27,10 @@ use raptaboard_layout::{Tab, WidgetContainer};
 use super::DashboardApp;
 use crate::binding::WidgetValues;
 use crate::deck::action::KeyAction;
-use crate::deck::keys::{KeyRenderer, KeyWidget, key_widgets};
+use crate::deck::keys::{KeyRenderer, KeyWidget, key_visuals, key_widgets, plugin_key_name};
 use crate::deck::splash;
 use crate::grid::Item;
+use crate::plugins::PluginType;
 use crate::sampling::Sampler;
 use crate::widgets::{self, group, list_layout};
 
@@ -162,6 +163,9 @@ pub(super) struct DeckOut {
     /// Keys whose press didn't take, by Deck tab and widget, and when
     /// their outline started.
     pub(super) missed: HashMap<(usize, KeyWidget), Instant>,
+    /// Keys held down on a tab a plugin fills, and the plugin told of each:
+    /// it's told when they come up, whatever the deck shows by then.
+    plugin_keys: HashMap<u8, (&'static PluginType, WidgetContainer, Grid)>,
     /// The key held down on the screen's Deck tab (A6), let go when the
     /// mouse button comes up anywhere.
     pub(super) screen_key: Option<u8>,
@@ -282,6 +286,95 @@ impl DashboardApp {
         self.deck_choice().active(&self.layout)
     }
 
+    /// The plugin that fills the Deck tab on the deck, if one does (G1: an
+    /// empty Deck tab with the plugin's tab name), and its stand-in widget.
+    pub(super) fn deck_plugin(&self) -> Option<(&'static PluginType, WidgetContainer)> {
+        self.deck_out.keys?;
+        let tab = self.layout.tabs.get(self.deck_tab()?)?;
+        let ty = crate::plugins::tab_plugin(tab)?;
+        Some((ty, crate::plugins::tab_widget(ty, &tab.name)))
+    }
+
+    /// Tells the plugin on the deck that a key of its went down or came up
+    /// (G2). True if it was a plugin's: it's no widget's then.
+    fn press_plugin(&mut self, press: Press) -> bool {
+        match press {
+            Press::Down(key) => {
+                let (Some((ty, widget)), Some(keys)) = (self.deck_plugin(), self.deck_out.keys)
+                else {
+                    return false;
+                };
+                ty.deck_key(&widget, plugin_key_name(keys, key), true);
+                self.deck_out.plugin_keys.insert(key, (ty, widget, keys));
+                true
+            }
+            Press::Up(key) => {
+                let Some((ty, widget, keys)) = self.deck_out.plugin_keys.remove(&key) else {
+                    return false;
+                };
+                ty.deck_key(&widget, plugin_key_name(keys, key), false);
+                true
+            }
+        }
+    }
+
+    /// The picture for the deck of the tab plugin `ty` fills, and when it
+    /// wants drawing next. While the window shows the plugin too, the deck
+    /// shows the same pictures: they're only asked for here when it doesn't
+    /// (another tab open, or the window hidden), at the deck's own size.
+    fn plugin_picture(
+        &mut self,
+        ctx: &egui::Context,
+        (ty, widget): &(&'static PluginType, WidgetContainer),
+        keys: Grid,
+        values: &HashMap<&str, &Value>,
+        seconds: f64,
+    ) -> (RgbImage, Option<Duration>) {
+        let hidden = ctx.input(|i| i.viewport().visible()) == Some(false);
+        let on_screen = !hidden && self.tab_plugin().is_some_and(|t| std::ptr::eq(t, *ty));
+        let effects = RefCell::new(Vec::new());
+        let mut next = None;
+        if !on_screen {
+            let frame = widgets::Frame {
+                traces: &self.traces,
+                now_us: self.nt.client().map_or(0, |c| c.now_us()),
+                others: values,
+                connected: self.nt_connected(),
+                effects: &effects,
+                structs: self.nt.structs(),
+                units: self.nt.units(),
+            };
+            let place = widgets::Place {
+                locked: true,
+                ..Default::default()
+            };
+            let (width, height) = keys.picture_size();
+            let size = egui::vec2(width as f32, height as f32);
+            let live = frame.live(None, place);
+            next = ty
+                .run_for_deck(ctx, widget, &live, size, &key_visuals())
+                .map(|at| at.saturating_duration_since(Instant::now()));
+        }
+        for effect in effects.into_inner() {
+            self.apply_effect(effect);
+        }
+        let renderer = self.deck_out.renderer.get_or_insert_with(KeyRenderer::new);
+        let picture = ty.with_latest(ctx, widget, |latest| {
+            if let Some(stopped) = &latest.stopped {
+                let text = format!("Plugin stopped: {}", stopped.reason);
+                return renderer.draw_message(keys, &text, seconds);
+            }
+            let shapes = latest.picture.as_ref().map_or(&[][..], |p| &p.shapes);
+            let size = latest.picture_size.into();
+            renderer.draw_plugin(keys, shapes, size, latest.picture_number, seconds)
+        });
+        let (width, height) = keys.picture_size();
+        (
+            picture.unwrap_or_else(|| RgbImage::new(width, height)),
+            next,
+        )
+    }
+
     /// The widgets the deck shows now, for subscribing their topics and
     /// recording their graphs: none with no deck connected.
     pub(super) fn deck_widgets(&self) -> Vec<Cow<'_, WidgetContainer>> {
@@ -344,6 +437,9 @@ impl DashboardApp {
         press: Press,
         values: &HashMap<&str, &Value>,
     ) {
+        if source == KeySource::Deck && self.press_plugin(press) {
+            return;
+        }
         match press {
             Press::Up(key) => {
                 if let Some(hold) = self.deck_out.holding.remove(&(source, key)) {
@@ -686,6 +782,54 @@ impl DashboardApp {
         self.show_on_deck(ctx, &values);
     }
 
+    /// The picture for the deck of Deck tab `tab`'s widgets, and when one is
+    /// due its next value.
+    fn widgets_picture(
+        &mut self,
+        tab: usize,
+        keys: Grid,
+        values: &HashMap<&str, &Value>,
+        now: Instant,
+        seconds: f64,
+    ) -> (RgbImage, Option<Duration>) {
+        let cell = f64::from(self.layout.grid_size());
+        let missed = self.missed_keys(tab);
+        let holding = self.hold_progress(tab);
+        let sampler = RefCell::new(std::mem::take(&mut self.deck_out.sampler));
+        // Widgets' tones and other effects come from the screen's copies.
+        let effects = RefCell::new(Vec::new());
+        let picture = {
+            let bound = WidgetValues::new(&sampler, values, self.nt.structs(), now);
+            let frame = widgets::Frame {
+                traces: &self.traces,
+                now_us: self.nt.client().map_or(0, |c| c.now_us()),
+                others: values,
+                connected: matches!(
+                    self.nt.status(),
+                    crate::nt::ConnectionStatus::Connected { .. }
+                ),
+                effects: &effects,
+                structs: self.nt.structs(),
+                units: self.nt.units(),
+            };
+            let renderer = self.deck_out.renderer.get_or_insert_with(KeyRenderer::new);
+            renderer.missed = missed;
+            renderer.holding = holding;
+            renderer.draw(
+                &self.layout.tabs[tab],
+                keys,
+                cell,
+                &frame,
+                &|w| bound.of(w),
+                seconds,
+            )
+        };
+        let mut sampler = sampler.into_inner();
+        let next_value = sampler.finish_frame(now);
+        self.deck_out.sampler = sampler;
+        (picture, next_value)
+    }
+
     /// Once a frame: takes the deck's news, and draws the active Deck tab
     /// for its keys (at most [`DECK_FRAME`] apart), sending the picture if
     /// it changed. `values` are the topics' newest values.
@@ -719,7 +863,8 @@ impl DashboardApp {
                         .filter(|(from, _)| *from == KeySource::Deck)
                         .map(|(_, key)| *key)
                         .collect();
-                    for key in held {
+                    let plugin: Vec<u8> = self.deck_out.plugin_keys.keys().copied().collect();
+                    for key in held.into_iter().chain(plugin) {
                         self.press_key(KeySource::Deck, Press::Up(key), values);
                     }
                 }
@@ -770,42 +915,15 @@ impl DashboardApp {
         }
         let Some(tab) = tab else { return };
         let started = *self.deck_out.started.get_or_insert(now);
-        let cell = f64::from(self.layout.grid_size());
-        let missed = self.missed_keys(tab);
-        let holding = self.hold_progress(tab);
-        let sampler = RefCell::new(std::mem::take(&mut self.deck_out.sampler));
-        // Widgets' tones and other effects come from the screen's copies.
-        let effects = RefCell::new(Vec::new());
-        let picture = {
-            let bound = WidgetValues::new(&sampler, values, self.nt.structs(), now);
-            let frame = widgets::Frame {
-                traces: &self.traces,
-                now_us: self.nt.client().map_or(0, |c| c.now_us()),
-                others: values,
-                connected: matches!(
-                    self.nt.status(),
-                    crate::nt::ConnectionStatus::Connected { .. }
-                ),
-                effects: &effects,
-                structs: self.nt.structs(),
-                units: self.nt.units(),
-            };
-            let renderer = self.deck_out.renderer.get_or_insert_with(KeyRenderer::new);
-            renderer.missed = missed;
-            renderer.holding = holding;
-            renderer.draw(
-                &self.layout.tabs[tab],
-                keys,
-                cell,
-                &frame,
-                &|w| bound.of(w),
-                (now - started).as_secs_f64(),
-            )
+        let seconds = (now - started).as_secs_f64();
+        let plugin = self.deck_plugin();
+        let (mut picture, next_value) = match &plugin {
+            Some(plugin) => self.plugin_picture(ctx, plugin, keys, values, seconds),
+            None => self.widgets_picture(tab, keys, values, now, seconds),
         };
-        let mut sampler = sampler.into_inner();
-        let next_value = sampler.finish_frame(now);
-        self.deck_out.sampler = sampler;
-        let mut picture = picture;
+        let Some(deck) = &self.deck_out.deck else {
+            return;
+        };
         // The splash's end: a circle from the middle showing the tab.
         let reveal = Duration::from_secs_f64(splash::REVEAL_S);
         let revealing =
@@ -816,8 +934,9 @@ impl DashboardApp {
             let from = splash::splash(keys, self.deck_out.splash_for.as_secs_f64());
             picture = splash::reveal(&from, &picture, progress);
         }
-        // Disconnected: the sign over the keys, fading in and out.
-        let connected = self.nt_connected();
+        // Disconnected: the sign over the keys, fading in and out. Not over a
+        // plugin's tab: a game needs no robot, and nothing there is a value.
+        let connected = self.nt_connected() || plugin.is_some();
         if connected {
             self.deck_out.disconnected_since = None;
         } else {
