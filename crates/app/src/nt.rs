@@ -202,6 +202,7 @@ impl std::fmt::Display for WriteError {
 /// `value` as a value of NT type `to`, for writing to a topic of that type,
 /// or `None` if it can't be one: numbers become any number type (whole
 /// numbers are rounded), and text is read as the type (`"true"`, `"2.5"`).
+/// Of the arrays, only an `int[]` is sent, to an `int[]` topic.
 ///
 /// ```
 /// use nt4::{NtType, Value};
@@ -209,6 +210,7 @@ impl std::fmt::Display for WriteError {
 /// assert_eq!(convert(Value::Double(2.6), &NtType::Int), Some(Value::Int(3)));
 /// assert_eq!(convert(Value::String("0.5".into()), &NtType::Double), Some(Value::Double(0.5)));
 /// assert_eq!(convert(Value::Boolean(true), &NtType::Double), None);
+/// assert_eq!(convert(Value::IntArray(vec![4]), &NtType::IntArray), Some(Value::IntArray(vec![4])));
 /// ```
 pub fn convert(value: Value, to: &NtType) -> Option<Value> {
     let number = |v: &Value| match v {
@@ -235,6 +237,11 @@ pub fn convert(value: Value, to: &NtType) -> Option<Value> {
             .map(|n| Value::Int(n.round() as i64)),
         NtType::String | NtType::Json => match value {
             Value::String(text) => Some(Value::String(text)),
+            _ => None,
+        },
+        // Only as it is (the ids a scheduler's `Cancel` takes).
+        NtType::IntArray => match value {
+            Value::IntArray(ids) => Some(Value::IntArray(ids)),
             _ => None,
         },
         _ => None,
