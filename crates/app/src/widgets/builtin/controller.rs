@@ -158,12 +158,25 @@ fn write(painter: &egui::Painter, placed: Placed, at: Pos2, text: &str, size: f3
     );
 }
 
-/// Draw what's on one of the four face buttons: a letter, or PlayStation's
-/// shape.
-fn draw_face(painter: &egui::Painter, placed: Placed, at: Pos2, name: &str) {
+/// The color of what's on a face button: PlayStation's shapes have their own,
+/// letters are white. White too while it's `pressed`, to read on the light.
+fn face_ink(name: &str, pressed: bool) -> Color32 {
+    match name {
+        _ if pressed => Color32::WHITE,
+        "Triangle" => Color32::from_rgb(0x40, 0xE2, 0xA0),
+        "Circle" => Color32::from_rgb(0xFF, 0x66, 0x66),
+        "Cross" => Color32::from_rgb(0x7C, 0xB2, 0xFF),
+        "Square" => Color32::from_rgb(0xFF, 0x7A, 0xE0),
+        _ => Color32::WHITE,
+    }
+}
+
+/// Draw what's on one of the four face buttons in `ink`: a letter, or
+/// PlayStation's shape.
+fn draw_face(painter: &egui::Painter, placed: Placed, at: Pos2, name: &str, ink: Color32) {
     let middle = placed.at(at.x, at.y);
     let r = 24.0 * placed.scale;
-    let line = Stroke::new((8.0 * placed.scale).max(1.0), Color32::WHITE);
+    let line = Stroke::new((8.0 * placed.scale).max(1.0), ink);
     let corner = |x: f32, y: f32| middle + egui::vec2(x, y) * r;
     match name {
         "Cross" => {
@@ -181,7 +194,7 @@ fn draw_face(painter: &egui::Painter, placed: Placed, at: Pos2, name: &str) {
             let points = vec![corner(0.0, -1.0), corner(1.0, 0.8), corner(-1.0, 0.8)];
             painter.add(egui::Shape::closed_line(points, line));
         }
-        _ => write(painter, placed, at, short(name), 72.0, Color32::WHITE),
+        _ => write(painter, placed, at, short(name), 72.0, ink),
     }
 }
 
@@ -317,7 +330,8 @@ fn draw_pad(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, pad: &
             light(painter, placed, &place);
         }
         if face && let Place::Round(at, _) = place {
-            draw_face(painter, placed, at, name);
+            let ink = face_ink(name, pad.pressed.contains(&button));
+            draw_face(painter, placed, at, name, ink);
         }
     }
     let words = Color32::from_gray(0x40);
@@ -498,6 +512,21 @@ mod tests {
                 assert!(SHOWN.contains(at));
             }
         }
+    }
+
+    #[test]
+    fn playstations_shapes_have_their_own_colors_until_pressed() {
+        let shapes = ["Triangle", "Circle", "Cross", "Square"];
+        for (i, shape) in shapes.iter().enumerate() {
+            assert!(
+                !shapes[..i]
+                    .iter()
+                    .any(|s| face_ink(s, false) == face_ink(shape, false))
+            );
+            assert_ne!(face_ink(shape, false), Color32::WHITE);
+            assert_eq!(face_ink(shape, true), Color32::WHITE);
+        }
+        assert_eq!(face_ink("A", false), Color32::WHITE);
     }
 
     #[test]

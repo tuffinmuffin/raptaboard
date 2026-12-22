@@ -128,7 +128,7 @@ telemetry.log("Driver", self.driver)  # an XboxController, DualSenseController, 
 Then drag its table from the tree. It works for each of WPILib's controllers: Xbox, Gamepad,
 DualSense and DualSense Edge, DualShock 4, GameCube, Logitech F310, Steam, and the Switch ones
 (Pro, Pro 2, GameCube and N64). All are drawn on the same picture, with their own names on the
-buttons.
+buttons, or PlayStation's colored shapes.
 
 ![An Xbox controller and a DualSense, side by side](../../images/tabs/controllers.png)
 
