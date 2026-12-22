@@ -32,8 +32,11 @@ pub const MID_COLOR: &str = "mid_color";
 pub const MID_VALUE: &str = "mid_value";
 /// The fill color at the scale's maximum, with `gradient`, as ARGB.
 pub const HIGH_COLOR: &str = "high_color";
-/// Text after the value, such as `V` or `m/s`.
+/// Text after the value, such as `V` or `m/s`; not set, the topic's own
+/// ([`with_topic_unit`]).
 pub const UNIT: &str = "unit";
+/// `false` shows no unit at all, the widget's or the topic's.
+pub const SHOW_UNIT: &str = "show_unit";
 /// `false` hides the scale's labels (the numbers along it).
 pub const SHOW_LABELS: &str = "show_labels";
 /// `false` hides the current value (and its unit), leaving just the scale.
@@ -61,7 +64,7 @@ const WRAP_VALUE: &str = "wrap_value";
 pub const MAX_THICKNESS: f64 = 200.0;
 
 /// Every setting key in this file.
-pub const KEYS: [&str; 15] = [
+pub const KEYS: [&str; 16] = [
     AUTOSCALE,
     AUTOSCALE_KEEP_RANGE,
     super::value_colors::COLOR_BY,
@@ -76,6 +79,7 @@ pub const KEYS: [&str; 15] = [
     MID_VALUE,
     HIGH_COLOR,
     UNIT,
+    SHOW_UNIT,
     SHOW_LABELS,
 ];
 
@@ -158,9 +162,27 @@ pub fn value_with_unit(
     } else {
         format!("{value:.2}")
     };
-    match props::text(props, UNIT, default).trim() {
+    match unit(props, default) {
         "" => number,
         unit => format!("{number} {unit}"),
+    }
+}
+
+/// The unit to write after the value: the `unit` setting (`default` if not
+/// set), or none if `show_unit` is off.
+///
+/// ```
+/// use raptaboard::widgets::shared::scale::unit;
+/// let rpm = serde_json::json!({"unit": " rpm "});
+/// assert_eq!(unit(rpm.as_object().unwrap(), ""), "rpm");
+/// let off = serde_json::json!({"unit": "rpm", "show_unit": false});
+/// assert_eq!(unit(off.as_object().unwrap(), "V"), "");
+/// ```
+pub fn unit<'a>(props: &'a Map<String, Json>, default: &'a str) -> &'a str {
+    if props::flag(props, SHOW_UNIT, true) {
+        props::text(props, UNIT, default).trim()
+    } else {
+        ""
     }
 }
 
@@ -390,6 +412,8 @@ fn show_in(
     live: &Live<'_>,
     defaults: (f64, f64),
 ) {
+    let united = with_topic_unit(widget, live);
+    let widget = united.as_ref().unwrap_or(widget);
     let scaled = with_autoscale(widget, live, defaults);
     let shown = scaled.as_ref().unwrap_or(widget);
     let (top, line) = super::stats::split(area, widget);
@@ -405,6 +429,55 @@ fn show_in(
         super::stats::draw(ui, line, widget, live);
     }
     describe(ui, area, shown, defaults);
+}
+
+/// The settings row for the unit written after the value: shown or not
+/// (`show_unit`), and which (`unit`). Left empty, it's automatic: the
+/// topic's own unit ([`with_topic_unit`]), if it has one.
+pub fn unit_row(ui: &mut egui::Ui, p: &mut Map<String, Json>, default_unit: &str) {
+    let row_name = ui.label("Unit").id;
+    ui.horizontal(|ui| {
+        let mut on = props::flag(p, SHOW_UNIT, true);
+        if ui
+            .checkbox(&mut on, "")
+            .labelled_by(row_name)
+            .on_hover_text("Show a unit after the value")
+            .changed()
+        {
+            set_property(p, SHOW_UNIT, (!on).then_some(false.into()));
+        }
+        let mut unit = props::text(p, UNIT, default_unit).to_owned();
+        let edit = ui.add_enabled(
+            on,
+            egui::TextEdit::singleline(&mut unit)
+                .hint_text("automatic")
+                .desired_width(80.0),
+        );
+        if edit
+            .labelled_by(row_name)
+            .on_hover_text(
+                "Written after the value. Left empty, the topic's own unit, if it has one",
+            )
+            .changed()
+        {
+            set_property(p, UNIT, (unit != default_unit).then(|| unit.into()));
+        }
+    });
+    ui.end_row();
+}
+
+/// `widget` showing its topic's unit (WPILib 2027's `unit` property,
+/// [`Live::topic_unit`]), if it has no `unit` setting of its own and the
+/// topic gives one; `None` to show it as it is. A `unit` set empty means no
+/// unit, and stays so.
+pub fn with_topic_unit(widget: &WidgetContainer, live: &Live<'_>) -> Option<WidgetContainer> {
+    if widget.properties.contains_key(UNIT) {
+        return None;
+    }
+    let unit = live.topic_unit(widget)?;
+    let mut shown = widget.clone();
+    shown.properties.insert(UNIT.into(), unit.into());
+    Some(shown)
 }
 
 /// The settings dialog rows for autoscale: on or off, and whether the set
@@ -458,20 +531,7 @@ pub fn rows(
         f64::from(default_thickness),
         1.0..=MAX_THICKNESS,
     );
-    let row_name = ui.label("Unit").id;
-    let mut unit = props::text(p, UNIT, default_unit).to_owned();
-    if ui
-        .add(
-            egui::TextEdit::singleline(&mut unit)
-                .hint_text("none")
-                .desired_width(80.0),
-        )
-        .labelled_by(row_name)
-        .changed()
-    {
-        set_property(p, UNIT, (unit != default_unit).then(|| unit.into()));
-    }
-    ui.end_row();
+    unit_row(ui, p, default_unit);
 
     props::flag_row(ui, p, "Value", "Show the value and unit", SHOW_VALUE, true);
     props::flag_row(

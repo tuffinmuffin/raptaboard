@@ -143,6 +143,8 @@ struct Running {
     // Struct schemas from this server, and the bytes each was added from.
     structs: StructDatabase,
     schema_bytes: HashMap<String, Vec<u8>>,
+    // Each topic's `unit` property, by full name.
+    units: HashMap<String, String>,
     // Every value the client receives, as it arrives, for recording graphs.
     events: Events,
     // Every change of the topics graphs record, not only the newest.
@@ -378,6 +380,7 @@ impl NtConnection {
                 _schemas: schemas,
                 structs: StructDatabase::new(),
                 schema_bytes: HashMap::new(),
+                units: HashMap::new(),
                 events,
                 traced_values: Watch::default(),
                 traced: HashSet::new(),
@@ -547,6 +550,22 @@ impl NtConnection {
             let _ = r.structs.add(name, &text);
             r.schema_bytes.insert(name.to_owned(), bytes.clone());
         }
+    }
+
+    /// Note each topic's unit (its `unit` property) from `topics`, for
+    /// [`units`](Self::units). Pass the list from [`topics`](Self::topics).
+    pub fn update_units(&mut self, topics: &[Topic]) {
+        let Some(r) = &mut self.running else { return };
+        r.units.clear();
+        r.units.extend(topics.iter().filter_map(|t| {
+            let unit = crate::types::units::from_properties(&t.properties)?;
+            Some((t.name.to_string(), unit.to_owned()))
+        }));
+    }
+
+    /// Each topic's unit, by full name: those that give one.
+    pub fn units(&self) -> Option<&HashMap<String, String>> {
+        self.running.as_ref().map(|r| &r.units)
     }
 
     /// Struct schemas received from this server so far.

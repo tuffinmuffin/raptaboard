@@ -86,9 +86,20 @@ pub struct Frame<'a> {
     /// The server's struct schemas, for widgets that decode a whole struct
     /// (a Field's pose); `None` before they arrive.
     pub structs: Option<&'a nt4::proto::structs::StructDatabase>,
+    /// Each topic's unit, from its `unit` property (WPILib 2027's
+    /// `{"unit": "V"}`), by full name, for widgets with no `unit` of their
+    /// own; `None` with no connection.
+    pub units: Option<&'a HashMap<String, String>>,
 }
 
 impl<'a> Live<'a> {
+    /// The unit `widget`'s topic gives itself (its `unit` property), if it
+    /// gives one.
+    pub fn topic_unit(&self, widget: &WidgetContainer) -> Option<&'a str> {
+        let units = self.frame.units?;
+        units.get(widget.topic()?).map(String::as_str)
+    }
+
     /// The newest value of `widget`'s own topic, not the one taken once per
     /// `period`, for widgets that draw it with other topics' newest values
     /// (a Field's robot under robot-relative layers). For a widget bound to
@@ -684,6 +695,57 @@ pub fn source_title(name: &str, field: Option<&StructMeta>) -> String {
         }
         None => last.to_owned(),
     }
+}
+
+/// The texts `ty` draws on the grid for `/Battery` at `value`, with the
+/// settings `props` and the topics' units `units` (name, unit).
+#[cfg(test)]
+pub(crate) fn drawn_texts(
+    ty: &dyn WidgetType,
+    props: serde_json::Value,
+    value: Value,
+    units: &[(&str, &str)],
+) -> Vec<String> {
+    // Tests written by Claude.
+    let mut widget: WidgetContainer = serde_json::from_value(serde_json::json!({
+        "title": "Battery", "x": 0.0, "y": 0.0, "width": 256.0, "height": 128.0,
+        "type": ty.names()[0], "properties": props,
+    }))
+    .unwrap();
+    widget.properties.insert("topic".into(), "/Battery".into());
+    let units: HashMap<String, String> = units
+        .iter()
+        .map(|(t, u)| (t.to_string(), u.to_string()))
+        .collect();
+    let ctx = egui::Context::default();
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(256.0, 128.0));
+        let (others, effects, traces) = Default::default();
+        let frame = Frame {
+            traces: &traces,
+            now_us: 0,
+            others: &others,
+            connected: true,
+            effects: &effects,
+            structs: None,
+            units: Some(&units),
+        };
+        ty.show(
+            ui,
+            rect,
+            &widget,
+            &frame.live(Some(&value), Default::default()),
+        );
+    });
+    output.textures_delta.clear();
+    output
+        .shapes
+        .into_iter()
+        .filter_map(|s| match s.shape {
+            egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -1,9 +1,10 @@
-//! Driver Station (Elastic's FMSInfo, DSInfo in 2027): the Driver Station's view of the robot and the match. The
-//! robot's state large, with an icon and in its own color (Disabled,
-//! Autonomous, Teleop, Test, E-Stop or No robot); the alliance color; the
-//! match, station, replay, event and game data as text; and whether the
-//! DS and FMS are attached. Each part can be turned off in the settings
-//! (`show_*`; replay and game data are off unless turned on).
+//! Driver Station (Elastic's FMSInfo, DSInfo in 2027): the Driver Station's
+//! view of the robot and the match. The robot's state large, with an icon
+//! and in its own color (Disabled, Autonomous, Teleop, Test, E-Stop,
+//! Enabled, No DS or No robot); the alliance color; the match, station,
+//! replay, event, game data and op mode as text; and whether the DS and FMS
+//! are attached. Each part can be turned off in the settings (`show_*`;
+//! replay and game data are off unless turned on).
 //!
 //! Bound to the Driver Station's table: WPILib 2027's `/DriverStation` or
 //! 2026's `/FMSInfo` (Elastic's `"FMSInfo"` widget), read by
@@ -57,13 +58,15 @@ pub enum Part {
     Event,
     /// The game-specific message.
     GameData,
+    /// The op mode robot code has chosen (WPILib 2027).
+    OpMode,
     /// The DS and FMS marks.
     Connections,
 }
 
 impl Part {
     /// Every part, in the order the settings list them.
-    pub const ALL: [Part; 9] = [
+    pub const ALL: [Part; 10] = [
         Part::State,
         Part::Icon,
         Part::Alliance,
@@ -72,6 +75,7 @@ impl Part {
         Part::Replay,
         Part::Event,
         Part::GameData,
+        Part::OpMode,
         Part::Connections,
     ];
 
@@ -86,6 +90,7 @@ impl Part {
             Part::Replay => "show_replay",
             Part::Event => "show_event",
             Part::GameData => "show_game_data",
+            Part::OpMode => "show_op_mode",
             Part::Connections => "show_connections",
         }
     }
@@ -106,6 +111,7 @@ impl Part {
             Part::Replay => "Replay",
             Part::Event => "Event name",
             Part::GameData => "Game data",
+            Part::OpMode => "OpMode",
             Part::Connections => "DS and FMS",
         }
     }
@@ -139,7 +145,7 @@ pub fn sound_key(event: Event) -> &'static str {
     }
 }
 
-const KEYS: [&str; 19] = [
+const KEYS: [&str; 20] = [
     VOLUME,
     "sound_disabled",
     "sound_autonomous",
@@ -158,6 +164,7 @@ const KEYS: [&str; 19] = [
     "show_replay",
     "show_event",
     "show_game_data",
+    "show_op_mode",
     "show_connections",
 ];
 
@@ -249,10 +256,10 @@ fn volume(p: &Map<String, Json>) -> f32 {
 /// The fill and text color for each mode.
 fn colors(mode: Mode) -> (Color32, Color32) {
     match mode {
-        Mode::NoRobot => (Color32::from_rgb(0x61, 0x61, 0x61), Color32::WHITE),
+        Mode::NoRobot | Mode::NoDs => (Color32::from_rgb(0x61, 0x61, 0x61), Color32::WHITE),
         Mode::Disabled => (Color32::from_rgb(0xC6, 0x28, 0x28), Color32::WHITE),
         Mode::Autonomous => (Color32::from_rgb(0x15, 0x65, 0xC0), Color32::WHITE),
-        Mode::Teleop => (Color32::from_rgb(0x2E, 0x7D, 0x32), Color32::WHITE),
+        Mode::Teleop | Mode::Enabled => (Color32::from_rgb(0x2E, 0x7D, 0x32), Color32::WHITE),
         Mode::Test => (Color32::from_rgb(0xEF, 0x6C, 0x00), Color32::BLACK),
         Mode::EStop => (Color32::from_rgb(0xD5, 0x00, 0x00), Color32::WHITE),
     }
@@ -262,7 +269,7 @@ fn colors(mode: Mode) -> (Color32, Color32) {
 /// folder takes its place).
 fn icon_name(mode: Mode) -> Option<&'static str> {
     match mode {
-        Mode::NoRobot => None,
+        Mode::NoRobot | Mode::NoDs | Mode::Enabled => None,
         Mode::Disabled => Some("disabled.svg"),
         Mode::Autonomous => Some("auto.svg"),
         Mode::Teleop => Some("teleop.svg"),
@@ -327,6 +334,9 @@ fn info_lines(p: &Map<String, Json>, shown: &Shown) -> Vec<String> {
         };
         lines.push(format!("Game data: {data}"));
     }
+    if shows(p, Part::OpMode) && !info.op_mode.is_empty() {
+        lines.push(format!("OpMode: {}", info.op_mode));
+    }
     if shows(p, Part::Connections) {
         let (ds, fms) = shown.state.map_or((false, false), |s| (s.ds, s.fms));
         let mark = |on: bool, name: &str| {
@@ -339,6 +349,23 @@ fn info_lines(p: &Map<String, Json>, shown: &Shown) -> Vec<String> {
         lines.push(format!("{}   {}", mark(ds, "DS"), mark(fms, "FMS")));
     }
     lines
+}
+
+/// What the widget shows, as one line for screen readers: "Robot: No DS;
+/// No match; no DS   no FMS".
+fn describe(title: &str, p: &Map<String, Json>, shown: &Shown) -> String {
+    let mut parts = Vec::new();
+    if shows(p, Part::State) {
+        parts.push(
+            shown
+                .state
+                .map_or(Mode::NoRobot, |s| s.mode)
+                .label()
+                .to_owned(),
+        );
+    }
+    parts.extend(info_lines(p, shown).into_iter().filter(|l| !l.is_empty()));
+    format!("{title}: {}", parts.join("; "))
 }
 
 /// Draw everything shown in `rect`. `time` (seconds) blinks an e-stop.
@@ -497,6 +524,14 @@ impl DriverStation {
             &shown,
             time,
         );
+        // For screen readers: the state and the lines, as drawn.
+        let text = describe(&widget.title, &widget.properties, &shown);
+        ui.interact(
+            rect,
+            ui.scope_id().with("driver station"),
+            egui::Sense::hover(),
+        )
+        .widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, &text));
         if shown.state.is_some_and(|s| s.mode == Mode::EStop) {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(250));
@@ -750,17 +785,24 @@ mod tests {
                 red: Some(true),
                 station: 3,
                 game_data: "L".into(),
+                op_mode: "Drive".into(),
             },
         };
         let lines = |extra: serde_json::Value| info_lines(&widget(extra).properties, &shown);
         assert_eq!(
             lines(serde_json::json!({})),
-            ["Qualification 12  ·  Station 3", "Dallas", "DS   FMS"]
+            [
+                "Qualification 12  ·  Station 3",
+                "Dallas",
+                "OpMode: Drive",
+                "DS   FMS"
+            ]
         );
         assert_eq!(
             lines(serde_json::json!({
                 "show_replay": true, "show_game_data": true,
                 "show_event": false, "show_connections": false, "show_station": false,
+                "show_op_mode": false,
             })),
             ["Qualification 12  ·  Replay 1", "Game data: L"]
         );

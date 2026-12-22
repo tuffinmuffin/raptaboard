@@ -31,6 +31,7 @@ mod struct_view;
 mod swerve;
 mod systemcore;
 mod tree;
+mod units;
 mod window;
 mod writing;
 

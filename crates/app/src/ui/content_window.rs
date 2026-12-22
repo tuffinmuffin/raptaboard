@@ -133,10 +133,7 @@ impl DashboardApp {
     /// Whether the robot is enabled (autonomous, teleop or test): no
     /// pop-ups about content then.
     pub(super) fn robot_running(&self) -> bool {
-        matches!(
-            self.robot.mode,
-            Some(Mode::Autonomous | Mode::Teleop | Mode::Test)
-        )
+        self.robot.mode.is_some_and(Mode::is_enabled)
     }
 
     /// The sources: the official one and those added.
@@ -202,10 +199,7 @@ impl DashboardApp {
         // only while the robot isn't enabled and no list is showing. If it
         // can't reach a source, it says nothing (the Content window shows
         // why, if opened) and tries again next time.
-        let quiet = !matches!(
-            self.robot.mode,
-            Some(Mode::Autonomous | Mode::Teleop | Mode::Test)
-        ) && self.packs.offer.is_none();
+        let quiet = !self.robot.mode.is_some_and(Mode::is_enabled) && self.packs.offer.is_none();
         let every = (self.content_check_minutes > 0)
             .then(|| std::time::Duration::from_secs(u64::from(self.content_check_minutes) * 60));
         if content.idle()

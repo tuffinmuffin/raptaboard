@@ -1307,6 +1307,7 @@ mod tests {
                 connected: true,
                 effects: &effects,
                 structs: None,
+                units: None,
             };
             let live = frame.live(None, Place::default());
             Graph.show(ui, rect, &w, &live);
@@ -1359,6 +1360,7 @@ mod tests {
                     connected: true,
                     effects: &effects,
                     structs: None,
+                    units: None,
                 };
                 let live = frame.live(None, Place::default());
                 Graph.show(ui, rect, &w, &live);
@@ -1479,6 +1481,7 @@ mod tests {
                     connected: true,
                     effects: &effects,
                     structs: None,
+                    units: None,
                 };
                 let live = frame.live(None, Place::default());
                 Graph.show(ui, rect, &w, &live);
@@ -1540,6 +1543,7 @@ mod tests {
                     connected: true,
                     effects: &effects,
                     structs: None,
+                    units: None,
                 };
                 let live = frame.live(None, Place::default());
                 Graph.show(ui, rect, &w, &live);
@@ -1701,6 +1705,7 @@ mod tests {
                     connected: true,
                     effects: &effects,
                     structs: None,
+                    units: None,
                 };
                 let live = frame.live(None, Place::default());
                 Graph.show(ui, rect, &w, &live);

@@ -2,6 +2,8 @@
 //! `editable` on, takes a typed value too.
 //!
 //! Settings: the number and enum settings in [`format`](mod@crate::widgets::shared::format),
+//! a number's `unit` written after it (raptaboard's; not set, the topic's
+//! own, WPILib 2027's `unit` property),
 //! `font_size` or `fit_text` (as large as fits the card; Elastic's Large
 //! Text Display opens as a Text Display with this on), color by value, a
 //! number's min, max and average under it ([`stats`]), and `editable`
@@ -20,7 +22,7 @@ use serde_json::{Map, Value as Json};
 
 use crate::traces::SeriesKey;
 use crate::widgets::shared::text_style::{self, Family, TextStyle};
-use crate::widgets::shared::{card, entry, format, props, stats, value_colors};
+use crate::widgets::shared::{card, entry, format, props, scale, stats, value_colors};
 use crate::widgets::{Live, Reset, ValueInfo, WidgetType};
 
 /// Values can be typed in (raptaboard's; off unless set).
@@ -95,6 +97,7 @@ fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
         .nt_type
         .is_none_or(|t| matches!(t, "double" | "float" | "int"))
     {
+        scale::unit_row(ui, p, "");
         value_colors::rows(ui, p);
         stats::rows(ui, p);
     }
@@ -109,8 +112,10 @@ fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
 }
 
 /// A Text Display's setting keys.
-pub const KEYS: [&str; 19] = [
+pub const KEYS: [&str; 21] = [
     EDITABLE,
+    scale::UNIT,
+    scale::SHOW_UNIT,
     stats::SHOW_STATS,
     stats::STATS_WINDOW,
     FIT_TEXT,
@@ -135,8 +140,9 @@ pub const KEYS: [&str; 19] = [
 /// `"Text View"`).
 pub struct TextDisplay;
 
-/// What a Text Display shows for `value`: its text, or why there's none
-/// (no value yet, or raw bytes that have no text form).
+/// What a Text Display shows for `value`: its text, a number with its
+/// `unit` after it, or why there's none (no value yet, or raw bytes that
+/// have no text form).
 ///
 /// ```
 /// use nt4::Value;
@@ -144,9 +150,17 @@ pub struct TextDisplay;
 /// let props = serde_json::Map::new();
 /// assert_eq!(text(&props, Some(&Value::Double(2.5))), Ok("2.5".into()));
 /// assert_eq!(text(&props, None), Err("no value"));
+/// let rpm = serde_json::json!({"unit": "rpm"});
+/// assert_eq!(text(rpm.as_object().unwrap(), Some(&Value::Int(3000))), Ok("3000 rpm".into()));
 /// ```
 pub fn text(props: &Map<String, Json>, value: Option<&Value>) -> Result<String, &'static str> {
-    format::value_text(value.ok_or("no value")?, props).ok_or("not text")
+    let value = value.ok_or("no value")?;
+    let text = format::value_text(value, props).ok_or("not text")?;
+    let number = matches!(value, Value::Double(_) | Value::Float(_) | Value::Int(_));
+    Ok(match scale::unit(props, "") {
+        unit if number && !unit.is_empty() => format!("{text} {unit}"),
+        _ => text,
+    })
 }
 
 /// Whether `widget` takes typed values while showing `value`: `editable`
@@ -223,6 +237,8 @@ fn show_text(
     widget: &WidgetContainer,
     live: &Live<'_>,
 ) -> Option<Value> {
+    let united = scale::with_topic_unit(widget, live);
+    let widget = united.as_ref().unwrap_or(widget);
     let p = &widget.properties;
     let editable = can_edit(widget, live.value);
     let id = ui.scope_id().with("text_entry");
@@ -364,6 +380,7 @@ impl WidgetType for TextDisplay {
 mod tests {
     // Tests written by Claude.
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn shows_text_or_says_why_not() {
@@ -375,6 +392,37 @@ mod tests {
         );
         assert_eq!(text(&none, Some(&Value::Raw(vec![0; 8]))), Err("not text"));
         assert_eq!(text(&none, None), Err("no value"));
+    }
+
+    #[test]
+    fn a_number_shows_its_unit_or_its_topics() {
+        let drawn = |props: serde_json::Value, value: Value, units: &[(&str, &str)]| {
+            crate::widgets::drawn_texts(&TextDisplay, props, value, units)
+        };
+        let has = |texts: Vec<String>, want: &str| {
+            assert!(texts.iter().any(|t| t == want), "{want} in {texts:?}");
+        };
+        let rpm = [("/Battery", "rpm")];
+        has(drawn(json!({}), Value::Double(3120.5), &rpm), "3120.5 rpm");
+        has(
+            drawn(json!({"unit": "RPM"}), Value::Int(3000), &rpm),
+            "3000 RPM",
+        );
+        has(
+            drawn(json!({"unit": ""}), Value::Double(3120.5), &rpm),
+            "3120.5",
+        );
+        has(drawn(json!({}), Value::Double(3120.5), &[]), "3120.5");
+        // Turned off, no unit at all: neither its own nor the topic's.
+        let off = json!({"show_unit": false});
+        has(drawn(off, Value::Double(3120.5), &rpm), "3120.5");
+        let off = json!({"show_unit": false, "unit": "RPM"});
+        has(drawn(off, Value::Double(3120.5), &rpm), "3120.5");
+        // Only numbers: text is shown as it is.
+        has(
+            drawn(json!({}), Value::String("Blue 1".into()), &rpm),
+            "Blue 1",
+        );
     }
 
     #[test]

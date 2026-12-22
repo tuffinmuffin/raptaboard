@@ -1590,6 +1590,7 @@ mod tests {
                 connected: true,
                 effects: &effects,
                 structs: None,
+                units: None,
             };
             // On the grid, children taking input.
             let shown = painted(|ui| {

@@ -522,6 +522,7 @@ mod tests {
             connected,
             effects: &effects,
             structs: None,
+            units: None,
         };
         renderer.draw(
             tab,
@@ -623,6 +624,7 @@ mod tests {
             connected: true,
             effects: &effects,
             structs: None,
+            units: None,
         };
         let mut renderer = KeyRenderer::new();
         renderer.missed = vec![KeyWidget::Widget(2)];
@@ -654,6 +656,7 @@ mod tests {
             connected: true,
             effects: &effects,
             structs: None,
+            units: None,
         };
         let mut renderer = KeyRenderer::new();
         renderer.holding = vec![(KeyWidget::Widget(0), 0.25), (KeyWidget::Widget(1), 1.0)];
@@ -747,6 +750,7 @@ mod tests {
                 connected: true,
                 effects: &effects,
                 structs: None,
+                units: None,
             };
             let picture =
                 KeyRenderer::new().draw(&tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, 0.0);
@@ -845,6 +849,7 @@ mod tests {
             connected: true,
             effects: &effects,
             structs: None,
+            units: None,
         };
         let mut renderer = KeyRenderer::new();
         renderer.missed = vec![KeyWidget::Child { group: 0, child: 2 }];
@@ -947,6 +952,7 @@ mod tests {
             connected: true,
             effects: &effects,
             structs: None,
+            units: None,
         };
         let at = |tab: &Tab, seconds: f64| {
             KeyRenderer::new().draw(tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, seconds)
@@ -1000,6 +1006,7 @@ mod tests {
             connected: true,
             effects: &effects,
             structs: None,
+            units: None,
         };
         // Red: the icon's bumpers (#E53935), much redder than green or blue.
         let red_rows = |p: &RgbImage, column: u32| -> Vec<u32> {

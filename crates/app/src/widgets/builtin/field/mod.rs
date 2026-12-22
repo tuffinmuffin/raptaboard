@@ -890,6 +890,7 @@ mod tests {
             connected: true,
             effects: &effects,
             structs: Some(&db),
+            units: None,
         };
         let live = frame.live(Some(&held), crate::widgets::Place::default());
         assert_eq!(robot_poses(&widget, &live, (16.0, 8.0))[0].x, 2.0);

@@ -413,6 +413,7 @@ mod tests {
             connected: true,
             effects: &effects,
             structs: None,
+            units: None,
         };
         let mut renderer = crate::deck::keys::KeyRenderer::new();
         let grid = raptaboard_deck::Grid::of(raptaboard_deck::Kind::Mk2);

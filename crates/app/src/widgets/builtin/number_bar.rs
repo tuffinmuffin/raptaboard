@@ -32,7 +32,7 @@ pub const INVERTED: &str = "inverted";
 /// `horizontal` or `vertical` (Elastic).
 pub const ORIENTATION: &str = "orientation";
 
-const KEYS: [&str; 22] = [
+const KEYS: [&str; 23] = [
     scale::AUTOSCALE,
     scale::AUTOSCALE_KEEP_RANGE,
     stats::SHOW_STATS,
@@ -54,6 +54,7 @@ const KEYS: [&str; 22] = [
     scale::MID_VALUE,
     scale::HIGH_COLOR,
     scale::UNIT,
+    scale::SHOW_UNIT,
     scale::SHOW_LABELS,
 ];
 
@@ -461,5 +462,43 @@ mod tests {
         let none = Map::new();
         assert_eq!(scale::value_with_unit(12.345, false, &none, "V"), "12.35 V");
         assert_eq!(scale::value_with_unit(3.0, true, &none, ""), "3");
+    }
+
+    /// The texts `ty` draws for `/Battery` at 12.4.
+    fn drawn(ty: &dyn WidgetType, props: serde_json::Value, units: &[(&str, &str)]) -> Vec<String> {
+        crate::widgets::drawn_texts(ty, props, Value::Double(12.4), units)
+    }
+
+    #[test]
+    fn a_topics_unit_shows_unless_the_widget_sets_its_own() {
+        let has = |texts: Vec<String>, want: &str| {
+            assert!(texts.iter().any(|t| t == want), "{want} in {texts:?}");
+        };
+        let volts = [("/Battery", "V")];
+        has(drawn(&NumberBar, serde_json::json!({}), &volts), "12.40 V");
+        // Its own unit wins; set empty, no unit at all.
+        has(
+            drawn(&NumberBar, serde_json::json!({"unit": "volts"}), &volts),
+            "12.40 volts",
+        );
+        has(
+            drawn(&NumberBar, serde_json::json!({"unit": ""}), &volts),
+            "12.40",
+        );
+        // Another topic's unit isn't this one's.
+        has(
+            drawn(&NumberBar, serde_json::json!({}), &[("/Other", "A")]),
+            "12.40",
+        );
+        // Turned off: none, though the topic has one (a Voltage View's V too).
+        let off = || serde_json::json!({"show_unit": false});
+        has(drawn(&NumberBar, off(), &volts), "12.40");
+        has(drawn(&VoltageView, off(), &[]), "12.40");
+        // A Voltage View's own default is volts, unless the topic says.
+        has(drawn(&VoltageView, serde_json::json!({}), &[]), "12.40 V");
+        has(
+            drawn(&VoltageView, serde_json::json!({}), &[("/Battery", "mV")]),
+            "12.40 mV",
+        );
     }
 }

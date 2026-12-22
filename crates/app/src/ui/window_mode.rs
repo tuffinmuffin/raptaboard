@@ -201,6 +201,7 @@ impl DashboardApp {
         self.window_inbox(&ctx);
         let topics = self.nt.topics();
         self.nt.update_structs(&topics);
+        self.nt.update_units(&topics);
         let values: HashMap<&str, &Value> = topics
             .iter()
             .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))

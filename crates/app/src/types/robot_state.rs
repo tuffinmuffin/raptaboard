@@ -10,7 +10,9 @@
 //! an integer `FMSControlData` in `/FMSInfo` (`.type` `FMSInfo`): bits for
 //! enabled (0x01), autonomous (0x02), test (0x04), e-stop (0x08), FMS
 //! attached (0x10) and DS attached (0x20). 2027's "utility" mode is what
-//! 2026 calls test, and is shown as Test.
+//! 2026 calls test, and is shown as Test; its "unknown" mode, enabled, is
+//! shown as just Enabled. 2027 also names the robot's chosen op mode in
+//! `OpMode` (a string), read with the match details.
 
 use std::collections::HashMap;
 
@@ -28,19 +30,23 @@ pub const FMS_CONTROL_DATA: &str = "FMSControlData";
 /// What the robot is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// No state to show: not connected to the server, nothing published
-    /// yet, or no Driver Station attached to the robot.
+    /// No state to show: not connected to the server, or nothing
+    /// published yet.
     NoRobot,
+    /// Connected to the robot, but no Driver Station is attached to it.
+    NoDs,
     /// Disabled (not e-stopped).
     Disabled,
     /// Enabled in autonomous.
     Autonomous,
-    /// Enabled in teleop (also an enabled robot whose mode isn't known).
+    /// Enabled in teleop.
     Teleop,
     /// Enabled in test (2027's "utility").
     Test,
     /// Emergency-stopped: stays so until the robot restarts.
     EStop,
+    /// Enabled in a mode the robot doesn't say (2027's "unknown").
+    Enabled,
 }
 
 impl Mode {
@@ -48,12 +54,33 @@ impl Mode {
     pub fn label(self) -> &'static str {
         match self {
             Mode::NoRobot => "No robot",
+            Mode::NoDs => "No DS",
             Mode::Disabled => "Disabled",
             Mode::Autonomous => "Autonomous",
             Mode::Teleop => "Teleop",
             Mode::Test => "Test",
             Mode::EStop => "E-Stop",
+            Mode::Enabled => "Enabled",
         }
+    }
+
+    /// Whether the robot is enabled (in any mode).
+    ///
+    /// ```
+    /// use raptaboard::types::robot_state::Mode;
+    /// assert!(Mode::Autonomous.is_enabled() && Mode::Enabled.is_enabled());
+    /// assert!(!Mode::Disabled.is_enabled() && !Mode::NoDs.is_enabled());
+    /// ```
+    pub fn is_enabled(self) -> bool {
+        matches!(
+            self,
+            Mode::Autonomous | Mode::Teleop | Mode::Test | Mode::Enabled
+        )
+    }
+
+    /// Whether there's no robot to drive: not connected, or no DS.
+    pub fn is_absent(self) -> bool {
+        matches!(self, Mode::NoRobot | Mode::NoDs)
     }
 }
 
@@ -68,13 +95,13 @@ pub struct RobotState {
     pub fms: bool,
 }
 
-/// The state from its flags: e-stop wins, then no DS means no robot to
-/// drive, then disabled, then the enabled mode.
+/// The state from its flags: e-stop wins, then no DS, then disabled, then
+/// the enabled mode.
 fn state(enabled: bool, mode: Mode, estop: bool, fms: bool, ds: bool) -> RobotState {
     let mode = if estop {
         Mode::EStop
     } else if !ds {
-        Mode::NoRobot
+        Mode::NoDs
     } else if !enabled {
         Mode::Disabled
     } else {
@@ -95,8 +122,9 @@ pub fn from_control_word(word: u64) -> RobotState {
     let bit = |n: u32| word & (1 << n) != 0;
     let mode = match (word >> 56) & 0b11 {
         1 => Mode::Autonomous,
+        2 => Mode::Teleop,
         3 => Mode::Test,
-        _ => Mode::Teleop,
+        _ => Mode::Enabled,
     };
     state(bit(58), mode, bit(59), bit(60), bit(61))
 }
@@ -130,8 +158,9 @@ pub fn topics(table: &str) -> Vec<String> {
 }
 
 /// The match details' topics in the table (both years use these names,
-/// except the game data: 2027's `GameData`, 2026's `GameSpecificMessage`).
-const MATCH_TOPICS: [&str; 8] = [
+/// except the game data: 2027's `GameData`, 2026's `GameSpecificMessage`;
+/// and the op mode, 2027's only).
+const MATCH_TOPICS: [&str; 9] = [
     "EventName",
     "MatchType",
     "MatchNumber",
@@ -140,6 +169,7 @@ const MATCH_TOPICS: [&str; 8] = [
     "StationNumber",
     "GameData",
     "GameSpecificMessage",
+    "OpMode",
 ];
 
 /// Every topic a Driver Station widget bound to `table` reads: the state's and
@@ -167,6 +197,8 @@ pub struct MatchInfo {
     pub station: i64,
     /// The game-specific message.
     pub game_data: String,
+    /// The op mode robot code has chosen (2027; empty with none).
+    pub op_mode: String,
 }
 
 impl MatchInfo {
@@ -221,6 +253,7 @@ pub fn read_match(table: &str, values: &HashMap<&str, &Value>) -> MatchInfo {
         },
         station: int("StationNumber"),
         game_data,
+        op_mode: text("OpMode"),
     }
 }
 
@@ -279,7 +312,7 @@ impl Event {
     /// The event for entering `mode`, if it has one.
     fn entering(mode: Mode) -> Option<Event> {
         match mode {
-            Mode::NoRobot => None,
+            Mode::NoRobot | Mode::NoDs | Mode::Enabled => None,
             Mode::Disabled => Some(Event::Disabled),
             Mode::Autonomous => Some(Event::Autonomous),
             Mode::Teleop => Some(Event::Teleop),
@@ -333,9 +366,9 @@ impl Watch {
                 events.push(Event::FmsLost);
             }
             // Entering a mode counts only from another known mode: a DS
-            // attaching (from no robot) shows the state it finds, quietly.
+            // attaching (from no DS) shows the state it finds, quietly.
             if now.mode != before.mode
-                && before.mode != Mode::NoRobot
+                && !before.mode.is_absent()
                 && let Some(event) = Event::entering(now.mode)
             {
                 events.push(event);
@@ -391,11 +424,21 @@ mod tests {
                 Mode::Test,
             ),
             (DS | ESTOP, word(2, false, true, false, true), Mode::EStop),
-            (0, word(0, false, false, false, false), Mode::NoRobot),
+            (0, word(0, false, false, false, false), Mode::NoDs),
+            (ENABLED, word(2, true, false, false, false), Mode::NoDs),
         ] {
             assert_eq!(from_fms_control_data(bits).mode, mode, "2026 {bits:#x}");
             assert_eq!(from_control_word(w).mode, mode, "2027 {w:#x}");
         }
+        // 2027's unknown mode, enabled, is just Enabled (2026 has none).
+        assert_eq!(
+            from_control_word(word(0, true, false, false, true)).mode,
+            Mode::Enabled
+        );
+        assert_eq!(
+            from_control_word(word(0, false, false, false, true)).mode,
+            Mode::Disabled
+        );
         let both = from_control_word(word(2, true, false, true, true));
         assert!(both.ds && both.fms);
         assert_eq!(

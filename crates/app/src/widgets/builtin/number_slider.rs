@@ -36,13 +36,14 @@ pub const PUBLISH_ALL: &str = "publish_all";
 /// Values snap to a multiple of this; 0 (the default) for any value.
 pub const STEP: &str = "step";
 
-const KEYS: [&str; 8] = [
+const KEYS: [&str; 9] = [
     MIN_VALUE,
     MAX_VALUE,
     DIVISIONS,
     PUBLISH_ALL,
     STEP,
     scale::UNIT,
+    scale::SHOW_UNIT,
     scale::SHOW_LABELS,
     scale::SHOW_VALUE,
 ];
@@ -288,6 +289,8 @@ fn show_slider(
     widget: &WidgetContainer,
     live: &Live<'_>,
 ) -> Option<Value> {
+    let united = scale::with_topic_unit(widget, live);
+    let widget = united.as_ref().unwrap_or(widget);
     let p = &widget.properties;
     let visuals = ui.visuals().clone();
     let topic = live.value.and_then(number_of);
@@ -410,7 +413,7 @@ fn show_slider(
             value_rect(body).center(),
             egui::vec2(width, VALUE_SIZE + 8.0),
         );
-        let unit = props::text(p, scale::UNIT, "");
+        let unit = scale::unit(p, "");
         let accept = |text: &str| parse_entry(text, &setup, unit).is_some();
         if let Some(text) = entry::show(
             ui,
@@ -533,16 +536,7 @@ impl WidgetType for NumberSlider {
             PUBLISH_ALL,
             false,
         );
-        let row_name = ui.label("Unit").id;
-        let mut unit = props::text(p, scale::UNIT, "").to_owned();
-        if ui
-            .text_edit_singleline(&mut unit)
-            .labelled_by(row_name)
-            .changed()
-        {
-            props::set_property(p, scale::UNIT, (!unit.is_empty()).then(|| unit.into()));
-        }
-        ui.end_row();
+        scale::unit_row(ui, p, "");
         props::flag_row(ui, p, "Value", "Show the value", scale::SHOW_VALUE, true);
         props::flag_row(ui, p, "Labels", "Show labels", scale::SHOW_LABELS, true);
     }
