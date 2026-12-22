@@ -409,6 +409,26 @@ fn show_in(
     describe(ui, area, shown, defaults);
 }
 
+/// The settings row for the unit written after the value (`unit`). Left
+/// empty, the topic's own unit shows ([`with_topic_unit`]), if it has one.
+pub fn unit_row(ui: &mut egui::Ui, p: &mut Map<String, Json>, default_unit: &str) {
+    let row_name = ui.label("Unit").id;
+    let mut unit = props::text(p, UNIT, default_unit).to_owned();
+    if ui
+        .add(
+            egui::TextEdit::singleline(&mut unit)
+                .hint_text("from the topic")
+                .desired_width(80.0),
+        )
+        .labelled_by(row_name)
+        .on_hover_text("Written after the value. Left empty, the topic's own unit, if it has one")
+        .changed()
+    {
+        set_property(p, UNIT, (unit != default_unit).then(|| unit.into()));
+    }
+    ui.end_row();
+}
+
 /// `widget` showing its topic's unit (WPILib 2027's `unit` property,
 /// [`Live::topic_unit`]), if it has no `unit` setting of its own and the
 /// topic gives one; `None` to show it as it is. A `unit` set empty means no
@@ -474,20 +494,7 @@ pub fn rows(
         f64::from(default_thickness),
         1.0..=MAX_THICKNESS,
     );
-    let row_name = ui.label("Unit").id;
-    let mut unit = props::text(p, UNIT, default_unit).to_owned();
-    if ui
-        .add(
-            egui::TextEdit::singleline(&mut unit)
-                .hint_text("none")
-                .desired_width(80.0),
-        )
-        .labelled_by(row_name)
-        .changed()
-    {
-        set_property(p, UNIT, (unit != default_unit).then(|| unit.into()));
-    }
-    ui.end_row();
+    unit_row(ui, p, default_unit);
 
     props::flag_row(ui, p, "Value", "Show the value and unit", SHOW_VALUE, true);
     props::flag_row(

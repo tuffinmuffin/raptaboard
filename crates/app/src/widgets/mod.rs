@@ -697,6 +697,57 @@ pub fn source_title(name: &str, field: Option<&StructMeta>) -> String {
     }
 }
 
+/// The texts `ty` draws on the grid for `/Battery` at `value`, with the
+/// settings `props` and the topics' units `units` (name, unit).
+#[cfg(test)]
+pub(crate) fn drawn_texts(
+    ty: &dyn WidgetType,
+    props: serde_json::Value,
+    value: Value,
+    units: &[(&str, &str)],
+) -> Vec<String> {
+    // Tests written by Claude.
+    let mut widget: WidgetContainer = serde_json::from_value(serde_json::json!({
+        "title": "Battery", "x": 0.0, "y": 0.0, "width": 256.0, "height": 128.0,
+        "type": ty.names()[0], "properties": props,
+    }))
+    .unwrap();
+    widget.properties.insert("topic".into(), "/Battery".into());
+    let units: HashMap<String, String> = units
+        .iter()
+        .map(|(t, u)| (t.to_string(), u.to_string()))
+        .collect();
+    let ctx = egui::Context::default();
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(256.0, 128.0));
+        let (others, effects, traces) = Default::default();
+        let frame = Frame {
+            traces: &traces,
+            now_us: 0,
+            others: &others,
+            connected: true,
+            effects: &effects,
+            structs: None,
+            units: Some(&units),
+        };
+        ty.show(
+            ui,
+            rect,
+            &widget,
+            &frame.live(Some(&value), Default::default()),
+        );
+    });
+    output.textures_delta.clear();
+    output
+        .shapes
+        .into_iter()
+        .filter_map(|s| match s.shape {
+            egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     // Tests written by Claude.

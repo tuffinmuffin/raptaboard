@@ -116,7 +116,7 @@ text size. `Large Text Display` is also a name `find` knows for Text Display.
 | Camera Stream | Camera Stream | CameraPublisher table (MJPEG, WHEP) | no |
 
 Not in Elastic: Mechanism2d, any display of the 2027 `unit` topic property (raptaboard's bars,
-gauges and sliders show it when their own `unit` isn't set; `types/units.rs`). The sim layout's
+gauges, sliders and Text Displays show it when their own `unit` isn't set; `types/units.rs`). The sim layout's
 More widgets tab has bars and a gauge on robot-2027's `telemetry.log_unit` values (`LiftHeight` m,
 `ArmAngle` deg, `ShooterSpeed` rpm) and `IntakeExtensionIn` (in), none with a unit of its own. The tree
 shows a topic's unit after its value and every property in its hover text.
@@ -202,7 +202,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `red_start_time`, `yellow_start_time` (Elastic) | `builtin/match_time.rs` | Match Time | seconds left when the time turns red / yellow | 20, 30 |
 | `fill_color` | `shared/scale.rs` | Number Bar, Voltage View, Radial Gauge | the fill, ARGB | blue (Voltage: yellow) |
 | `gradient`, `low_color`, `mid_color`, `mid_value`, `high_color` | `shared/scale.rs` | the same | blend the fill by value: low → middle (optional, at `mid_value`, else the range's middle) → high | off; red, none, green |
-| `unit` | `shared/scale.rs` | the same | text after the value (`V`, `m/s`) | the topic's `unit` property, else none (Voltage: `V`) |
+| `unit` | `shared/scale.rs` | the same, Number Slider, Text Display (numbers) | text after the value (`V`, `m/s`) | the topic's `unit` property, else none (Voltage: `V`) |
 | `thickness` | `shared/scale.rs` | the same | bar or track thickness, points (1–200) | 8 bars, 6 gauges |
 | `show_value` | `shared/scale.rs` | the same | show the current value and unit | true |
 | `show_labels` | `shared/scale.rs` | the same | show the numbers along the scale | true |

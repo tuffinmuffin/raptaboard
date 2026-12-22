@@ -13,6 +13,7 @@ Display open as Text Displays.
 | **Decimal places** | **Fixed** writes numbers with this many decimal places; off, as many as they need. |
 | **Whole numbers** | For whole-number topics: decimal, hex or binary, with **Digits** to pad them (`0x00FF`). |
 | **Enum shows** | For an enum field of a struct: its name, its number, or both. |
+| **Unit** | For a number: written after it, such as `rpm`. Left empty, the topic's own unit shows, if robot code gives it one. |
 | **Fit text** | The text as large as fits the card (Elastic's Large Text Display). |
 | **Text** | The text's size (when not fitted) and its [style](../widgets.md#text-style): font (Mono unless set), color, bold, italic. |
 | **Color by value** | Colors the card by the number: thresholds (red below one value, yellow between, green above, or your own colors) or a gradient between them. |
@@ -42,7 +43,7 @@ an end shows the value is beyond the bar. Voltage View is the same widget set up
 | **Direction** | **Fill from the far end** fills from the maximum instead. |
 | **Orientation** | Horizontal or vertical. |
 | **Fill** | One color, or a color by the value (the same thresholds or gradient as Color by value). |
-| **Unit** | Written after the value, such as `V` or `rpm`. Left unset, the topic's own unit shows, if robot code gives it one (WPILib 2027's `unit` topic property); set it empty for none. **Value** shows or hides the value and unit, and the second **Labels** row shows or hides the labels. |
+| **Unit** | Written after the value, such as `V` or `rpm`. Left empty, the topic's own unit shows, if robot code gives it one (WPILib 2027's `unit` topic property, set by `telemetry.log_unit`). **Value** shows or hides the value and unit, and the second **Labels** row shows or hides the labels. |
 | **Min / max** | As on a Text Display. |
 
 ## Radial Gauge
