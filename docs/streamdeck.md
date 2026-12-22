@@ -263,7 +263,7 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
 - Built 2026-12-19 (see Progress): the 19 above (auto was there), and the Label's `icon`.
 - **E2** General icons: bundle [Tabler Icons](https://tabler.io/icons) (MIT, about 5,900 SVG). Its
   even stroke reads well at 72 px. Bundle the whole pack or a curated subset, depending on binary
-  size (check against the 0.5.1 size work). Record its source and license in `images/README.md`
+  size (check against 0.6.0's size work). Record its source and license in `images/README.md`
   and the credits screen.
 - **E3** Icon picker: search by name, preview, tint. (Preview and search built 2026-12-20 with E1:
   the picker is a grid of pictures with a "Filter pictures" box; tint still to do.) SVGs are tinted by replacing `currentColor`

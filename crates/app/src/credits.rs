@@ -337,11 +337,12 @@ pub const MEDIA: &[MediaCredit] = &[
         kind: "Image",
         files: &["gamepad.svg"],
         what: "The Controller widget's picture",
-        source: "Xbox Controller.svg, Wikimedia Commons, \
+        source: "Xbox Controller.svg by Jishenaz, Wikimedia Commons, \
                  https://commons.wikimedia.org/wiki/File:Xbox_Controller.svg",
         license: "CC0 1.0 (public domain)",
         link: Some("https://creativecommons.org/publicdomain/zero/1.0/"),
-        note: "Changed: the sticks' caps, the names and the logo are taken out.",
+        note: "Found through Team 3200's Robot-2026, whose controller map uses it. \
+               Changed: the sticks' caps, the names and the logo are taken out.",
     },
     MediaCredit {
         kind: "Image",

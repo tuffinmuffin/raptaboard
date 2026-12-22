@@ -5,7 +5,7 @@ members = ["crates/layout", "crates/plugin-host", "crates/plugin-test", "crates/
 exclude = ["plugins"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/tuffinmuffin/raptaboard"
@@ -37,7 +37,7 @@ all = { level = "warn", priority = -1 }
 # numbers; keep that file with each build that's handed out.
 [profile.release]
 # A panic ends the program rather than unwinding: no unwinding tables, about a
-# quarter smaller on Windows (0.5.1). Plugins don't need unwinding: wasmtime
+# quarter smaller on Windows (0.6.0). Plugins don't need unwinding: wasmtime
 # stops a plugin that panics or breaks a limit as a trap of its own. A panic in
 # raptaboard's own code already ended the program (a worker panicking holds a
 # lock the window then fails on).

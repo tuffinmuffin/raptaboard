@@ -6,14 +6,13 @@ a richer set of widget settings, and **widget plugins**: small WebAssembly progr
 without rebuilding the dashboard and draw a NetworkTables table, such as an arm subsystem, or fill
 a whole tab.
 
-Status: **0.5.0** is the latest release, with Groups, overlapping widgets and text styles (see
-[CHANGELOG.md](CHANGELOG.md)); `main` adds Stream Deck support and pop-out tabs for the next
-one. It opens and saves Elastic layouts, connects to the robot over
-NetworkTables (by team number, the Driver Station, SystemCore or the sim), shows a live tree of
-every topic, and has most of Elastic's widgets and more of its own (X/Y and Polar Graphs, a Field
-widget with layers, Alerts with a history), widget plugins and content packs. An Elgato Stream
-Deck plugged into the laptop shows values on its keys and sends values to the robot when they're
-pressed.
+Status: **0.6.0** is the latest release, with Stream Deck support, WPILib 2027 robots, pop-out tabs,
+and command, PID and controller widgets (see [CHANGELOG.md](CHANGELOG.md)). It opens and saves
+Elastic layouts, connects to the robot over NetworkTables (by team number, the Driver Station,
+SystemCore or the sim), shows a live tree of every topic, and has most of Elastic's widgets and more
+of its own (X/Y and Polar Graphs, a Field widget with layers, Alerts with a history), widget plugins
+and content packs. An Elgato Stream Deck plugged into the laptop shows values on its keys and sends
+values to the robot when they're pressed.
 
 **Documentation: [tuffinmuffin.github.io/raptaboard](https://tuffinmuffin.github.io/raptaboard/)**:
 using raptaboard, developing it, and writing plugins. Its source is in [`book/`](book/src/SUMMARY.md).
