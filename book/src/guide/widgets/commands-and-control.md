@@ -77,7 +77,8 @@ These are WPILib's commands2 (version 2) tables; the Java-only Commands v3 isn't
 
 A PID controller's gains (**P**, **I**, **D**), its **Setpoint** (where it should be), what it
 **Measured** (where it is) and the **Error** between them. The graph shows the measurement (blue)
-following the setpoint (orange), which is what to watch while tuning. **IZone** is listed only
+following the setpoint (orange), which is what to watch while tuning. The times along the
+bottom are seconds before now, to judge how long it takes to settle. **IZone** is listed only
 while I isn't 0, as it does nothing otherwise.
 
 For a table whose `.type` is `PIDController` or `ProfiledPIDController`. A profiled controller also

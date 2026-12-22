@@ -1653,7 +1653,7 @@
             "properties": {
               "topic": "/Telemetry/DashTest/LiftPID",
               "allow_control": true,
-              "period": 0.06
+              "period": 0.016
             }
           },
           {
@@ -1666,7 +1666,7 @@
             "properties": {
               "topic": "/Tunables/DashTest/TurretPID",
               "allow_control": true,
-              "period": 0.06,
+              "period": 0.016,
               "time_displayed": 10.0
             }
           }

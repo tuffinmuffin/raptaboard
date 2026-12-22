@@ -41,6 +41,14 @@ const ROWS_WIDTH: f32 = 220.0;
 const MIN_GRAPH: egui::Vec2 = egui::vec2(90.0, 50.0);
 /// The room left of the lines for the highest and lowest values, points.
 const LABELS_WIDTH: f32 = 28.0;
+/// The room below the lines for the times, points.
+const TIMES_HEIGHT: f32 = 14.0;
+/// The room right of the lines, for half of "now", points.
+const NOW_WIDTH: f32 = 10.0;
+/// The closest two time marks get, points: room for "-0.5 s".
+const MARK_SPACING: f32 = 44.0;
+/// The size of the graph's labels, points.
+const LABEL_SIZE: f32 = 10.0;
 /// How wide a body must be, for its height, for the graph to go beside the
 /// rows, not below them.
 const WIDE: f32 = 1.2;
@@ -95,6 +103,22 @@ fn summary(title: &str, pid: &Pid<'_>) -> String {
 
 fn shown(value: Option<f64>) -> String {
     value.map_or_else(|| "none".into(), format_number)
+}
+
+/// `value` as `part`'s row shows it: a gain as it is, and what moves with a
+/// steady number of decimals, so its digits don't jump about.
+fn row_text(part: Part, value: f64) -> String {
+    match part {
+        Part::Setpoint | Part::Measurement | Part::Error if value.is_finite() => {
+            let text = format!("{value:.3}");
+            if text == "-0.000" {
+                "0.000".into()
+            } else {
+                text
+            }
+        }
+        _ => format_number(value),
+    }
 }
 
 /// The number typed for `part`, if it's one WPILib takes.
@@ -178,7 +202,7 @@ fn draw_row(
     painter.text(
         egui::pos2(row.right() - 4.0, row.center().y),
         egui::Align2::RIGHT_CENTER,
-        value.map_or_else(|| "–".into(), format_number),
+        value.map_or_else(|| "–".into(), |v| row_text(part, v)),
         egui::FontId::monospace(size),
         ink,
     );
@@ -221,8 +245,24 @@ fn recorded(table: &str, part: Part, live: &Live<'_>, seconds: f64) -> Vec<[f64;
     points
 }
 
+/// The times to mark on a graph of the last `seconds`, `width` points wide,
+/// as seconds before now, from 0: every 1, 2 or 5 (or ten times or a tenth
+/// of those, and so on), as close as [`MARK_SPACING`] allows.
+fn time_marks(seconds: f64, width: f32) -> Vec<f64> {
+    let least = seconds * f64::from(MARK_SPACING / width.max(1.0));
+    let ten = 10f64.powf(least.log10().floor());
+    let step = [1.0, 2.0, 5.0, 10.0]
+        .into_iter()
+        .map(|n| n * ten)
+        .find(|step| *step >= least)
+        .unwrap_or(10.0 * ten);
+    // A hair over, so the oldest edge is marked in spite of rounding.
+    let count = (seconds / step + 1e-6).floor() as usize;
+    (0..=count).map(|i| i as f64 * step).collect()
+}
+
 /// Draw the setpoint and measurement over the last `seconds` in `rect`, with
-/// the highest and lowest values at its left.
+/// the highest and lowest values at its left and the time along the bottom.
 fn draw_graph(
     painter: &egui::Painter,
     visuals: &egui::Visuals,
@@ -236,9 +276,29 @@ fn draw_graph(
         return card::draw_message(painter, visuals, rect, "no measurement yet");
     };
     let plot = rect.shrink(4.0);
-    let labels = plot;
-    let plot = plot.with_min_x(plot.left() + LABELS_WIDTH);
+    let left = plot.left();
+    let plot = Rect::from_min_max(
+        plot.min + egui::vec2(LABELS_WIDTH, 0.0),
+        plot.max - egui::vec2(NOW_WIDTH, TIMES_HEIGHT),
+    );
     let inside = painter.with_clip_rect(rect.intersect(painter.clip_rect()));
+    let label = |at, align, text| {
+        let font = egui::FontId::proportional(LABEL_SIZE);
+        inside.text(at, align, text, font, visuals.weak_text_color());
+    };
+    let grid = Stroke::new(1.0, visuals.weak_text_color().gamma_multiply(0.3));
+    for ago in time_marks(seconds, plot.width()) {
+        let x = plot.right() - (ago / seconds) as f32 * plot.width();
+        inside.vline(x, plot.y_range(), grid);
+        let text = if ago == 0.0 {
+            "now".to_owned()
+        } else {
+            format!("-{} s", format_number(ago))
+        };
+        let at = egui::pos2(x, plot.bottom() + 3.0);
+        label(at, egui::Align2::CENTER_TOP, text);
+    }
+    let lines_only = inside.with_clip_rect(plot.expand(1.0).intersect(inside.clip_rect()));
     for (color, points) in lines {
         let points = graph::thin(points, -seconds, 0.0, plot.width() as usize);
         let line = points
@@ -251,20 +311,18 @@ fn draw_graph(
                 )
             })
             .collect();
-        inside.line(line, Stroke::new(1.5, *color));
+        lines_only.line(line, Stroke::new(1.5, *color));
     }
-    for (at, align, value) in [
-        (labels.left_top(), egui::Align2::LEFT_TOP, hi),
-        (labels.left_bottom(), egui::Align2::LEFT_BOTTOM, lo),
-    ] {
-        inside.text(
-            at,
-            align,
-            short_number(value),
-            egui::FontId::proportional(10.0),
-            visuals.weak_text_color(),
-        );
-    }
+    label(
+        egui::pos2(left, plot.top()),
+        egui::Align2::LEFT_TOP,
+        short_number(hi),
+    );
+    label(
+        egui::pos2(left, plot.bottom()),
+        egui::Align2::LEFT_BOTTOM,
+        short_number(lo),
+    );
 }
 
 /// The table a widget is bound to (its `topic`).
@@ -357,6 +415,11 @@ impl WidgetType for PidWidget {
 
     fn table_types(&self) -> &'static [&'static str] {
         &[pid::PID_TYPE, pid::PROFILED_TYPE]
+    }
+
+    /// As often as a Graph, for its graph to move smoothly.
+    fn default_period(&self) -> f64 {
+        graph::DEFAULT_PERIOD_S
     }
 
     fn extra_topics(&self, p: &Map<String, Json>, _: Server<'_>) -> Vec<String> {
@@ -555,6 +618,29 @@ mod tests {
             assert!(rects.iter().all(|r| body.expand(0.01).contains_rect(*r)));
             assert_eq!(rects[5].left() > 0.0, size.y < 100.0);
         }
+    }
+
+    #[test]
+    fn times_are_marked_at_round_steps_with_room_for_their_labels() {
+        assert_eq!(time_marks(5.0, 250.0), [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert_eq!(time_marks(10.0, 250.0), [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]);
+        assert_eq!(time_marks(5.0, 100.0), [0.0, 5.0]);
+        for seconds in [0.1, 0.7, 5.0, 60.0, 3600.0] {
+            for width in [50.0, 90.0, 333.0, 1200.0] {
+                let marks = time_marks(seconds, width);
+                assert!(marks.iter().all(|t| *t <= seconds * 1.001));
+                let apart = marks.get(1).map_or(f64::INFINITY, |t| t / seconds);
+                assert!(apart * f64::from(width) >= f64::from(MARK_SPACING) * 0.999);
+            }
+        }
+    }
+
+    #[test]
+    fn moving_numbers_keep_their_decimals_and_gains_dont_gain_any() {
+        assert_eq!(row_text(Part::Setpoint, 1.5), "1.500");
+        assert_eq!(row_text(Part::Error, -0.0001), "0.000");
+        assert_eq!(row_text(Part::P, 0.0025), "0.0025");
+        assert_eq!(row_text(Part::IZone, f64::INFINITY), "inf");
     }
 
     #[test]
