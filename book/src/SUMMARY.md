@@ -35,6 +35,7 @@
 - [plugin.toml reference](plugins/manifest.md)
 - [Tutorial: the example plugins](plugins/tutorial.md)
 - [Tab plugins](plugins/tab-plugins.md)
+- [Stream Deck plugins](plugins/stream-deck.md)
 - [Content packs](plugins/content-packs.md)
 
 ---

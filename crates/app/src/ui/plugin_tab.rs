@@ -39,8 +39,15 @@ impl DashboardApp {
         let Some(tab) = self.layout.tabs.get(self.current_tab) else {
             return;
         };
-        let widget = crate::plugins::tab_widget(ty, &tab.name);
-        let rect = ui.max_rect();
+        let widget = crate::plugins::tab_widget(ty, tab);
+        let mut rect = ui.max_rect();
+        // A Deck tab's plugin gets the deck's shape, so its picture fits the
+        // keys exactly on the deck too.
+        if let Some(m) = crate::deck::model::DeckModel::of_tab(tab) {
+            let keys = egui::vec2(f32::from(m.columns), f32::from(m.rows));
+            let key = (rect.size() / keys).min_elem();
+            rect = egui::Rect::from_center_size(rect.center(), keys * key);
+        }
         let effects = RefCell::new(Vec::new());
         let frame = widgets::Frame {
             traces: &self.traces,

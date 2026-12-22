@@ -154,7 +154,7 @@ fn a_tab_of_its_name_with_widgets_stays_the_users() {
     // isn't drawn), and stops when the tab goes.
     let ctx = harness.ctx.clone();
     let ty = crate::plugins::tab_plugin(&layout.tabs[1]).unwrap();
-    let stand_in = crate::plugins::tab_widget(ty, "tab test");
+    let stand_in = crate::plugins::tab_widget(ty, &layout.tabs[1]);
     assert!(crate::plugins::has_worker(&ctx, &stand_in));
     harness.state_mut().layout.tabs.remove(1);
     harness.state_mut().current_tab = 0;

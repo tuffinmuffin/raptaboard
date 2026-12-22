@@ -489,6 +489,19 @@ impl PluginType {
         ask_picture(&worker, widget, &subs, live, size, visuals)
     }
 
+    /// Carry out what the plugin of `widget`, on the deck, asked for
+    /// (values to send, sounds), while the window `ctx` isn't showing it.
+    pub fn carry_out_for_deck(
+        &self,
+        ctx: &egui::Context,
+        widget: &WidgetContainer,
+        live: &Live<'_>,
+    ) {
+        if let Some(worker) = self.worker(widget, ctx) {
+            self.carry_out(&worker, widget, live);
+        }
+    }
+
     /// Calls `draw` with what `widget`'s worker in the window `ctx` has made:
     /// its newest picture, or why it stopped. `None` if it isn't running.
     pub fn with_latest<R>(
@@ -503,7 +516,7 @@ impl PluginType {
     }
 
     /// Tell `widget`'s plugin that a Stream Deck key showing it went down or
-    /// came up: a key named `name` (`deck::keys::plugin_key_name`), sent
+    /// came up: a key named `name` (`plugin_host::deck_key_name`), sent
     /// whether or not it has the keyboard.
     pub fn deck_key(&self, widget: &WidgetContainer, name: String, down: bool) {
         let Some(worker) = super::worker_for(self, widget, None) else {
@@ -629,7 +642,18 @@ impl WidgetType for PluginType {
         let clip = body.intersect(ui.clip_rect());
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(body));
         inside.set_clip_rect(clip);
-        self.show_body(&mut inside, body.shrink(card::BODY_MARGIN), widget, live)
+        // On a Deck tab its picture is the whole of its keys, the gap round
+        // the card too, so each key's part of it is that key. A title bar
+        // (while editing) covers the top of it.
+        let area = if widget
+            .properties
+            .contains_key(raptaboard_plugin_host::DECK_KEYS)
+        {
+            rect.expand(crate::deck::keys::KEY_GAP)
+        } else {
+            body.shrink(card::BODY_MARGIN)
+        };
+        self.show_body(&mut inside, area, widget, live)
     }
 
     fn show_body(
@@ -643,7 +667,12 @@ impl WidgetType for PluginType {
             card::draw_message(ui.painter(), ui.visuals(), rect, "Plugin not loaded");
             return None;
         };
-        self.carry_out(&worker, widget, live);
+        // On the deck, what it asks for is carried out by the window
+        // (`carry_out_for_deck`, or the widget's own copy on screen).
+        let shared = super::shared(ui.ctx());
+        if shared.is_none() {
+            self.carry_out(&worker, widget, live);
+        }
         let (subs, stopped) = {
             let latest = worker.latest.lock().unwrap();
             (latest.subscriptions.clone(), latest.stopped.clone())
@@ -662,7 +691,12 @@ impl WidgetType for PluginType {
             return None;
         }
         let subs = subs?;
-        let next = ask_picture(&worker, widget, &subs, live, rect.size(), ui.visuals());
+        let follow = shared.is_some_and(|s| s.follow);
+        let next = if follow {
+            None
+        } else {
+            ask_picture(&worker, widget, &subs, live, rect.size(), ui.visuals())
+        };
         // An animation: wake when its next frame is due.
         if let Some(at) = next {
             ui.ctx()
@@ -674,7 +708,17 @@ impl WidgetType for PluginType {
             return None;
         };
         let pixels = (ui.scope_id().with("plugin pixels"), latest.picture_number);
-        draw::shapes(ui.painter(), rect.min, &picture.shapes, pixels);
+        if follow {
+            draw::scaled(
+                ui.painter(),
+                rect,
+                &picture.shapes,
+                latest.picture_size,
+                pixels,
+            );
+        } else {
+            draw::shapes(ui.painter(), rect.min, &picture.shapes, pixels);
+        }
         let summary = picture.summary.clone();
         let regions = picture.regions.clone();
         drop(latest);

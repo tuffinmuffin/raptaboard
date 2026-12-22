@@ -27,6 +27,7 @@ The chapters after this one go further:
 - [plugin.toml reference](manifest.md): every key of the manifest.
 - [Tutorial: the example plugins](tutorial.md): Number and Alerts taken apart, from setup to tests.
 - [Tab plugins](tab-plugins.md): plugins that fill a tab, such as a game.
+- [Stream Deck plugins](stream-deck.md): plugins that draw on a deck's keys and take their presses.
 - [Content packs](content-packs.md): sharing plugins so teams can install them.
 
 ## Trying one

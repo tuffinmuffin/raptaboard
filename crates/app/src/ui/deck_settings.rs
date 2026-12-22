@@ -10,9 +10,10 @@ use crate::deck::action::{self, DECK_ACTION, KeyAction, Kind};
 use crate::widgets::shared::props;
 
 /// The choices in the "Key press" box: a saved kind's name and its label.
-/// `cycle_enum` is offered on enum widgets only.
-const CHOICES: [(&str, &str); 9] = [
+/// `cycle_enum` is offered on enum widgets only, and `plugin` on plugins'.
+const CHOICES: [(&str, &str); 10] = [
     ("none", "Nothing"),
+    ("plugin", "Send to the plugin"),
     ("toggle", "Toggle"),
     ("set", "Set a value"),
     ("cycle", "Cycle through values"),
@@ -146,6 +147,7 @@ fn action_section(
                 let offered = match kind {
                     "cycle_enum" => has_enum || chosen == kind,
                     "momentary" => press == Press::Short,
+                    "plugin" => press == Press::Short && action::is_plugin(widget_type),
                     _ => true,
                 };
                 if offered {
@@ -158,8 +160,9 @@ fn action_section(
         .on_hover_text(hover);
     ui.end_row();
     if picked != chosen {
-        // A "Next name" key writes where its enum does: no topic of its own.
-        let keep = picked != "cycle_enum";
+        // A "Next name" key writes where its enum does, and a plugin's where
+        // the plugin says: no topic of their own.
+        let keep = !matches!(picked, "cycle_enum" | "plugin");
         return Some(Kind::named(picked).map(|kind| {
             KeyAction {
                 kind,
@@ -178,6 +181,7 @@ fn action_section(
     match &mut edited.kind {
         Kind::SwitchTab(tab) => switch_tab_row(ui, salt, tab, key.tabs),
         Kind::CycleEnum => enum_names_row(ui, key.enum_states.as_ref()),
+        Kind::Plugin => {}
         _ => action_rows(ui, salt, &mut edited, topics, key.enum_states.as_ref()),
     }
     (Some(&edited) != current.as_ref()).then_some(Some(edited))
@@ -485,6 +489,6 @@ fn action_rows(
                 ui.end_row();
             }
         }
-        Kind::Toggle | Kind::Momentary | Kind::SwitchTab(_) | Kind::CycleEnum => {}
+        Kind::Toggle | Kind::Momentary | Kind::SwitchTab(_) | Kind::CycleEnum | Kind::Plugin => {}
     }
 }

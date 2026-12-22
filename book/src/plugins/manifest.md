@@ -94,7 +94,7 @@ from a content pack, and refuses what it didn't ask for.
 
 | Key | Lets the plugin |
 | --- | --- |
-| `publish` | Write values under its bound table (`host::publish`), such as a button sending a command. |
+| `publish` | Write values (`host::publish`), such as a button sending a command: its own topic (`""`), a key under its table, or any topic by its full path (`"/Arm/Goal"`). |
 | `sound` | Play sounds (`play-sound`) and stream its own audio (`play-audio`). The 🔔 button still mutes them. |
 | `background` | Keep getting values while its tab is closed, so its [tab mark](#its-tab-mark) stays current. |
 | `storage` | Save small values on this computer between runs (`storage-get`, `storage-set`). |

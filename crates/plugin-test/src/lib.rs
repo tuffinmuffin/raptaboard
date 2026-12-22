@@ -430,6 +430,8 @@ pub struct Harness {
     asked: Arc<Mutex<Asked>>,
     properties: HashMap<String, NtValue>,
     frame: FrameInfo,
+    /// The Stream Deck keys it covers, across and down, once put on a deck.
+    deck: Option<(u8, u8)>,
     limits: Limits,
     last: Option<Picture>,
     /// Its saved values' folder is the harness's own (removed when it's
@@ -488,6 +490,7 @@ impl Harness {
                 locked: false,
                 theme: dark_theme(),
             },
+            deck: None,
             limits,
             last: None,
             own_storage: true,
@@ -558,6 +561,45 @@ impl Harness {
         );
         self.properties.insert(name.to_string(), value.into_value());
         self.restart()
+    }
+
+    /// Put the plugin on a Stream Deck, covering `columns` by `rows` keys: a
+    /// tab plugin all the deck's (5 by 3 on an MK.2), a widget as many as it's
+    /// big. Its size becomes 128 pixels a key, and it starts again, so do this
+    /// before setting values. Press its keys with [`press`](Self::press).
+    pub fn on_deck(&mut self, columns: u8, rows: u8) -> &mut Self {
+        let keys = format!("{columns}x{rows}");
+        self.properties
+            .insert(raptaboard_plugin_host::DECK_KEYS.into(), NtValue::Str(keys));
+        self.deck = Some((columns, rows));
+        self.size(f32::from(columns) * 128.0, f32::from(rows) * 128.0);
+        self.restart()
+    }
+
+    /// Press the plugin's Stream Deck key `column` across and `row` down, both
+    /// from 0 at its top left, and hold it until [`let_go`](Self::let_go).
+    /// Needs [`on_deck`](Self::on_deck).
+    pub fn press(&mut self, column: u8, row: u8) -> &mut Self {
+        let key = self.deck_key(column, row);
+        self.input(Input::KeyDown(key))
+    }
+
+    /// Let go of the Stream Deck key [`press`](Self::press)ed.
+    pub fn let_go(&mut self, column: u8, row: u8) -> &mut Self {
+        let key = self.deck_key(column, row);
+        self.input(Input::KeyUp(key))
+    }
+
+    fn deck_key(&self, column: u8, row: u8) -> Key {
+        let (columns, rows) = self.deck.expect("not on a deck: call on_deck first");
+        assert!(
+            column < columns && row < rows,
+            "no key {column}, {row}: the plugin has {columns} by {rows}"
+        );
+        Key {
+            name: raptaboard_plugin_host::deck_key_name(columns, rows, row * columns + column),
+            modifiers: Modifiers::empty(),
+        }
     }
 
     /// The values the widget asks for.

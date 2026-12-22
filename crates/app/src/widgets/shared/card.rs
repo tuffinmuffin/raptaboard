@@ -103,15 +103,20 @@ fn editing_id() -> egui::Id {
 }
 
 /// The [`TitlePlace`] a card in `props` is drawn with now: the bar while
-/// editing.
+/// editing. A plugin on a Deck tab's keys has no bar otherwise: it draws on
+/// the whole of each key, labels of its own included.
 pub fn title_place(
     ctx: &egui::Context,
     props: &serde_json::Map<String, serde_json::Value>,
 ) -> TitlePlace {
     if editing(ctx) {
-        TitlePlace::Bar
-    } else {
-        TitlePlace::of(props)
+        return TitlePlace::Bar;
+    }
+    match TitlePlace::of(props) {
+        TitlePlace::Bar if props.contains_key(raptaboard_plugin_host::DECK_KEYS) => {
+            TitlePlace::Hidden
+        }
+        place => place,
     }
 }
 
