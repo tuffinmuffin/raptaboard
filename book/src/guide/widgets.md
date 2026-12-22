@@ -12,6 +12,7 @@ covers what all widgets share. The pages after it go through each kind:
 - [The robot and the field](widgets/robot.md): Field, Gyro, Swerve Drive, Chassis Speeds, 3D Pose,
   Mechanism2d, Struct
 - [Match and alerts](widgets/match-and-alerts.md): Driver Station, Alerts
+- [Commands and control](widgets/commands-and-control.md): Command, Subsystem, Scheduler
 
 Widgets with the same names as Elastic's work the same way and are saved the same way, so Elastic
 layouts open in raptaboard. raptaboard adds its own settings (Elastic ignores them) and some widgets

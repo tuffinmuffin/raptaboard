@@ -9,6 +9,7 @@ mod battery;
 mod chassis;
 mod choosers;
 mod clips;
+mod commands;
 mod content;
 mod deck_keys;
 mod deck_tabs;

@@ -6,6 +6,8 @@
 //! - [`alerts`]: WPILib's alert groups (errors, warnings, infos).
 //! - [`chooser`]: a SendableChooser's table (options, default, active,
 //!   selected).
+//! - [`commands`]: WPILib's command-based tables (a command, a subsystem,
+//!   the scheduler).
 //! - [`structs`]: WPILib struct values, decoded with the schemas the server
 //!   sends, as labelled fields.
 //! - [`field`]: a field (size, image, AprilTags) and poses on it.
@@ -22,6 +24,7 @@
 pub mod alerts;
 pub mod angle;
 pub mod chooser;
+pub mod commands;
 pub mod enums;
 pub mod field;
 pub mod mechanism;

@@ -1558,6 +1558,62 @@
       }
     },
     {
+      "name": "Commands",
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "IntakeRun (2 s of every 4)",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 384.0,
+            "height": 128.0,
+            "type": "Command",
+            "properties": {
+              "topic": "/Telemetry/DashTest/IntakeRun",
+              "period": 0.06
+            }
+          },
+          {
+            "title": "IntakeIdle (default)",
+            "x": 0.0,
+            "y": 128.0,
+            "width": 384.0,
+            "height": 128.0,
+            "type": "Command",
+            "properties": {
+              "topic": "/Telemetry/DashTest/IntakeIdle",
+              "period": 0.06
+            }
+          },
+          {
+            "title": "Intake subsystem",
+            "x": 384.0,
+            "y": 0.0,
+            "width": 384.0,
+            "height": 256.0,
+            "type": "Subsystem",
+            "properties": {
+              "topic": "/Telemetry/DashTest/Intake",
+              "period": 0.06
+            }
+          },
+          {
+            "title": "Scheduler",
+            "x": 768.0,
+            "y": 0.0,
+            "width": 384.0,
+            "height": 256.0,
+            "type": "Scheduler",
+            "properties": {
+              "topic": "/Telemetry/DashTest/Scheduler",
+              "period": 0.06
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "Field",
       "grid_layout": {
         "layouts": [],

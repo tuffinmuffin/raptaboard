@@ -320,6 +320,12 @@ under 5% CPU on a DS laptop with 30 widgets at 50 Hz.
   `/Drive/Health/allModulesHealthy`, `/FrameTiming/*`, `/inputs/actions/...`, `/robot/name`.
 - Asks for the robot side: a `.type` on each subsystem table, and units as the `unit` property once
   we move to `Telemetry.log`.
+- Command-based tables (#184, PR 5a): `builtin/commands.rs` has Command, Subsystem and Scheduler, read by
+  `types/commands.rs` in either year's format (2027's `name`, 2026's `.name`; `.command`, `.default` and
+  `.has*`; the scheduler's `Names`). Display only, decided with the user 2026-12-22: 2027's `/Telemetry/`
+  tables are read-only, and 2026's run and Cancel writes are left out. commands2 (v2) only; WPILib's
+  Java-only Commands v3 isn't read. PIDController (5b) and HID controllers (5c, drawn with Robot-2026's
+  CC0 `images/Xbox_Controller.svg` and its controller editor's hit regions) follow.
 
 ## Plugin system
 
