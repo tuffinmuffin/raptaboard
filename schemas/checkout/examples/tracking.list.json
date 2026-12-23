@@ -3,6 +3,14 @@
   "id": "tracking",
   "title": "Turret tracking",
   "when": "repair",
+  "skip_reasons": [
+    "Not testable in current location",
+    "Not enough time",
+    "Checked by hand",
+    "Part isn't installed",
+    "Waiting for a repair",
+    "Doesn't apply today"
+  ],
   "steps": [
     {
       "id": "follow",

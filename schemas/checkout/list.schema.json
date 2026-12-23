@@ -54,7 +54,7 @@
         "pattern": "\\S",
         "maxLength": 80
       },
-      "description": "Reasons to offer first when a step is skipped."
+      "description": "Every reason to offer when a step is skipped, in order. A step's replace its list's."
     },
     "resume": {
       "enum": [
@@ -198,7 +198,7 @@
             "pattern": "\\S",
             "maxLength": 80
           },
-          "description": "Reasons to offer first when a step is skipped."
+          "description": "Every reason to offer when a step is skipped, in order. A step's replace its list's."
         }
       }
     },
@@ -268,7 +268,7 @@
             "pattern": "\\S",
             "maxLength": 80
           },
-          "description": "Reasons to offer first when a step is skipped."
+          "description": "Every reason to offer when a step is skipped, in order. A step's replace its list's."
         }
       },
       "allOf": [
@@ -373,7 +373,7 @@
             "pattern": "\\S",
             "maxLength": 80
           },
-          "description": "Reasons to offer first when a step is skipped."
+          "description": "Every reason to offer when a step is skipped, in order. A step's replace its list's."
         }
       },
       "allOf": [
@@ -475,7 +475,7 @@
             "pattern": "\\S",
             "maxLength": 80
           },
-          "description": "Reasons to offer first when a step is skipped."
+          "description": "Every reason to offer when a step is skipped, in order. A step's replace its list's."
         }
       },
       "if": {
@@ -541,7 +541,7 @@
             "pattern": "\\S",
             "maxLength": 80
           },
-          "description": "Reasons to offer first when a step is skipped."
+          "description": "Every reason to offer when a step is skipped, in order. A step's replace its list's."
         }
       }
     }

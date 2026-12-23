@@ -9,7 +9,7 @@ Status: **format proposed 2026-12-23. The page builder is in review (robot-2027 
 
 | Decision | Choice | Date |
 | --- | --- | --- |
-| Who runs a checklist | robot code; raptaboard shows it and sends the operator's answers. The robot has the sensors, limits and motors, a restarted laptop picks up where it was, and it can be tested in the sim | proposed |
+| Who runs a checklist | robot code; raptaboard shows it and sends the operator's answers. The robot has the sensors, limits and motors, a restarted laptop picks up where it was, and it can be tested in the sim. As in model-view-controller: the robot is the model and the controller, raptaboard the view ("Who owns what") | the user, 2026-12-23 |
 | Moving motors | held by default: letting go stops it. A step or page can be a toggle instead (tracking test: turn the tracker on, then move the camera target) | the user, 2026-12-23 |
 | Who judges a step | robot code, the operator, or both: the robot checks first, then the operator is asked ("Did it show broken while your hand was there?"). It catches a broken wire or a misaligned sensor that either alone would miss | the user, 2026-12-23 |
 | Skipping a step | allowed, but a pop-up asks for a reason, which is logged | the user, 2026-12-23 |
@@ -39,6 +39,20 @@ Everything is under `/Checkout/`. Values are JSON in string topics, described by
 
 Lists and pages are published once and again when they change, so code can adjust one at any time.
 Changing readings aren't in the JSON: a step names ordinary topics (`live`), shown beside it.
+
+## Who owns what
+
+| Part | Where | What |
+| --- | --- | --- |
+| Model | robot | the lists, the run, every result, the names and skip reasons to offer, and the saved file |
+| Controller | robot | which step is next, whether an answer counts, pass or fail, the limits, and stopping motors |
+| View | raptaboard, or any dashboard | draws what the robot publishes and sends what the operator tapped |
+
+So the view never works out a result or moves to the next step: it sends a request and waits for `State` to change. Closing it, or
+opening it on another laptop, loses nothing. A new kind of rule goes in the library, not in raptaboard.
+
+The view keeps three small jobs, because only it can do them: sending `Hold` while a finger is down, keeping the keyboard
+safe ("No keyboard needed"), and saving a copy of the results on the laptop. The copy is only for reading; nothing is loaded from it.
 
 ## A checklist
 
@@ -169,11 +183,12 @@ docs), and Enter disables the robot. Typing "belt was loose" as a skip reason co
 Station for 2027 listens in the background as well; its keys still need checking. So:
 
 1. **Everything can be done with taps:** on the touchscreen, with a mouse, and pass, fail and hold on the Stream Deck.
-2. **Skip reasons are a list.** The built-in ones are "Not testable in current location", "Not enough time", "Checked
-   by hand", "Part isn't installed", "Waiting for a repair" and "Doesn't apply today". A list's or a step's
-   `skip_reasons` go first, and "Other…" is always last: it asks for a few words (rule 5) and can't be left empty.
+2. **Skip reasons are a list,** all of them sent by the robot. The library's own are "Not testable in current location",
+   "Not enough time", "Checked by hand", "Part isn't installed", "Waiting for a repair" and "Doesn't apply today". A
+   step's reasons go first, then its list's, then these, and the library publishes the whole list in order as
+   `skip_reasons`. raptaboard adds "Other…" last: it asks for a few words (rule 5) and can't be left empty.
    The pop-up has nothing picked at first, so a reason is a choice.
-3. **Names are a list** of those used on this laptop, with the last one already picked.
+3. **Names are a list** the robot keeps (`State.names`, the last one used first and already picked), so every laptop has them.
 4. **Numbers** have a number pad on the screen.
 5. **"Other…", a new name and notes** open a small keyboard on the screen. The real keyboard works in these boxes only
    while the robot is disabled. When it's enabled they say "Robot enabled: use the keys on the screen".

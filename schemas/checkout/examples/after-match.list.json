@@ -3,6 +3,14 @@
   "id": "after-match",
   "title": "After match",
   "when": "match",
+  "skip_reasons": [
+    "Not testable in current location",
+    "Not enough time",
+    "Checked by hand",
+    "Part isn't installed",
+    "Waiting for a repair",
+    "Doesn't apply today"
+  ],
   "steps": [
     {
       "id": "battery",

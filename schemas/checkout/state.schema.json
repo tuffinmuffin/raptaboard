@@ -63,6 +63,17 @@
         }
       }
     },
+    "names": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "description": "Names to pick from, the last one used first."
+    },
     "answered": {
       "type": "object",
       "required": [

@@ -5,7 +5,13 @@
   "when": "repair",
   "resume": "step",
   "skip_reasons": [
-    "Feeder is off the robot"
+    "Feeder is off the robot",
+    "Not testable in current location",
+    "Not enough time",
+    "Checked by hand",
+    "Part isn't installed",
+    "Waiting for a repair",
+    "Doesn't apply today"
   ],
   "steps": [
     {
@@ -31,7 +37,14 @@
       "ask": "Are you pressing the lower switch, and does it show pressed?",
       "limit_s": 60,
       "skip_reasons": [
-        "Hood is locked in place"
+        "Hood is locked in place",
+        "Feeder is off the robot",
+        "Not testable in current location",
+        "Not enough time",
+        "Checked by hand",
+        "Part isn't installed",
+        "Waiting for a repair",
+        "Doesn't apply today"
       ]
     }
   ]

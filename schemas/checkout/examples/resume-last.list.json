@@ -3,6 +3,14 @@
   "id": "resume-last",
   "title": "Resume last test: After match",
   "text": "E-stopped at \"Spin to 2000 rpm\". Flywheel starts again. Battery and the look round are kept.",
+  "skip_reasons": [
+    "Not testable in current location",
+    "Not enough time",
+    "Checked by hand",
+    "Part isn't installed",
+    "Waiting for a repair",
+    "Doesn't apply today"
+  ],
   "steps": [
     {
       "id": "battery",
