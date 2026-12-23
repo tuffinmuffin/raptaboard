@@ -28,7 +28,25 @@ While paused:
 | **Pause** | Show the pause button. |
 | **Hover** | Show each line's value where the pointer is. |
 | **Min / max** | Each line's lowest, highest and average values, over the time shown or between the cursors. |
-| **Lines** | Each line's color and name, ↑ and ↓ to reorder them, and **Remove**. The first is the main line, which Elastic also shows. |
+| **Units** | Show the lines' units: in the legend, and after each value. |
+| **Lines** | Each line's color, name and [unit](#units-on-a-graph), ↑ and ↓ to reorder them, and **Remove**. The first is the main line, which Elastic also shows. |
+
+### Units on a graph
+
+![A graph's settings with a line's unit open](../../images/window/graph-units.png)
+
+A line's unit comes from its topic, when robot code gives it one. In **Lines**, the button with the line's
+unit opens a small window with two settings:
+
+- **Unit**: the unit the value comes in, if the topic doesn't say or you want to change it.
+- **Show as**: another unit to show the line in, such as radians as degrees, or your own numbers. It works as on
+  [other number widgets](text-and-numbers.md#showing-another-unit).
+
+This puts lines on the same scale: a setpoint in degrees with a measurement in radians, for example. Everything
+already on the graph changes too, even while it's paused. A **Fixed** range stays as it is, since every line
+shares it.
+
+Untick **Units** to hide the units of the whole graph. Lines stay converted.
 
 ## X/Y Graph and Polar Graph
 

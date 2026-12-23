@@ -801,6 +801,7 @@ mod tests {
                             field: None,
                             topics: &[],
                             unit: None,
+                            units: None,
                         };
                         BooleanBox.settings(ui, p, value);
                     });

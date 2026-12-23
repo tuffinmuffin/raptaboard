@@ -7,6 +7,8 @@ What changes in each raptaboard release. Newest first.
 - **Show a number in another unit:** radians as degrees, meters as feet, rpm as rotations per second,
   °C as °F and more, or your own factor and offset. Pick it in a number widget's settings, **Show as**.
   Sliders and typed values are sent in the robot's own unit.
+- **Graphs show units**, and each line can be shown in another one, to compare degrees with radians on one
+  scale.
 - Typing `V` as a Voltage View's unit now keeps it, when the topic has another unit of its own.
 - **Tab plugins on the Stream Deck:** an empty Deck tab with a tab plugin's name shows the plugin
   across the deck's keys, and its keys go to the plugin.

@@ -1348,6 +1348,7 @@ mod tests {
             field: None,
             topics: &[],
             unit: None,
+            units: None,
         };
         PolarGraph.chosen(&mut w.properties, info);
         assert_eq!(w.properties[ANGLE_UNIT], "radians");

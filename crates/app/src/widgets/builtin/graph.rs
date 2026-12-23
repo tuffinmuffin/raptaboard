@@ -26,11 +26,18 @@
 //! are placed. They come from every value recorded in that time, not the
 //! thinned lines.
 //!
+//! Each line has a unit: its topic's own, or one typed in, and like other
+//! number widgets it can show in another ([`convert`]). What's recorded stays
+//! in the robot's unit, and is converted as it's drawn, so a change of unit
+//! goes for what's already on the graph, paused too. Units are in the legend
+//! and after each value, unless `show_unit` is off for the graph.
+//!
 //! Elastic's settings: `time_displayed` (seconds shown, 5; older files say
 //! `visibleTime`), `min_value` and `max_value` (a fixed range; both unset
 //! fits the values), `color` (the main line, cyan) and `line_width` (2).
 //! raptaboard's: `series`, `show_legend`, `show_pause`, `show_hover`,
-//! `history_kept` and `show_stats`.
+//! `history_kept`, `show_stats`, `show_unit`, and the main line's `unit` and
+//! `convert` (the others' are in `series`).
 
 use crate::widgets::shared::colors;
 use std::sync::Arc;
@@ -43,9 +50,12 @@ use serde_json::{Map, Value as Json};
 
 use crate::traces::{SeriesKey, Stats};
 use crate::tree::DraggedTopic;
+use crate::widgets::shared::border;
 use crate::widgets::shared::card;
+use crate::widgets::shared::convert::{self, CONVERT, ShowAs};
 use crate::widgets::shared::format::number_of;
 use crate::widgets::shared::props::{self, DATA_TYPE, set_property};
+use crate::widgets::shared::scale::{self, SHOW_UNIT, UNIT};
 use crate::widgets::{Live, Server, ValueInfo, WidgetType, source_title};
 
 /// Seconds of history shown (Elastic).
@@ -78,7 +88,8 @@ pub const HISTORY_KEPT: &str = "history_kept";
 /// the cursors (raptaboard; off unless set).
 pub const SHOW_STATS: &str = crate::widgets::shared::stats::SHOW_STATS;
 
-const KEYS: [&str; 9] = [
+const KEYS: [&str; 10] = [
+    SHOW_UNIT,
     SHOW_STATS,
     HISTORY_KEPT,
     TIME_DISPLAYED,
@@ -145,6 +156,10 @@ pub struct Entry {
     pub color: Color32,
     /// A name for the legend, if set; else from the topic.
     pub name: Option<String>,
+    /// Its unit, if set; else the topic's own.
+    pub unit: Option<String>,
+    /// The unit it's shown in, if not that one (a `convert` setting).
+    pub convert: Option<Json>,
 }
 
 impl Entry {
@@ -158,6 +173,14 @@ impl Entry {
         self.name
             .clone()
             .unwrap_or_else(|| source_title(&self.topic, self.field().as_ref()))
+    }
+
+    /// Its `unit` and `convert`, as a widget's settings have them.
+    fn unit_settings(&self) -> Map<String, Json> {
+        let mut p = Map::new();
+        set_property(&mut p, UNIT, self.unit.clone().map(Json::from));
+        set_property(&mut p, CONVERT, self.convert.clone());
+        p
     }
 
     /// What it shows, for recording its values.
@@ -292,6 +315,8 @@ pub fn entries(props: &Map<String, Json>) -> Vec<Entry> {
             struct_meta: props.get("struct_meta").cloned(),
             color: props::color_property(props, COLOR).unwrap_or(DEFAULT_COLOR),
             name: None,
+            unit: props.get(UNIT).and_then(Json::as_str).map(str::to_owned),
+            convert: props.get(CONVERT).cloned(),
         });
     }
     let extra = props
@@ -315,14 +340,16 @@ pub fn entries(props: &Map<String, Json>) -> Vec<Entry> {
                 .and_then(|o| props::color_property(o, "color"))
                 .unwrap_or(PALETTE[i % PALETTE.len()]),
             name: item.get("name").and_then(Json::as_str).map(str::to_owned),
+            unit: item.get(UNIT).and_then(Json::as_str).map(str::to_owned),
+            convert: item.get(CONVERT).cloned(),
         });
     }
     all
 }
 
 /// Save `lines` into a graph's settings: the first as the main line (the
-/// widget's own `topic`, `data_type`, `struct_meta` and `color`), the rest
-/// as `series`. Colors are saved with each line, so a line keeps its color
+/// widget's own `topic`, `data_type`, `struct_meta`, `color`, `unit` and
+/// `convert`), the rest as `series`. Colors are saved with each line, so a line keeps its color
 /// when the order changes. Does nothing with no lines: a graph always has
 /// one.
 pub fn write_entries(props: &mut Map<String, Json>, lines: &[Entry]) {
@@ -333,6 +360,8 @@ pub fn write_entries(props: &mut Map<String, Json>, lines: &[Entry]) {
     set_property(props, DATA_TYPE, main.data_type.clone().map(Json::from));
     set_property(props, "struct_meta", main.struct_meta.clone());
     set_property(props, COLOR, Some(props::color_json(main.color)));
+    set_property(props, UNIT, main.unit.clone().map(Json::from));
+    set_property(props, CONVERT, main.convert.clone());
     let extra: Vec<Json> = rest
         .iter()
         .map(|line| {
@@ -348,6 +377,7 @@ pub fn write_entries(props: &mut Map<String, Json>, lines: &[Entry]) {
             if let Some(name) = &line.name {
                 item.insert("name".into(), name.clone().into());
             }
+            item.extend(line.unit_settings());
             Json::Object(item)
         })
         .collect();
@@ -423,6 +453,8 @@ pub fn add_series(
         struct_meta: field.map(|f| f.to_json(nt_type)),
         color: PALETTE[lines.len().saturating_sub(1) % PALETTE.len()],
         name: None,
+        unit: None,
+        convert: None,
     });
     write_entries(&mut widget.properties, &lines);
     true
@@ -479,22 +511,30 @@ pub fn value_at(points: &[[f64; 2]], x: f64) -> Option<f64> {
 }
 
 /// The cursor readout: the cursors' times, the time between them, and each
-/// line's values there, one line of text each.
+/// line's values there in the unit it's shown in, one line of text each.
+/// `lines` are each line's name, points in the robot's unit, and how it shows.
 ///
 /// ```
 /// use raptaboard::widgets::builtin::graph::readout;
+/// use raptaboard::types::units::Conversion;
+/// use raptaboard::widgets::shared::convert::ShowAs;
 /// let points = [[-2.0, 0.0], [0.0, 4.0]];
-/// let text = readout(&[-2.0, -1.0], &[("speed", &points[..])]);
+/// let as_sent = ShowAs { conversion: Conversion::NONE, label: "m/s" };
+/// let text = readout(&[-2.0, -1.0], &[("speed", &points[..], as_sent)]);
 /// assert_eq!(text[0], "A -2.000 s   B -1.000 s   Δt 1.000 s   (click again to clear)");
-/// assert_eq!(text[1], "speed   0.000 → 2.000   Δ 2.000");
+/// assert_eq!(text[1], "speed   0.000 → 2.000 m/s   Δ 2.000 m/s");
 /// ```
-pub fn readout(cursors: &[f64], lines: &[(&str, &[[f64; 2]])]) -> Vec<String> {
+pub fn readout(cursors: &[f64], lines: &[(&str, &[[f64; 2]], ShowAs<'_>)]) -> Vec<String> {
+    let value = |points: &[[f64; 2]], x: f64, by: &ShowAs<'_>| {
+        value_at(points, x).map(|v| by.conversion.apply(v))
+    };
     let mut text = Vec::new();
     match cursors {
         [a] => {
             text.push(format!("A {a:.3} s   (click again for B)"));
-            for (name, points) in lines {
-                text.push(format!("{name}   {}", show(value_at(points, *a))));
+            for (name, points, by) in lines {
+                let at = with_unit(show(value(points, *a, by)), by.label);
+                text.push(format!("{name}   {at}"));
             }
         }
         [a, b, ..] => {
@@ -502,14 +542,14 @@ pub fn readout(cursors: &[f64], lines: &[(&str, &[[f64; 2]])]) -> Vec<String> {
                 "A {a:.3} s   B {b:.3} s   Δt {:.3} s   (click again to clear)",
                 (b - a).abs()
             ));
-            for (name, points) in lines {
-                let (va, vb) = (value_at(points, *a), value_at(points, *b));
+            for (name, points, by) in lines {
+                let (va, vb) = (value(points, *a, by), value(points, *b, by));
                 let delta = va.zip(vb).map(|(va, vb)| vb - va);
                 text.push(format!(
                     "{name}   {} → {}   Δ {}",
                     show(va),
-                    show(vb),
-                    show(delta)
+                    with_unit(show(vb), by.label),
+                    with_unit(show(delta), by.label)
                 ));
             }
         }
@@ -523,17 +563,39 @@ fn show(value: Option<f64>) -> String {
     value.map_or_else(|| "—".to_owned(), |v| format!("{v:.3}"))
 }
 
-/// One line as drawn: its name, color and points (seconds before now,
-/// value).
-type Drawn = (String, Color32, Vec<[f64; 2]>);
+/// `text` (a value, or several) with `unit` after it, if there is one.
+fn with_unit(text: String, unit: &str) -> String {
+    if unit.is_empty() {
+        text
+    } else {
+        format!("{text} {unit}")
+    }
+}
+
+/// A line's name in the legend: with its unit, if it has one.
+fn legend_name(name: &str, unit: &str) -> String {
+    if unit.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name} ({unit})")
+    }
+}
+
+/// One line as recorded: what to draw, before converting.
+#[derive(Debug, Clone)]
+struct Drawn {
+    line: Series,
+    /// Seconds before now, and the value in the robot's unit.
+    points: Vec<[f64; 2]>,
+}
 
 /// What a graph on screen is doing: frozen or live, where the measuring
 /// cursors are, and (paused) which stretch of time shows. Kept in egui's
 /// memory for the widget, not in the layout.
 #[derive(Debug, Clone, Default)]
 struct View {
-    /// While paused: each line's name, color and every point kept (time in
-    /// seconds before the pause). Shared, so keeping the view each frame
+    /// While paused: each line and every point kept (time in seconds before
+    /// the pause). Shared, so keeping the view each frame
     /// doesn't copy them.
     frozen: Option<Arc<Vec<Drawn>>>,
     /// Measuring cursors' times, in the same seconds: A, then B.
@@ -598,7 +660,7 @@ impl Window {
 fn oldest(lines: &[Drawn]) -> f64 {
     lines
         .iter()
-        .filter_map(|(_, _, points)| points.first().map(|p| p[0]))
+        .filter_map(|d| d.points.first().map(|p| p[0]))
         .fold(0.0, f64::min)
 }
 
@@ -626,7 +688,7 @@ fn lines(widget: &WidgetContainer, live: &Live<'_>, from: Option<f64>) -> Vec<Dr
             {
                 points.push([0.0, y]);
             }
-            (line.name, line.color, points)
+            Drawn { line, points }
         })
         .collect()
 }
@@ -682,6 +744,33 @@ impl WidgetType for Graph {
             (-seconds, 0.0)
         };
 
+        // How each line shows now, from its settings and its topic's unit
+        // (not as they were when paused).
+        let settings: Vec<(SeriesKey, Map<String, Json>)> = entries(p)
+            .iter()
+            .map(|e| (e.key(), e.unit_settings()))
+            .collect();
+        let units_on = props::flag(p, SHOW_UNIT, true);
+        let none = Map::new();
+        let shown: Vec<(&Drawn, ShowAs<'_>)> = shown
+            .iter()
+            .map(|d| {
+                let set = settings.iter().find(|(key, _)| *key == d.line.key);
+                let topic_unit = live
+                    .frame
+                    .units
+                    .and_then(|units| units.get(&d.line.key.topic));
+                let mut by = convert::shown_as(
+                    set.map_or(&none, |(_, p)| p),
+                    topic_unit.map(String::as_str),
+                );
+                if !units_on {
+                    by.label = "";
+                }
+                (d, by)
+            })
+            .collect();
+
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body));
         child.set_clip_rect(body.intersect(ui.clip_rect()));
         // Live, it only senses hover, so it never takes the drags that move
@@ -706,7 +795,8 @@ impl WidgetType for Graph {
         // lines'; ours below snaps to the lines instead.
         plot = plot.show_x(false).show_y(false);
         let hover = props::flag(p, SHOW_HOVER, true);
-        if show_legend(p, shown.len()) {
+        let legend = show_legend(p, shown.len());
+        if legend {
             plot = plot.legend(Legend::default().position(Corner::LeftTop));
         }
         let cursors = view.cursors.clone();
@@ -717,14 +807,15 @@ impl WidgetType for Graph {
                 Some((low, high)) => plot_ui.set_plot_bounds_y(low..=high),
                 None => plot_ui.set_auto_bounds([false, true]),
             }
-            for (name, color, points) in shown.iter() {
+            for (d, by) in &shown {
+                let mut points = thin(&d.points, from, to, columns);
+                for point in &mut points {
+                    point[1] = by.conversion.apply(point[1]);
+                }
                 plot_ui.line(
-                    Line::new(
-                        name.clone(),
-                        PlotPoints::new(thin(points, from, to, columns)),
-                    )
-                    .color(*color)
-                    .width(width),
+                    Line::new(legend_name(&d.line.name, by.label), PlotPoints::new(points))
+                        .color(d.line.color)
+                        .width(width),
                 );
             }
             for x in &cursors {
@@ -738,11 +829,11 @@ impl WidgetType for Graph {
             let hover_x = pointer_x.filter(|_| hover && hovered);
             if let Some(x) = hover_x {
                 plot_ui.vline(VLine::new("", x).color(HOVER_COLOR).width(1.0));
-                for (_, color, points) in shown.iter() {
-                    if let Some(y) = value_at(points, x) {
+                for (d, by) in &shown {
+                    if let Some(y) = value_at(&d.points, x) {
                         plot_ui.points(
-                            Points::new("", vec![[x, y]])
-                                .color(*color)
+                            Points::new("", vec![[x, by.conversion.apply(y)]])
+                                .color(d.line.color)
                                 .radius(HOVER_DOT)
                                 .filled(true),
                         );
@@ -792,9 +883,23 @@ impl WidgetType for Graph {
                     }
                 }
             }
-            (click, hover_x, moved, zoom, response.rect.width())
+            (click, hover_x, moved, zoom, response.rect)
         });
-        let (click, hover_x, moved, zoom, plot_width) = clicked_at.inner;
+        let (click, hover_x, moved, zoom, plot_rect) = clicked_at.inner;
+        let plot_width = plot_rect.width();
+        // With no legend to say it, the unit in the legend's corner.
+        if !legend {
+            let mut units: Vec<&str> = shown.iter().map(|(_, by)| by.label).collect();
+            units.retain(|unit| !unit.is_empty());
+            units.dedup();
+            ui.painter().text(
+                plot_rect.min + egui::vec2(4.0, 2.0),
+                egui::Align2::LEFT_TOP,
+                units.join(", "),
+                egui::FontId::proportional(11.0),
+                ui.visuals().weak_text_color(),
+            );
+        }
         if paused {
             if moved != 0.0 {
                 let per_point = view.window.span / f64::from(plot_width.max(1.0));
@@ -819,8 +924,10 @@ impl WidgetType for Graph {
                 job.append(&text, 0.0, egui::TextFormat::simple(font.clone(), color));
             };
             add(format!("{x:.2} s"), ui.visuals().weak_text_color());
-            for (name, color, points) in shown.iter() {
-                add(format!("\n{name} {}", show(value_at(points, x))), *color);
+            for (d, by) in &shown {
+                let v = value_at(&d.points, x).map(|v| by.conversion.apply(v));
+                let v = with_unit(show(v), by.label);
+                add(format!("\n{} {v}", d.line.name), d.line.color);
             }
             let galley = ui.painter().layout_job(job);
             let size = galley.size();
@@ -849,9 +956,9 @@ impl WidgetType for Graph {
         // above it (or there, without it).
         let mut stats_bottom = body.max.y - 22.0;
         if paused && !view.cursors.is_empty() {
-            let lines: Vec<(&str, &[[f64; 2]])> = shown
+            let lines: Vec<(&str, &[[f64; 2]], ShowAs<'_>)> = shown
                 .iter()
-                .map(|(name, _, points)| (name.as_str(), points.as_slice()))
+                .map(|(d, by)| (d.line.name.as_str(), d.points.as_slice(), *by))
                 .collect();
             let text = readout(&view.cursors, &lines).join("\n");
             let galley = ui.painter().layout(
@@ -885,17 +992,21 @@ impl WidgetType for Graph {
                 format!("min / avg / max, {over}"),
                 ui.visuals().weak_text_color(),
             );
-            for (name, color, points) in shown.iter() {
-                let text = match stats_between(points, low, high) {
-                    Some(s) => format!(
-                        "{} / {} / {}",
-                        show(Some(s.min)),
-                        show(Some(s.mean())),
-                        show(Some(s.max))
+            for (d, by) in &shown {
+                let stats = stats_between(&d.points, low, high);
+                let text = match stats.map(|s| s.converted(by.conversion)) {
+                    Some(s) => with_unit(
+                        format!(
+                            "{} / {} / {}",
+                            show(Some(s.min)),
+                            show(Some(s.mean())),
+                            show(Some(s.max))
+                        ),
+                        by.label,
                     ),
                     None => "—".to_owned(),
                 };
-                add(format!("\n{name}   {text}"), *color);
+                add(format!("\n{}   {text}", d.line.name), d.line.color);
             }
             let galley = ui.painter().layout_job(job);
             let at = egui::pos2(body.min.x + 4.0, stats_bottom - galley.size().y);
@@ -949,6 +1060,24 @@ impl WidgetType for Graph {
         None
     }
 
+    fn show_body(
+        &self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        widget: &WidgetContainer,
+        live: &Live<'_>,
+    ) -> Option<Value> {
+        let united = scale::with_topic_unit(widget, live);
+        let p = &united.as_ref().unwrap_or(widget).properties;
+        self.draw_body(ui.painter(), ui.visuals(), rect, p, live.value);
+        None
+    }
+
+    /// The main line's value on its own, in a List Layout.
+    fn converts(&self) -> bool {
+        true
+    }
+
     /// Without a full Ui (in a List Layout, or while dragged): the newest
     /// value as text.
     fn draw_body(
@@ -956,7 +1085,7 @@ impl WidgetType for Graph {
         painter: &egui::Painter,
         visuals: &egui::Visuals,
         rect: Rect,
-        _: &Map<String, Json>,
+        p: &Map<String, Json>,
         value: Option<&Value>,
     ) {
         match value.and_then(number_of) {
@@ -964,7 +1093,7 @@ impl WidgetType for Graph {
                 painter.text(
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
-                    format!("{v:.2}"),
+                    scale::value_with_unit(v, false, p, ""),
                     egui::FontId::monospace(16.0),
                     visuals.text_color(),
                 );
@@ -1014,7 +1143,7 @@ impl WidgetType for Graph {
         }
     }
 
-    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
+    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<'_>) {
         props::number_row(
             ui,
             p,
@@ -1088,8 +1217,10 @@ impl WidgetType for Graph {
             false,
         );
 
-        // Every line, main first: color, name, and buttons to reorder or
-        // remove it. Moving a line to the top makes it main.
+        props::flag_row(ui, p, "Units", "Show each line's unit", SHOW_UNIT, true);
+
+        // Every line, main first: color, name, unit, and buttons to reorder
+        // or remove it. Moving a line to the top makes it main.
         ui.label("Lines");
         ui.vertical(|ui| {
             let lines = entries(p);
@@ -1110,6 +1241,11 @@ impl WidgetType for Graph {
                     if i == 0 {
                         ui.weak("main")
                             .on_hover_text("Saved as the widget's own topic, as Elastic saves it");
+                    }
+                    let topic_unit = value.units.and_then(|units| units.get(&line.topic));
+                    let topic_unit = topic_unit.map(String::as_str);
+                    if let Some(set) = unit_button(ui, p, i, line, topic_unit) {
+                        change = Some(LineChange::Unit(i, set));
                     }
                     if ui
                         .add_enabled(i > 0, egui::Button::new("↑").small())
@@ -1139,6 +1275,16 @@ impl WidgetType for Graph {
                     lines[i].color = color;
                     write_entries(p, &lines);
                 }
+                Some(LineChange::Unit(i, mut set)) => {
+                    let mut lines = lines;
+                    lines[i].convert = set.remove(CONVERT);
+                    lines[i].unit = set
+                        .remove(UNIT)
+                        .and_then(|unit| unit.as_str().map(str::to_owned));
+                    write_entries(p, &lines);
+                    // The rest are the graph's rules on the main line.
+                    p.extend(set);
+                }
                 Some(LineChange::Move(from, to)) => move_line(p, from, to),
                 Some(LineChange::Remove(i)) => remove_line(p, i),
                 None => {}
@@ -1148,9 +1294,95 @@ impl WidgetType for Graph {
     }
 
     fn setting_keys(&self) -> &'static [&'static str] {
-        // Not the lines or their colors: Reset settings keeps what's shown.
+        // Not the lines, their colors or units: Reset settings keeps what's shown.
         &KEYS
     }
+}
+
+/// The button in a line's settings row with its unit (`rad → deg` when it's
+/// shown in another), opening a small window to set it, as the color button
+/// does. `p` is the graph's settings, `line` its line `i`, whose topic says
+/// it's in `topic_unit`. The line's new `unit` and `convert` if they changed.
+fn unit_button(
+    ui: &mut egui::Ui,
+    p: &Map<String, Json>,
+    i: usize,
+    line: &Entry,
+    topic_unit: Option<&str>,
+) -> Option<Map<String, Json>> {
+    let mut set = line.unit_settings();
+    let own = line
+        .unit
+        .as_deref()
+        .or(topic_unit)
+        .unwrap_or_default()
+        .trim();
+    let text = match convert::show_as(&set, topic_unit) {
+        Some(_) => {
+            // As saved, so a unit with nothing to write ("0 to 1") says so.
+            let to = set.get(CONVERT).and_then(|c| c.get("to"));
+            let to = to.and_then(Json::as_str).unwrap_or_default().trim();
+            format!("{own} → {}", if to.is_empty() { "custom" } else { to })
+        }
+        None if own.is_empty() => "unit".to_owned(),
+        None => own.to_owned(),
+    };
+    let button = ui
+        .add(egui::Button::new(text.trim()).small())
+        .on_hover_text("This line's unit, and showing it in another");
+    props::name_control(
+        &button,
+        egui::accesskit::Role::Button,
+        &format!("Unit of {}", line.label()),
+    );
+    // Kept here rather than with egui's own popups, of which one shows at a
+    // time: the "Show as" list opens over this one.
+    let id = ui.scope_id().with(("line unit", i));
+    // Open as of which pass: once the dialog closes, it's closed too.
+    let pass = ui.ctx().cumulative_pass_nr();
+    let mut open = ui
+        .data(|d| d.get_temp::<u64>(id))
+        .is_some_and(|drawn| pass.saturating_sub(drawn) <= 1);
+    let list_open = egui::Popup::is_any_open(ui.ctx());
+    if button.clicked() {
+        open = !open;
+    }
+    // The main line's value is what the graph's own color rules read, so
+    // they move with it. The y range doesn't: it's every line's.
+    if i == 0 {
+        for rules in border::SETS.iter().map(|s| s.rules) {
+            if let Some(saved) = p.get(rules) {
+                set.insert(rules.into(), saved.clone());
+            }
+        }
+    }
+    let before = set.clone();
+    let window = egui::Popup::from_response(&button)
+        .id(id.with("window"))
+        .open(open)
+        .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
+        .show(|ui| {
+            egui::Grid::new("line unit").num_columns(2).show(ui, |ui| {
+                let name = ui.label("Unit").id;
+                scale::unit_box(ui, &mut set, name);
+                ui.end_row();
+                convert::rows(ui, &mut set, topic_unit, "");
+            });
+        });
+    // A click anywhere else closes it, but not one in its list.
+    if let Some(window) = window
+        && window.response.clicked_elsewhere()
+        && !button.clicked()
+        && !list_open
+    {
+        open = false;
+    }
+    if open {
+        ui.data_mut(|d| d.insert_temp(id, pass));
+    } else {
+        ui.data_mut(|d| d.remove::<u64>(id));
+    }
+    (set != before).then_some(set)
 }
 
 /// A click on a paused plot.
@@ -1164,6 +1396,9 @@ enum CursorClick {
 /// A change to a graph's lines, made after drawing the list.
 enum LineChange {
     Color(usize, Color32),
+    /// Its `unit` and `convert`, and for the main line the color rules on its
+    /// value, moved to the new unit.
+    Unit(usize, Map<String, Json>),
     Move(usize, usize),
     Remove(usize),
 }
@@ -1174,6 +1409,11 @@ mod tests {
     use super::*;
     use crate::widgets::{Frame, Place};
     use raptaboard_layout::Rect as LayoutRect;
+
+    const AS_SENT: ShowAs<'static> = ShowAs {
+        conversion: crate::types::units::Conversion::NONE,
+        label: "",
+    };
 
     fn graph() -> WidgetContainer {
         let at = LayoutRect {
@@ -1271,7 +1511,7 @@ mod tests {
         assert_eq!(value_at(&points, -3.0), Some(2.0));
         assert_eq!(value_at(&points, -4.0), Some(1.0));
         assert_eq!(value_at(&points, -5.0), None);
-        let lines = [("speed", &points[..])];
+        let lines = [("speed", &points[..], AS_SENT)];
         let one = readout(&[-3.0], &lines);
         assert_eq!(one, ["A -3.000 s   (click again for B)", "speed   2.000"]);
         let two = readout(&[-1.0, -4.0], &lines);
@@ -1791,5 +2031,145 @@ mod tests {
         // A click clears the cursors: back to what shows.
         frame(click(body.center()));
         assert!(stats(&frame(vec![])).starts_with("min / avg / max, shown\nspeed   55.000"));
+    }
+
+    /// Every text in a frame of `w`, 400 by 300 points, with `events`, 2 s in.
+    /// The topics' units are `/Drive/speed` in m/s and `/Arm/angle` in rad.
+    fn texts(
+        ctx: &egui::Context,
+        w: &WidgetContainer,
+        traces: &crate::traces::Traces,
+        events: Vec<egui::Event>,
+    ) -> Vec<String> {
+        let units = [("/Drive/speed", "m/s"), ("/Arm/angle", "rad")]
+            .map(|(t, u)| (t.to_owned(), u.to_owned()))
+            .into();
+        let rect = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+        let raw = egui::RawInput {
+            screen_rect: Some(rect),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(raw, |ui| {
+            let (others, effects) = (Default::default(), Default::default());
+            let frame = Frame {
+                traces,
+                now_us: 2_000_000,
+                others: &others,
+                connected: true,
+                effects: &effects,
+                structs: None,
+                units: Some(&units),
+            };
+            Graph.show(ui, rect, w, &frame.live(None, Place::default()));
+        });
+        output.textures_delta.clear();
+        fn walk(shape: &egui::Shape, texts: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(t) => texts.push(t.galley.text().to_owned()),
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, texts)),
+                _ => {}
+            }
+        }
+        let mut texts = Vec::new();
+        for s in &output.shapes {
+            walk(&s.shape, &mut texts);
+        }
+        texts
+    }
+
+    /// `w`'s lines recorded: a constant 2 m/s, and half a turn.
+    fn recorded(w: &WidgetContainer) -> crate::traces::Traces {
+        let mut traces = crate::traces::Traces::default();
+        for line in series(w) {
+            traces.want(&line.key, 5.0);
+            let value = if line.name == "angle" {
+                std::f64::consts::PI
+            } else {
+                2.0
+            };
+            for i in 0..20 {
+                traces.record(&line.key, i * 100_000, value);
+            }
+        }
+        traces
+    }
+
+    #[test]
+    fn lines_show_their_units_and_convert_as_theyre_drawn() {
+        let mut w = graph();
+        w.properties.insert(SHOW_STATS.into(), true.into());
+        add_series(&mut w, "/Arm/angle", "double", None);
+        let traces = recorded(&w);
+        let ctx = egui::Context::default();
+        let has = |texts: &[String], want: &str| {
+            assert!(
+                texts.iter().any(|t| t.contains(want)),
+                "{want} in {texts:?}"
+            );
+        };
+        texts(&ctx, &w, &traces, vec![]);
+        let t = texts(&ctx, &w, &traces, vec![]);
+        has(&t, "speed (m/s)");
+        has(&t, "angle (rad)");
+        has(&t, "angle   3.142 / 3.142 / 3.142 rad");
+        // Paused, a line given another unit follows at once: what's kept is in
+        // the robot's.
+        let button = egui::pos2(400.0 - card::BODY_MARGIN - 11.0, card::TITLE_HEIGHT + 13.0);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: button,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let click = vec![egui::Event::PointerMoved(button), press(true), press(false)];
+        texts(&ctx, &w, &traces, click);
+        has(&texts(&ctx, &w, &traces, vec![]), "▶");
+        let mut lines = entries(&w.properties);
+        lines[1].convert = Some(serde_json::json!({"from": "rad", "to": "deg"}));
+        write_entries(&mut w.properties, &lines);
+        let t = texts(&ctx, &w, &traces, vec![]);
+        has(&t, "angle (deg)");
+        has(&t, "angle   180.000 / 180.000 / 180.000 deg");
+        has(&t, "speed   2.000 / 2.000 / 2.000 m/s");
+        // Off: no units for the whole graph, still converted.
+        w.properties.insert(SHOW_UNIT.into(), false.into());
+        let t = texts(&ctx, &w, &traces, vec![]);
+        assert!(t.iter().any(|t| t == "speed") && t.iter().any(|t| t == "angle"));
+        assert!(
+            t.iter()
+                .any(|t| t.ends_with("angle   180.000 / 180.000 / 180.000"))
+        );
+    }
+
+    #[test]
+    fn without_a_legend_the_unit_is_in_the_corner() {
+        let mut w = graph();
+        let traces = recorded(&w);
+        let ctx = egui::Context::default();
+        texts(&ctx, &w, &traces, vec![]);
+        assert!(texts(&ctx, &w, &traces, vec![]).iter().any(|t| t == "m/s"));
+        w.properties.insert(SHOW_UNIT.into(), false.into());
+        assert!(!texts(&ctx, &w, &traces, vec![]).iter().any(|t| t == "m/s"));
+    }
+
+    #[test]
+    fn a_line_keeps_its_unit_when_the_order_changes() {
+        let mut w = graph();
+        add_series(&mut w, "/Arm/angle", "double", None);
+        let to_deg = serde_json::json!({"from": "rad", "to": "deg"});
+        let mut lines = entries(&w.properties);
+        lines[1].unit = Some("rad".into());
+        lines[1].convert = Some(to_deg.clone());
+        write_entries(&mut w.properties, &lines);
+        assert_eq!(w.properties[SERIES][0][CONVERT], to_deg);
+        assert!(!w.properties.contains_key(CONVERT));
+        move_line(&mut w.properties, 1, 0);
+        // Main now: in the widget's own settings.
+        assert_eq!(w.properties[CONVERT], to_deg);
+        assert_eq!(w.properties[UNIT], "rad");
+        assert!(w.properties[SERIES][0].get(CONVERT).is_none());
+        move_line(&mut w.properties, 0, 1);
+        assert_eq!(entries(&w.properties), lines);
     }
 }

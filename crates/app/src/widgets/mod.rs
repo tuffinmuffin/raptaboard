@@ -209,6 +209,8 @@ pub struct ValueInfo<'a> {
     pub topics: &'a [(String, String)],
     /// The topic's own unit, if robot code gives it one.
     pub unit: Option<&'a str>,
+    /// Every topic's own unit, by full name, for widgets showing several.
+    pub units: Option<&'a HashMap<String, String>>,
 }
 
 impl ValueInfo<'_> {
