@@ -111,6 +111,9 @@ installing too.
 | `call_ms` | The longest one call may take, in milliseconds | 1000 |
 | `storage_kb` | Saved values in all, in KiB | 1024 |
 
+The 3 s is only for the first `render`, whatever it draws, so load there: see
+[Loading its data](tab-plugins.md#loading-its-data).
+
 A plugin that goes past a limit is stopped. Its widgets say why and offer **Restart**, and the rest
 of the dashboard carries on.
 

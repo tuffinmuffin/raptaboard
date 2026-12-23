@@ -21,6 +21,46 @@ use crate::types::alerts::Level;
 use crate::widgets::shared::{card, props, sound_pick};
 use crate::widgets::{Effect, Live, Server, ValueInfo, WidgetType};
 
+/// Say why a plugin stopped, with a Restart button right under it, the two
+/// centered in `rect`. A long reason (a panic's message) wraps, and is cut
+/// short with "…" where there isn't room (all of it is in its hover text), so
+/// the button always fits. Returns whether Restart was clicked.
+fn show_stopped(ui: &mut egui::Ui, rect: Rect, reason: &str) -> bool {
+    const BUTTON: egui::Vec2 = egui::vec2(70.0, 22.0);
+    const GAP: f32 = 8.0;
+    const MARGIN: f32 = 4.0;
+    let text = format!("Plugin stopped: {reason}");
+    let font = egui::FontId::proportional(card::MESSAGE_FONT_SIZE);
+    let row = ui.fonts_mut(|f| f.row_height(&font));
+    let room = rect.height() - BUTTON.y - GAP - 2.0 * MARGIN;
+    let mut job = egui::text::LayoutJob::simple(
+        text.clone(),
+        font,
+        ui.visuals().weak_text_color(),
+        (rect.width() - 2.0 * MARGIN).max(1.0),
+    );
+    job.halign = egui::Align::Center;
+    job.wrap.max_rows = ((room / row).floor() as usize).max(1);
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let size = galley.size();
+    let top = rect.center().y - (size.y + GAP + BUTTON.y) / 2.0;
+    let message = Rect::from_min_size(egui::pos2(rect.center().x - size.x / 2.0, top), size);
+    let button = Rect::from_min_size(
+        egui::pos2(rect.center().x - BUTTON.x / 2.0, message.bottom() + GAP),
+        BUTTON,
+    );
+    let cut = galley.elided;
+    // Laid out around x = 0 (`halign`), so placed by its middle.
+    ui.painter()
+        .galley(message.center_top(), galley, egui::Color32::PLACEHOLDER);
+    let shown = ui.interact(message, ui.scope_id().with("stopped"), egui::Sense::hover());
+    shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
+    if cut {
+        shown.on_hover_text(&text);
+    }
+    ui.put(button, egui::Button::new("Restart")).clicked()
+}
+
 /// The topic a plugin's sample names (`""`, a key, or a full path), in full.
 fn full_topic(widget: &WidgetContainer, topic: &str) -> Option<String> {
     if topic.starts_with('/') {
@@ -678,13 +718,7 @@ impl WidgetType for PluginType {
             (latest.subscriptions.clone(), latest.stopped.clone())
         };
         if let Some(stopped) = stopped {
-            let text = format!("Plugin stopped: {}", stopped.reason);
-            card::draw_message(ui.painter(), ui.visuals(), rect, &text);
-            let button = Rect::from_center_size(
-                rect.center_bottom() - egui::vec2(0.0, 14.0),
-                egui::vec2(70.0, 22.0),
-            );
-            if ui.put(button, egui::Button::new("Restart")).clicked() {
+            if show_stopped(ui, rect, &stopped.reason) {
                 super::restart(self, widget, ui.ctx());
                 ui.ctx().request_repaint();
             }
@@ -855,6 +889,53 @@ mod tests {
         let mut p = Map::new();
         p.insert("topic".into(), topic.into());
         for_props("plugin:x", &p)
+    }
+
+    /// Where the message and Restart are in `size` for a plugin stopped for
+    /// `reason`, and whether a click on Restart was seen.
+    fn stopped_at(size: egui::Vec2, reason: &str) -> (Rect, Rect, bool) {
+        use egui_kittest::kittest::Queryable as _;
+        let rect = Rect::from_min_size(egui::pos2(10.0, 20.0), size);
+        let reason = reason.to_string();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(1300.0, 760.0))
+            .build_ui_state(
+                move |ui, clicked: &mut bool| *clicked |= show_stopped(ui, rect, &reason),
+                false,
+            );
+        harness.run();
+        let message = harness.get_by_label_contains("Plugin stopped: ").rect();
+        let button = harness.get_by_label("Restart").rect();
+        harness.get_by_label("Restart").click();
+        harness.run();
+        assert!(rect.contains_rect(button), "{button:?} outside {rect:?}");
+        (message, button, *harness.state())
+    }
+
+    #[test]
+    fn restart_is_right_under_why_a_plugin_stopped() {
+        let why = "ran past its 500 ms time limit";
+        for size in [egui::vec2(1265.0, 717.0), egui::vec2(128.0, 100.0)] {
+            let (message, button, clicked) = stopped_at(size, why);
+            let gap = button.top() - message.bottom();
+            assert!((0.0..=12.0).contains(&gap), "{gap} apart in {size:?}");
+            // The two together are in the middle.
+            let middle = message.union(button).center();
+            let center = egui::pos2(10.0, 20.0) + size / 2.0;
+            assert!(middle.distance(center) < 2.0, "{middle:?} in {size:?}");
+            assert!(clicked);
+        }
+    }
+
+    #[test]
+    fn a_long_reason_wraps_and_leaves_room_for_restart() {
+        let panic = "thread panicked at src/lib.rs:4:5: something went wrong ".repeat(9);
+        let size = egui::vec2(256.0, 128.0);
+        let (message, button, clicked) = stopped_at(size, &panic);
+        let rect = Rect::from_min_size(egui::pos2(10.0, 20.0), size);
+        assert!(rect.contains_rect(message), "{message:?} outside {rect:?}");
+        assert!(message.height() > 30.0, "one line: {message:?}");
+        assert!(message.bottom() <= button.top() && clicked);
     }
 
     #[test]
