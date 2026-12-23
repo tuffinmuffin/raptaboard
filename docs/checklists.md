@@ -112,8 +112,9 @@ docs), and Enter disables the robot. Typing "belt was loose" as a skip reason co
 Station for 2027 listens in the background as well; its keys still need checking. So:
 
 1. **Everything can be done with taps:** on the touchscreen, with a mouse, and pass, fail and hold on the Stream Deck.
-2. **Skip reasons are a list.** The built-in ones are "Not enough time", "Checked by hand", "Part isn't
-   installed", "Waiting for a repair" and "Doesn't apply today". A list's or a step's `skip_reasons` go first.
+2. **Skip reasons are a list.** The built-in ones are "Not testable in current location", "Not enough time", "Checked
+   by hand", "Part isn't installed", "Waiting for a repair" and "Doesn't apply today". A list's or a step's
+   `skip_reasons` go first, and "Other…" is always last: it asks for a few words (rule 5) and can't be left empty.
    The pop-up has nothing picked at first, so a reason is a choice.
 3. **Names are a list** of those used on this laptop, with the last one already picked.
 4. **Numbers** have a number pad on the screen.
