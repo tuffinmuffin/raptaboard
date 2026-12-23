@@ -1,0 +1,175 @@
+{
+  "$schema": "../page.schema.json",
+  "id": "flywheel",
+  "title": "Flywheel",
+  "control": "hold",
+  "limit_s": 60,
+  "tab": {
+    "name": "Flywheel",
+    "grid_layout": {
+      "layouts": [],
+      "containers": [
+        {
+          "title": "Speed and setpoint",
+          "x": 0,
+          "y": 0,
+          "width": 768,
+          "height": 384,
+          "type": "Graph",
+          "properties": {
+            "topic": "/Telemetry/Flywheel/rpm",
+            "period": 0.06
+          }
+        },
+        {
+          "title": "Speed",
+          "x": 768,
+          "y": 0,
+          "width": 256,
+          "height": 256,
+          "type": "Radial Gauge",
+          "properties": {
+            "topic": "/Telemetry/Flywheel/rpm",
+            "period": 0.06,
+            "min_value": 0.0,
+            "max_value": 6000.0
+          }
+        },
+        {
+          "title": "Setpoint",
+          "x": 768,
+          "y": 256,
+          "width": 256,
+          "height": 128,
+          "type": "Number Slider",
+          "properties": {
+            "topic": "/Tunables/Flywheel/setpoint",
+            "period": 0.06,
+            "data_type": "double",
+            "min_value": 0.0,
+            "max_value": 6000.0
+          }
+        },
+        {
+          "title": "PID",
+          "x": 0,
+          "y": 384,
+          "width": 1024,
+          "height": 256,
+          "type": "PIDController",
+          "properties": {
+            "topic": "/Tunables/Flywheel/pid",
+            "period": 0.06,
+            "allow_control": true
+          }
+        }
+      ]
+    }
+  },
+  "decks": [
+    {
+      "name": "Flywheel",
+      "deck": {
+        "model": "mk2"
+      },
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Off",
+            "x": 0,
+            "y": 0,
+            "width": 128,
+            "height": 128,
+            "type": "Label",
+            "properties": {
+              "deck_action": {
+                "topic": "/Tunables/Flywheel/setpoint",
+                "kind": "radio",
+                "value": 0
+              }
+            }
+          },
+          {
+            "title": "2000",
+            "x": 128,
+            "y": 0,
+            "width": 128,
+            "height": 128,
+            "type": "Label",
+            "properties": {
+              "deck_action": {
+                "topic": "/Tunables/Flywheel/setpoint",
+                "kind": "radio",
+                "value": 2000
+              }
+            }
+          },
+          {
+            "title": "4000",
+            "x": 256,
+            "y": 0,
+            "width": 128,
+            "height": 128,
+            "type": "Label",
+            "properties": {
+              "deck_action": {
+                "topic": "/Tunables/Flywheel/setpoint",
+                "kind": "radio",
+                "value": 4000
+              }
+            }
+          },
+          {
+            "title": "+100",
+            "x": 512,
+            "y": 0,
+            "width": 128,
+            "height": 128,
+            "type": "Label",
+            "properties": {
+              "deck_action": {
+                "topic": "/Tunables/Flywheel/setpoint",
+                "kind": "step",
+                "by": 100,
+                "min": 0,
+                "max": 6000
+              }
+            }
+          },
+          {
+            "title": "-100",
+            "x": 512,
+            "y": 128,
+            "width": 128,
+            "height": 128,
+            "type": "Label",
+            "properties": {
+              "deck_action": {
+                "topic": "/Tunables/Flywheel/setpoint",
+                "kind": "step",
+                "by": -100,
+                "min": 0,
+                "max": 6000
+              }
+            }
+          },
+          {
+            "title": "rpm",
+            "x": 0,
+            "y": 128,
+            "width": 256,
+            "height": 256,
+            "type": "Radial Gauge",
+            "properties": {
+              "topic": "/Telemetry/Flywheel/rpm",
+              "period": 0.06,
+              "min_value": 0.0,
+              "max_value": 6000.0
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

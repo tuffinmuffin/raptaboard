@@ -1,0 +1,38 @@
+{
+  "$schema": "../list.schema.json",
+  "id": "swerve-zero",
+  "title": "Zero the swerve modules",
+  "when": "repair",
+  "steps": [
+    {
+      "id": "blocks",
+      "kind": "confirm",
+      "title": "Robot on blocks and disabled"
+    },
+    {
+      "id": "square",
+      "kind": "confirm",
+      "title": "Point every wheel straight forward",
+      "text": "Turn them by hand, bevel gears all facing the same side. Lay a straightedge along both wheels on each side."
+    },
+    {
+      "id": "read",
+      "kind": "watch",
+      "title": "Press Calibrate offsets",
+      "text": "It reads the four encoders and moves nothing.",
+      "limit_s": 120
+    },
+    {
+      "id": "config",
+      "kind": "confirm",
+      "title": "Copy the offsets into the robot's config",
+      "text": "Press Copy, paste over offsets_rot in the robot's config file, and add a line to the calibration log."
+    },
+    {
+      "id": "deploy",
+      "kind": "confirm",
+      "title": "Deploy, then check the wheels read 0",
+      "text": "Deploying restarts robot code and ends this run: start Module check next."
+    }
+  ]
+}

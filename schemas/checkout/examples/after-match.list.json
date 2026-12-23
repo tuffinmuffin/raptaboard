@@ -1,0 +1,39 @@
+{
+  "$schema": "../list.schema.json",
+  "id": "after-match",
+  "title": "After match",
+  "when": "match",
+  "steps": [
+    {
+      "id": "battery",
+      "kind": "enter",
+      "title": "Battery's resting voltage",
+      "text": "Read it on the battery tester, or on the dashboard with everything off. Change it below 12.5 V.",
+      "value": "number",
+      "unit": "V",
+      "min": 0,
+      "max": 15,
+      "live": [
+        "/Telemetry/Health/batteryVoltage"
+      ]
+    },
+    {
+      "id": "look",
+      "kind": "confirm",
+      "title": "Nothing loose or bent",
+      "text": "Walk round the robot. Check bumpers, chains, and the magnet marks on all four CANcoders."
+    },
+    {
+      "id": "flywheel",
+      "kind": "list",
+      "title": "Flywheel",
+      "list": "flywheel"
+    },
+    {
+      "id": "feeder",
+      "kind": "list",
+      "title": "Feeder sensors",
+      "list": "feeder-sensors"
+    }
+  ]
+}

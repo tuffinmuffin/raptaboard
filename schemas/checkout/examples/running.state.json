@@ -1,0 +1,61 @@
+{
+  "$schema": "../state.schema.json",
+  "run": 12,
+  "path": [
+    "after-match",
+    "flywheel"
+  ],
+  "step": "low",
+  "try": 2,
+  "phase": "ready",
+  "message": "Hold to spin the flywheel",
+  "answered": {
+    "id": "a7-31"
+  },
+  "results": [
+    {
+      "path": [
+        "after-match"
+      ],
+      "step": "battery",
+      "try": 1,
+      "result": "pass",
+      "value": 12.7,
+      "seconds": 21.5
+    },
+    {
+      "path": [
+        "after-match"
+      ],
+      "step": "look",
+      "try": 1,
+      "result": "skip",
+      "reason": "Mechanical checked it on the cart"
+    },
+    {
+      "path": [
+        "after-match",
+        "flywheel"
+      ],
+      "step": "turn",
+      "try": 1,
+      "result": "pass",
+      "measured": "moved 0.62 turns",
+      "seconds": 4.1
+    },
+    {
+      "path": [
+        "after-match",
+        "flywheel"
+      ],
+      "step": "low",
+      "try": 1,
+      "result": "fail",
+      "measured": "2010 rpm for 1.0 s",
+      "seconds": 5.0,
+      "robot": "pass",
+      "operator": "fail",
+      "note": "Swung a lot before it settled"
+    }
+  ]
+}

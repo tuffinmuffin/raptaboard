@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A checkout run",
+  "description": "What robot code publishes on /Checkout/State and /Checkout/LastRun. With no run, only offer and answered.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "run": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "path": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]*$",
+        "maxLength": 64
+      }
+    },
+    "step": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "try": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "phase": {
+      "enum": [
+        "waiting",
+        "ready",
+        "running",
+        "judging",
+        "blocked",
+        "finished"
+      ]
+    },
+    "message": {
+      "type": "string"
+    },
+    "offer": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "answered": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "refused": {
+          "type": "string",
+          "description": "Why it didn't count."
+        }
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/result"
+      }
+    }
+  },
+  "dependentRequired": {
+    "run": [
+      "path",
+      "phase",
+      "results"
+    ]
+  },
+  "$defs": {
+    "result": {
+      "type": "object",
+      "required": [
+        "path",
+        "step",
+        "try",
+        "result"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          }
+        },
+        "step": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64
+        },
+        "try": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "result": {
+          "enum": [
+            "pass",
+            "fail",
+            "skip"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "measured": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "seconds": {
+          "type": "number",
+          "description": "How long the step took."
+        },
+        "robot": {
+          "enum": [
+            "pass",
+            "fail"
+          ],
+          "description": "What the robot found, on a step with two checks."
+        },
+        "operator": {
+          "enum": [
+            "pass",
+            "fail"
+          ],
+          "description": "What the operator answered, on a step with two checks."
+        }
+      },
+      "if": {
+        "properties": {
+          "result": {
+            "const": "skip"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "reason"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "../list.schema.json",
+  "id": "tracking",
+  "title": "Turret tracking",
+  "when": "repair",
+  "steps": [
+    {
+      "id": "follow",
+      "kind": "run",
+      "title": "Turn tracking on and move the target",
+      "text": "Turn it on, then move the target slowly left and right.",
+      "control": "toggle",
+      "verdict": "operator",
+      "limit_s": 120,
+      "ask": "Did the turret follow the target smoothly, both ways?"
+    }
+  ]
+}
