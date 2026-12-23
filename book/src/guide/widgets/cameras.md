@@ -28,6 +28,38 @@ opens its own.
 old picture never looks live. raptaboard keeps trying, and the picture comes back by itself. Hover
 over it for the reason.
 
+## Several views in one widget
+
+One widget can switch between views: another camera, the same one at a lower rate, or **Off**. The
+driver switches with a tap, and robot code can switch by itself, for example to the intake camera
+while the intake runs, or to a low rate for a camera nobody needs in teleop.
+
+In the settings, **Add view** adds one. Each has a name, its own frame rate, quality, resolution and
+rotation, and **Shows**:
+
+- **The same camera**, or another one the server lists.
+- **An address**, for a stream the server doesn't list. PhotonVision's raw picture can be one: its
+  first camera's is `http://` and the coprocessor's address, then `:1181/?action=stream`.
+- **Off**: no picture, and nothing sent.
+
+Locked, **tap the picture** to step to the next view. Its name is in the top right corner. Only the
+view shown is streamed.
+
+**From robot code**, write a view's name to a string topic, and pick that topic as **Robot picks by**:
+
+```python
+from ntcore import NetworkTableInstance
+
+topic = NetworkTableInstance.get_default().get_string_topic("/Robot/CameraView")
+self.camera_view = topic.publish()  # once, keeping it
+self.camera_view.set("Intake")      # whenever it should change
+```
+
+- The first view shows until robot code picks one, and when it asks for a name there isn't (hover
+  over the picture to see which).
+- A tap holds until robot code asks for a *different* view, so writing the same name every loop
+  doesn't undo it.
+
 ## Using less of the network
 
 The field limits how much a robot may send, and a camera is most of it. The settings ask the camera
@@ -39,7 +71,7 @@ for less:
 | **Quality** | How much each picture is squeezed: 1 is the smallest and blurriest, 100 the best. |
 | **Resolution** | The picture's size: the camera's own sizes, some common ones, or type one. |
 | **Rotation** | Turns the picture, for a camera mounted sideways. It doesn't change the traffic. |
-| **Low rate** | **Tap the picture to switch** between the full rate and a low one (below), and **Low rate (fps)**, how low: 5 unless set. |
+| **Low rate** | Lets the driver switch between the full rate and a low one (below). **Low rate (fps)** is how low: 5 unless set. |
 | **Show frame rate and traffic** | Writes both in the picture's corner. |
 
 **Camera's own** leaves a setting to the camera.
@@ -48,9 +80,9 @@ for less:
   mean the robot has to make each picture again, which is work for its processor.
 - Turn on **Show frame rate and traffic** to see what a change does. The simulator's 640 × 480
   camera takes 4.8 Mbit/s at 30 pictures a second, 1.6 at 10 and 0.9 at 5.
-- With **Tap the picture to switch** on, tap or click anywhere on the picture (with the layout locked)
-  to turn the camera down, and again to go back. A tag in the corner says **Full rate** or **Low
-  rate**. It switches every widget of that camera in the window that has it turned on, and starts at
+- With **Low rate** on, a button in the bottom right corner says **Full rate** or **Low rate**. With
+  the layout locked, tap it to turn the camera down, and again to go back. In a widget with only one
+  view, a tap anywhere on the picture does the same. It switches every widget of that camera in the window that has it turned on, and starts at
   the full rate each time raptaboard does.
 
 ![Two cameras, one asked for 10 pictures a second, one small and turned, and one that isn't there](../../images/tabs/cameras.png)

@@ -1784,7 +1784,27 @@
               "topic": "/CameraPublisher/Front Camera",
               "period": 0.25,
               "show_rate": true,
-              "tap_low_rate": true
+              "tap_low_rate": true,
+              "view_name": "Front",
+              "view_topic": "/DashTest/CameraView",
+              "views": [
+                {
+                  "name": "Front small",
+                  "fps": 10,
+                  "resolution": [
+                    320,
+                    240
+                  ]
+                },
+                {
+                  "name": "Back",
+                  "camera": "/CameraPublisher/Back Camera"
+                },
+                {
+                  "name": "Off",
+                  "off": true
+                }
+              ]
             }
           },
           {

@@ -520,7 +520,9 @@ mod tests {
                 {"kind": "part", "name": "Intake", "shown_by": "/b"}
             ],
             "color_by": "thresholds", "enum_values": ["a", "b"],
-            "convert": {"factor": 2.0, "to": "in"}, "true_text": "on", "true_icon": "checkmark", "editable": true
+            "convert": {"factor": 2.0, "to": "in"}, "true_text": "on", "true_icon": "checkmark", "editable": true,
+            "tap_low_rate": true,
+            "views": [{"name": "Low", "fps": 5}, {"address": "http://cam/"}, {"off": true}]
         });
         let from_topic = serde_json::json!({"enum_source": "topic"});
         let topics = [

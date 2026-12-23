@@ -218,12 +218,14 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `stats_window` | `shared/stats.rs` | the same | the statistics cover the last this many seconds (0.5–600); not set: since the last reset (the app's start, the server reconnecting, or Reset min/max in the right-click menu) | not set |
 | `autoscale_keep_range` | `shared/scale.rs` | the same | with `autoscale`, `min_value` to `max_value` stays on the scale and only an end that's passed moves out | false |
 | `time_displayed` (Elastic; older `visibleTime`) | `builtin/graph.rs` | Graph | seconds shown | 5 |
-| `fps`, `resolution`, `compression` (Elastic) | `builtin/camera.rs` | Camera Stream | the pictures a second, `[width, height]` and JPEG quality (1–100) to ask the camera for | the camera's own |
-| `rotation_turns` (Elastic) | `builtin/camera.rs` | Camera Stream | quarter turns clockwise | 0 |
-| `stream_type` (Elastic) | `builtin/camera.rs` | Camera Stream | `mjpeg` or `whep`; kept, not used yet | none |
-| `low_fps` | `builtin/camera.rs` | Camera Stream | pictures a second at the low rate | 5 |
-| `tap_low_rate` | `builtin/camera.rs` | Camera Stream | locked, a tap on the picture switches between the full and the low rate, and a tag shows which; not saved, and only for widgets with this on | false |
-| `show_rate` | `builtin/camera.rs` | Camera Stream | write the frame rate and traffic in the corner | false |
+| `fps`, `resolution`, `compression` (Elastic) | `builtin/camera/mod.rs` | Camera Stream | the pictures a second, `[width, height]` and JPEG quality (1–100) to ask the camera for | the camera's own |
+| `rotation_turns` (Elastic) | `builtin/camera/mod.rs` | Camera Stream | quarter turns clockwise | 0 |
+| `stream_type` (Elastic) | `builtin/camera/mod.rs` | Camera Stream | `mjpeg` or `whep`; kept, not used yet | none |
+| `low_fps` | `builtin/camera/mod.rs` | Camera Stream | pictures a second at the low rate | 5 |
+| `tap_low_rate` | `builtin/camera/mod.rs` | Camera Stream | locked, a tap on its tag (or, with one view, on the picture) switches between the full and the low rate; not saved, and only for widgets with this on | false |
+| `views` | `builtin/camera/views.rs` | Camera Stream | the views after the first, each `{"name", "camera" or "address" or "off", "fps", "resolution", "compression", "rotation_turns"}` | none |
+| `view_name`, `view_topic` | `builtin/camera/views.rs` | Camera Stream | the first view's name; the string topic robot code picks a view with | "View 1"; none |
+| `show_rate` | `builtin/camera/mod.rs` | Camera Stream | write the frame rate and traffic in the corner | false |
 | `min_value`, `max_value` (Elastic) | `builtin/graph.rs` | Graph | a fixed range; both unset fits the values | unset |
 | `counter_clockwise_positive` (Elastic) | `builtin/gyro.rs` | Gyro | `true`: a number (or a `Gyro` table's `Value`) counts counterclockwise; a `Rotation2d` always does | off (clockwise) |
 | `show_robot_rotation` (Elastic) | `builtin/swerve.rs` | SwerveDrive | turn the robot with its heading (the table's `Robot Angle`, or `heading_topic`); off: front up | on |
@@ -306,7 +308,7 @@ the key in the widget's `setting_keys` so "Reset settings" clears it, and a row 
 ### Cameras
 
 `types/camera.rs` reads WPILib's `/CameraPublisher/<name>` tables (no `.type`; `nt.rs` gives them one, as for
-alerts), `cameras.rs` reads the MJPEG streams, and `builtin/camera.rs` is the Camera Stream widget. The rate,
+alerts), `cameras.rs` reads the MJPEG streams, and `builtin/camera/mod.rs` is the Camera Stream widget. The rate,
 size and quality are asked of the camera server in the stream's address (`&fps=`, `&resolution=`,
 `&compression=`), so the robot sends less, rather than raptaboard dropping pictures. Decided with the user
 2026-12-22: a camera that isn't drawn doesn't stream. One rule does it: a stream closes 1 s after it was last
@@ -317,15 +319,17 @@ PhotonVision (2025.3.2 in its test mode, tried 2026-12-22; the stream code is th
 streams with WPILib's camera server, so it takes the rate, size and quality too. It lists `0.0.0.0` among its
 addresses, which on the dashboard's computer is another camera (the sim's), so an address meaning "this computer"
 is only used when the server is here (`Address::is_this_computer`). It listed only the processed stream (port
-1182), not the raw one (1181): a view needs a way to give an address by hand.
+1182), not the raw one (1181), so a view can have an address typed in.
 
-Next, in this order:
-1. **Named views** in the widget: each a camera, rate, size and quality, plus "Off". Robot code picks one by
-   writing its name to a string topic chosen in the settings (as the Stream Deck's `SelectedTab` and "Follow
-   robot"), and the driver can override it with a click. An unknown name, or none, is the first view. It's for
-   robot code to swap cameras, drop the rate of one not needed now, or swap the raw picture and the vision
-   overlay, by match phase or driver input. A widget's settings today become its first view.
-2. The sim: a vision overlay camera boxing the tags it sees, and a topic that switches views by itself.
+Named views (`builtin/camera/views.rs`): a widget's own camera and settings are its first view, and `views` has
+more, each another camera, a typed address, or "Off", with settings of its own. Robot code picks one by writing
+its name to the `view_topic`; a tap steps to the next and holds until the robot asks for a *different* view. An
+unknown name, or none, is the first view. With several views the low rate has only its tag as a button, and a tap
+elsewhere steps (decided with the user 2026-12-22). It's for robot code to swap cameras, drop the rate of one not
+needed now, or swap the raw picture and the vision overlay, by match phase or driver input.
+
+Next, in the sim: a vision overlay camera boxing the tags it sees, and `/DashTest/CameraView`, switching views by
+itself (the sim layout's Front Camera already follows it).
 
 Later: a camera struct of our own, with its `.schema`, for robot code that wants finer control than a name (the
 user's idea); rates that follow the robot's state or a poor connection; WHEP (milestone 6). A camera's
