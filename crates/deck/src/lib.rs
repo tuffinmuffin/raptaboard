@@ -17,7 +17,7 @@ mod thread;
 
 pub use device::{Device, Found, Gone, Press, Usb};
 pub use elgato_streamdeck::info::Kind;
-pub use thread::{DEFAULT_BRIGHTNESS, Deck, DeckEvent, Status, Timing};
+pub use thread::{DEFAULT_BRIGHTNESS, Deck, DeckEvent, Status, Stopper, Timing};
 
 use image::RgbImage;
 

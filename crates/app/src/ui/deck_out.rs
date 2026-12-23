@@ -267,6 +267,11 @@ impl DashboardApp {
     pub fn start_deck(&mut self, ctx: &egui::Context) {
         let ctx = ctx.clone();
         self.use_deck(Deck::start(move || ctx.request_repaint()));
+        // Ctrl+C in its terminal, or the computer shutting down, ends the
+        // program without dropping the deck: leave the splash then too.
+        if let Some(stopper) = self.deck_out.deck.as_ref().and_then(Deck::stopper) {
+            crate::quit::when_told_to(move || stopper.stop());
+        }
     }
 
     /// Sets the deck's brightness, 0 to 100 percent: now, on the deck if one
@@ -279,9 +284,12 @@ impl DashboardApp {
     }
 
     /// Uses `deck` (a pretend one, in tests) as the deck, at the set
-    /// brightness.
+    /// brightness, with the splash left on it at the end (B6): a deck keeps
+    /// its last picture, and values from a dashboard that's gone would look
+    /// live.
     pub(super) fn use_deck(&mut self, deck: Deck) {
         deck.set_brightness(self.deck_out.brightness);
+        deck.set_goodbye(|keys| splash::splash(keys, splash::SPLASH_S));
         self.deck_out.deck = Some(deck);
     }
 

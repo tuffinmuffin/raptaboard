@@ -23,6 +23,7 @@ The Stream Deck + (knobs and a touch strip) and the Pedal aren't supported. One 
 
 Plug the deck in, before or after starting raptaboard: it's found within a second or two, and
 shows raptaboard's logo with its gear turning before the keys appear. Unplug it whenever you like.
+When raptaboard closes, the logo goes back on the keys.
 
 - **Elgato's Stream Deck app** must not be running: both programs would draw on the keys and both
   would get the presses. While it runs, raptaboard leaves the deck alone and the status line says

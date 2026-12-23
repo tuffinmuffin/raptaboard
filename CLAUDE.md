@@ -155,7 +155,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   (native only); its `Cargo.lock` pins the same versions as this one's.
 - `crates/deck`: `raptaboard-deck`, Stream Deck support (`docs/streamdeck.md`). `thread.rs` is the deck thread (`Deck`: `start`, `show` the whole deck's picture, `events`, `status`,
   `set_brightness`; it finds the deck twice a second, notices unplugs by read error or USB's list, sends only keys
-  that changed, clears the keys when dropped, and leaves the deck alone while Elgato's app runs). USB is behind
+  that changed, leaves the splash (`set_goodbye`) or clears the keys when dropped, and on Ctrl+C through `quit.rs` in the app, and leaves the deck alone while Elgato's app runs). USB is behind
   `device.rs`'s `Usb` and `Device` traits: `hid.rs` is the real one (`HidUsb`, over `elgato-streamdeck` and `hidapi`;
   Linux builds need `libudev-dev`; Elgato's app found with `sysinfo` and `is_elgato_app`), and `thread.rs`'s tests use a
   fake, so the thread is tested in CI without a deck (`Timing` made short there). `lib.rs` has `Grid` (a model's keys)
