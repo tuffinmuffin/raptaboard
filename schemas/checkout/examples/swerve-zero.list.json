@@ -13,7 +13,7 @@
       "id": "square",
       "kind": "confirm",
       "title": "Point every wheel straight forward",
-      "text": "Turn them by hand, bevel gears all facing the same side. Lay a straightedge along both wheels on each side."
+      "text": "The steer motors are in coast for this step. Turn the wheels by hand, bevel gears all facing the same side. Lay a straightedge along both wheels on each side."
     },
     {
       "id": "read",

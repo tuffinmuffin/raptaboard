@@ -13,6 +13,8 @@ Status: **format proposed 2026-12-23, nothing built yet.**
 | Moving motors | held by default: letting go stops it. A step or page can be a toggle instead (tracking test: turn the tracker on, then move the camera target) | the user, 2026-12-23 |
 | Who judges a step | robot code, the operator, or both: the robot checks first, then the operator is asked ("Did it show broken while your hand was there?"). It catches a broken wire or a misaligned sensor that either alone would miss | the user, 2026-12-23 |
 | Skipping a step | allowed, but a pop-up asks for a reason, which is logged | the user, 2026-12-23 |
+| Who did it | a name field, filled in by itself once typed, so nobody has to retype it and stops bothering | the user, 2026-12-23 |
+| Zeroing the swerve modules | the steer motors are in coast while the wheels are turned by hand; the drive motors don't matter | the user, 2026-12-23 |
 | Results | in the robot's log, and in a file on the laptop that can be shown as a web page | the user, 2026-12-23 |
 | Release | 0.8.0; 0.7.0 goes out without it | the user, 2026-12-23 |
 | Python library | starts in robot-2027, in a folder of its own that imports nothing else from it, so it can go to PyPI once the format settles | proposed |
@@ -92,6 +94,10 @@ for the current step and try, so a late or doubled click can't pass the next ste
 request's `id`, and why it was refused if it was. Actions: `begin` (with `list`), `pass`, `fail`, `skip`
 (with `reason`), `enter` (with `value`), `note`, `retry`, `back` and `end`.
 
+**Name:** the start of a run and the skip pop-up have a **Name** box. Once a name is typed, raptaboard fills it in for
+the rest of the run and for later runs, until someone changes it. It can be left empty. Every request carries it as `by`,
+and the robot copies it into the result, so a run can change hands halfway.
+
 Robot code can **offer** a list (`State.offer`), after a match for example. raptaboard shows a notice with
 **Start** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
 
@@ -133,8 +139,8 @@ option to copy its text, for the offsets to paste into the config.
 
 - **Robot:** `State` and `LastRun` go into the `.wpilog`, as every NetworkTables value does in robot-2027.
 - **Laptop:** each run is a JSON file in `~/.raptaboard/checkouts/`, written as the run goes and dated by the
-  laptop's clock. **Open as web page** makes one HTML file that needs no internet, to print or send. A list of
-  runs shows what failed or was skipped, and why. `PRIVACY.md` gets the new file.
+  laptop's clock. **Open as web page** makes one HTML file that needs no internet, to print or send (with the names in it). A list of
+  runs shows what failed or was skipped, and why. `PRIVACY.md` gets the new file, and that names typed in are kept there and in the robot's log.
 
 ## Checking a list
 
@@ -175,9 +181,9 @@ timer) don't import WPILib, so they're tested alone.
 
 ## Open questions
 
-- **Names:** should a run say who did it? It helps the log, but the names are students', and would be in the
-  robot's log too. Suggested: an optional box for initials.
-- **Steer motors while zeroing:** robot-2027's guide says coast (section 3) but its settings table says brake (section
-  2). Suggested: the zeroing list switches them to coast and back.
+- **Swerve zeroing isn't proven yet:** robot-2027's new modules and its calibration guide haven't been fully tested on a
+  robot (the user, 2026-12-23), so the `swerve-zero` example is a draft. Its steps get checked on the real robot before
+  anyone relies on them. The guide's settings table says brake for the steer motors; the list switches them to coast
+  for the turning step, and back to their normal setting when the step or the run ends, however it ends.
 - **To measure in step 2:** how large a list or page NetworkTables carries without delaying other values, and whether
   300 ms is long enough on field Wi-Fi not to stop a held step by mistake.

@@ -147,6 +147,12 @@
             "fail"
           ],
           "description": "What the operator answered, on a step with two checks."
+        },
+        "by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Who did it, as typed in the Name box; left out if empty."
         }
       },
       "if": {
