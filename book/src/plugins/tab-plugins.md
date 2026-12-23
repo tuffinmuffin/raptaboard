@@ -26,7 +26,7 @@ at the tab's size; a tab with widgets on it stays a grid. Doom's:
 
 ```toml
 name = "doom"
-version = "0.1.0"
+version = "0.1.1"
 api = "0.3"
 tab = "Doom"
 # Turn with the mouse, fire with its left button: held while the tab has the keyboard.
@@ -38,7 +38,7 @@ storage = true      # the Options menu's settings, kept between runs
 
 [limits]
 memory_mb = 192     # the game's data and textures (about 105 MiB in use)
-call_ms = 500       # loading a level takes longer than the usual 100 ms
+call_ms = 1000      # building a level takes longer than the usual 100 ms on a slow computer
 ```
 
 The [plugin.toml reference](manifest.md) has every key.
@@ -57,6 +57,22 @@ seconds later, which makes it an animation: 35 frames a second here, as Doom run
 `pack_file` reads a file from the plugin's own folder, the content pack it was installed from, which
 the plugin sees as `/pack`. That's where a game's data goes. A plugin can read no other files.
 
+## Loading its data
+
+Load everything in the first `render`, even if all it draws is a title card. That one call may take
+3 s; every later one gets only `call_ms` (100 ms unless `plugin.toml` asks for more, 1000 at most), and
+a plugin that goes past its limit is stopped.
+
+Loading after a click instead is an easy mistake to miss, since it works on a fast computer. Doom
+once drew its title card first and loaded when clicked: about 100 ms on a developer's Mac, but past
+its 500 ms limit on a user's slower computer, which stopped it. Now it loads first, then shows the
+card.
+
+Work that has to come later, like building the next level, needs a `call_ms` with plenty of room, or
+splitting across several frames. Driver station laptops can be many times slower than the computer
+you build on, so check the times in the sandbox (`raptaboard plugin dev`), which shows the longest call
+of each kind. Its Render time counts the first one too, so your loading is in it.
+
 ## The keyboard and the mouse
 
 Clicking the tab gives the plugin the keyboard: it gets `Input::Focus(true)`, then every key down and
@@ -74,7 +90,7 @@ the screen. Clicks arrive as `PointerDown` and `PointerUp`.
 ```
 
 If the plugin stops, with a panic or a limit reached, the dashboard takes the keyboard and mouse back
-and shows why, with **Restart**.
+and shows why, with **Restart** under it.
 
 ## On a Stream Deck
 

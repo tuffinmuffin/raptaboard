@@ -8,6 +8,8 @@ What changes in each raptaboard release. Newest first.
   across the deck's keys, and its keys go to the plugin.
 - **Plugin widgets on the Stream Deck** get their keys' presses, counted from the widget's own top
   left corner. The book has a guide to writing one, with an example.
+- **A plugin that stopped** has its **Restart** button right under the reason, not at the bottom edge
+  of the tab, and a long reason wraps instead of running off the sides.
 
 ## 0.6.0
 
