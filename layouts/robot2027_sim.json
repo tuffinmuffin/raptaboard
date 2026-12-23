@@ -1769,6 +1769,71 @@
       }
     },
     {
+      "name": "Cameras",
+      "grid_layout": {
+        "layouts": [],
+        "containers": [
+          {
+            "title": "Front Camera",
+            "x": 0.0,
+            "y": 0.0,
+            "width": 768.0,
+            "height": 640.0,
+            "type": "Camera Stream",
+            "properties": {
+              "topic": "/CameraPublisher/Front Camera",
+              "period": 0.25,
+              "show_rate": true,
+              "tap_low_rate": true
+            }
+          },
+          {
+            "title": "Back Camera (10 fps)",
+            "x": 768.0,
+            "y": 0.0,
+            "width": 512.0,
+            "height": 384.0,
+            "type": "Camera Stream",
+            "properties": {
+              "topic": "/CameraPublisher/Back Camera",
+              "period": 0.25,
+              "fps": 10,
+              "show_rate": true
+            }
+          },
+          {
+            "title": "Front, small and turned",
+            "x": 768.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 256.0,
+            "type": "Camera Stream",
+            "properties": {
+              "topic": "/CameraPublisher/Front Camera",
+              "period": 0.25,
+              "resolution": [
+                320,
+                240
+              ],
+              "rotation_turns": 1
+            }
+          },
+          {
+            "title": "Never published camera",
+            "x": 1024.0,
+            "y": 384.0,
+            "width": 256.0,
+            "height": 256.0,
+            "type": "Camera Stream",
+            "properties": {
+              "topic": "/CameraPublisher/Missing Camera",
+              "period": 0.25
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "Field",
       "grid_layout": {
         "layouts": [],

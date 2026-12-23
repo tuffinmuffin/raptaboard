@@ -6,6 +6,7 @@
 //! - [`alerts`]: WPILib's alert groups (errors, warnings, infos).
 //! - [`chooser`]: a SendableChooser's table (options, default, active,
 //!   selected).
+//! - [`camera`]: the cameras robot code streams, and where.
 //! - [`hid`]: game controllers' buttons and axes, by where they are.
 //! - [`pid`]: WPILib's PID controllers, 2027's logged and tunable tables
 //!   joined.
@@ -26,6 +27,7 @@
 
 pub mod alerts;
 pub mod angle;
+pub mod camera;
 pub mod chooser;
 pub mod commands;
 pub mod enums;

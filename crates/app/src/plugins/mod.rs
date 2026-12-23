@@ -160,6 +160,11 @@ fn shared(ctx: &egui::Context) -> Option<Shared> {
     ctx.data(|d| d.get_temp(egui::Id::unique(SHARED)))
 }
 
+/// The window `ctx` draws for: itself, or the Stream Deck's window.
+pub(crate) fn window_of(ctx: &egui::Context) -> egui::Context {
+    shared(ctx).map_or_else(|| ctx.clone(), |s| s.window)
+}
+
 /// The number of the window `ctx` draws, given out the first time it's asked.
 fn owner(ctx: &egui::Context) -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};

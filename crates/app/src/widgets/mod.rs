@@ -4,7 +4,7 @@
 //! Each widget is a card with its title on top and a body that shows the
 //! bound topic's newest value. Widget types use Elastic's exact names
 //! (`"Text Display"`, `"Boolean Box"`) so Elastic layouts open unchanged.
-//! A type raptaboard doesn't have (Elastic's Camera Stream, a plugin that
+//! A type raptaboard doesn't have (Elastic's DifferentialDrive, a plugin that
 //! isn't installed) is drawn as a placeholder card.
 //!
 //! Every widget type is one file implementing [`WidgetType`], listed in
@@ -474,6 +474,7 @@ pub static TYPES: &[&dyn WidgetType] = &[
     &builtin::commands::SchedulerWidget,
     &builtin::pid::PidWidget,
     &builtin::controller::Controller,
+    &builtin::camera::CameraStream,
     &builtin::graph::Graph,
     &builtin::xy_graph::XyGraph,
     &builtin::xy_graph::PolarGraph,

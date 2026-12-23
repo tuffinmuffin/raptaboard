@@ -420,7 +420,7 @@ fn draw_plain(
 /// ```
 /// use raptaboard::widgets::shared::card::placeholder_text;
 /// assert_eq!(placeholder_text("plugin:doom"), "Missing plugin: doom");
-/// assert_eq!(placeholder_text("Camera Stream"), "Camera Stream");
+/// assert_eq!(placeholder_text("Some New Widget"), "Some New Widget");
 /// ```
 pub fn placeholder_text(widget_type: &str) -> String {
     match widget_type.strip_prefix(crate::plugins::TYPE_PREFIX) {

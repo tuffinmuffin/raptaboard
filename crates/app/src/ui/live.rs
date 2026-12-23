@@ -78,6 +78,17 @@ impl DashboardApp {
         self.nt.set_state_sounds(plan);
     }
 
+    /// Tell the cameras where the server is: a camera whose own address
+    /// can't be found may be there ([`crate::cameras`]).
+    pub(super) fn share_server(&self, ctx: &egui::Context) {
+        use crate::nt::ConnectionStatus::{Connected, Connecting, NoTarget};
+        let host = match self.nt.status() {
+            Connected { host, .. } | Connecting { host, .. } => Some(host),
+            NoTarget => None,
+        };
+        crate::cameras::set_server(ctx, host.as_deref());
+    }
+
     /// Do what a widget asked: play a sound (if sounds are on), or send a
     /// value (a failure goes in the status line).
     pub(super) fn apply_effect(&mut self, effect: widgets::Effect) {

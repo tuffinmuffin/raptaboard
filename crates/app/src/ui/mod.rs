@@ -703,6 +703,7 @@ impl DashboardApp {
         // Plugin widgets: reload changed plugins, stop those of deleted widgets.
         self.sound.audio().set_enabled(self.alert_sound);
         crate::plugins::frame_started(ui.ctx(), &self.layout, &self.sound.audio());
+        self.share_server(ui.ctx());
         // One copy of every topic per frame, shared by the tab marks, the tree
         // and the grid.
         let topics = self.nt.topics();

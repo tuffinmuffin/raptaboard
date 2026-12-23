@@ -6,6 +6,7 @@
 mod alerts;
 mod autoscale;
 mod battery;
+mod camera;
 mod chassis;
 mod choosers;
 mod clips;
