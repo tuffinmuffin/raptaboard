@@ -30,6 +30,7 @@ pub mod pack_folder;
 pub mod packs_cli;
 pub mod plugins;
 pub mod quit;
+pub mod robot_requests;
 pub mod sampling;
 pub mod sandbox;
 pub mod settings;

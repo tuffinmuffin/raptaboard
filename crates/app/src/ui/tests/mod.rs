@@ -27,6 +27,7 @@ mod plugin_tabs;
 mod plugins;
 mod pop_out;
 mod pose3d;
+mod robot_requests;
 mod robot_state_view;
 mod sandbox;
 mod sliders;

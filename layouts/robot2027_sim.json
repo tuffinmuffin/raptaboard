@@ -1390,6 +1390,32 @@
               "topic": "/DashTest/ManualChooser",
               "period": 0.06
             }
+          },
+          {
+            "title": "Robot code: show Cameras",
+            "x": 1024.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Toggle Button",
+            "properties": {
+              "topic": "/DashTest/ShowCameras",
+              "period": 0.06,
+              "data_type": "boolean"
+            }
+          },
+          {
+            "title": "Robot code: notify",
+            "x": 1024.0,
+            "y": 128.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Toggle Button",
+            "properties": {
+              "topic": "/DashTest/SendNotification",
+              "period": 0.06,
+              "data_type": "boolean"
+            }
           }
         ]
       }
