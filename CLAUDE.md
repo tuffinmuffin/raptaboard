@@ -339,7 +339,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   built-in and installed packs' sounds), `value_colors.rs` (color by value: thresholds or a gradient), `scale.rs` (bars' and gauges' shared settings,
   autoscale, and their `show`/`show_body`), `convert.rs` ("Show as": a number shown in another unit, from `types/units.rs`'s
 table or a custom factor and offset, for types whose `WidgetType::converts` is true; the value a widget draws is
-already converted by `WidgetValues::of`, and one it sends is converted back in `DashboardApp::send`), `stats.rs` (min, max and average under a number), `text_style.rs` (a title's and value text's font (Sans, Mono, Serif, Narrow, Digital), color, bold and italic: `TextStyle`, the dialog's "Style…" rows, and the fonts from `media/fonts/`), `robot_view.rs` (a robot from above with
+already converted by `WidgetValues::of`, and one it sends is converted back in `DashboardApp::send`; a Graph's lines
+are converted as they're drawn), `stats.rs` (min, max and average under a number), `text_style.rs` (a title's and value text's font (Sans, Mono, Serif, Narrow, Digital), color, bold and italic: `TextStyle`, the dialog's "Style…" rows, and the fonts from `media/fonts/`), `robot_view.rs` (a robot from above with
   speed and spin arrows, for the swerve view and Chassis Speeds) and `settings.rs` (the settings dialog's shared
   rows; the dialog window is in `ui/dialogs.rs`); setting keys are constants in the file that owns them,
   listed in `docs/spec.md` under "raptaboard widget settings" (keep that table in step); adding a

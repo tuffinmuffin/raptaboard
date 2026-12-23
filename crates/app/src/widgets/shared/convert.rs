@@ -77,6 +77,27 @@ pub fn show_as<'a>(p: &'a Map<String, Json>, topic_unit: Option<&str>) -> Option
     })
 }
 
+/// How a value with settings `p` shows, its topic's own unit being
+/// `topic_unit`: converted ([`show_as`]), or as sent with its unit after it.
+///
+/// ```
+/// use raptaboard::types::units::Conversion;
+/// use raptaboard::widgets::shared::convert::shown_as;
+/// let nothing_set = serde_json::Map::new();
+/// let s = shown_as(&nothing_set, Some("rpm"));
+/// assert_eq!((s.conversion, s.label), (Conversion::NONE, "rpm"));
+/// ```
+pub fn shown_as<'a>(p: &'a Map<String, Json>, topic_unit: Option<&'a str>) -> ShowAs<'a> {
+    show_as(p, topic_unit).unwrap_or_else(|| ShowAs {
+        conversion: Conversion::NONE,
+        // Set, even to nothing, it wins over the topic's.
+        label: match p.get(UNIT).and_then(Json::as_str) {
+            Some(own) => own.trim(),
+            None => topic_unit.unwrap_or_default(),
+        },
+    })
+}
+
 fn is_custom(set: &Map<String, Json>) -> bool {
     set.contains_key("factor")
 }
@@ -212,8 +233,7 @@ pub fn rows(
             .response
             .labelled_by(row_name)
             .on_hover_text(
-                "Another unit to show the value in. The minimum, maximum and colors are in \
-                 this unit; a value you send goes to the robot in its own.",
+                "Another unit to show the value in. The robot's own value doesn't change.",
             );
         if let (Choice::In(_), Some(unit)) = (current, &known)
             && show_as(p, topic_unit).is_none()

@@ -497,6 +497,7 @@ impl DashboardApp {
                 field: field.as_ref(),
                 topics: &topics,
                 unit: unit.as_deref(),
+                units: self.nt.units(),
             },
             WidgetIn::Grid {
                 deck: deck.then(|| DeckKey {
@@ -641,6 +642,7 @@ impl DashboardApp {
                     field: field.as_ref(),
                     topics: &topics,
                     unit: unit.as_deref(),
+                    units: self.nt.units(),
                 },
                 WidgetIn::Layout(
                     shared.as_ref(),

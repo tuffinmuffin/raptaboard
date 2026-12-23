@@ -656,6 +656,29 @@
               "min_value": 0.0,
               "max_value": 12.0
             }
+          },
+          {
+            "title": "Lift and intake in inches (Show as)",
+            "x": 768.0,
+            "y": 512.0,
+            "width": 384.0,
+            "height": 256.0,
+            "type": "Graph",
+            "properties": {
+              "topic": "/Telemetry/DashTest/LiftHeight",
+              "period": 0.016,
+              "data_type": "double",
+              "convert": {
+                "from": "m",
+                "to": "in"
+              },
+              "series": [
+                {
+                  "topic": "/DashTest/IntakeExtensionIn",
+                  "data_type": "double"
+                }
+              ]
+            }
           }
         ]
       }

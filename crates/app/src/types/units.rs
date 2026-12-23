@@ -212,6 +212,12 @@ impl Conversion {
         Conversion::new(from.factor / to.factor, (from.zero - to.zero) / to.factor)
     }
 
+    /// The value shown for the robot's `value`, as calculated: quick, for a
+    /// graph's many points.
+    pub fn apply(self, value: f64) -> f64 {
+        value * self.factor + self.offset
+    }
+
     /// The value shown for the robot's `value`, without the last digits'
     /// float noise (90, not 90.00000000000001).
     pub fn shown(self, value: f64) -> f64 {

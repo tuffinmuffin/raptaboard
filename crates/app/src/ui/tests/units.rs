@@ -246,6 +246,52 @@ fn the_settings_dialog_knows_the_topics_unit() {
     assert_eq!(p["max_value"], 16.4042);
 }
 
+#[test]
+fn a_graph_lines_unit_is_set_from_its_row() {
+    let robot = Robot::start();
+    set_unit(&robot, "/Test/setpoint", "rad");
+    robot.setpoint.set(1.0);
+    let rule = json!([{"when": "greater_than", "value": 180.0, "color": 4283215696u32}]);
+    let mut harness = setpoint_harness(
+        &robot,
+        &["Graph"],
+        json!({"min_value": 0, "max_value": 10, "border_rules": rule, "unit": "deg"}),
+    );
+    unit_soon(&mut harness, "/Test/setpoint", Some("rad"));
+    open_settings(&mut harness);
+    let props = |h: &Harness| {
+        let grid = &h.state().layout.tabs[0].grid_layout;
+        grid.containers[0].properties.clone()
+    };
+    // Clicked by its place on screen: the window over it must take the click.
+    let primary = egui::PointerButton::Primary;
+    let click = |h: &mut Harness, label: &str| {
+        let at = h.get_by_label(label).rect().center();
+        click_at(h, at, primary, Modifiers::NONE);
+        settle(h);
+    };
+    click(&mut harness, "Unit of setpoint");
+    click(&mut harness, "Show as");
+    click(&mut harness, "rot");
+    let p = props(&harness);
+    assert_eq!(p["convert"], json!({"from": "deg", "to": "rot"}));
+    // Rules on its value move; the range, every line's, doesn't.
+    assert_eq!(p["border_rules"][0]["value"], 0.5);
+    assert_eq!(p["max_value"], 10);
+    // Still open after picking from its list; a click elsewhere closes it.
+    assert!(harness.query_by_label("Show as").is_some());
+    click(&mut harness, "Line width");
+    assert!(harness.query_by_label("Show as").is_none());
+    assert_eq!(props(&harness), p);
+    // Left open when the dialog closes, it isn't open the next time.
+    click(&mut harness, "Unit of setpoint");
+    assert!(harness.query_by_label("Show as").is_some());
+    harness.state_mut().editing = None;
+    settle(&mut harness);
+    open_settings(&mut harness);
+    assert!(harness.query_by_label("Show as").is_none());
+}
+
 /// Opens widget 0's settings.
 fn open_settings(harness: &mut Harness) {
     let app = harness.state_mut();
@@ -258,6 +304,30 @@ fn open_settings(harness: &mut Harness) {
         new: false,
     });
     settle(harness);
+}
+
+/// The window with `tab`, drawn as the app looks, for the book's pictures.
+fn picture_harness(robot: &Robot, tab: Tab) -> Harness {
+    let mut harness = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(1310.0, 640.0))
+        .allow_missing_glyphs()
+        .with_step_dt(1.0 / 60.0)
+        .wgpu()
+        .build_ui_state(|ui, app: &mut DashboardApp| app.show(ui), app_for(robot));
+    // Symbols from the computer's fonts, as the app gets them.
+    harness.ctx.add_font_provider(std::sync::Arc::new(
+        egui_system_font_provider::SystemFontProvider::new(),
+    ));
+    show(&mut harness, tab);
+    harness
+}
+
+/// Saves what `harness` shows as the book's `window/<name>.png`.
+fn save_picture(harness: &mut Harness, name: &str) {
+    let image = harness.render().expect("render a frame");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = root.join(format!("book/src/images/window/{name}.png"));
+    image.save(out).expect("save the picture");
 }
 
 #[test]
@@ -278,25 +348,59 @@ fn record_show_as_picture() {
     bar.properties.extend(more.as_object().unwrap().clone());
     let mut tab = Tab::new("Arm");
     tab.grid_layout.containers = vec![bar];
-    let mut harness = egui_kittest::Harness::builder()
-        .with_size(egui::vec2(1310.0, 640.0))
-        .allow_missing_glyphs()
-        .with_step_dt(1.0 / 60.0)
-        .wgpu()
-        .build_ui_state(|ui, app: &mut DashboardApp| app.show(ui), app_for(&robot));
-    // Symbols from the computer's fonts, as the app gets them.
-    harness.ctx.add_font_provider(std::sync::Arc::new(
-        egui_system_font_provider::SystemFontProvider::new(),
-    ));
-    show(&mut harness, tab);
+    let mut harness = picture_harness(&robot, tab);
     drawn_soon(&mut harness, "44.98 deg", 1);
     open_settings(&mut harness);
     harness.get_by_label("Show as").click();
     settle(&mut harness);
-    let image = harness.render().expect("render a frame");
-    let out = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../book/src/images/window/show-as.png"
-    );
-    image.save(out).expect("save the picture");
+    save_picture(&mut harness, "show-as");
+}
+
+#[test]
+#[ignore = "makes book/src/images/window/graph-units.png: needs a GPU; run with --ignored"]
+fn record_graph_units_picture() {
+    let robot = Robot::start();
+    set_unit(&robot, "/Test/setpoint", "deg");
+    set_unit(&robot, "/Test/number", "rad");
+    let at = LayoutRect {
+        x: 1152.0, // Beside the dialog.
+        y: 0.0,
+        width: 384.0,
+        height: 384.0,
+    };
+    let mut graph = widget("Graph", "/Test/setpoint", "double", at);
+    graph.title = "Arm".into();
+    let more = json!({"time_displayed": 2, "series": [{
+        "topic": "/Test/number", "data_type": "double", "name": "measured",
+        "convert": {"from": "rad", "to": "deg"},
+    }]});
+    graph.properties.extend(more.as_object().unwrap().clone());
+    let mut tab = Tab::new("Arm");
+    tab.grid_layout.containers = vec![graph];
+    let mut harness = picture_harness(&robot, tab);
+    harness.set_size(egui::vec2(1560.0, 640.0));
+    settle(&mut harness);
+    open_settings(&mut harness);
+    // The lines are at the bottom of the settings.
+    harness.get_by_label("Unit of measured").scroll_to_me();
+    settle(&mut harness);
+    harness.get_by_label("Unit of measured").click();
+    settle(&mut harness);
+    // The arm following its setpoint, as if it moved.
+    let mut measured = 0.0;
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(4) {
+        let t = started.elapsed().as_secs_f64();
+        let setpoint = if ((t / 0.8) as u32).is_multiple_of(2) {
+            20.0
+        } else {
+            80.0
+        };
+        measured += (setpoint - measured) * 0.08;
+        robot.setpoint.set(setpoint);
+        robot.number.set(f64::to_radians(measured));
+        harness.step();
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    save_picture(&mut harness, "graph-units");
 }

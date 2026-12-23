@@ -119,7 +119,7 @@ Not in Elastic: Mechanism2d, any display of the 2027 `unit` topic property (rapt
 gauges, sliders and Text Displays show it when their own `unit` isn't set; `types/units.rs`). The sim layout's
 More widgets tab has bars and a gauge on robot-2027's `telemetry.log_unit` values (`LiftHeight` m,
 `ArmAngle` deg, `ShooterSpeed` rpm) and `IntakeExtensionIn` (in), none with a unit of its own, and
-two shown in other units ("Show as", below): the lift in feet, and the shooter as a wheel's rim speed. The tree
+two shown in other units ("Show as", below): the lift in feet, and the shooter as a wheel's rim speed; a graph there has the lift in inches beside the intake. The tree
 shows a topic's unit after its value and every property in its hover text.
 
 ### ElasticLib hooks
@@ -204,8 +204,8 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `fill_color` | `shared/scale.rs` | Number Bar, Voltage View, Radial Gauge | the fill, ARGB | blue (Voltage: yellow) |
 | `gradient`, `low_color`, `mid_color`, `mid_value`, `high_color` | `shared/scale.rs` | the same | blend the fill by value: low → middle (optional, at `mid_value`, else the range's middle) → high | off; red, none, green |
 | `unit` | `shared/scale.rs` | the same, Number Slider, Text Display (numbers) | text after the value (`V`, `m/s`) | the topic's `unit` property, else none (Voltage: `V`) |
-| `show_unit` | `shared/scale.rs` | the same | `false` shows no unit, the widget's or the topic's | true |
-| `convert` | `shared/convert.rs` | the same | the unit to show the value in ("Show as"): `{"from": "rad", "to": "deg"}`, or a team's own numbers, `{"factor": 0.0254, "offset": 0, "to": "in"}` (see "Showing another unit") | none: as sent |
+| `show_unit` | `shared/scale.rs` | the same, Graph | `false` shows no unit, the widget's or the topic's | true |
+| `convert` | `shared/convert.rs` | the same, Graph | the unit to show the value in ("Show as"): `{"from": "rad", "to": "deg"}`, or a team's own numbers, `{"factor": 0.0254, "offset": 0, "to": "in"}` (see "Showing another unit") | none: as sent |
 | `command_label` | `builtin/commands.rs` | Command | the name shown, for the driver, in place of robot code's | robot code's name |
 | `show_name` | `builtin/commands.rs` | Command | with an icon, show the name too (with none, the name always shows) | true |
 | `allow_control` | `builtin/commands.rs` | Command, Subsystem, PIDController | a click starts or cancels the command (Command), cancels the subsystem's command so its default runs (Subsystem), or types in a new gain, setpoint or goal (PIDController) | false |
@@ -239,7 +239,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `text_backing`, `true_text_color`, `false_text_color` | `builtin/boolean_box.rs` | Boolean Box | a see-through box behind the text; the text's color per state | off; automatic |
 | `warn_below`, `low_below` | `builtin/battery.rs` | Battery | volts below which it's yellow, red; `min_value`/`max_value` (Elastic's keys) are empty and full | 12, 11.5; 11 to 13 |
 | `color`, `line_width` (Elastic) | `builtin/graph.rs` | Graph | the first line's color; line width in points | cyan, 2 |
-| `series` | `builtin/graph.rs` | Graph | the lines after the main one: `[{"topic", "data_type", "struct_meta"?, "color"?, "name"?}]` | none |
+| `series` | `builtin/graph.rs` | Graph | the lines after the main one: `[{"topic", "data_type", "struct_meta"?, "color"?, "name"?, "unit"?, "convert"?}]` | none |
 | `show_legend` | `builtin/graph.rs` | Graph | show the legend | when there's more than one line |
 | `show_pause` | `builtin/graph.rs` | Graph | show the pause button (and measuring) | true |
 | `show_hover` | `builtin/graph.rs` | Graph | show values where the pointer is | true |
@@ -288,7 +288,10 @@ turned over) are left out.
 - Picking a unit in the settings moves the numbers already set on the widget to it, so it looks the same; changing
   a custom factor or offset doesn't.
 - Stream Deck press actions (set, step, cycle) stay in the robot's unit.
-- Next: each line of a Graph (a line has its own topic, so its own unit).
+- A Graph's lines each have a `unit` and `convert` (the main line's are the widget's own), set from a button in the
+  line's row. The points kept stay in the robot's unit and are converted as they're drawn, paused too. `show_unit`
+  is for the whole graph (decided with the user 2026-12-22: all or nothing). A fixed y range is every line's, so
+  picking a unit for one doesn't move it.
 
 Adding a setting: a key constant and a reader in the file that owns it, its row in that widget's
 `WidgetType::settings` (shared rows: `props::text_size_row`, `props::color_row`, `format::rows`),
@@ -328,7 +331,7 @@ Merge into or overwrite the open layout.
 Parity: everything above, with the same `.type` strings, hotkeys and robot hooks, so robot code
 written for Elastic works unchanged. Windows matters most (DS laptop); macOS and Linux too.
 
-Beyond Elastic: plugins, Mechanism2d, `unit` display and conversion (graphs' lines still to do), Tunables-aware editing (write
+Beyond Elastic: plugins, Mechanism2d, `unit` display and conversion, Tunables-aware editing (write
 `tune`, show `value`, mark when they differ), native layout v2 with plugin versions, and a target of
 under 5% CPU on a DS laptop with 30 widgets at 50 Hz.
 

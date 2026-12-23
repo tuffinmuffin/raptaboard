@@ -172,6 +172,7 @@ impl DashboardApp {
                     field: field.as_ref(),
                     topics: &all_topics,
                     unit: self.topic_unit(&w),
+                    units: self.nt.units(),
                 };
                 widgets::find(as_type)?.chosen(&mut w.properties, value);
                 Some(w)

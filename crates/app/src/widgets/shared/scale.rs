@@ -468,31 +468,33 @@ pub fn unit_row(
         {
             set_property(p, SHOW_UNIT, (!on).then_some(false.into()));
         }
-        let mut unit = props::text(p, UNIT, "").to_owned();
-        // Saved empty (an older version's): no unit.
-        let empty = if p.contains_key(UNIT) {
-            "none"
-        } else {
-            "automatic"
-        };
-        let edit = ui.add_enabled(
-            on,
-            egui::TextEdit::singleline(&mut unit)
-                .hint_text(empty)
-                .desired_width(80.0),
-        );
-        if edit
-            .labelled_by(row_name)
-            .on_hover_text(
-                "Written after the value. Left empty, the topic's own unit, if it has one",
-            )
-            .changed()
-        {
-            set_property(p, UNIT, (!unit.trim().is_empty()).then(|| unit.into()));
-        }
+        ui.add_enabled_ui(on, |ui| unit_box(ui, p, row_name));
     });
     ui.end_row();
     convert::rows(ui, p, topic_unit, default_unit);
+}
+
+/// The box the `unit` setting is typed in, named by the label `name`. Empty,
+/// the unit is automatic: the topic's own.
+pub fn unit_box(ui: &mut egui::Ui, p: &mut Map<String, Json>, name: egui::Id) {
+    let mut unit = props::text(p, UNIT, "").to_owned();
+    // Saved empty (an older version's): no unit.
+    let empty = if p.contains_key(UNIT) {
+        "none"
+    } else {
+        "automatic"
+    };
+    let edit = egui::TextEdit::singleline(&mut unit)
+        .hint_text(empty)
+        .desired_width(80.0);
+    if ui
+        .add(edit)
+        .labelled_by(name)
+        .on_hover_text("Written after the value. Left empty, the topic's own unit, if it has one")
+        .changed()
+    {
+        set_property(p, UNIT, (!unit.trim().is_empty()).then(|| unit.into()));
+    }
 }
 
 /// `widget` showing its topic's unit (WPILib 2027's `unit` property,
