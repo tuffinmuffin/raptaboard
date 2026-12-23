@@ -1,7 +1,8 @@
 //! Content packs: sounds and widget plugins raptaboard downloads
 //! when the user asks, from a **source**: a `catalog.json` on the web
 //! listing packs, each with its license and credits and its files' URLs,
-//! sizes and SHA-256 checksums.
+//! sizes and SHA-256 checksums. A file's URL may be its maker's own server,
+//! as for a video decoder that may only be downloaded from there.
 //!
 //! The official source is raptaboard-content's latest GitHub release
 //! ([`OFFICIAL`]); its catalog is signed (Ed25519, `catalog.json.sig`
@@ -130,6 +131,11 @@ pub struct Pack {
     /// Not used yet.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layouts: Vec<PackItem>,
+    /// Its video decoders, for cameras over WebRTC: a library for each kind of
+    /// computer, named for what it unpacks (`h264`). raptaboard loads only
+    /// ones whose maker's checksum it knows ([`crate::cameras::Decoder`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decoders: Vec<PackItem>,
     /// Its files: everything the sections use, and any data they read.
     pub files: Vec<PackFile>,
 }
@@ -340,12 +346,15 @@ impl Pack {
     /// assert_eq!(pack.contents(), "2 sounds, 1 image");
     /// ```
     pub fn contents(&self) -> String {
+        // One for each kind of computer, of which this is one.
+        let decoders: HashSet<_> = self.decoders.iter().map(|d| &d.name).collect();
         let parts: Vec<String> = [
             (self.sounds.len(), "sound"),
             (self.images.len(), "image"),
             (self.fields.len(), "field"),
             (self.plugins.len(), "plugin"),
             (self.layouts.len(), "layout"),
+            (decoders.len(), "video decoder"),
         ]
         .into_iter()
         .filter(|(n, _)| *n > 0)
@@ -370,6 +379,39 @@ impl Pack {
             .collect()
     }
 
+    /// What to know before installing it from the catalog at `source`: what
+    /// each plugin may do, and which other servers its files come from.
+    ///
+    /// ```
+    /// # let pack: raptaboard::content::Pack = serde_json::from_value(serde_json::json!({
+    /// #   "id": "p", "name": "P", "version": "1.0.0", "min_app": "0.1.0", "summary": "",
+    /// #   "license": "", "credits": "", "files": [
+    /// #   {"path": "a", "url": "https://github.com/us/a", "size": 1, "sha256": ""},
+    /// #   {"path": "b", "url": "https://maker.example/b", "size": 1, "sha256": ""}]})).unwrap();
+    /// let ours = "https://github.com/us/catalog.json";
+    /// assert_eq!(pack.notes(ours), ["Downloads from maker.example"]);
+    /// ```
+    pub fn notes(&self, source: &str) -> Vec<String> {
+        let mut hosts: Vec<&str> = (self.files_here())
+            .filter_map(|f| host(&f.url))
+            .filter(|h| Some(*h) != host(source))
+            .collect();
+        hosts.sort_unstable();
+        hosts.dedup();
+        let mut notes = self.plugin_lines();
+        if !hosts.is_empty() {
+            notes.push(format!("Downloads from {}", hosts.join(", ")));
+        }
+        notes
+    }
+
+    /// The files it installs on this computer.
+    pub fn files_here(&self) -> impl Iterator<Item = &PackFile> {
+        self.files
+            .iter()
+            .filter(|f| f.only.as_ref().is_none_or(Computer::is_this))
+    }
+
     /// Every file its sections use (a plugin's manifest too).
     fn used_files(&self) -> Vec<String> {
         let items = self
@@ -377,6 +419,7 @@ impl Pack {
             .iter()
             .chain(&self.fields)
             .chain(&self.layouts)
+            .chain(&self.decoders)
             .map(|i| i.file.clone());
         self.sounds
             .iter()
@@ -391,17 +434,84 @@ impl Pack {
     }
 }
 
-/// A file in a pack.
+/// The server in a web address.
+fn host(url: &str) -> Option<&str> {
+    let rest = url.split_once("://")?.1;
+    rest.split(['/', '?']).next()
+}
+
+/// A kind of computer a pack's file is for, in Rust's names.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Computer {
+    /// `windows`, `macos` or `linux`.
+    pub os: String,
+    /// Its processor: `x86_64`, or `aarch64` for ARM.
+    pub arch: String,
+}
+
+impl Computer {
+    /// The kind this raptaboard was built for.
+    pub fn this() -> Computer {
+        Computer {
+            os: std::env::consts::OS.into(),
+            arch: std::env::consts::ARCH.into(),
+        }
+    }
+
+    fn is_this(&self) -> bool {
+        *self == Computer::this()
+    }
+}
+
+/// How a compressed file is unpacked, and what comes out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Unpack {
+    /// How it's compressed: `bz2`.
+    #[serde(rename = "as")]
+    pub kind: String,
+    /// The unpacked file's size, in bytes.
+    pub size: u64,
+    /// Its SHA-256 checksum, in lowercase hex.
+    pub sha256: String,
+}
+
+impl Unpack {
+    /// `bytes` unpacked and checked, or what's wrong with them.
+    fn unpack(&self, bytes: &[u8]) -> Result<Vec<u8>, String> {
+        use std::io::Read;
+        if self.kind != "bz2" {
+            return Err(format!("is packed as {:?}, which isn't known", self.kind));
+        }
+        let mut out = Vec::new();
+        // One byte more, so one that's too large shows.
+        bzip2::read::BzDecoder::new(bytes)
+            .take(self.size.min(FILE_LIMIT) + 1)
+            .read_to_end(&mut out)
+            .map_err(|e| format!("can't be unpacked: {e}"))?;
+        let good =
+            out.len() as u64 == self.size && sha256_hex(&out).eq_ignore_ascii_case(&self.sha256);
+        good.then_some(out)
+            .ok_or_else(|| "unpacked to something other than the catalog says".into())
+    }
+}
+
+/// A file in a pack.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PackFile {
     /// Its name in the pack's folder: no folders, no `..`.
     pub path: String,
     /// Where to download it.
     pub url: String,
-    /// Its size, in bytes.
+    /// Its size as downloaded, in bytes.
     pub size: u64,
-    /// Its SHA-256 checksum, in lowercase hex.
+    /// Its SHA-256 checksum as downloaded, in lowercase hex.
     pub sha256: String,
+    /// The one kind of computer it's for; every kind if not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only: Option<Computer>,
+    /// How it's unpacked, if it comes compressed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unpack: Option<Unpack>,
 }
 
 /// A pack installed on this computer: `content/<id>/pack.json`.
@@ -437,6 +547,9 @@ pub struct State {
     /// it showed: it shows them again only for a newer one.
     #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub dismissed: HashMap<String, String>,
+    /// The user turned the installed video decoder off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub decoder_off: bool,
 }
 
 /// Something new from the sources, for the update notice.
@@ -770,7 +883,7 @@ impl Store {
         let old = self.dir.join(format!("{}.old", pack.id));
         let _ = std::fs::remove_dir_all(&old);
         if target.exists() {
-            std::fs::rename(&target, &old)
+            patiently(|| std::fs::rename(&target, &old))
                 .map_err(|e| format!("can't replace {}: {e}", pack.id))?;
         }
         if let Err(e) = std::fs::rename(&partial, &target) {
@@ -785,11 +898,15 @@ impl Store {
 
     /// Download `pack`'s files into `folder`, checked, then its `pack.json`.
     fn fill(&self, folder: &Path, source: &str, pack: &Pack, fetch: &Fetch) -> Result<(), String> {
-        for f in &pack.files {
+        if !pack.files.is_empty() && pack.files_here().next().is_none() {
+            let Computer { os, arch } = Computer::this();
+            return Err(format!("{} has nothing for {os} on {arch}", pack.name));
+        }
+        for f in pack.files_here() {
             if !is_file_name(&f.path) || f.path == Installed::FILE {
                 return Err(format!("file name {:?} isn't allowed", f.path));
             }
-            let bytes = fetch(&f.url, f.size.min(FILE_LIMIT))?;
+            let mut bytes = fetch(&f.url, f.size.min(FILE_LIMIT))?;
             if bytes.len() as u64 != f.size {
                 return Err(format!(
                     "{} is {} bytes, not the {} the catalog says",
@@ -800,6 +917,9 @@ impl Store {
             }
             if !sha256_hex(&bytes).eq_ignore_ascii_case(&f.sha256) {
                 return Err(format!("{} doesn't match the catalog's checksum", f.path));
+            }
+            if let Some(unpack) = &f.unpack {
+                bytes = (unpack.unpack(&bytes)).map_err(|e| format!("{} {e}", f.path))?;
             }
             std::fs::write(folder.join(&f.path), &bytes)
                 .map_err(|e| format!("can't save {}: {e}", f.path))?;
@@ -822,7 +942,7 @@ impl Store {
         if !is_pack_id(id) {
             return Err(format!("pack id {id:?} isn't allowed"));
         }
-        match std::fs::remove_dir_all(self.pack_dir(id)) {
+        match patiently(|| std::fs::remove_dir_all(self.pack_dir(id))) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 Err(format!("can't remove {id}: {e}"))
             }
@@ -873,6 +993,23 @@ impl Store {
         out
     }
 
+    /// The installed H.264 decoder for this computer, from the pack
+    /// installed last, and that pack's id.
+    fn decoder(&self) -> Option<(String, PathBuf)> {
+        let mut installed = self.installed();
+        installed.sort_by_key(|i| std::cmp::Reverse(i.installed_at));
+        installed.into_iter().find_map(|i| {
+            let here: Vec<&PackFile> = i.pack.files_here().collect();
+            let named = |d: &&PackItem| d.name.as_deref() == Some("h264");
+            let mut decoders = i.pack.decoders.iter().filter(named);
+            let file = decoders.find_map(|d| here.iter().find(|f| f.path == d.file))?;
+            Some((
+                i.pack.id.clone(),
+                self.pack_dir(&i.pack.id).join(&file.path),
+            ))
+        })
+    }
+
     /// What's remembered between runs; the default if nothing is yet.
     pub fn state(&self) -> State {
         std::fs::read(self.dir.join("state.json"))
@@ -887,6 +1024,20 @@ impl Store {
         let json = serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?;
         std::fs::write(self.dir.join("state.json"), json).map_err(|e| e.to_string())
     }
+}
+
+/// Do something with a pack's folder, trying for a second: Windows refuses
+/// while a stream that's ending still has the pack's decoder open.
+fn patiently(act: impl Fn() -> std::io::Result<()>) -> std::io::Result<()> {
+    for _ in 0..10 {
+        match act() {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            done => return done,
+        }
+    }
+    act()
 }
 
 /// Download and check the catalog at `url`: signed with one of `keys` if
@@ -1281,6 +1432,9 @@ pub struct Content {
     /// What's installed changed since the window last loaded the packs'
     /// plugins (true at first, so it loads them).
     pub plugins_changed: bool,
+    /// The installed video decoder and its pack, and whether it's to be used.
+    decoder: Option<(String, PathBuf)>,
+    decoder_on: bool,
 }
 
 impl Content {
@@ -1342,6 +1496,8 @@ impl Content {
             news: Vec::new(),
             sounds,
             plugins_changed: true,
+            decoder: None,
+            decoder_on: true,
         };
         content.refresh();
         content
@@ -1408,6 +1564,34 @@ impl Content {
         if let Ok(mut sounds) = self.sounds.write() {
             *sounds = self.store.sounds();
         }
+        self.read_decoder();
+    }
+
+    /// Read again which decoder is installed and whether it's on: a tab's
+    /// window hears of neither from the main one.
+    pub fn read_decoder(&mut self) {
+        self.decoder = self.store.decoder();
+        self.decoder_on = !self.store.state().decoder_off;
+    }
+
+    /// The video decoder to use: installed, turned on, and not about to be
+    /// replaced or removed.
+    pub fn decoder(&self) -> Option<&Path> {
+        let (pack, file) = self.decoder.as_ref()?;
+        (self.decoder_on && !self.busy.contains(pack)).then_some(file)
+    }
+
+    /// Whether the decoder is to be used.
+    pub fn decoder_on(&self) -> bool {
+        self.decoder_on
+    }
+
+    /// Turn the decoder on or off, for the next runs too.
+    pub fn set_decoder_on(&mut self, on: bool) -> Result<(), String> {
+        self.decoder_on = on;
+        let mut state = self.store.state();
+        state.decoder_off = !on;
+        self.store.save_state(&state)
     }
 
     /// Read `sources`' catalogs: now, or once the check under way ends.
@@ -1618,6 +1802,7 @@ pub(crate) mod tests {
             fields: Vec::new(),
             plugins: Vec::new(),
             layouts: Vec::new(),
+            decoders: Vec::new(),
             files: files
                 .iter()
                 .map(|(_, file)| PackFile {
@@ -1625,9 +1810,51 @@ pub(crate) mod tests {
                     url: format!("{base}/{id}.{file}"),
                     size: file.len() as u64,
                     sha256: sha256_hex(file.as_bytes()),
+                    ..PackFile::default()
                 })
                 .collect(),
         }
+    }
+
+    /// A pack with a decoder for this computer, compressed on its maker's
+    /// server, and one for another. Also this computer's file, compressed.
+    pub fn decoder_pack(id: &str) -> (Pack, Vec<u8>) {
+        use std::io::Read;
+        let mut packed = Vec::new();
+        let level = bzip2::Compression::best();
+        let mut packer = bzip2::read::BzEncoder::new(&b"the decoder"[..], level);
+        packer.read_to_end(&mut packed).unwrap();
+        let mut pack = sound_pack(id, "1.0.0", &[], "https://x");
+        pack.kind = String::new();
+        let decoder = |file: &str| PackItem {
+            name: Some("h264".into()),
+            file: file.into(),
+        };
+        // The other computer's first: this one's has to be looked for.
+        pack.decoders = vec![decoder("other.dll"), decoder("decoder.dll")];
+        let here = PackFile {
+            path: "decoder.dll".into(),
+            url: "https://maker.example/decoder.dll.bz2".into(),
+            size: packed.len() as u64,
+            sha256: sha256_hex(&packed),
+            only: Some(Computer::this()),
+            unpack: Some(Unpack {
+                kind: "bz2".into(),
+                size: 11,
+                sha256: sha256_hex(b"the decoder"),
+            }),
+        };
+        let other = PackFile {
+            path: "other.dll".into(),
+            url: "https://maker.example/other.dll".into(),
+            only: Some(Computer {
+                os: "plan9".into(),
+                arch: "pdp11".into(),
+            }),
+            ..here.clone()
+        };
+        pack.files = vec![other, here];
+        (pack, packed)
     }
 
     /// A pretend web: URL → bytes, recording what was asked for.
@@ -2342,5 +2569,39 @@ pub(crate) mod tests {
         content.remove("beeps");
         wait(&mut content);
         assert!(content.installed.is_empty() && sounds.read().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_compressed_file_is_checked_packed_and_unpacked() {
+        let (mut pack, packed) = decoder_pack("d");
+        assert_eq!(pack.contents(), "1 video decoder");
+        let web = Web::default();
+        web.files
+            .lock()
+            .unwrap()
+            .insert(pack.files[1].url.clone(), packed);
+        let store = Store::new(folder("unpacked"));
+        let good = pack.files[1].clone();
+        let install = |pack: &Pack| store.install("https://x/c.json", pack, &*web.fetch());
+        for (change, says) in [
+            ((|u| u.size = 5) as fn(&mut Unpack), "something other"),
+            (|u| u.size = 500, "something other"),
+            (|u| u.sha256 = "00".into(), "something other"),
+            (|u| u.kind = "zip".into(), "isn't known"),
+        ] {
+            change(pack.files[1].unpack.as_mut().unwrap());
+            let why = install(&pack).unwrap_err();
+            assert!(why.contains(says), "{why}");
+            assert_eq!(store.decoder(), None);
+            pack.files[1] = good.clone();
+        }
+        install(&pack).unwrap();
+        let (from, file) = store.decoder().unwrap();
+        assert_eq!(from, "d");
+        assert_eq!(std::fs::read(file).unwrap(), b"the decoder");
+
+        // Nothing for this computer.
+        pack.files.remove(1);
+        assert!(install(&pack).unwrap_err().contains("has nothing for"));
     }
 }

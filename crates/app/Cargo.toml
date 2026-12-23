@@ -43,6 +43,15 @@ miniz_oxide = "0.8.9"
 ureq = { version = "3.5.1", default-features = false, features = ["rustls", "platform-verifier"] }
 ed25519-dalek = { version = "3.0.0", default-features = false }
 sha2 = "0.11.1"
+# A content pack's file may come compressed (`.bz2`), as Cisco's decoder
+# does; pure Rust.
+bzip2 = "0.6"
+# Cameras over WebRTC (`cameras/webrtc.rs`): the protocol, room for bursts of
+# packets, and the calls to Cisco's H.264 decoder, which is loaded from a
+# content pack and isn't in raptaboard.
+str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
+socket2 = "0.6"
+openh264 = { version = "0.9.10", default-features = false, features = ["libloading"] }
 # The Driver Station's robot address (`driver_station.rs`): its websocket on
 # this computer. Already built for nt4's client; no TLS.
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
@@ -55,6 +64,8 @@ workspace = true
 embed-resource = "3.0.12"
 
 [dev-dependencies]
+# Built from source for the tests, so they need no download.
+openh264 = { version = "0.9.10", default-features = false, features = ["libloading", "source"] }
 # Its themes are checked against the dashboard's.
 raptaboard-plugin-test = { path = "../plugin-test" }
 # The pretend deck, for the Deck tab tests (`ui/tests/deck_keys.rs`).

@@ -14,6 +14,10 @@
 //! - a `[[plugin]]`'s manifest beside its `.wasm` (`alerts.toml` for
 //!   `alerts.wasm`), a good `plugin.toml`, whose name is the plugin's and
 //!   whose permissions go into the catalog;
+//! - a `[[decoder]]` for each kind of computer (its name `h264`);
+//! - a file that's downloaded from its maker's server, not kept here, in
+//!   `[[download]]`: `path`, `url`, `size` and `sha256`, with `only` (`os` and
+//!   `arch`) and `unpack` (`as`, `size`, `sha256`) if they apply;
 //! - every file in the folder listed (by a section, or in `files` for data
 //!   the sections read), and every one listed there; files only, named with
 //!   letters, digits and `. _ -`.
@@ -54,18 +58,24 @@ struct PackToml {
     plugin: Vec<PackItem>,
     #[serde(default)]
     layout: Vec<PackItem>,
+    #[serde(default)]
+    decoder: Vec<PackItem>,
+    /// Files downloaded from elsewhere.
+    #[serde(default)]
+    download: Vec<PackFile>,
     /// Data files the sections read, besides their own.
     #[serde(default)]
     files: Vec<String>,
 }
 
 /// Each section's name in `pack.toml` and the file types it takes.
-const SECTIONS: [(&str, &[&str]); 5] = [
+const SECTIONS: [(&str, &[&str]); 6] = [
     ("sound", &["mp3", "wav", "ogg", "flac"]),
     ("image", &["png", "jpg", "jpeg", "svg"]),
     ("field", &["json"]),
     ("plugin", &["wasm"]),
     ("layout", &["json"]),
+    ("decoder", &["dll", "dylib", "so"]),
 ];
 
 /// A section's items: the name each is offered under (if given), and its file.
@@ -122,16 +132,18 @@ pub fn load(folder: &Path) -> Result<Pack, String> {
         .iter()
         .map(|s| (Some(s.name.clone()), s.file.clone()))
         .collect();
-    let sections: [(&str, Items); 5] = [
+    let sections: [(&str, Items); 6] = [
         ("sound", sounds),
         ("image", items(&t.image)),
         ("field", items(&t.field)),
         ("plugin", items(&t.plugin)),
         ("layout", items(&t.layout)),
+        ("decoder", items(&t.decoder)),
     ];
     if sections.iter().all(|(_, list)| list.is_empty()) {
         return Err(format!(
-            "{where_}: needs at least one of [[sound]], [[image]], [[field]], [[plugin]], [[layout]]"
+            "{where_}: needs at least one of [[sound]], [[image]], [[field]], [[plugin]], [[layout]], \
+             [[decoder]]"
         ));
     }
     let mut listed: BTreeSet<String> = t.files.iter().cloned().collect();
@@ -154,7 +166,10 @@ pub fn load(folder: &Path) -> Result<Pack, String> {
             if *section == "sound" && name.as_deref().is_none_or(|n| n.trim().is_empty()) {
                 return Err(format!("{where_}: each [[sound]] needs a name"));
             }
-            let label = name.clone().unwrap_or_else(|| file.clone());
+            // Decoders share a name: one for each kind of computer.
+            let label = (name.clone())
+                .filter(|_| *section != "decoder")
+                .unwrap_or_else(|| file.clone());
             if !names.insert(label.clone()) {
                 return Err(format!("{where_}: two {section}s are named {label:?}"));
             }
@@ -183,6 +198,14 @@ pub fn load(folder: &Path) -> Result<Pack, String> {
         }
         present.insert(file_name);
     }
+    for f in &t.download {
+        if !f.url.starts_with("https://") {
+            return Err(format!("{where_}: {}'s url must be https://", f.path));
+        }
+        if !present.insert(f.path.clone()) {
+            return Err(format!("{where_}: {} is there twice", f.path));
+        }
+    }
     let missing: Vec<&String> = listed.difference(&present).collect();
     if !missing.is_empty() {
         return Err(format!(
@@ -202,6 +225,10 @@ pub fn load(folder: &Path) -> Result<Pack, String> {
                 "{where_}: {path:?}: file names are letters, digits, . _ -"
             ));
         }
+        if let Some(f) = t.download.iter().find(|f| f.path == *path) {
+            files.push(f.clone());
+            continue;
+        }
         let full = folder.join(path);
         let bytes =
             std::fs::read(&full).map_err(|e| format!("{}: can't read: {e}", full.display()))?;
@@ -213,6 +240,7 @@ pub fn load(folder: &Path) -> Result<Pack, String> {
                 .to_string(),
             size: bytes.len() as u64,
             sha256: content::sha256_hex(&bytes),
+            ..PackFile::default()
         });
     }
     Ok(Pack {
@@ -230,6 +258,7 @@ pub fn load(folder: &Path) -> Result<Pack, String> {
         fields: t.field,
         plugins,
         layouts: t.layout,
+        decoders: t.decoder,
         files,
     })
 }
@@ -288,8 +317,12 @@ pub fn catalog(folder: &Path) -> Result<Catalog, String> {
 }
 
 /// Read the file at `path` (a local pack's file URL), at most `limit`
-/// bytes: a [`content::Fetch`] for a pack [`load`]ed from a folder.
+/// bytes: a [`content::Fetch`] for a pack [`load`]ed from a folder. A file
+/// the pack downloads from elsewhere is.
 pub fn read_file(path: &str, limit: u64) -> Result<Vec<u8>, String> {
+    if path.starts_with("https://") {
+        return content::http_get(path, limit);
+    }
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: can't read: {e}"))?;
     if bytes.len() as u64 > limit {
         return Err(format!("{path} is larger than {limit} bytes"));
@@ -414,5 +447,37 @@ credits = "Made by us."
             .contains("isn't a sound file")
         );
         assert!(error(format!("{HEAD}{sound}{sound}"), horn).contains("two sounds are named"));
+    }
+
+    #[test]
+    fn a_file_downloaded_from_its_maker_is_listed_not_kept() {
+        let toml = r#"
+            id = "dec"
+            name = "Dec"
+            version = "1.0.0"
+            min_app = "0.1.0"
+            summary = "s"
+            license = "l"
+            credits = "c"
+            [[decoder]]
+            name = "h264"
+            file = "a.dll"
+            [[download]]
+            path = "a.dll"
+            url = "https://maker.example/a.dll.bz2"
+            size = 3
+            sha256 = "ab"
+            only = { os = "windows", arch = "x86_64" }
+            unpack = { as = "bz2", size = 5, sha256 = "cd" }
+        "#;
+        let pack = load(&pack_folder("download", toml, &[])).unwrap();
+        assert_eq!(pack.files[0].url, "https://maker.example/a.dll.bz2");
+        assert_eq!(pack.files[0].unpack.as_ref().unwrap().size, 5);
+        assert_eq!(pack.decoders[0].name.as_deref(), Some("h264"));
+        let plain = toml.replace("https://", "http://");
+        let why = load(&pack_folder("download-http", &plain, &[])).unwrap_err();
+        assert!(why.contains("must be https://"), "{why}");
+        let twice = load(&pack_folder("download-twice", toml, &[("a.dll", b"x")]));
+        assert!(twice.unwrap_err().contains("is there twice"));
     }
 }

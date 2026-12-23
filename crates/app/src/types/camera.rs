@@ -1,9 +1,10 @@
 //! Cameras robot code streams, as WPILib's camera server lists them: a table
 //! under `/CameraPublisher/` for each, with where to get its pictures in
 //! `streams` (`mjpg:http://10.32.0.2:1181/?action=stream`) and the sizes and
-//! rates it can send in `modes` (`640x480 MJPEG 30 fps`).
+//! rates it can send in `modes` (`640x480 MJPEG 30 fps`). There are two kinds
+//! of stream ([`Kind`]): MJPEG, and WebRTC, listed as `whep:http://…`.
 //!
-//! What to send can be asked for in the stream's address: `resolution`,
+//! What to send can be asked for in an MJPEG stream's address: `resolution`,
 //! `fps` and `compression` ([`Ask`]). The camera server then sends less, so
 //! it saves network traffic. The streams themselves are read by
 //! [`crate::cameras`].
@@ -36,20 +37,155 @@ pub fn tables<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
         .collect()
 }
 
-/// The MJPEG addresses in a camera's `streams`, without their `mjpg:`.
-///
-/// ```
-/// use raptaboard::types::camera::mjpeg_addresses;
-/// let streams = ["mjpg:http://10.32.0.2:1181/?action=stream", "whep:http://10.32.0.11/front"];
-/// assert_eq!(mjpeg_addresses(&streams.map(String::from)), ["http://10.32.0.2:1181/?action=stream"]);
-/// ```
-pub fn mjpeg_addresses(streams: &[String]) -> Vec<String> {
-    streams
-        .iter()
-        .filter_map(|s| s.strip_prefix("mjpg:").or_else(|| s.strip_prefix("mjpeg:")))
-        .map(str::to_owned)
-        .collect()
+/// A kind of camera stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// One JPEG picture after another: WPILib's camera server, PhotonVision.
+    Mjpeg,
+    /// H.264 video over WebRTC, asked for by WHEP (a standard way to ask a
+    /// server for one): Limelight's cameras and SystemCore's own vision.
+    Whep,
 }
+
+impl Kind {
+    /// Every kind.
+    pub const ALL: [Kind; 2] = [Kind::Mjpeg, Kind::Whep];
+
+    /// Its name in a saved layout: Elastic's.
+    ///
+    /// ```
+    /// use raptaboard::types::camera::Kind;
+    /// assert_eq!(Kind::from_name("whep"), Some(Kind::Whep));
+    /// assert_eq!(Kind::from_name(Kind::Mjpeg.name()), Some(Kind::Mjpeg));
+    /// ```
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Mjpeg => "mjpeg",
+            Kind::Whep => "whep",
+        }
+    }
+
+    /// The kind called `name` in a layout.
+    pub fn from_name(name: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+
+    /// What people call it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Mjpeg => "MJPEG",
+            Kind::Whep => "WebRTC",
+        }
+    }
+}
+
+/// Where a camera's streams are, by kind.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Streams {
+    /// Its MJPEG streams.
+    pub mjpeg: Vec<Address>,
+    /// Its WebRTC streams.
+    pub whep: Vec<Address>,
+    /// The kind listed first: the one the camera would rather send.
+    pub first: Option<Kind>,
+}
+
+impl Streams {
+    /// The streams in a camera's `streams` that raptaboard can read.
+    ///
+    /// ```
+    /// use raptaboard::types::camera::{Kind, Streams};
+    /// let listed = ["whep:http://10.32.0.2:8889/front", "mjpg:http://10.32.0.2:1181/?action=stream"];
+    /// let streams = Streams::of(&listed.map(String::from));
+    /// assert_eq!(streams.first, Some(Kind::Whep));
+    /// assert_eq!(streams.whep[0].path, "/front");
+    /// assert_eq!(streams.mjpeg[0].port, 1181);
+    /// ```
+    pub fn of(listed: &[String]) -> Streams {
+        let mut streams = Streams::default();
+        for one in listed {
+            let (kind, address) = match one.split_once(':') {
+                Some(("mjpg" | "mjpeg", address)) => (Kind::Mjpeg, address),
+                Some(("whep", address)) => (Kind::Whep, address),
+                _ => continue,
+            };
+            streams.add(kind, address);
+        }
+        streams
+    }
+
+    /// The stream at an address typed in: `http://…` is MJPEG, and
+    /// `whep:http://…` WebRTC.
+    ///
+    /// ```
+    /// use raptaboard::types::camera::{Kind, Streams};
+    /// assert_eq!(Streams::typed("http://10.32.0.11:1181/").first, Some(Kind::Mjpeg));
+    /// assert_eq!(Streams::typed("whep:http://10.32.0.11:8889").first, Some(Kind::Whep));
+    /// assert_eq!(Streams::typed("rtsp://10.32.0.11/").first, None);
+    /// ```
+    pub fn typed(address: &str) -> Streams {
+        let listed = Streams::of(&[address.to_owned()]);
+        if listed.first.is_some() {
+            return listed;
+        }
+        let mut streams = Streams::default();
+        streams.add(Kind::Mjpeg, address);
+        streams
+    }
+
+    fn add(&mut self, kind: Kind, address: &str) {
+        let Some(address) = Address::parse(address) else {
+            return;
+        };
+        self.first.get_or_insert(kind);
+        match kind {
+            Kind::Mjpeg => self.mjpeg.push(address),
+            Kind::Whep => self.whep.push(address),
+        }
+    }
+
+    /// The addresses of one kind.
+    pub fn at(&self, kind: Kind) -> &[Address] {
+        match kind {
+            Kind::Mjpeg => &self.mjpeg,
+            Kind::Whep => &self.whep,
+        }
+    }
+
+    /// The kinds to try, in order, with `wanted` the kind picked in the
+    /// settings (`None` for the camera's own order) and WebRTC only if this
+    /// computer has a `decoder`. Without anything to try, why not.
+    ///
+    /// ```
+    /// use raptaboard::types::camera::{Kind, Streams};
+    /// let both = Streams::of(&["whep:http://cam:8889", "mjpg:http://cam:1181/"].map(String::from));
+    /// assert_eq!(both.order(None, true), Ok(vec![Kind::Whep, Kind::Mjpeg]));
+    /// assert_eq!(both.order(None, false), Ok(vec![Kind::Mjpeg]));
+    /// assert_eq!(both.order(Some(Kind::Mjpeg), true), Ok(vec![Kind::Mjpeg]));
+    /// ```
+    pub fn order(&self, wanted: Option<Kind>, decoder: bool) -> Result<Vec<Kind>, &'static str> {
+        let mut kinds = Kind::ALL.to_vec();
+        if self.first == Some(Kind::Whep) {
+            kinds.reverse();
+        }
+        kinds.retain(|kind| wanted.is_none_or(|w| w == *kind) && !self.at(*kind).is_empty());
+        if kinds.is_empty() {
+            return Err(match wanted {
+                Some(Kind::Mjpeg) => "no MJPEG stream",
+                Some(Kind::Whep) => "no WebRTC stream",
+                None => "no stream raptaboard can read",
+            });
+        }
+        kinds.retain(|kind| decoder || *kind != Kind::Whep);
+        if kinds.is_empty() {
+            return Err(NEEDS_DECODER);
+        }
+        Ok(kinds)
+    }
+}
+
+/// Said by a camera with only a WebRTC stream, on a computer with no decoder.
+pub const NEEDS_DECODER: &str = "WebRTC video needs a decoder: ⚙ Settings → Content packs";
 
 /// The picture sizes in a camera's `modes`, largest first, each once.
 ///

@@ -1,6 +1,6 @@
 # raptaboard privacy policy
 
-Last updated: December 22, 2026
+Last updated: December 23, 2026
 
 raptaboard is a driver dashboard for FIRST Robotics Competition robots, made by Team 3200
 (Raptacon). This policy covers the raptaboard app, from the Microsoft Store or from GitHub. It's
@@ -21,7 +21,9 @@ are shown, never saved), and the FRC Driver Station on the same computer.
 
 It also downloads content packs (extra sounds and plugins) from GitHub, or from other sources you
 add: the list of packs when it checks for updates (which you can turn off in ⚙ Settings), and a
-pack only when you choose it. These requests send nothing about you, and are covered by the
+pack only when you choose it. A pack can hold a file that comes from its maker's own server, such as
+Cisco's for its video decoder: the pack's entry names the server before you install it. These
+requests send nothing about you, and those to GitHub are covered by the
 [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## What it keeps on your computer

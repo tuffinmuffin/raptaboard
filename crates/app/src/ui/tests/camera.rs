@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::cameras::tests::FakeCamera;
+use crate::cameras::webrtc::tests::FakeWhep;
 use std::sync::atomic::Ordering;
 
 const TABLE: &str = "/CameraPublisher/Front";
@@ -269,4 +270,84 @@ fn robot_code_picks_a_view_and_a_tap_holds_until_it_picks_another() {
     labelled_soon(&mut harness, "Front, Slow: live, 32 by 24");
     picks.set("Slwo".into());
     labelled_soon(&mut harness, "Front, Main: live, 64 by 48");
+}
+
+/// List the camera with these streams, in this order.
+fn list_streams(robot: &Robot, streams: &[String]) -> Publisher<Vec<String>> {
+    let p = (robot._server).publish::<Vec<String>>(&format!("{TABLE}/streams"));
+    p.set(streams.to_vec());
+    p
+}
+
+fn use_decoder(harness: &Harness, on: bool) {
+    let decoder = on.then_some(crate::cameras::Decoder::BuiltIn);
+    crate::cameras::set_decoder(&harness.ctx, decoder);
+}
+
+#[test]
+fn a_camera_with_both_streams_shows_the_first_it_can() {
+    let robot = Robot::start();
+    let (video, mjpeg) = (FakeWhep::start(), FakeCamera::start("Front"));
+    let streams = [
+        format!("whep:{}", video.address()),
+        format!("mjpg:{}", mjpeg.address("127.0.0.1")),
+    ];
+    let _listed = list_streams(&robot, &streams);
+    let mut harness = camera_harness(&robot, json!({"tap_low_rate": true}));
+
+    // No decoder: only MJPEG can be shown.
+    labelled_soon(&mut harness, "Front: live, 64 by 48");
+    assert_eq!((video.open(), mjpeg.open()), (0, 1));
+    assert!(harness.query_by_label("Low rate").is_some());
+
+    // With one it's WebRTC, which can't be asked for a lower rate.
+    use_decoder(&harness, true);
+    until(&mut harness, "WebRTC takes over", |_| {
+        (video.open(), mjpeg.open()) == (1, 0)
+    });
+    labelled_soon(&mut harness, "Front: live, 64 by 48");
+    assert!(harness.query_by_label("Low rate").is_none());
+
+    // The setting picks the other.
+    let widget = &mut harness.state_mut().layout.tabs[0].grid_layout.containers[0];
+    widget
+        .properties
+        .insert("stream_type".into(), "mjpeg".into());
+    until(&mut harness, "MJPEG takes over", |_| {
+        (video.open(), mjpeg.open()) == (0, 1)
+    });
+    labelled_soon(&mut harness, "Front: live, 64 by 48");
+}
+
+#[test]
+fn mjpeg_is_shown_while_webrtc_doesnt_work() {
+    let robot = Robot::start();
+    let (video, mjpeg) = (FakeWhep::start(), FakeCamera::start("Front"));
+    let streams = [
+        format!("whep:http://127.0.0.1:{}/odd", video.port),
+        format!("mjpg:{}", mjpeg.address("127.0.0.1")),
+    ];
+    let _listed = list_streams(&robot, &streams);
+    let mut harness = camera_harness(&robot, json!({}));
+    use_decoder(&harness, true);
+    labelled_soon(&mut harness, "Front: live, 64 by 48");
+    assert_eq!(mjpeg.open(), 1);
+}
+
+#[test]
+fn a_camera_with_only_webrtc_says_what_it_needs() {
+    let robot = Robot::start();
+    let video = FakeWhep::start();
+    let _listed = list_streams(&robot, &[format!("whep:{}", video.address())]);
+    let mut harness = camera_harness(&robot, json!({}));
+    let needs = format!("Front: {}", crate::types::camera::NEEDS_DECODER);
+    labelled_soon(&mut harness, &needs);
+    use_decoder(&harness, true);
+    labelled_soon(&mut harness, "Front: live, 64 by 48");
+    // Nothing else to show, but the reason is clear.
+    let widget = &mut harness.state_mut().layout.tabs[0].grid_layout.containers[0];
+    widget
+        .properties
+        .insert("stream_type".into(), "mjpeg".into());
+    labelled_soon(&mut harness, "Front: no MJPEG stream");
 }

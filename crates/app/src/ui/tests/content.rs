@@ -465,3 +465,54 @@ fn turned_off_the_background_check_reads_nothing() {
         "two packs never offered"
     );
 }
+
+#[test]
+fn a_decoder_pack_installs_this_computers_file_and_can_be_turned_off() {
+    use crate::content::tests::decoder_pack;
+    let (key, public) = test_key();
+    let web = Web::default();
+    let (pack, packed) = decoder_pack("webrtc");
+    let url = pack.files[1].url.clone();
+    let catalog = Catalog {
+        format: FORMAT,
+        release: "v1".into(),
+        packs: vec![pack],
+    };
+    web.serve(OFFICIAL, &catalog, Some(&key));
+    web.files.lock().unwrap().insert(url.clone(), packed);
+    let dir = folder("decoder-pack");
+    answered_before(&dir, &["webrtc"]);
+    let mut harness = harness_with(&dir, &web, public);
+    harness.state_mut().packs.open = true;
+    check_now(&mut harness);
+    until_idle(&mut harness);
+    labelled_soon(&mut harness, "Downloads from maker.example");
+    assert!(!crate::cameras::has_decoder(&harness.ctx));
+
+    harness.get_by_label("Install").click();
+    until_idle(&mut harness);
+    assert!(crate::cameras::has_decoder(&harness.ctx));
+    let file = dir.join("webrtc/decoder.dll");
+    assert_eq!(std::fs::read(file).unwrap(), b"the decoder");
+    assert!(!dir.join("webrtc/other.dll").exists(), "another computer's");
+    let asked = web.asked.lock().unwrap().clone();
+    assert!(asked.contains(&url) && !asked.iter().any(|u| u.ends_with("other.dll")));
+
+    // The switch, with Cisco's line beside it, is remembered.
+    labelled_soon(&mut harness, crate::cameras::DECODER_CREDIT);
+    harness.get_by_label("Use it for WebRTC cameras").click();
+    settle(&mut harness);
+    settle(&mut harness);
+    assert!(!crate::cameras::has_decoder(&harness.ctx));
+    let store = crate::content::Store::new(&dir);
+    assert!(store.state().decoder_off);
+    harness.get_by_label("Use it for WebRTC cameras").click();
+    settle(&mut harness);
+    settle(&mut harness);
+    assert!(crate::cameras::has_decoder(&harness.ctx));
+    assert!(!store.state().decoder_off);
+
+    harness.get_by_label("Remove").click();
+    until_idle(&mut harness);
+    assert!(!crate::cameras::has_decoder(&harness.ctx));
+}

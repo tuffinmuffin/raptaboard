@@ -59,6 +59,10 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
+[profile.dev.package.openh264]
+opt-level = 3
+[profile.dev.package.openh264-sys2]
+opt-level = 3
 [profile.dev.package.crc32fast]
 opt-level = 3
 [profile.dev.package.simd-adler32]

@@ -113,7 +113,7 @@ text size. `Large Text Display` is also a name `find` knows for Text Display.
 | PowerDistribution | PowerDistribution / PDP | Chan0..23, Voltage, TotalCurrent | no |
 | RobotPreferences | RobotPreferences | /Preferences | yes |
 | DSInfo | DSInfo / DriverStation, FMSInfo | ControlWord, MatchState/* | no |
-| Camera Stream | Camera Stream | CameraPublisher table (MJPEG, WHEP) | yes (MJPEG) |
+| Camera Stream | Camera Stream | CameraPublisher table (MJPEG, WHEP) | yes |
 
 Not in Elastic: Mechanism2d, any display of the 2027 `unit` topic property (raptaboard's bars,
 gauges, sliders and Text Displays show it when their own `unit` isn't set; `types/units.rs`). The sim layout's
@@ -220,7 +220,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `time_displayed` (Elastic; older `visibleTime`) | `builtin/graph.rs` | Graph | seconds shown | 5 |
 | `fps`, `resolution`, `compression` (Elastic) | `builtin/camera/mod.rs` | Camera Stream | the pictures a second, `[width, height]` and JPEG quality (1–100) to ask the camera for | the camera's own |
 | `rotation_turns` (Elastic) | `builtin/camera/mod.rs` | Camera Stream | quarter turns clockwise | 0 |
-| `stream_type` (Elastic) | `builtin/camera/mod.rs` | Camera Stream | `mjpeg` or `whep`; kept, not used yet | none |
+| `stream_type` (Elastic) | `builtin/camera/mod.rs` | Camera Stream | `mjpeg` or `whep`: only that kind of stream; none is Auto, the first listed that works | none |
 | `low_fps` | `builtin/camera/mod.rs` | Camera Stream | pictures a second at the low rate | 5 |
 | `tap_low_rate` | `builtin/camera/mod.rs` | Camera Stream | locked, a tap on its tag (or, with one view, on the picture) switches between the full and the low rate; not saved, and only for widgets with this on | false |
 | `views` | `builtin/camera/views.rs` | Camera Stream | the views after the first, each `{"name", "camera" or "address" or "off", "fps", "resolution", "compression", "rotation_turns"}` | none |
@@ -331,8 +331,26 @@ needed now, or swap the raw picture and the vision overlay, by match phase or dr
 Next, in the sim: a vision overlay camera boxing the tags it sees, and `/DashTest/CameraView`, switching views by
 itself (the sim layout's Front Camera already follows it).
 
+**WebRTC** (WHEP, H.264; built 2026-12-23, at the user's request before there's a camera to try it on: SystemCore's
+own vision and Limelight's 2027 firmware list `whep:` addresses). **Not tried on a real SystemCore or Limelight**,
+only on MediaMTX and the tests' `FakeWhep`. Measured before building it: at the same picture quality, 2.5 Mbit/s
+against MJPEG's 20.7 (720p, 30 fps), about the same delay and processor use.
+- `cameras/webrtc.rs`: the offer is POSTed to the listed address, as Elastic does, and the session DELETEd when the
+  widget is no longer drawn. `str0m` does the WebRTC, in Rust with aws-lc's cryptography. The program grew 4.2 MB (macOS, one
+  processor type: 28.2 to 32.4).
+- *Lost packets*: 1% lost froze the picture most of the time, as each picture builds on the last. raptaboard asks
+  for them again, also from a sender that resends in the same stream (`resends_in_place`), and otherwise for a whole
+  new picture. SystemCore and Limelight have resending turned off in 2027, so a poor connection may still freeze;
+  MJPEG doesn't.
+- *Which stream*: Elastic's `stream_type`, or Auto: the first the camera lists that can be shown, then the next if
+  it has a problem for 2 s (`types/camera.rs` `Streams::order`). A typed address may be `whep:http://…`.
+- *Rate*: WebRTC takes no frame rate, size or quality in its address, so there's no Low rate button.
+- *Decoder*: not built in. H.264 is patented, and Cisco pays for its own OpenH264 files only when each computer
+  downloads them from Cisco, the user can turn them off, Cisco's line is beside that switch, and its terms are shown
+  with the licenses. A content pack does that (below); without it a WebRTC-only camera says what it needs.
+
 Later: a camera struct of our own, with its `.schema`, for robot code that wants finer control than a name (the
-user's idea); rates that follow the robot's state or a poor connection; WHEP (milestone 6). A camera's
+user's idea); rates that follow the robot's state or a poor connection. A camera's
 brightness and exposure stay with robot code.
 
 ### Grid size
@@ -640,6 +658,14 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   name, the newest install's; a `--plugin` folder of that name wins over both. A removed pack's
   plugin is dropped, and its widgets show "Missing plugin: <name>" with their settings kept.
   A pack with plugins sets `min_app` to the first raptaboard that loads them.
+- **Decoders in packs** (2026-12-23): `[[decoder]]` names a video decoder's library, `h264` for WebRTC cameras,
+  one for each kind of computer. Its files are in `[[download]]`, a file downloaded from its maker's server
+  rather than kept in the pack: `path`, an `https://` `url`, `size`, `sha256`, and if they apply `only`
+  (`os`, `arch`: only that computer downloads it) and `unpack` (`as = "bz2"`, and the unpacked file's `size` and
+  `sha256`). Both checksums must match. The window and the command line name the server before installing. Only a
+  file whose checksum the `openh264` crate also knows is loaded, so another source's pack can't have
+  raptaboard run a library of its own. The Content window has the switch (`decoder_off` in `state.json`) with
+  Cisco's line, and About lists the installed packs' credits.
 - **Sound layering** (decided with the user 2026-11-23): a pack's sound may add a new name or use a
   built-in name to replace it. Each install records `installed_at`; where packs share a name, the
   newest install wins (`sound::SoundLayers`). A sound setting is `fire 1` (newest pack's, else the
@@ -1458,7 +1484,7 @@ raptaboard is meant to rest in, apart from feature requests.
      like: x, y, z, roll, pitch, yaw, latency, ...). Today a `double[]` is read as x, y, degrees
      triples, which draws a botpose wrong; until then robot code republishes it as a `Pose2d` or
      `Pose3d`.
-6. Competition hardening: DS docking, WHEP cameras, crash reports, Windows installer, plugins from
+6. Competition hardening: DS docking, WHEP cameras (**built**, to be tried on a real SystemCore), crash reports, Windows installer, plugins from
    the robot. **Started**: the Windows installer (and the Microsoft Store package) is done.
 7. Pop-out tabs (asked for by the user 2026-12-18, after the Stream Deck work, `docs/streamdeck.md`):
    a tab torn off into a window of its own, to put on a second screen (a pit display, a coach's

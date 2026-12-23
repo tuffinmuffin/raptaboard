@@ -304,6 +304,15 @@ impl DashboardApp {
             }
             ctx.request_repaint();
         }
+        // The main window installs the video decoder and turns it on and off.
+        let id = egui::Id::unique("video decoder read");
+        let now = Instant::now();
+        let read: Option<Instant> = ctx.data(|d| d.get_temp(id));
+        if read.is_none_or(|at| now - at > Duration::from_secs(2)) {
+            ctx.data_mut(|d| d.insert_temp(id, now));
+            content.read_decoder();
+        }
+        super::content_window::share_decoder(ctx, content);
     }
 
     /// The bar of an unlocked window: the tab's name, the Size menu, the

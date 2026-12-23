@@ -43,6 +43,7 @@ What it holds is its sections, mixed as needed:
 | `[[sound]]` | A sound: the `name` raptaboard shows and its `file` (MP3 or WAV). A built-in sound's name, such as `fire 1`, replaces that sound while the pack is installed. |
 | `[[plugin]]` | A plugin: its `.wasm` as `file`, and its `plugin.toml` beside it renamed for it (`alerts.wasm` and `alerts.toml`). |
 | `files` | Other files its plugins read, such as a game's data: a plugin sees its pack's files in `/pack`. |
+| `[[decoder]]` | A video decoder: its `name` (`h264`, for WebRTC cameras) and its library as `file`, one for each kind of computer. Only Cisco's OpenH264 files are loaded. |
 | `[[image]]`, `[[field]]`, `[[layout]]` | Accepted, for what comes next; raptaboard doesn't use them yet. |
 
 ## Taking files from a release
@@ -61,6 +62,29 @@ Building the catalog downloads each file, checks it against that release's `SHA2
 its address in the catalog, so raptaboard downloads it from there. To update a plugin, change the
 `tag` and raise the pack's `version`. A plugin's repository should publish its `.wasm`, its manifest
 (renamed for it) and `SHA256SUMS` on each release; raptaboard-examples' workflow is one to copy.
+
+## Files from their maker's server
+
+Some files may only be downloaded from whoever makes them, such as Cisco's video decoder. A pack
+lists those instead of holding them:
+
+```toml
+[[decoder]]
+name = "h264"
+file = "openh264-2.7.0-win64.dll"
+
+[[download]]
+path = "openh264-2.7.0-win64.dll"          # its name once installed
+url = "https://ciscobinary.openh264.org/openh264-2.7.0-win64.dll.bz2"
+size = 456237                              # bytes, as downloaded
+sha256 = "…"
+only = { os = "windows", arch = "x86_64" } # leave out for a file every computer needs
+unpack = { as = "bz2", size = 975352, sha256 = "…" }  # leave out if it isn't compressed
+```
+
+`os` is `windows`, `macos` or `linux`, and `arch` `x86_64` or `aarch64`. raptaboard downloads only its own
+computer's files, checks them before and after unpacking, and names the server before
+installing. This needs raptaboard 0.7.0 (`min_app`).
 
 ## Trying a pack
 
