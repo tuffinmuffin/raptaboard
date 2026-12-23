@@ -406,11 +406,16 @@ const PICTURED: &[(&str, &str)] = &[
 ];
 
 /// Tabs pictured at a certain moment: (tab, what a widget on it says then,
-/// to a screen reader). The Commands tab while IntakeRun runs, 2 s of 4.
-const MOMENTS: &[(&str, &str)] = &[(
-    "Commands",
-    "IntakeRun, named for a driver: Intaking, running",
-)];
+/// to a screen reader). The Commands tab while IntakeRun runs, 2 s of 4, and
+/// the Cameras tab when robot code picks the first camera's first view, 8 s
+/// of 32.
+const MOMENTS: &[(&str, &str)] = &[
+    (
+        "Commands",
+        "IntakeRun, named for a driver: Intaking, running",
+    ),
+    ("Cameras", "Front Camera, Front: live, 640 by 480"),
+];
 
 /// Whether the card titled `title` is the one to cut out for `kind`: the
 /// one [`PICTURED`] names, or else the first (`seen` has the types done).
@@ -455,6 +460,11 @@ fn slugs_are_lowercase_words_with_dashes() {
 fn record_docs_screenshots() {
     const MARGIN: f32 = 16.0;
     let mut harness = sim_harness(egui::vec2(1280.0, 800.0), 1.0);
+    // The WebRTC camera needs the decoder's file, from its installed pack.
+    if let Ok(file) = std::env::var("RAPTABOARD_H264") {
+        let decoder = crate::cameras::Decoder::File(file.into());
+        crate::cameras::set_decoder(&harness.ctx, Some(decoder));
+    }
     let tabs: Vec<String> = harness
         .state()
         .layout
@@ -518,7 +528,7 @@ fn record_docs_screenshots() {
         if let Some((_, says)) = MOMENTS.iter().find(|(t, _)| t == tab) {
             // Not running, then running: the moment it starts.
             for running in [false, true] {
-                let until = Instant::now() + Duration::from_secs(10);
+                let until = Instant::now() + Duration::from_secs(40);
                 while harness.query_by_label(says).is_some() != running {
                     assert!(Instant::now() < until, "never {running}: {says:?}");
                     harness.step();
