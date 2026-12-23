@@ -1783,7 +1783,8 @@
             "properties": {
               "topic": "/CameraPublisher/Front Camera",
               "period": 0.25,
-              "show_rate": true
+              "show_rate": true,
+              "tap_low_rate": true
             }
           },
           {

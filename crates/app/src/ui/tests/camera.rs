@@ -91,32 +91,61 @@ fn a_camera_on_a_hidden_tab_isnt_streaming() {
 }
 
 #[test]
-fn the_low_rate_button_asks_for_fewer_pictures() {
+fn a_tap_on_the_picture_switches_to_the_low_rate_and_back() {
     let robot = Robot::start();
     let camera = FakeCamera::start("Front");
     let _listed = list_camera(&robot, &camera);
-    let mut harness = camera_harness(&robot, json!({"low_fps": 8}));
+    let props = json!({"tap_low_rate": true, "low_fps": 8});
+    let mut harness = camera_harness(&robot, props);
     labelled_soon(&mut harness, "Front: live, 64 by 48");
-    assert!(
-        harness.query_by_label("Low rate").is_none(),
-        "only on hover"
-    );
+    // The tag shows without the pointer over the picture.
+    labelled_soon(&mut harness, "Low rate");
     let middle = card_on_screen(&harness, 0).center();
-    harness.hover_at(middle);
-    settle(&mut harness);
-    let button = harness.get_by_label("Low rate").rect().center();
+    let away = card_on_screen(&harness, 0).right_bottom() + egui::vec2(80.0, 40.0);
     let before = harness.state().layout.clone();
-    click_at(
-        &mut harness,
-        button,
-        egui::PointerButton::Primary,
-        Modifiers::NONE,
-    );
+    tap_burst(&mut harness, middle, away);
     // The pretend camera sends smaller pictures when asked for a rate.
     labelled_soon(&mut harness, "Front: live, 32 by 24");
     let last = camera.asked.lock().unwrap().last().cloned().unwrap();
     assert_eq!(last, "/?action=stream&fps=8");
     assert_eq!(harness.state().layout, before, "the layout isn't changed");
+
+    // The tag itself works too.
+    let tag = harness.get_by_label("Low rate").rect().center();
+    click_at(
+        &mut harness,
+        tag,
+        egui::PointerButton::Primary,
+        Modifiers::NONE,
+    );
+    labelled_soon(&mut harness, "Front: live, 64 by 48");
+}
+
+#[test]
+fn a_tap_does_nothing_unless_turned_on_and_locked() {
+    let robot = Robot::start();
+    let camera = FakeCamera::start("Front");
+    let _listed = list_camera(&robot, &camera);
+    for (props, locked) in [(json!({}), true), (json!({"tap_low_rate": true}), false)] {
+        let mut harness = camera_harness(&robot, props);
+        harness.state_mut().locked = locked;
+        labelled_soon(&mut harness, "Front: live, 64 by 48");
+        assert_eq!(harness.query_by_label("Low rate").is_some(), !locked);
+        let middle = card_on_screen(&harness, 0).center();
+        click_at(
+            &mut harness,
+            middle,
+            egui::PointerButton::Primary,
+            Modifiers::NONE,
+        );
+        // Longer than a new way of asking takes to be used.
+        let since = Instant::now();
+        while since.elapsed() < Duration::from_millis(600) {
+            settle(&mut harness);
+        }
+        let asked = camera.asked.lock().unwrap().clone();
+        assert!(asked.iter().all(|path| !path.contains("fps=")), "{asked:?}");
+    }
 }
 
 #[test]

@@ -221,7 +221,8 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `fps`, `resolution`, `compression` (Elastic) | `builtin/camera.rs` | Camera Stream | the pictures a second, `[width, height]` and JPEG quality (1–100) to ask the camera for | the camera's own |
 | `rotation_turns` (Elastic) | `builtin/camera.rs` | Camera Stream | quarter turns clockwise | 0 |
 | `stream_type` (Elastic) | `builtin/camera.rs` | Camera Stream | `mjpeg` or `whep`; kept, not used yet | none |
-| `low_fps` | `builtin/camera.rs` | Camera Stream | pictures a second while the **Low rate** button is on | 5 |
+| `low_fps` | `builtin/camera.rs` | Camera Stream | pictures a second at the low rate | 5 |
+| `tap_low_rate` | `builtin/camera.rs` | Camera Stream | locked, a tap on the picture switches between the full and the low rate, and a tag shows which; not saved, and only for widgets with this on | false |
 | `show_rate` | `builtin/camera.rs` | Camera Stream | write the frame rate and traffic in the corner | false |
 | `min_value`, `max_value` (Elastic) | `builtin/graph.rs` | Graph | a fixed range; both unset fits the values | unset |
 | `counter_clockwise_positive` (Elastic) | `builtin/gyro.rs` | Gyro | `true`: a number (or a `Gyro` table's `Value`) counts counterclockwise; a `Rotation2d` always does | off (clockwise) |

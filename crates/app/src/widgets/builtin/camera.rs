@@ -2,8 +2,8 @@
 //! camera's table (under `/CameraPublisher/`) from the tree makes one.
 //!
 //! The settings ask the camera for a lower rate, size or quality, so the
-//! robot sends less; locked, the **Low rate** button over the picture does
-//! it for now. A picture that has stopped is dimmed and says for how long:
+//! robot sends less; with **Low rate** turned on there, a tap on the picture
+//! switches to a low rate and back. A picture that has stopped is dimmed and says for how long:
 //! an old view that looks live is worse than none. [`crate::cameras`] reads
 //! the streams, only while they're drawn.
 //!
@@ -34,7 +34,9 @@ pub const ROTATION: &str = "rotation_turns";
 pub const STREAM_TYPE: &str = "stream_type";
 /// Whether the rate and traffic are shown.
 pub const SHOW_RATE: &str = "show_rate";
-/// Pictures a second while **Low rate** is on.
+/// Whether a tap on the picture switches to the low rate and back.
+pub const TAP_LOW_RATE: &str = "tap_low_rate";
+/// Pictures a second at the low rate.
 pub const LOW_FPS: &str = "low_fps";
 
 const DEFAULT_LOW_FPS: i64 = 5;
@@ -91,8 +93,8 @@ fn strings(value: Option<&&Value>) -> Option<Vec<String>> {
     }
 }
 
-/// Whether the **Low rate** button is on for the camera `table`, in this
-/// window until it closes.
+/// Whether the camera `table` is at its low rate, in this window until it
+/// closes, in the widgets that can switch it.
 fn low_rate_id(table: &str) -> egui::Id {
     egui::Id::unique(("camera low rate", table))
 }
@@ -184,29 +186,52 @@ fn write_over(painter: &egui::Painter, at: Pos2, align: Align2, text: &str, size
     painter.galley(place.min + egui::vec2(4.0, 2.0), galley, Color32::WHITE);
 }
 
-/// The **Low rate** button, in the bottom right corner of `rect`: while the
-/// pointer is over the picture, or it's on.
-fn low_rate_button(ui: &mut egui::Ui, rect: Rect, table: &str, p: &Map<String, Json>, on: bool) {
-    let hovered = ui.rect_contains_pointer(rect);
-    if !(on || hovered) || rect.width() < 90.0 || rect.height() < 40.0 {
-        return;
-    }
-    let place = Rect::from_min_max(
-        rect.max - egui::vec2(74.0, 26.0),
-        rect.max - Vec2::splat(4.0),
-    );
-    let fps = ask(p, true).fps.unwrap_or_default();
-    let button = egui::Button::selectable(on, "Low rate").frame_when_inactive(true);
-    let clicked = ui
-        .put(place, button)
-        .on_hover_text(format!(
-            "Ask the camera for {fps} pictures a second, to save network traffic"
-        ))
-        .clicked();
-    if clicked {
-        let window = crate::plugins::window_of(ui.ctx());
-        window.data_mut(|d| d.insert_temp(low_rate_id(table), !on));
-    }
+/// The tag in the bottom right corner saying which rate is on, above the
+/// traffic readout where there's no room beside it (`above`). With
+/// `area`, a click or tap anywhere in it switches; `None` while it can't.
+fn rate_tag(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    area: Option<Rect>,
+    on: bool,
+    fps: u32,
+    above: bool,
+) -> bool {
+    // Under the tag, so the tag's own name and hover text still work.
+    let picture = area.map(|area| {
+        ui.interact(area, ui.scope_id().with("switch rate"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+    });
+    let font = egui::FontId::proportional(11.0);
+    let text = if on { "Low rate" } else { "Full rate" };
+    let (fill, color) = if on {
+        (colors::AMBER, Color32::BLACK)
+    } else {
+        (Color32::from_black_alpha(170), Color32::WHITE)
+    };
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
+    let up = if above { 22.0 } else { 4.0 };
+    let at = rect.right_bottom() - egui::vec2(4.0, up);
+    let place = Align2::RIGHT_BOTTOM.anchor_size(at, galley.size() + egui::vec2(8.0, 4.0));
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    painter.rect_filled(place, 3.0, fill);
+    painter.galley(place.min + egui::vec2(4.0, 2.0), galley, color);
+    let sense = if area.is_some() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let tag = ui.interact(place, ui.scope_id().with("rate tag"), sense);
+    tag.widget_info(|| {
+        let kind = egui::accesskit::Role::Switch;
+        egui::WidgetInfo::selected(kind, area.is_some(), on, "Low rate")
+    });
+    let clicked = tag.clicked() || picture.is_some_and(|p| p.clicked());
+    tag.on_hover_text(format!(
+        "Tap the picture to switch between the full rate and {fps} pictures a second, \
+         which saves network traffic"
+    ));
+    clicked
 }
 
 impl WidgetType for CameraStream {
@@ -275,10 +300,12 @@ impl WidgetType for CameraStream {
         }
         let ctx = ui.ctx().clone();
         let window = crate::plugins::window_of(&ctx);
-        let low = window
-            .data(|d| d.get_temp(low_rate_id(table)))
-            .unwrap_or(false);
-        let ask = ask(p, low);
+        let can_switch = props::flag(p, TAP_LOW_RATE, false);
+        let low = can_switch
+            && window
+                .data(|d| d.get_temp(low_rate_id(table)))
+                .unwrap_or(false);
+        let (ask_low, ask) = (ask(p, true), ask(p, low));
         let streams = cameras::known_addresses(&ctx, table, strings(topic("streams")));
         let addresses: Vec<Address> = camera::mjpeg_addresses(&streams)
             .iter()
@@ -346,8 +373,15 @@ impl WidgetType for CameraStream {
         if !shown.is_empty() {
             response.on_hover_text(shown);
         }
-        if live.place.locked && size.is_some() {
-            low_rate_button(ui, rect, table, p, low);
+        if can_switch && !addresses.is_empty() {
+            // Unlocked, a click selects or drags the widget.
+            let area = (live.place.locked).then(|| live.place.input.unwrap_or(rect));
+            let fps = ask_low.fps.unwrap_or_default();
+            let above = props::flag(p, SHOW_RATE, false) && rect.width() < 200.0;
+            if rate_tag(ui, rect, area, low, fps, above) {
+                window.data_mut(|d| d.insert_temp(low_rate_id(table), !low));
+                ctx.request_repaint();
+            }
         }
         None
     }
@@ -463,7 +497,11 @@ impl WidgetType for CameraStream {
         }
         ui.end_row();
 
-        props::whole_row(ui, p, "Low rate (fps)", LOW_FPS, DEFAULT_LOW_FPS, 1..=120);
+        let tap = "Tap the picture to switch";
+        props::flag_row(ui, p, "Low rate", tap, TAP_LOW_RATE, false);
+        if props::flag(p, TAP_LOW_RATE, false) {
+            props::whole_row(ui, p, "Low rate (fps)", LOW_FPS, DEFAULT_LOW_FPS, 1..=120);
+        }
         props::flag_row(ui, p, "Show", "Frame rate and traffic", SHOW_RATE, false);
     }
 
@@ -475,6 +513,7 @@ impl WidgetType for CameraStream {
             ROTATION,
             STREAM_TYPE,
             SHOW_RATE,
+            TAP_LOW_RATE,
             LOW_FPS,
         ]
     }

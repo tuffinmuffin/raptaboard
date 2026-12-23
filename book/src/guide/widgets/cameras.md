@@ -19,7 +19,8 @@ that list their streams there, as WPILib's camera server does, work the same way
 
 **A camera uses the network only while you can see it.** On a hidden tab, in a minimized window or
 scrolled out of sight, its stream closes about a second later, and opens again when you come back.
-The same camera shown twice with the same settings is one stream.
+The same camera shown twice with the same settings is one stream, except in a popped-out tab, which
+opens its own.
 
 **If the picture stops**, it's dimmed, with a red border and how long ago the last one came, so an
 old picture never looks live. raptaboard keeps trying, and the picture comes back by itself. Hover
@@ -36,7 +37,7 @@ for less:
 | **Quality** | How much each picture is squeezed: 1 is the smallest and blurriest, 100 the best. |
 | **Resolution** | The picture's size: the camera's own sizes, some common ones, or type one. |
 | **Rotation** | Turns the picture, for a camera mounted sideways. It doesn't change the traffic. |
-| **Low rate (fps)** | The frame rate while **Low rate** is on (below): 5 unless set. |
+| **Low rate** | **Tap the picture to switch** between the full rate and a low one (below), and **Low rate (fps)**, how low: 5 unless set. |
 | **Show frame rate and traffic** | Writes both in the picture's corner. |
 
 **Camera's own** leaves a setting to the camera.
@@ -45,8 +46,10 @@ for less:
   mean the robot has to make each picture again, which is work for its processor.
 - Turn on **Show frame rate and traffic** to see what a change does. The simulator's 640 × 480
   camera takes 4.8 Mbit/s at 30 pictures a second, 1.6 at 10 and 0.9 at 5.
-- **Low rate**, a button over the picture while the pointer is on it (with the layout locked), turns
-  the camera down for now. It isn't saved in the layout.
+- With **Tap the picture to switch** on, tap or click anywhere on the picture (with the layout locked)
+  to turn the camera down, and again to go back. A tag in the corner says **Full rate** or **Low
+  rate**. It switches every widget of that camera in the window that has it turned on, and starts at
+  the full rate each time raptaboard does.
 
 ![Two cameras, one asked for 10 pictures a second, one small and turned, and one that isn't there](../../images/tabs/cameras.png)
 
