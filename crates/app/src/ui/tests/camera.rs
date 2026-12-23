@@ -187,3 +187,86 @@ fn a_camera_never_listed_says_no_camera() {
     let mut harness = camera_harness(&robot, json!({}));
     labelled_soon(&mut harness, "Front: no camera");
 }
+
+/// Click in the middle of the first card.
+fn tap_picture(harness: &mut Harness) {
+    let middle = card_on_screen(harness, 0).center();
+    let away = card_on_screen(harness, 0).right_bottom() + egui::vec2(80.0, 40.0);
+    tap_burst(harness, middle, away);
+}
+
+#[test]
+fn a_tap_steps_through_the_views_and_the_tag_switches_the_rate() {
+    let robot = Robot::start();
+    let camera = FakeCamera::start("Front");
+    let other = FakeCamera::start("Raw");
+    let _listed = list_camera(&robot, &camera);
+    let props = json!({
+        "view_name": "Main", "tap_low_rate": true,
+        "views": [
+            {"name": "Raw", "address": other.address("127.0.0.1")},
+            {"name": "Nothing", "off": true}
+        ]
+    });
+    let mut harness = camera_harness(&robot, props);
+    labelled_soon(&mut harness, "Front, Main: live, 64 by 48");
+    let before = harness.state().layout.clone();
+
+    // The tag is a button of its own.
+    let tag = harness.get_by_label("Low rate").rect().center();
+    click_at(
+        &mut harness,
+        tag,
+        egui::PointerButton::Primary,
+        Modifiers::NONE,
+    );
+    labelled_soon(&mut harness, "Front, Main: live, 32 by 24");
+
+    // Anywhere else steps on; the low rate was the other camera's.
+    tap_picture(&mut harness);
+    labelled_soon(&mut harness, "Front, Raw: live, 64 by 48");
+    until(&mut harness, "the first stream closes", |_| {
+        camera.open() == 0
+    });
+    tap_picture(&mut harness);
+    labelled_soon(&mut harness, "Front, Nothing: off");
+    assert!(harness.query_by_label("Low rate").is_none());
+    until(&mut harness, "off streams nothing", |_| other.open() == 0);
+    tap_picture(&mut harness);
+    labelled_soon(&mut harness, "Front, Main: live, 32 by 24");
+    assert_eq!(harness.state().layout, before, "the layout isn't changed");
+}
+
+#[test]
+fn robot_code_picks_a_view_and_a_tap_holds_until_it_picks_another() {
+    let robot = Robot::start();
+    let camera = FakeCamera::start("Front");
+    let _listed = list_camera(&robot, &camera);
+    let picks = robot._server.publish::<String>("/Robot/CameraView");
+    picks.set("Slow".into());
+    let props = json!({
+        "view_name": "Main", "view_topic": "/Robot/CameraView",
+        "views": [{"name": "Slow", "fps": 7}, {"name": "Nothing", "off": true}]
+    });
+    let mut harness = camera_harness(&robot, props);
+    labelled_soon(&mut harness, "Front, Slow: live, 32 by 24");
+    let last = camera.asked.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(last, "/?action=stream&fps=7");
+
+    tap_picture(&mut harness);
+    labelled_soon(&mut harness, "Front, Nothing: off");
+    // Robot code writing the same name every loop doesn't undo the tap.
+    picks.set("Slow".into());
+    let since = Instant::now();
+    while since.elapsed() < Duration::from_millis(700) {
+        settle(&mut harness);
+    }
+    labelled_soon(&mut harness, "Front, Nothing: off");
+    picks.set("Main".into());
+    labelled_soon(&mut harness, "Front, Main: live, 64 by 48");
+    // No such view: the first.
+    picks.set("Slow".into());
+    labelled_soon(&mut harness, "Front, Slow: live, 32 by 24");
+    picks.set("Slwo".into());
+    labelled_soon(&mut harness, "Front, Main: live, 64 by 48");
+}

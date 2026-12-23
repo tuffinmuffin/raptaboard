@@ -201,7 +201,8 @@ pub fn open_streams(ctx: &egui::Context) -> usize {
     inner.streams.iter().filter(|s| s.wanted()).count()
 }
 
-/// The stream of `camera` (its table's name) from one of `addresses`,
+/// The stream of `camera` (its table's name, or for an address typed in, that
+/// address: it's used as it is) from one of `addresses`,
 /// asking for `ask`: opened if it isn't yet, and kept open for [`LINGER`].
 /// Call it each time the camera is drawn; a new picture asks for a repaint.
 pub fn watch(ctx: &egui::Context, camera: &str, addresses: &[Address], ask: Ask) -> View {
@@ -326,12 +327,13 @@ fn places(stream: &Stream) -> Vec<Place> {
     // "This computer" in a robot's list is the robot. Here it could be
     // another camera, such as the sim's, so it only counts with the server
     // here too. Its spare still does.
-    let here = server.is_none_or(is_this_computer);
+    let listed = stream.camera.starts_with('/');
+    let here = !listed || server.is_none_or(is_this_computer);
     let own: Vec<Address> = (key.addresses.iter())
         .filter(|address| here || !address.is_this_computer())
         .cloned()
         .collect();
-    let spares: Vec<Address> = spares(&key.addresses, &own, server).collect();
+    let spares: Vec<Address> = spares(&key.addresses, &own, server.filter(|_| listed)).collect();
     let own = own.into_iter().map(|address| Place {
         address,
         name: None,
