@@ -12,6 +12,7 @@ Status: **format proposed 2026-12-23. The page builder is in review (robot-2027 
 | Who runs a checklist | robot code; raptaboard shows it and sends the operator's answers. The robot has the sensors, limits and motors, a restarted laptop picks up where it was, and it can be tested in the sim. As in model-view-controller: the robot is the model and the controller, raptaboard the view ("Who owns what") | the user, 2026-12-23 |
 | Dashboards | one connected to the robot at a time. It's assumed, not enforced, so nothing sorts out two of them | the user, 2026-12-23 |
 | Where it runs | on the Driver Station's computer. Also assumed, not enforced | the user, 2026-12-23 |
+| Who does a checkout | a team of two, with the Driver Station in view, unless a test is written for one person (`sticky`). That's the test's design, not the screen's | the user, 2026-12-23 |
 | Moving motors | held by default: letting go stops it. A step or page can be a toggle instead (tracking test: turn the tracker on, then move the camera target) | the user, 2026-12-23 |
 | Who judges a step | robot code, the operator, or both: the robot checks first, then the operator is asked ("Did it show broken while your hand was there?"). It catches a broken wire or a misaligned sensor that either alone would miss | the user, 2026-12-23 |
 | Skipping a step | allowed, but a pop-up asks for a reason, which is logged | the user, 2026-12-23 |
@@ -92,6 +93,11 @@ differ. For a longer second look, such as studying a graph, use a `confirm` step
   signal fails too, as the robot counts the changes.
 
 `message` tells the operator what to do at each point ("Block the beam", "Now take your hand out").
+
+**Two people or one:** a step may expect one person at the robot and one at the Driver Station, as the beam break above does. For one
+person, the check can be **sticky**: once the robot has seen the change it stays seen. The beam break then waits for the
+beam to clear before asking, with `message` saying what it saw ("Saw it break for 1.2 s, then clear"). `sticky` is a setting of the
+check in the robot's library. raptaboard shows the step the same way.
 
 ## A run
 
@@ -315,6 +321,8 @@ flywheel.run("low", "Spin to 2000 rpm", shooter.spin_at(2000),
 feeder = Checklist("feeder-sensors", "Feeder sensors")
 feeder.watch("beam", "Block the feeder's beam", beam_break(feed.beam_broken),
              ask="Is your hand in the beam, and does it show broken?")
+feeder.watch("hood-limit", "Press the hood's lower limit switch", pressed(hood.at_lower, sticky=True),
+             ask="Did it show pressed only while you pressed it?")  # one person can do this one
 
 after_match = Checklist("after-match", "After match", when="match")
 after_match.sublist(flywheel)
@@ -350,6 +358,3 @@ Steps 2 and 3 don't need each other, so they can be done in either order.
   how often the file is needed.
 - **To measure in steps 3 and 5:** how large a list or page NetworkTables carries without delaying other values, and whether
   300 ms is long enough on the robot's Wi-Fi not to stop a held step by mistake.
-- **Hands on the robot, buttons on the computer:** the Driver Station's computer may be out of reach of someone blocking a beam.
-  Such a step needs a second person to tap, or its question could wait until the hand is out, with the screen still showing what it
-  read while blocked. To try in the pit.
