@@ -79,6 +79,14 @@ pub enum Command {
     /// List the Stream Decks plugged in: model, keys, serial number and
     /// firmware, and whether Elgato's Stream Deck app is running.
     Deck,
+    /// List every widget and its settings, by the names layout files use:
+    /// for programs that write layouts.
+    Widgets {
+        /// As JSON, with the topics each widget shows and the Stream Deck
+        /// models.
+        #[arg(long)]
+        json: bool,
+    },
     /// A popped-out tab's window, started by the main window (which sends
     /// it what to show on its input): not for typing.
     #[command(hide = true)]
@@ -98,6 +106,17 @@ pub fn run_deck(program: &str) -> i32 {
             1
         }
     }
+}
+
+/// Runs `widgets`: prints the catalog of widgets and their settings.
+/// Returns the exit code, 0.
+pub fn run_widgets(json: bool) -> i32 {
+    if json {
+        println!("{:#}", crate::widgets::catalog::catalog());
+    } else {
+        print!("{}", crate::widgets::catalog::listing());
+    }
+    0
 }
 
 /// `raptaboard plugin …`: for developing widget plugins.

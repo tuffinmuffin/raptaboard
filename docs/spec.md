@@ -303,7 +303,12 @@ turned over) are left out.
 
 Adding a setting: a key constant and a reader in the file that owns it, its row in that widget's
 `WidgetType::settings` (shared rows: `props::text_size_row`, `props::color_row`, `format::rows`),
-the key in the widget's `setting_keys` so "Reset settings" clears it, and a row here.
+the key in the widget's `setting_keys` so "Reset settings" clears it (or its `kept_keys` if it shouldn't), and a row
+here. A test checks this table's keys are all in the catalog.
+
+**The catalog** (`widgets/catalog.rs`): `raptaboard-cli widgets --json` prints every widget type with the topics it shows
+and its settings, the containers, and the Stream Deck models and key actions, for programs that write layouts, such as
+robot code building pages. It's made from `TYPES`. Without `--json` it's a list to read.
 
 ### Cameras
 

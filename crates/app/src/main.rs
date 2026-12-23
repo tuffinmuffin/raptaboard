@@ -44,6 +44,9 @@ fn main() -> eframe::Result {
     if let Some(cli::Command::Deck) = command {
         std::process::exit(cli::run_deck("raptaboard"));
     }
+    if let Some(cli::Command::Widgets { json }) = command {
+        std::process::exit(cli::run_widgets(json));
+    }
     if let Some(cli::Command::Packs(packs)) = command {
         let sources = loaded.settings.content_sources.clone().unwrap_or_default();
         let prereleases = loaded.settings.content_prereleases.unwrap_or(false);

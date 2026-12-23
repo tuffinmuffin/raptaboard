@@ -253,6 +253,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `cli.rs` the startup flags (`clap` derive, `cli::Args`: `--team`, `--address`, `--port`, `--alerts-port`,
   `--hide-tree`, `--plugin <folder>`; this run only; `cli::parse_all`) and `cli::Command` (`raptaboard packs …`, in `packs_cli.rs`, with `pack_folder.rs`
   for `--package`; `main.rs` runs it instead of the window, and on Windows release builds joins the terminal;
+  `raptaboard-cli widgets --json` is the catalog of widgets and settings, `widgets/catalog.rs`, for programs that write layouts;
   `src/bin/raptaboard-cli.rs` is the same commands as a console program, shipped in every package (Windows: on
   the PATH from the installer, not in the Store package; macOS: inside the app; Linux: `install.sh` puts it in
   `~/.local/bin`): `cargo run --bin raptaboard-cli -- packs list`),

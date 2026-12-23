@@ -1173,6 +1173,10 @@ impl WidgetType for XyGraph {
     fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
         settings(Kind::Xy, ui, p);
     }
+    fn kept_keys(&self) -> &'static [&'static str] {
+        &[PAIRS]
+    }
+
     fn setting_keys(&self) -> &'static [&'static str] {
         // Not the pairs: Reset settings keeps what's shown.
         &XY_KEYS
@@ -1237,6 +1241,10 @@ impl WidgetType for PolarGraph {
     fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
         settings(Kind::Polar, ui, p);
     }
+    fn kept_keys(&self) -> &'static [&'static str] {
+        &[PAIRS]
+    }
+
     fn setting_keys(&self) -> &'static [&'static str] {
         &POLAR_KEYS
     }
