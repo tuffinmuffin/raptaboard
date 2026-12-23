@@ -49,6 +49,7 @@ cargo test -p raptaboard --lib record_store_screenshots -- --ignored --nocapture
 # The book's screenshots (book/src/images/tabs, widgets, window; needs a GPU and robot-2027's sim running here).
 # Retake only the pictures that changed (RAPTABOARD_SHOTS: file names or folder/name), so the others keep their
 # values and good moments; review each picture before committing, and revert any that came out worse:
+# The Cameras tab's WebRTC picture also needs RAPTABOARD_H264, the installed openh264 pack's library file.
 RAPTABOARD_SHOTS=x-y-graph,tabs/styles cargo test -p raptaboard --lib record_docs_screenshots -- --ignored --nocapture
 # Log pointer and touch input to the terminal (input_log.rs: egui's events each frame and what the
 # Field's target made of them), for odd clicks and taps:
@@ -419,7 +420,7 @@ are converted as they're drawn), `stats.rs` (min, max and average under a number
   Pose3d that pitches and rolls). Its Commands tab (after Alerts) has Commands on robot-2027's `/Tunables/DashTest/IntakeRun` (scheduled 2 s of
   every 4) and `IntakeIdle`, the `Intake` Subsystem (`/Telemetry/DashTest/`, as a subsystem can't be a tunable) and the
   `/Tunables/` `Scheduler`; IntakeRun and the Subsystem have `allow_control` on, so clicking them starts or cancels
-  IntakeRun. Below them, PIDControllers on `LiftPID` (following the Lift) and `TurretPID` (profiled; it turns to a goal typed in). Its Controllers tab has robot-2027's `Driver` (an Xbox controller on port 0, moved by the sim GUI's joysticks) and `CoDriver` (a pretend DualSense that works itself). Its Cameras tab has robot-2027's two sim cameras (`/CameraPublisher/`, drawn from the robot's place on the field) and "Never published camera", missing on purpose. Its Alerts tab shows robot-2027's alerts (its
+  IntakeRun. Below them, PIDControllers on `LiftPID` (following the Lift) and `TurretPID` (profiled; it turns to a goal typed in). Its Controllers tab has robot-2027's `Driver` (an Xbox controller on port 0, moved by the sim GUI's joysticks) and `CoDriver` (a pretend DualSense that works itself). Its Cameras tab has robot-2027's sim cameras (`/CameraPublisher/`, drawn from the robot's place on the field): the front one, whose view robot code changes every 8 s (`/DashTest/CameraView`), "Vision Camera" (the same with a box on each AprilTag, as PhotonVision draws), "Front Camera (WebRTC)" (H.264, which needs the decoder pack, and `aiortc` in the sim's Python) and the back one; and "Never published camera", missing on purpose. Its Alerts tab shows robot-2027's alerts (its
   test topics add a warning, an info, and an error on for 3 s every 10 s, in the group `Alerts` on its stand-in for
   SystemCore's alerts server, port 6810: `/Netcomm/Alerts/Alerts`; "Every group" adds the pretend `CTRE` fault,
   on while the battery sags), and a Driver Station on `/DriverStation` (the sim
