@@ -13,6 +13,7 @@ use serde_json::{Map, Value as Json};
 
 use raptaboard_layout::WidgetContainer;
 
+use super::convert::{self, CONVERT};
 use super::props::{self, set_property};
 use crate::traces::SeriesKey;
 use crate::widgets::{Live, WidgetType};
@@ -64,7 +65,7 @@ const WRAP_VALUE: &str = "wrap_value";
 pub const MAX_THICKNESS: f64 = 200.0;
 
 /// Every setting key in this file.
-pub const KEYS: [&str; 16] = [
+pub const KEYS: [&str; 17] = [
     AUTOSCALE,
     AUTOSCALE_KEEP_RANGE,
     super::value_colors::COLOR_BY,
@@ -80,6 +81,7 @@ pub const KEYS: [&str; 16] = [
     HIGH_COLOR,
     UNIT,
     SHOW_UNIT,
+    CONVERT,
     SHOW_LABELS,
 ];
 
@@ -168,8 +170,9 @@ pub fn value_with_unit(
     }
 }
 
-/// The unit to write after the value: the `unit` setting (`default` if not
-/// set), or none if `show_unit` is off.
+/// The unit to write after the value: the one it's shown in if it's
+/// converted ([`convert`]), else the `unit` setting (`default` if not set),
+/// or none if `show_unit` is off.
 ///
 /// ```
 /// use raptaboard::widgets::shared::scale::unit;
@@ -177,12 +180,16 @@ pub fn value_with_unit(
 /// assert_eq!(unit(rpm.as_object().unwrap(), ""), "rpm");
 /// let off = serde_json::json!({"unit": "rpm", "show_unit": false});
 /// assert_eq!(unit(off.as_object().unwrap(), "V"), "");
+/// let turns = serde_json::json!({"unit": "rpm", "convert": {"from": "rpm", "to": "rot/s"}});
+/// assert_eq!(unit(turns.as_object().unwrap(), ""), "rot/s");
 /// ```
 pub fn unit<'a>(props: &'a Map<String, Json>, default: &'a str) -> &'a str {
-    if props::flag(props, SHOW_UNIT, true) {
-        props::text(props, UNIT, default).trim()
-    } else {
+    if !props::flag(props, SHOW_UNIT, true) {
         ""
+    } else if let Some(shown) = convert::show_as(props, None) {
+        shown.label
+    } else {
+        props::text(props, UNIT, default).trim()
     }
 }
 
@@ -317,7 +324,8 @@ pub fn autoscale_series(widget: &WidgetContainer) -> Vec<SeriesKey> {
 /// `widget` with its `min_value` and `max_value` swapped for the autoscaled
 /// range ([`autoscaled_range`]) from what `live` has recorded for it, to
 /// draw with; `None` when it doesn't autoscale. `defaults` is the widget
-/// type's (min, max) when they aren't set.
+/// type's (min, max) when they aren't set. `widget` is with its topic's unit
+/// ([`with_topic_unit`]), as what's recorded is in the robot's own.
 pub fn with_autoscale(
     widget: &WidgetContainer,
     live: &Live<'_>,
@@ -332,6 +340,13 @@ pub fn with_autoscale(
         props::number(p, MAX_VALUE, defaults.1),
     );
     let seen = SeriesKey::of(widget).and_then(|k| live.frame.traces.range(&k));
+    let seen = seen.map(|(lo, hi)| match convert::show_as(p, None) {
+        Some(c) => {
+            let (a, b) = (c.conversion.shown(lo), c.conversion.shown(hi));
+            (a.min(b), a.max(b))
+        }
+        None => (lo, hi),
+    });
     let (min, max) = autoscaled_range(set, seen, props::flag(p, AUTOSCALE_KEEP_RANGE, false));
     let mut scaled = widget.clone();
     scaled.properties.insert(MIN_VALUE.into(), min.into());
@@ -433,8 +448,14 @@ fn show_in(
 
 /// The settings row for the unit written after the value: shown or not
 /// (`show_unit`), and which (`unit`). Left empty, it's automatic: the
-/// topic's own unit ([`with_topic_unit`]), if it has one.
-pub fn unit_row(ui: &mut egui::Ui, p: &mut Map<String, Json>, default_unit: &str) {
+/// topic's own unit (`topic_unit`), if it has one. Then the "Show as" rows
+/// ([`convert::rows`]).
+pub fn unit_row(
+    ui: &mut egui::Ui,
+    p: &mut Map<String, Json>,
+    topic_unit: Option<&str>,
+    default_unit: &str,
+) {
     let row_name = ui.label("Unit").id;
     ui.horizontal(|ui| {
         let mut on = props::flag(p, SHOW_UNIT, true);
@@ -464,14 +485,17 @@ pub fn unit_row(ui: &mut egui::Ui, p: &mut Map<String, Json>, default_unit: &str
         }
     });
     ui.end_row();
+    convert::rows(ui, p, topic_unit, default_unit);
 }
 
 /// `widget` showing its topic's unit (WPILib 2027's `unit` property,
 /// [`Live::topic_unit`]), if it has no `unit` setting of its own and the
 /// topic gives one; `None` to show it as it is. A `unit` set empty means no
-/// unit, and stays so.
+/// unit, and stays so, unless the value is converted from the topic's.
 pub fn with_topic_unit(widget: &WidgetContainer, live: &Live<'_>) -> Option<WidgetContainer> {
-    if widget.properties.contains_key(UNIT) {
+    let own = widget.properties.get(UNIT).and_then(Json::as_str);
+    let converts = widget.properties.contains_key(CONVERT);
+    if own.is_some_and(|unit| !converts || !unit.trim().is_empty()) {
         return None;
     }
     let unit = live.topic_unit(widget)?;
@@ -519,6 +543,7 @@ pub fn draw_past_dot(painter: &egui::Painter, at: Pos2) {
 pub fn rows(
     ui: &mut egui::Ui,
     p: &mut Map<String, Json>,
+    topic_unit: Option<&str>,
     default_unit: &str,
     default: Color32,
     default_thickness: f32,
@@ -531,7 +556,7 @@ pub fn rows(
         f64::from(default_thickness),
         1.0..=MAX_THICKNESS,
     );
-    unit_row(ui, p, default_unit);
+    unit_row(ui, p, topic_unit, default_unit);
 
     props::flag_row(ui, p, "Value", "Show the value and unit", SHOW_VALUE, true);
     props::flag_row(

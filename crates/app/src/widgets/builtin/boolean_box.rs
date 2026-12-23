@@ -800,6 +800,7 @@ mod tests {
                             nt_type: Some("boolean"),
                             field: None,
                             topics: &[],
+                            unit: None,
                         };
                         BooleanBox.settings(ui, p, value);
                     });

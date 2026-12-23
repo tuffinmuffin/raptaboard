@@ -902,7 +902,8 @@ impl DashboardApp {
                 .collect()
         };
         let picture = {
-            let bound = WidgetValues::new(&sampler, values, self.nt.structs(), now);
+            let bound =
+                WidgetValues::new(&sampler, values, self.nt.structs(), self.nt.units(), now);
             let frame = widgets::Frame {
                 traces: &self.traces,
                 now_us: self.nt.client().map_or(0, |c| c.now_us()),

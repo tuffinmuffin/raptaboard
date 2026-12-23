@@ -18,6 +18,8 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use crate::types::units::Conversion;
+
 /// One line on a graph: a topic, or one number field of a struct topic.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SeriesKey {
@@ -123,6 +125,25 @@ impl Stats {
             }
         }
         out
+    }
+
+    /// The statistics of the same values, each converted by `by`.
+    ///
+    /// ```
+    /// use raptaboard::traces::Stats;
+    /// use raptaboard::types::units::Conversion;
+    /// let s = Stats::from_values([1.0, 4.0]).unwrap();
+    /// let s = s.converted(Conversion::new(-2.0, 1.0).unwrap());
+    /// assert_eq!((s.min, s.max, s.mean()), (-7.0, -1.0, -4.0));
+    /// ```
+    pub fn converted(self, by: Conversion) -> Stats {
+        let (a, b) = (by.shown(self.min), by.shown(self.max));
+        Stats {
+            min: a.min(b),
+            max: a.max(b),
+            sum: self.sum * by.factor + by.offset * self.count as f64,
+            count: self.count,
+        }
     }
 
     /// The average (mean) of the values.

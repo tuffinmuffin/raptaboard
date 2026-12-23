@@ -14,6 +14,7 @@ use eframe::egui::{self, Rect};
 use raptaboard_layout::WidgetContainer;
 use serde_json::{Map, Value as Json};
 
+use super::convert;
 use super::format::short_number;
 use super::props::{self, set_property};
 use super::scale;
@@ -100,14 +101,19 @@ pub fn reset(widget: &WidgetContainer) -> Option<Reset> {
 }
 
 /// The statistics `widget` shows now, from what `live` has recorded; `None`
-/// before any value.
+/// before any value. In the unit shown: `widget` is with its topic's unit
+/// ([`scale::with_topic_unit`]), as what's recorded is in the robot's own.
 pub fn of(widget: &WidgetContainer, live: &Live<'_>) -> Option<Stats> {
     let key = SeriesKey::of(widget)?;
     let traces = live.frame.traces;
-    match window_s(&widget.properties) {
+    let stats = match window_s(&widget.properties) {
         Some(s) => traces.window(&key, live.frame.now_us, s),
         None => traces.since_reset(&key),
-    }
+    }?;
+    Some(match convert::show_as(&widget.properties, None) {
+        Some(shown) => stats.converted(shown.conversion),
+        None => stats,
+    })
 }
 
 /// The line of statistics: `min 0.10  avg 0.52  max 0.98`.

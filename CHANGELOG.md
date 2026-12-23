@@ -4,6 +4,9 @@ What changes in each raptaboard release. Newest first.
 
 ## 0.7.0 (not released yet)
 
+- **Show a number in another unit:** radians as degrees, meters as feet, rpm as rotations per second,
+  °C as °F and more, or your own factor and offset. Pick it in a number widget's settings, **Show as**.
+  Sliders and typed values are sent in the robot's own unit.
 - **Tab plugins on the Stream Deck:** an empty Deck tab with a tab plugin's name shows the plugin
   across the deck's keys, and its keys go to the plugin.
 - **Plugin widgets on the Stream Deck** get their keys' presses, counted from the widget's own top

@@ -97,7 +97,7 @@ fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
         .nt_type
         .is_none_or(|t| matches!(t, "double" | "float" | "int"))
     {
-        scale::unit_row(ui, p, "");
+        scale::unit_row(ui, p, value.unit, "");
         value_colors::rows(ui, p);
         stats::rows(ui, p);
     }
@@ -112,10 +112,11 @@ fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
 }
 
 /// A Text Display's setting keys.
-pub const KEYS: [&str; 21] = [
+pub const KEYS: [&str; 22] = [
     EDITABLE,
     scale::UNIT,
     scale::SHOW_UNIT,
+    crate::widgets::shared::convert::CONVERT,
     stats::SHOW_STATS,
     stats::STATS_WINDOW,
     FIT_TEXT,
@@ -369,6 +370,10 @@ impl WidgetType for TextDisplay {
 
     fn settings(&self, ui: &mut egui::Ui, props: &mut Map<String, Json>, value: ValueInfo<'_>) {
         settings_rows(ui, props, value);
+    }
+
+    fn converts(&self) -> bool {
+        true
     }
 
     fn setting_keys(&self) -> &'static [&'static str] {

@@ -207,6 +207,8 @@ pub struct ValueInfo<'a> {
     /// Every topic the server has, as (full name, NT type), for settings
     /// that refer to other topics.
     pub topics: &'a [(String, String)],
+    /// The topic's own unit, if robot code gives it one.
+    pub unit: Option<&'a str>,
 }
 
 impl ValueInfo<'_> {
@@ -314,6 +316,13 @@ pub trait WidgetType: Sync {
     /// icon, a Boolean Box's pictures): its settings then offer tint rules
     /// (`docs/streamdeck.md` D4). No by default.
     fn tints_pictures(&self) -> bool {
+        false
+    }
+
+    /// Whether this widget can show its number in another unit ("Show as",
+    /// [`shared::convert`]): the value it gets is then converted already, and
+    /// one it sends converted back. No by default.
+    fn converts(&self) -> bool {
         false
     }
 

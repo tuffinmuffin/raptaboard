@@ -14,37 +14,49 @@ use crate::nt::WriteError;
 use crate::sampling::Sampler;
 use crate::types::structs;
 use crate::widgets;
-use crate::widgets::shared::{format, props};
+use crate::widgets::shared::{convert, format, props};
 
 /// The values widgets show this frame: each widget's topic, taken once per
 /// its `period` (see [`Sampler`]), and for a widget bound to one field of a
 /// struct, that field (an enum by name or number, as its settings say).
+/// Numbers are in the unit the widget shows them in ([`convert`]).
 pub struct WidgetValues<'a> {
     sampler: &'a RefCell<Sampler>,
     values: &'a HashMap<&'a str, &'a Value>,
     structs: Option<&'a StructDatabase>,
+    units: Option<&'a HashMap<String, String>>,
     now: Instant,
 }
 
 impl<'a> WidgetValues<'a> {
     /// Values from the server's newest `values` (by full topic name), with
-    /// its struct schemas `structs`, at time `now`.
+    /// its struct schemas `structs` and its topics' own `units`, at time
+    /// `now`.
     pub fn new(
         sampler: &'a RefCell<Sampler>,
         values: &'a HashMap<&'a str, &'a Value>,
         structs: Option<&'a StructDatabase>,
+        units: Option<&'a HashMap<String, String>>,
         now: Instant,
     ) -> Self {
         WidgetValues {
             sampler,
             values,
             structs,
+            units,
             now,
         }
     }
 
     /// The value `widget` shows now, if there is one.
     pub fn of(&self, widget: &WidgetContainer) -> Option<Value> {
+        let unit = self.units.zip(widget.topic()).and_then(|(u, t)| u.get(t));
+        self.as_sent(widget)
+            .map(|value| convert::shown(widget, unit.map(String::as_str), value))
+    }
+
+    /// [`of`](Self::of) before converting: in the robot's own unit.
+    fn as_sent(&self, widget: &WidgetContainer) -> Option<Value> {
         let topic = widget.topic()?;
         let latest = self.values.get(topic).copied();
         // A table has no value of its own: its widget draws what's in it.
@@ -218,11 +230,11 @@ mod tests {
         let values = HashMap::from([("/Arm", &raw)]);
         let sampler = RefCell::new(Sampler::default());
         let now = Instant::now();
-        let bound = WidgetValues::new(&sampler, &values, Some(&db), now);
+        let bound = WidgetValues::new(&sampler, &values, Some(&db), None, now);
         assert_eq!(bound.of(&w), Some(Value::String("kIntake".into())));
         // Without the schema yet, nothing to show.
         let sampler = RefCell::new(Sampler::default());
-        let bound = WidgetValues::new(&sampler, &values, None, now);
+        let bound = WidgetValues::new(&sampler, &values, None, None, now);
         assert_eq!(bound.of(&w), None);
     }
 }
