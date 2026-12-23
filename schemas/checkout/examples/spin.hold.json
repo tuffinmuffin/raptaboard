@@ -1,6 +1,5 @@
 {
   "$schema": "../hold.schema.json",
-  "from": "a7",
   "for": "run:12/flywheel/low/2",
   "on": true,
   "count": 41

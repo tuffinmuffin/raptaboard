@@ -4,7 +4,6 @@
   "description": "What a dashboard publishes on /Checkout/Hold, every 100 ms while a control is on, and once when it's let go.",
   "type": "object",
   "required": [
-    "from",
     "for",
     "on",
     "count"
@@ -13,11 +12,6 @@
   "properties": {
     "$schema": {
       "type": "string"
-    },
-    "from": {
-      "type": "string",
-      "minLength": 1,
-      "description": "This dashboard, a random name made at each start."
     },
     "for": {
       "type": "string",

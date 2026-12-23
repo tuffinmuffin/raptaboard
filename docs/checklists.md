@@ -10,6 +10,7 @@ Status: **format proposed 2026-12-23. The page builder is in review (robot-2027 
 | Decision | Choice | Date |
 | --- | --- | --- |
 | Who runs a checklist | robot code; raptaboard shows it and sends the operator's answers. The robot has the sensors, limits and motors, a restarted laptop picks up where it was, and it can be tested in the sim. As in model-view-controller: the robot is the model and the controller, raptaboard the view ("Who owns what") | the user, 2026-12-23 |
+| Dashboards | one connected to the robot at a time. It's assumed, not enforced, so nothing sorts out two of them | the user, 2026-12-23 |
 | Moving motors | held by default: letting go stops it. A step or page can be a toggle instead (tracking test: turn the tracker on, then move the camera target) | the user, 2026-12-23 |
 | Who judges a step | robot code, the operator, or both: the robot checks first, then the operator is asked ("Did it show broken while your hand was there?"). It catches a broken wire or a misaligned sensor that either alone would miss | the user, 2026-12-23 |
 | Skipping a step | allowed, but a pop-up asks for a reason, which is logged | the user, 2026-12-23 |
@@ -209,7 +210,8 @@ always the easy way.
 4. **A toggle isn't a latch.** It turns off when the operator leaves the step or page, closes raptaboard, or
    the robot is disabled. It has to be turned on again by hand.
 5. **Every `run` step has a time limit,** and so does a page's control.
-6. **One laptop holds at a time.** `Hold` names its sender, and the first one keeps it until it lets go.
+6. **One dashboard is assumed.** If two were connected and both held a control, the motor would stop once both let go, or at the
+   time limit.
 7. Stopping comes from robot code: ending the command must stop the motors, as `ModuleCheck` does.
 
 A software hold isn't an emergency stop. The Driver Station's disable stays within reach.
