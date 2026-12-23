@@ -41,7 +41,7 @@ pub const SHOW_POINTER: &str = "show_pointer";
 /// Draw tick marks at the labels (Elastic).
 pub const SHOW_TICKS: &str = "show_ticks";
 
-const KEYS: [&str; 26] = [
+const KEYS: [&str; 27] = [
     scale::AUTOSCALE,
     scale::AUTOSCALE_KEEP_RANGE,
     stats::SHOW_STATS,
@@ -67,6 +67,7 @@ const KEYS: [&str; 26] = [
     scale::HIGH_COLOR,
     scale::UNIT,
     scale::SHOW_UNIT,
+    crate::widgets::shared::convert::CONVERT,
     scale::SHOW_LABELS,
 ];
 
@@ -304,7 +305,7 @@ impl WidgetType for RadialGauge {
         }
     }
 
-    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
+    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<'_>) {
         props::number_row(ui, p, "Minimum", MIN_VALUE, DEFAULT_MIN, -1e9..=1e9);
         props::number_row(ui, p, "Maximum", MAX_VALUE, DEFAULT_MAX, -1e9..=1e9);
         props::number_row(
@@ -345,7 +346,11 @@ impl WidgetType for RadialGauge {
         }
         props::flag_row(ui, p, "Needle", "Show the needle", SHOW_POINTER, true);
         props::flag_row(ui, p, "Ticks", "Show tick marks", SHOW_TICKS, true);
-        scale::rows(ui, p, "", DEFAULT_FILL, TRACK_WIDTH);
+        scale::rows(ui, p, value.unit, "", DEFAULT_FILL, TRACK_WIDTH);
+    }
+
+    fn converts(&self) -> bool {
+        true
     }
 
     fn setting_keys(&self) -> &'static [&'static str] {

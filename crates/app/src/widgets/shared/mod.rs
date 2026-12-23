@@ -11,6 +11,7 @@ pub mod border;
 pub mod card;
 pub mod choice_table;
 pub mod colors;
+pub mod convert;
 pub mod entry;
 pub mod format;
 pub mod image_pick;

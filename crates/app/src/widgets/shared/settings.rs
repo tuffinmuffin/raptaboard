@@ -76,21 +76,16 @@ pub fn reset_settings(widget: &mut WidgetContainer) {
 
 /// Draw the settings for `widget` and apply any changes to it at once.
 ///
-/// `nt_type` is the NT type of the value it shows (`"double"`), if known;
-/// number settings are offered only for numbers of the right kind, or all
-/// of them if the type isn't known. `field_info` is what the schema says
-/// about the struct field it shows, if it shows one; an enum field adds the
-/// choice of name, number or both, and the type row lists its values.
-///
-/// `topics` is every topic on the server, as (full name, NT type), for
-/// settings that refer to other topics.
-pub fn show(
-    ui: &mut egui::Ui,
-    widget: &mut WidgetContainer,
-    nt_type: Option<&str>,
-    field_info: Option<&FieldInfo>,
-    topics: &[(String, String)],
-) {
+/// `value` is what's known about the value it shows. Number settings are
+/// offered only for numbers of the right kind, or all of them if the type
+/// isn't known; an enum field adds the choice of name, number or both, and
+/// the type row lists its values.
+pub fn show(ui: &mut egui::Ui, widget: &mut WidgetContainer, value: ValueInfo<'_>) {
+    let ValueInfo {
+        nt_type,
+        field: field_info,
+        ..
+    } = value;
     let source = widget.topic().unwrap_or_default().to_owned();
     let field = widget.struct_meta();
     let source_title = source_title(&source, field.as_ref());
@@ -183,11 +178,6 @@ pub fn show(
                     widget.widget_type = picked;
                     // The new type sets up what it can work out.
                     if let Some(new) = find(&widget.widget_type) {
-                        let value = ValueInfo {
-                            nt_type,
-                            field: field_info,
-                            topics,
-                        };
                         new.chosen(&mut widget.properties, value);
                     }
                 }
@@ -234,11 +224,6 @@ pub fn show(
             }
 
             if let Some(ty) = ty {
-                let value = ValueInfo {
-                    nt_type,
-                    field: field_info,
-                    topics,
-                };
                 ty.settings(ui, &mut widget.properties, value);
             }
         });
@@ -334,7 +319,12 @@ mod tests {
         };
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            show(ui, w, nt_type, is_enum.then_some(&info), &[]);
+            let value = ValueInfo {
+                nt_type,
+                field: is_enum.then_some(&info),
+                ..Default::default()
+            };
+            show(ui, w, value);
         });
         // No window to upload the font texture to.
         output.textures_delta.clear();
@@ -530,7 +520,7 @@ mod tests {
                 {"kind": "part", "name": "Intake", "shown_by": "/b"}
             ],
             "color_by": "thresholds", "enum_values": ["a", "b"],
-            "true_text": "on", "true_icon": "checkmark", "editable": true
+            "convert": {"factor": 2.0, "to": "in"}, "true_text": "on", "true_icon": "checkmark", "editable": true
         });
         let from_topic = serde_json::json!({"enum_source": "topic"});
         let topics = [
@@ -547,7 +537,12 @@ mod tests {
                         for (k, v) in set.as_object().unwrap() {
                             w.properties.insert(k.clone(), v.clone());
                         }
-                        show(ui, &mut w, Some(nt), None, &topics);
+                        let value = ValueInfo {
+                            nt_type: Some(nt),
+                            topics: &topics,
+                            ..Default::default()
+                        };
+                        show(ui, &mut w, value);
                         colors(ui, &mut w, &topics);
                     });
                 }

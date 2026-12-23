@@ -175,6 +175,24 @@ impl Test {
         }
     }
 
+    /// Changes the numbers it compares with by `change` (the widget shows
+    /// another unit). Text and `true`/`false` stay.
+    pub(super) fn map_numbers(&mut self, change: impl Fn(f64) -> f64) {
+        match self {
+            Test::Equals(text) | Test::NotEquals(text) => {
+                if let Ok(n) = text.trim().parse::<f64>() {
+                    *text = change(n).to_string();
+                }
+            }
+            Test::Between(min, max) => (*min, *max) = (change(*min), change(*max)),
+            other => {
+                if let Some(limit) = other.limit_mut() {
+                    *limit = change(*limit);
+                }
+            }
+        }
+    }
+
     /// Whether `value` passes. No value passes nothing.
     ///
     /// ```

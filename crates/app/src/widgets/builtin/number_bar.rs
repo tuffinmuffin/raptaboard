@@ -32,7 +32,7 @@ pub const INVERTED: &str = "inverted";
 /// `horizontal` or `vertical` (Elastic).
 pub const ORIENTATION: &str = "orientation";
 
-const KEYS: [&str; 23] = [
+const KEYS: [&str; 24] = [
     scale::AUTOSCALE,
     scale::AUTOSCALE_KEEP_RANGE,
     stats::SHOW_STATS,
@@ -55,6 +55,7 @@ const KEYS: [&str; 23] = [
     scale::HIGH_COLOR,
     scale::UNIT,
     scale::SHOW_UNIT,
+    crate::widgets::shared::convert::CONVERT,
     scale::SHOW_LABELS,
 ];
 
@@ -281,7 +282,12 @@ fn draw_bar(
     }
 }
 
-fn settings_rows(style: &Style, ui: &mut egui::Ui, p: &mut Map<String, Json>) {
+fn settings_rows(
+    style: &Style,
+    ui: &mut egui::Ui,
+    p: &mut Map<String, Json>,
+    value: ValueInfo<'_>,
+) {
     props::number_row(ui, p, "Minimum", MIN_VALUE, style.min, -1e9..=1e9);
     props::number_row(ui, p, "Maximum", MAX_VALUE, style.max, -1e9..=1e9);
     scale::autoscale_rows(ui, p);
@@ -296,7 +302,7 @@ fn settings_rows(style: &Style, ui: &mut egui::Ui, p: &mut Map<String, Json>) {
         "horizontal",
         &["horizontal", "vertical"],
     );
-    scale::rows(ui, p, style.unit, style.color, BAR_THICKNESS);
+    scale::rows(ui, p, value.unit, style.unit, style.color, BAR_THICKNESS);
 }
 
 /// The NT types bars show.
@@ -364,8 +370,11 @@ impl WidgetType for NumberBar {
     ) {
         draw_bar(&NUMBER_BAR, painter, visuals, rect, props, value);
     }
-    fn settings(&self, ui: &mut egui::Ui, props: &mut Map<String, Json>, _: ValueInfo<'_>) {
-        settings_rows(&NUMBER_BAR, ui, props);
+    fn settings(&self, ui: &mut egui::Ui, props: &mut Map<String, Json>, value: ValueInfo<'_>) {
+        settings_rows(&NUMBER_BAR, ui, props, value);
+    }
+    fn converts(&self) -> bool {
+        true
     }
     fn setting_keys(&self) -> &'static [&'static str] {
         &KEYS
@@ -432,8 +441,11 @@ impl WidgetType for VoltageView {
     ) {
         draw_bar(&VOLTAGE_VIEW, painter, visuals, rect, props, value);
     }
-    fn settings(&self, ui: &mut egui::Ui, props: &mut Map<String, Json>, _: ValueInfo<'_>) {
-        settings_rows(&VOLTAGE_VIEW, ui, props);
+    fn settings(&self, ui: &mut egui::Ui, props: &mut Map<String, Json>, value: ValueInfo<'_>) {
+        settings_rows(&VOLTAGE_VIEW, ui, props, value);
+    }
+    fn converts(&self) -> bool {
+        true
     }
     fn setting_keys(&self) -> &'static [&'static str] {
         &KEYS
@@ -499,6 +511,15 @@ mod tests {
         has(
             drawn(&VoltageView, serde_json::json!({}), &[("/Battery", "mV")]),
             "12.40 mV",
+        );
+        // Set to volts, volts it is.
+        has(
+            drawn(
+                &VoltageView,
+                serde_json::json!({"unit": "V"}),
+                &[("/Battery", "m")],
+            ),
+            "12.40 V",
         );
     }
 }

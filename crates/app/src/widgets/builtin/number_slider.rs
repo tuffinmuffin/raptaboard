@@ -36,7 +36,7 @@ pub const PUBLISH_ALL: &str = "publish_all";
 /// Values snap to a multiple of this; 0 (the default) for any value.
 pub const STEP: &str = "step";
 
-const KEYS: [&str; 9] = [
+const KEYS: [&str; 10] = [
     MIN_VALUE,
     MAX_VALUE,
     DIVISIONS,
@@ -44,6 +44,7 @@ const KEYS: [&str; 9] = [
     STEP,
     scale::UNIT,
     scale::SHOW_UNIT,
+    crate::widgets::shared::convert::CONVERT,
     scale::SHOW_LABELS,
     scale::SHOW_VALUE,
 ];
@@ -523,7 +524,7 @@ impl WidgetType for NumberSlider {
         }
     }
 
-    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
+    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<'_>) {
         props::number_row(ui, p, "Minimum", MIN_VALUE, DEFAULT_MIN, -1e9..=1e9);
         props::number_row(ui, p, "Maximum", MAX_VALUE, DEFAULT_MAX, -1e9..=1e9);
         props::number_row(ui, p, "Step (0 for any)", STEP, 0.0, 0.0..=1e9);
@@ -536,9 +537,13 @@ impl WidgetType for NumberSlider {
             PUBLISH_ALL,
             false,
         );
-        scale::unit_row(ui, p, "");
+        scale::unit_row(ui, p, value.unit, "");
         props::flag_row(ui, p, "Value", "Show the value", scale::SHOW_VALUE, true);
         props::flag_row(ui, p, "Labels", "Show labels", scale::SHOW_LABELS, true);
+    }
+
+    fn converts(&self) -> bool {
+        true
     }
 
     fn setting_keys(&self) -> &'static [&'static str] {

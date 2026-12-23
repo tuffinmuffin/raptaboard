@@ -171,6 +171,7 @@ impl DashboardApp {
                     nt_type: nt_type.as_deref().or(Some(t.ty.as_str())),
                     field: field.as_ref(),
                     topics: &all_topics,
+                    unit: self.topic_unit(&w),
                 };
                 widgets::find(as_type)?.chosen(&mut w.properties, value);
                 Some(w)

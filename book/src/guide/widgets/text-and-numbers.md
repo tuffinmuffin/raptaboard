@@ -14,6 +14,7 @@ Display open as Text Displays.
 | **Whole numbers** | For whole-number topics: decimal, hex or binary, with **Digits** to pad them (`0x00FF`). |
 | **Enum shows** | For an enum field of a struct: its name, its number, or both. |
 | **Unit** | For a number: written after it, such as `rpm`. Left empty (**automatic**), the topic's own unit shows, if robot code gives it one; untick the box beside it for none. |
+| **Show as** | Another unit to show the number in: see [Showing another unit](#showing-another-unit). |
 | **Fit text** | The text as large as fits the card (Elastic's Large Text Display). |
 | **Text** | The text's size (when not fitted) and its [style](../widgets.md#text-style): font (Mono unless set), color, bold, italic. |
 | **Color by value** | Colors the card by the number: thresholds (red below one value, yellow between, green above, or your own colors) or a gradient between them. |
@@ -44,6 +45,7 @@ an end shows the value is beyond the bar. Voltage View is the same widget set up
 | **Orientation** | Horizontal or vertical. |
 | **Fill** | One color, or a color by the value (the same thresholds or gradient as Color by value). |
 | **Unit** | Written after the value, such as `V` or `rpm`. Left empty (**automatic**), the topic's own unit shows, if robot code gives it one (WPILib 2027's `unit` topic property, set by `telemetry.log_unit`). Untick the box beside it for no unit at all. **Value** shows or hides the value and unit, and the second **Labels** row shows or hides the labels. |
+| **Show as** | Another unit to show the number in: see [Showing another unit](#showing-another-unit). |
 | **Min / max** | As on a Text Display. |
 
 ## Radial Gauge
@@ -60,7 +62,7 @@ middle. Elastic's Simple Dial opens as one.
 | **Label steps** | How many labels round the edge. |
 | **Wrap** | Wraps values outside the range round the dial, for an angle. |
 | **Needle**, **Ticks** | Show the needle, and the tick marks. |
-| **Autoscale**, **Fill**, **Unit**, **Min / max** | As on a Number Bar. |
+| **Autoscale**, **Fill**, **Unit**, **Show as**, **Min / max** | As on a Number Bar. |
 
 ## Battery
 
@@ -88,7 +90,42 @@ cancels it. Click the written value to type one instead, and press Enter to send
 | **Minimum**, **Maximum** | The slider's range. |
 | **Step (0 for any)** | Values snap to a multiple of this. A whole-number topic always gets whole numbers. |
 | **Send** | **Every value while dragging** sends as you drag, not just when you let go. |
-| **Labels**, **Unit**, **Value** | As on a Number Bar. |
+| **Labels**, **Unit**, **Show as**, **Value** | As on a Number Bar. |
+
+## Showing another unit
+
+![A Number Bar showing radians as degrees, with its settings open](../../images/window/show-as.png)
+
+Robot code often works in radians or meters when you'd rather read degrees or feet. **Show as**, in the
+settings of a Text Display, Number Bar, Voltage View, Radial Gauge or Number Slider, shows the number in
+another unit. The robot's own value doesn't change.
+
+It lists the units that fit the one the value comes in:
+
+| Measures | Units |
+| --- | --- |
+| Angle | deg, rad, rot (rotations) |
+| Length | m, cm, mm, in, ft |
+| Speed | m/s, ft/s, in/s, mph, km/h |
+| Spin | rpm, rot/s, rad/s, deg/s |
+| Acceleration | m/s², ft/s², g |
+| Temperature | °C, °F, K |
+| Mass | kg, lb |
+| Time | s, ms, min |
+| Part of a whole | 0 to 1, % |
+
+raptaboard knows what the value comes in when robot code gives the topic a unit. If it doesn't, type the
+unit in **Unit** first, such as `rad`; the list then has degrees and rotations.
+
+**Custom** is for anything else: the robot's value is multiplied by **Multiply by**, then **Then add** is
+added, and **Shown unit** is written after it. For a 4-inch wheel's speed in feet a second from its rpm,
+multiply by 0.01745 (4 × π ÷ 12 ÷ 60).
+
+- The minimum, maximum, step, thresholds and color rules are in the unit shown. When you pick a unit, the
+  ones you've set change to match.
+- A slider, or a value typed into an editable Text Display, is sent to the robot in its own unit.
+- A Stream Deck key that sets or steps a value still uses the robot's unit.
+- If robot code changes the topic's unit, the number shown stays right.
 
 ## Match Time
 

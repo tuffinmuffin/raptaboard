@@ -118,7 +118,8 @@ text size. `Large Text Display` is also a name `find` knows for Text Display.
 Not in Elastic: Mechanism2d, any display of the 2027 `unit` topic property (raptaboard's bars,
 gauges, sliders and Text Displays show it when their own `unit` isn't set; `types/units.rs`). The sim layout's
 More widgets tab has bars and a gauge on robot-2027's `telemetry.log_unit` values (`LiftHeight` m,
-`ArmAngle` deg, `ShooterSpeed` rpm) and `IntakeExtensionIn` (in), none with a unit of its own. The tree
+`ArmAngle` deg, `ShooterSpeed` rpm) and `IntakeExtensionIn` (in), none with a unit of its own, and
+two shown in other units ("Show as", below): the lift in feet, and the shooter as a wheel's rim speed. The tree
 shows a topic's unit after its value and every property in its hover text.
 
 ### ElasticLib hooks
@@ -204,6 +205,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `gradient`, `low_color`, `mid_color`, `mid_value`, `high_color` | `shared/scale.rs` | the same | blend the fill by value: low → middle (optional, at `mid_value`, else the range's middle) → high | off; red, none, green |
 | `unit` | `shared/scale.rs` | the same, Number Slider, Text Display (numbers) | text after the value (`V`, `m/s`) | the topic's `unit` property, else none (Voltage: `V`) |
 | `show_unit` | `shared/scale.rs` | the same | `false` shows no unit, the widget's or the topic's | true |
+| `convert` | `shared/convert.rs` | the same | the unit to show the value in ("Show as"): `{"from": "rad", "to": "deg"}`, or a team's own numbers, `{"factor": 0.0254, "offset": 0, "to": "in"}` (see "Showing another unit") | none: as sent |
 | `command_label` | `builtin/commands.rs` | Command | the name shown, for the driver, in place of robot code's | robot code's name |
 | `show_name` | `builtin/commands.rs` | Command | with an icon, show the name too (with none, the name always shows) | true |
 | `allow_control` | `builtin/commands.rs` | Command, Subsystem, PIDController | a click starts or cancels the command (Command), cancels the subsystem's command so its default runs (Subsystem), or types in a new gain, setpoint or goal (PIDController) | false |
@@ -272,6 +274,22 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `deck_long_action`, `deck_hold_ms` | `deck/action.rs` | any widget on a Deck tab | its key's long press (`docs/streamdeck.md` C6), saved as `deck_action` is (not `momentary`), done once the key is held `deck_hold_ms` milliseconds (200 to 5000); with one, the key's press happens on release | none; 500 ms |
 | `deck_action` | `deck/action.rs` | any widget on a Deck tab | what pressing its Stream Deck key writes (`docs/streamdeck.md` C): `{"kind": "toggle" \| "set" \| "cycle" \| "cycle_enum" \| "step" \| "momentary" \| "radio" \| "switch_tab", "topic", "type", "value", "values", "ping_pong", "by", "min", "max", "tab"}` (`radio` writes `value` and lights the key while the topic holds it; `cycle_enum` writes an enum widget's next name where the widget writes; `switch_tab` shows the Deck tab named `tab`); `{"kind": "none"}` turns a toggle's default off. The layout's top-level `"stream_deck"` object, `{"active_tab", "topic", "follow_robot"}`, holds which Deck tab the deck shows (`deck/choice.rs`) | Toggle Switch and Toggle Button toggle their topic; Enum Toggle and Enum Dropdown step to their next name; others nothing |
 
+**Showing another unit** (`convert`, decided with the user 2026-12-22): a list of common units
+(`types/units.rs` `UNITS`: angles, lengths, speeds, spins, accelerations, temperatures, masses, times and
+0 to 1 as a percentage) and custom numbers. All are a factor and an offset; units that aren't (dB, or "per"
+turned over) are left out.
+- Values convert in `WidgetValues::of` and, sent, back in `DashboardApp::send`, for types whose
+  `WidgetType::converts` is true. So a widget's scale, step, thresholds and rules on its own value are in the
+  unit shown, and the robot always gets its own. What's recorded (`Traces`) stays in the robot's unit; autoscale and
+  the min, max and average convert it when drawn.
+- What the value comes in is the widget's `unit`, else the topic's, else the saved `from`, each frame, so
+  robot code changing its unit can't leave a wrong factor behind. If that can't become `to` (volts to degrees), the
+  value shows as sent.
+- Picking a unit in the settings moves the numbers already set on the widget to it, so it looks the same; changing
+  a custom factor or offset doesn't.
+- Stream Deck press actions (set, step, cycle) stay in the robot's unit.
+- Next: each line of a Graph (a line has its own topic, so its own unit).
+
 Adding a setting: a key constant and a reader in the file that owns it, its row in that widget's
 `WidgetType::settings` (shared rows: `props::text_size_row`, `props::color_row`, `format::rows`),
 the key in the widget's `setting_keys` so "Reset settings" clears it, and a row here.
@@ -310,7 +328,7 @@ Merge into or overwrite the open layout.
 Parity: everything above, with the same `.type` strings, hotkeys and robot hooks, so robot code
 written for Elastic works unchanged. Windows matters most (DS laptop); macOS and Linux too.
 
-Beyond Elastic: plugins, Mechanism2d, `unit` display and conversion, Tunables-aware editing (write
+Beyond Elastic: plugins, Mechanism2d, `unit` display and conversion (graphs' lines still to do), Tunables-aware editing (write
 `tune`, show `value`, mark when they differ), native layout v2 with plugin versions, and a target of
 under 5% CPU on a DS laptop with 30 widgets at 50 Hz.
 
@@ -1388,7 +1406,7 @@ raptaboard is meant to rest in, apart from feature requests.
 4. Plugins v1 (**done**; "Plugin system" has what's next): wasmtime host, limits, hot reload, plugin template and SDK crate, and Number and Alerts
    plugins matching the built-ins; then Doom, graphs, the 3D robot viewer and a log viewer ("Plugin
    system", "Order").
-5. Robot hooks and the rest (**not started**): ElasticLib hooks, layout download, remaining widgets, units, MJPEG
+5. Robot hooks and the rest (**not started**): ElasticLib hooks, layout download, remaining widgets, MJPEG
    cameras (Mechanism2d was done in milestone 3).
    Low priority, after the other features (asked for by the user 2026-11-20), both for the Field:
    - Path files as layers: load a PathWeaver `.wpilib.json` trajectory (or a PathPlanner `.path`)

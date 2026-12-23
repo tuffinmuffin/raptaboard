@@ -335,6 +335,7 @@ mod tests {
                             nt_type: None,
                             field: None,
                             topics: &[],
+                            unit: None,
                         };
                         Label.settings(ui, p, value);
                     });

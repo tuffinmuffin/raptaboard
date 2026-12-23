@@ -10,7 +10,7 @@ use crate::tabs::TabAction;
 use crate::types::structs::{self, FieldInfo};
 use crate::widgets::shared::props;
 use crate::widgets::shared::settings as widget_settings;
-use crate::widgets::{group, list_layout};
+use crate::widgets::{ValueInfo, group, list_layout};
 
 use super::DashboardApp;
 use super::deck_settings::{DeckKey, EnumStates};
@@ -216,13 +216,12 @@ pub(super) fn widget_window(
     ctx: &egui::Context,
     heading: &str,
     widget: &mut WidgetContainer,
-    nt_type: Option<&str>,
-    field: Option<&FieldInfo>,
-    topics: &[(String, String)],
+    value: ValueInfo<'_>,
     within: WidgetIn<'_>,
     preview: Preview<'_>,
     tints: &mut serde_json::Map<String, serde_json::Value>,
 ) -> Option<bool> {
+    let topics = value.topics;
     let mut close = None;
     let (shared, deck_key, on_grid) = match within {
         WidgetIn::Grid { deck } => (None, deck, true),
@@ -271,7 +270,7 @@ pub(super) fn widget_window(
                     ui.add_enabled_ui(using, |ui| ui.weak(&shared.note));
                     ui.add_space(4.0);
                 }
-                widget_settings::show(ui, widget, nt_type, field, topics);
+                widget_settings::show(ui, widget, value);
                 props::set_controlled(ui.ctx(), &[]);
                 if on_grid {
                     ui.add_space(4.0);
@@ -417,6 +416,12 @@ impl DashboardApp {
             .collect()
     }
 
+    /// The unit robot code gives `widget`'s topic, if it does.
+    pub(super) fn topic_unit(&self, widget: &WidgetContainer) -> Option<&str> {
+        let units = self.nt.units()?;
+        units.get(widget.topic()?).map(String::as_str)
+    }
+
     /// The type and struct field info for `widget`'s settings.
     pub(super) fn value_facts(
         &self,
@@ -456,6 +461,7 @@ impl DashboardApp {
             return;
         };
         let (nt_type, field) = self.value_facts(widget);
+        let unit = self.topic_unit(widget).map(str::to_owned);
         let topics = self.topic_list();
         let enum_states = self.enum_states(widget);
         let deck = self
@@ -486,9 +492,12 @@ impl DashboardApp {
             ctx,
             "Widget settings",
             widget,
-            nt_type.as_deref(),
-            field.as_ref(),
-            &topics,
+            ValueInfo {
+                nt_type: nt_type.as_deref(),
+                field: field.as_ref(),
+                topics: &topics,
+                unit: unit.as_deref(),
+            },
             WidgetIn::Grid {
                 deck: deck.then(|| DeckKey {
                     tabs: &deck_tabs,
@@ -586,6 +595,7 @@ impl DashboardApp {
                 return;
             };
             let (nt_type, field) = self.value_facts(widget);
+            let unit = self.topic_unit(widget).map(str::to_owned);
             let topics = self.topic_list();
             let heading = format!("{}: {}", list.title, widget.title);
             let enum_states = self.enum_states(widget);
@@ -626,9 +636,12 @@ impl DashboardApp {
                 ctx,
                 &heading,
                 widget,
-                nt_type.as_deref(),
-                field.as_ref(),
-                &topics,
+                ValueInfo {
+                    nt_type: nt_type.as_deref(),
+                    field: field.as_ref(),
+                    topics: &topics,
+                    unit: unit.as_deref(),
+                },
                 WidgetIn::Layout(
                     shared.as_ref(),
                     key_tabs

@@ -22,7 +22,7 @@ use crate::edit::EditAction;
 use crate::grid::{self, Item};
 use crate::traces::SeriesKey;
 use crate::tree::DraggedTopics;
-use crate::widgets::shared::card;
+use crate::widgets::shared::{card, convert};
 use crate::widgets::{self, group, list_layout};
 
 use super::DashboardApp;
@@ -456,7 +456,8 @@ impl DashboardApp {
         let sampler = RefCell::new(std::mem::take(&mut self.sampler));
         let effects = RefCell::new(Vec::new());
         {
-            let bound = WidgetValues::new(&sampler, values, self.nt.structs(), now);
+            let bound =
+                WidgetValues::new(&sampler, values, self.nt.structs(), self.nt.units(), now);
             let value_of = |w: &WidgetContainer| bound.of(w);
             let (writes, top) = self.draw_items(ui, &painter, view, &value_of, values, &effects);
             // Locked, a Deck tab's widgets act as their keys do (A6): a click
@@ -1553,6 +1554,8 @@ impl DashboardApp {
         let Some(widget) = widget else {
             return;
         };
+        // In the robot's own unit, whatever the widget shows.
+        let value = convert::sent(widget, self.topic_unit(widget), value);
         // Worked out first, so the widget's borrow of the layout ends
         // before the connection is used.
         let topics = self.nt.topics();
