@@ -512,5 +512,14 @@ mod tests {
             drawn(&VoltageView, serde_json::json!({}), &[("/Battery", "mV")]),
             "12.40 mV",
         );
+        // Set to volts, volts it is.
+        has(
+            drawn(
+                &VoltageView,
+                serde_json::json!({"unit": "V"}),
+                &[("/Battery", "m")],
+            ),
+            "12.40 V",
+        );
     }
 }

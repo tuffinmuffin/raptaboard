@@ -448,8 +448,9 @@ fn show_in(
 
 /// The settings row for the unit written after the value: shown or not
 /// (`show_unit`), and which (`unit`). Left empty, it's automatic: the
-/// topic's own unit (`topic_unit`), if it has one. Then the "Show as" rows
-/// ([`convert::rows`]).
+/// topic's own unit (`topic_unit`), else the widget type's (`default_unit`).
+/// The box has only what's set, so the type's own unit can be typed in to
+/// win over the topic's. Then the "Show as" rows ([`convert::rows`]).
 pub fn unit_row(
     ui: &mut egui::Ui,
     p: &mut Map<String, Json>,
@@ -467,11 +468,17 @@ pub fn unit_row(
         {
             set_property(p, SHOW_UNIT, (!on).then_some(false.into()));
         }
-        let mut unit = props::text(p, UNIT, default_unit).to_owned();
+        let mut unit = props::text(p, UNIT, "").to_owned();
+        // Saved empty (an older version's): no unit.
+        let empty = if p.contains_key(UNIT) {
+            "none"
+        } else {
+            "automatic"
+        };
         let edit = ui.add_enabled(
             on,
             egui::TextEdit::singleline(&mut unit)
-                .hint_text("automatic")
+                .hint_text(empty)
                 .desired_width(80.0),
         );
         if edit
@@ -481,7 +488,7 @@ pub fn unit_row(
             )
             .changed()
         {
-            set_property(p, UNIT, (unit != default_unit).then(|| unit.into()));
+            set_property(p, UNIT, (!unit.trim().is_empty()).then(|| unit.into()));
         }
     });
     ui.end_row();
@@ -738,5 +745,37 @@ mod tests {
         // A backwards range still knows its ends.
         assert_eq!(past_end(5.0, 1.0, -1.0), Some(Past::Max));
         assert!(show_labels(&none));
+    }
+
+    #[test]
+    fn the_unit_box_keeps_a_types_own_unit_over_the_topics() {
+        use egui_kittest::kittest::Queryable;
+        // A Voltage View (volts unless the topic says) on a topic in meters.
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(500.0, 300.0))
+            .build_ui_state(
+                |ui, p: &mut Map<String, Json>| {
+                    egui::Grid::new("rows").show(ui, |ui| unit_row(ui, p, Some("m"), "V"));
+                },
+                Map::new(),
+            );
+        harness.run();
+        let unit_box = |h: &egui_kittest::Harness<'_, Map<String, Json>>| {
+            h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Unit")
+                .value()
+        };
+        // Not set, it doesn't look set.
+        assert_eq!(unit_box(&harness).unwrap_or_default(), "");
+        let text_box = harness.get_by_role_and_label(egui::accesskit::Role::TextInput, "Unit");
+        text_box.focus();
+        harness.run();
+        harness.event(egui::Event::Text("V".into()));
+        harness.run();
+        assert_eq!(harness.state()[UNIT], "V");
+        assert_eq!(unit_box(&harness).as_deref(), Some("V"));
+        // Emptied: automatic again.
+        harness.key_press(egui::Key::Backspace);
+        harness.run();
+        assert!(!harness.state().contains_key(UNIT));
     }
 }

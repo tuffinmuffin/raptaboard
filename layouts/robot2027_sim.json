@@ -413,7 +413,8 @@
               "period": 0.06,
               "data_type": "double",
               "min_value": -1.0,
-              "max_value": 1.0
+              "max_value": 1.0,
+              "unit": "V"
             }
           },
           {
