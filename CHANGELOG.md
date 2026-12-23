@@ -2,7 +2,9 @@
 
 What changes in each raptaboard release. Newest first.
 
-## 0.7.0 (not released yet)
+## 0.7.0
+
+Cameras, numbers in the unit you want, and plugins on the Stream Deck.
 
 - **Camera Stream widget:** a robot camera's live picture (MJPEG, as WPILib's camera server sends).
   Ask for a lower frame rate, size or quality to save network traffic, or turn on **Low rate** to
