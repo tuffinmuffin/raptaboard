@@ -656,6 +656,31 @@ fn record_docs_screenshots() {
     harness.state_mut().editing = None;
     harness.state_mut().selected = None;
 
+    // Robot code's notifications, one of each level: the sim sends the next
+    // each time it's asked.
+    harness.set_size(egui::vec2(1280.0, 800.0));
+    harness.state_mut().locked = true;
+    show_tab(&mut harness, "Field", 2);
+    for sent in 1..=3 {
+        // Back to false here too: this tab doesn't ask for the topic's
+        // values, so it never hears that the robot did it.
+        for ask in [false, true] {
+            let sent = (harness.state_mut().nt)
+                .write("/DashTest/SendNotification", nt4::Value::Boolean(ask));
+            assert_eq!(sent, Ok(()), "robot-2027's sim takes it");
+        }
+        let until = Instant::now() + Duration::from_secs(4);
+        while harness.state().robot_requests.shown.len() < sent {
+            assert!(Instant::now() < until, "notification {sent} never came");
+            harness.step();
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    }
+    harness.step();
+    let image = harness.render().expect("render a frame");
+    save_png(&image, &format!("{BOOK_IMAGES}/window/notifications.png"));
+    harness.state_mut().robot_requests.shown.clear();
+
     // The window as it's set up: unlocked, the tree shown, at a laptop's
     // size.
     harness.set_size(egui::vec2(1280.0, 800.0));

@@ -74,6 +74,10 @@ read what changed; right-click it to copy the list. Saving keeps the fixed value
 can open them again, but draws some widgets its own way. Widgets Elastic has that raptaboard doesn't
 show as cards with their type and topic, and keep their settings.
 
+**The tab changes by itself.** Robot code asked for it (see
+[Robot code's tabs and notifications](window.md#robot-codes-tabs-and-notifications)). To stop it, untick
+**Robot code can switch tabs** in ⚙ Settings.
+
 ## Sound
 
 **No sounds.** Check the 🔔 button in the settings bar (🔕 is muted), the computer's volume, and

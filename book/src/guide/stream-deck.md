@@ -256,6 +256,9 @@ A name that isn't a Deck tab changes nothing, and raptaboard shows a ⚠ naming 
 **Deck:** dropdown. With **Follow robot** unticked, the robot's choices are ignored and the topic
 goes back to the tab on the deck.
 
+Robot code can choose the tab in the window too, on another topic: see
+[Robot code's tabs and notifications](window.md#robot-codes-tabs-and-notifications).
+
 ### Reading what keys send
 
 A key sends to a topic like any other dashboard widget, so robot code reads it as it would any

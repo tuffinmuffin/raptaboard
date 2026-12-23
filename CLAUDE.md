@@ -269,7 +269,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   e-stop pop-up; the state from the first Driver Station widget's table or the
   server's `/DriverStation` / `/FMSInfo`, its topics asked for whatever tab is open; their settings, `Look`, are kept
   in the layout file's `"robot_state"` object, look and feel being the layout's and connections the settings file's,
-  and changed with `History::set_everywhere` so undo leaves them alone), `nt.rs` the live connection (`NtConnection`: a 1-thread tokio runtime that owns the `nt4::Client`
+  and changed with `History::set_everywhere` so undo leaves them alone), `robot_requests.rs` (no egui) and
+  `ui/robot_requests.rs` what robot code asks of the window on ElasticLib's topics: `/Elastic/SelectedTab` and pop-up
+  notifications, `/Elastic/RobotNotifications`; turned off in the layout's `"robot_code"` object, `nt.rs` the live connection (`NtConnection`: a 1-thread tokio runtime that owns the `nt4::Client`
   and restarts it when the address changes; the UI only makes non-blocking calls; `write` sends a
   widget's value to an announced topic in that topic's type, or returns a `WriteError` saying why
   not; every value is sent (`send_all`) and flushed at once, not on nt4's 0.1 s period, so quick presses arrive
@@ -397,7 +399,9 @@ are converted as they're drawn), `stats.rs` (min, max and average under a number
   Display on `/DashTest/SetpointEcho`, and "Setpoint (typed)", an editable Text Display. "Auto mode" (Dropdown) and "Test" (Split Button) are choosers on
   robot-2027's `/Tunables/DashTest/Auto mode` and `DashTest/Test mode` (2027 `tunables.Selectable` choosers). "Manual chooser" is on
   `/DashTest/ManualChooser`, one made by hand from plain topics (`.type` and all) to show a chooser is
-  found by its `.type` at any path.
+  found by its `.type` at any path. "Robot code: show Cameras" (`/DashTest/ShowCameras`: the sim asks for the Cameras tab, then
+  Writing after 5 s) and "Robot code: notify" (`/DashTest/SendNotification`: an info, a warning, then an error) try
+  ElasticLib's requests; the sim never sends them unasked.
   Its Enums tab has enum widgets on robot-2027's `/DashTest/IntakeMode` (two-way: the robot steps
   it every 5 s, names in `IntakeModeOptions`) and `/DashTest/ArmLevel` (int, names listed), an
   Enum Toggle on the Test chooser, and watch-only (not editable) widgets. Its Widgets tab has a Boolean Box on `IntakeDeployed` showing the built-in `motor-on.svg` / `motor-off.svg`, a Struct on `/DashTest/CyclingMode` (an enum that
