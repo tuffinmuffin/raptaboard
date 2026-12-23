@@ -10,7 +10,8 @@
     },
     "run": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "description": "Goes up by one each run; never starts over, even when robot code restarts."
     },
     "path": {
       "type": "array",
@@ -125,8 +126,10 @@
           "enum": [
             "pass",
             "fail",
-            "skip"
-          ]
+            "skip",
+            "stopped"
+          ],
+          "description": "stopped: interrupted by an e-stop or a restart, or ended early."
         },
         "reason": {
           "type": "string",
@@ -172,7 +175,10 @@
       "if": {
         "properties": {
           "result": {
-            "const": "skip"
+            "enum": [
+              "skip",
+              "stopped"
+            ]
           }
         }
       },

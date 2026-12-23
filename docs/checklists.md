@@ -3,7 +3,7 @@
 Robot code runs checkout checklists ("after the match", "after a repair"), and raptaboard shows them to
 the pit crew one step at a time. Robot code can also send its own test pages: tabs and Stream Deck tabs
 with the readings and controls for one job, such as zeroing the swerve modules. Planned for 0.8.0.
-Status: **format proposed 2026-12-23, nothing built yet.**
+Status: **format proposed 2026-12-23. The page builder is in review (robot-2027 #56); nothing else is built yet.**
 
 ## Decisions
 
@@ -16,6 +16,7 @@ Status: **format proposed 2026-12-23, nothing built yet.**
 | Skip reasons | picked from a list of common ones, as the Driver Station takes Space and Enter while the robot is enabled | the user, 2026-12-23 |
 | Who did it | asked once, at the start of a run, where a stray Space or Enter does the least harm; filled in with the last name used, so nobody has to retype it and stops bothering | the user, 2026-12-23 |
 | Zeroing the swerve modules | the steer motors are in coast while the wheels are turned by hand; the drive motors don't matter | the user, 2026-12-23 |
+| Picking up after an e-stop | wanted, built later; planned for from the start. The robot saves the run and its data itself, and publishes "Resume last test" like any other list; the dashboard doesn't drive it. Not every step can be picked up, so by default it's a subsystem's list that starts again ("Picking up an interrupted run") | the user, 2026-12-23 |
 | Results | in the robot's log, and in a file on the laptop that can be shown as a web page | the user, 2026-12-23 |
 | Release | 0.8.0; 0.7.0 goes out without it | the user, 2026-12-23 |
 | Python library | two parts, the page builder and the checklists, in a folder of their own in robot-2027 that imports nothing else from it, so it can go to PyPI once the format settles | proposed |
@@ -41,7 +42,8 @@ Changing readings aren't in the JSON: a step names ordinary topics (`live`), sho
 
 ## A checklist
 
-`title`, an optional `when` (`match`, `day`, `repair` or `any`, for grouping the menu) and its `steps`. Every
+`title`, an optional `when` (`match`, `day`, `repair` or `any`, for grouping the menu), an optional `text` shown
+before it starts, an optional `resume` ("Picking up an interrupted run") and its `steps`. Every
 step has an `id` (unique in its list), a `kind`, a `title`, and optionally `text` (the instructions),
 `live` (topics to show) and `page` (a page to open with it).
 
@@ -83,17 +85,20 @@ differ. For a longer second look, such as studying a graph, use a `confirm` step
 - **Phases:** `waiting` (for the operator, or for a `watch`), `ready` (a `run` step that can start),
   `running`, `judging` (the operator is asked the step's `ask`), and `blocked` with the reason
   in `message` ("Enable in Utility mode").
-- **Results:** `pass`, `fail` or `skip`, with `reason`, `measured`, `value` and a `note`. A step with two checks
+- **Results:** `pass`, `fail`, `skip` or `stopped` (interrupted, with why in `reason`), with `reason`, `measured`, `value` and a `note`. A step with two checks
   also has what each said, `robot` and `operator`. A failed step can
   be tried again; every try is kept.
 - A finished list is `pass` only if everything in it passed. With skips it's `skip`, with any
-  step's last try failed it's `fail`.
+  step's last try failed it's `fail`, and ended early it's `stopped`.
 - After a sub-list's last step the run goes back to the list it came from.
 
 `Request` names what it answers: `{"id", "action", "run", "path", "step", "try"}`. The robot ignores one that isn't
 for the current step and try, so a late or doubled click can't pass the next step. `State.answered` has the last
 request's `id`, and why it was refused if it was. Actions: `begin` (with `list`), `pass`, `fail`, `skip`
 (with `reason`), `enter` (with `value`), `note`, `retry`, `back` and `end`.
+
+`run` goes up by one each run and never starts over: the robot keeps the last number in a file. Otherwise the first run after
+a restart would look like an old one, in the laptop's files and to a late request.
 
 **Name:** starting a list asks who is running it, before its first step, while the robot is still disabled. The last name
 used is already filled in, so it's usually one tap on **Start**. It can be left empty. The skip pop-up doesn't ask again:
@@ -104,6 +109,58 @@ With the robot enabled, the start screen says to disable it first, and **Start**
 
 Robot code can **offer** a list or a page (`State.offer`), after a match for example. raptaboard shows a notice with
 **Start** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
+
+## Picking up an interrupted run
+
+*Planned for, built later (build step 8).* An e-stop partway through a long checkout shouldn't mean starting over.
+
+**What interrupts a run:** an e-stop, or robot code stopping (a crash, a reboot, lost power). Clearing an e-stop can take
+a restart of the robot, so the run has to outlive robot code. Just disabling the robot isn't an interruption: the step stops
+and can be tried again.
+
+**The robot does all of it.** After each result it saves the run to a file of its own. When it finds an unfinished run, after a
+restart or once an e-stop is cleared, it publishes one more list, `resume-last`:
+
+> **Resume last test: After match**
+> E-stopped at "Spin to 2000 rpm". Flywheel starts again. Battery and the look round are kept.
+
+It's in the Utility menu, and the robot can offer it (`State.offer`). Starting it is an ordinary `begin`: the robot loads the
+file and carries on with the same `run` number and results. raptaboard needs no Resume button and keeps nothing for this, so any
+dashboard and any laptop can do it. The list goes away when the run ends or a new one begins.
+
+**What's saved:** every result so far; the interrupted step as `stopped`, with the reason ("E-stopped", or "Robot code restarted"
+when it can't know more); and what a list asks to keep, such as offsets measured in an earlier step:
+
+```python
+swerve.keep("offsets", save=lambda: list(offsets), load=set_offsets)   # loaded before the first step
+```
+
+Only keep what's still true after a restart. A motor's position usually isn't, so its list should find it again.
+
+**Where it picks up:** a finished sub-list stays finished. The list that was interrupted says what happens to it with `resume`:
+
+| `resume` | Picks up | For |
+| --- | --- | --- |
+| `list` (default) | at the first step of that list | most subsystems: one step sets up the next, and a restart loses positions and settings |
+| `step` | at the interrupted step | lists whose steps don't need each other, such as looking for loose bolts |
+| `parent` | wherever the list containing it picks up | a sub-list that needs what the list around it set up |
+
+So a list per subsystem makes a good stopping point, and nobody has to mark every step.
+
+**Rules:**
+1. **Nothing moves by itself.** The operator starts `resume-last`, only while the robot is disabled, as for any list. The next `run` step waits as `ready`,
+   with its hold or toggle off, as always.
+2. **It's a choice.** Starting another list, or the same one from the top, closes the old run as `stopped`. The text says why the
+   run stopped and what will be kept, since the fault may be a reason to check a finished subsystem again.
+3. **Changed lists start again.** The file keeps each list as it was. After new code is deployed, a list that isn't the same
+   any more starts from its first step, even if it had finished.
+4. **A match ends it.** Once the robot has been enabled with the FMS connected, the old checks prove nothing, so the run
+   is closed as `stopped`.
+5. **Tries keep counting,** so the log shows the step before and after the interruption.
+
+**What the first version needs for this:** the `stopped` result, run numbers that never start over, `resume` in the lists, and a
+run's whole state kept as plain data that can be saved and loaded (no running command or timer in it). A test saves and loads
+a run at every step. The file and `resume-last` come later, in the robot's library alone.
 
 ## No keyboard needed
 
@@ -157,7 +214,11 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
 - The **Utility** menu in the top bar lists every list and page the robot has.
 
 Nearly every widget is there already (graphs, PIDController, Radio and step keys, toggles). New: a Text Display
-option to copy its text, for the offsets to paste into the config.
+option to copy its text, for the offsets to paste into the config, and text of several lines shown as lines (today it's
+one line, with boxes for the line breaks).
+
+**Later, a Table widget** (the user's idea, 2026-12-23): CSV text, its first line the column names, or a struct array, shown as a
+table, for results such as every module's offsets.
 
 ## The page builder
 
@@ -253,6 +314,7 @@ timer) don't import WPILib, so they're tested alone.
    guided from here.*
 6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.
+8. **Picking up an interrupted run:** the file on the robot, `resume-last` and `keep`, all in the library. *Can come after 0.8.0.*
 
 Steps 2 and 3 don't need each other, so they can be done in either order.
 
@@ -264,5 +326,7 @@ Steps 2 and 3 don't need each other, so they can be done in either order.
   for the turning step, and back to their normal setting when the step or the run ends, however it ends.
 - **The Driver Station's keys:** try Space and Enter in the 2027 Driver Station, enabled and disabled. If Space also e-stops
   a disabled robot, the real keyboard stays off in these boxes whenever a Driver Station is connected.
+- **Clearing an e-stop in 2027:** whether SystemCore needs a restart, or robot code keeps running. Both are planned for; it decides
+  how often the file is needed.
 - **To measure in steps 3 and 5:** how large a list or page NetworkTables carries without delaying other values, and whether
   300 ms is long enough on field Wi-Fi not to stop a held step by mistake.

@@ -20,6 +20,10 @@
       "type": "string",
       "minLength": 1
     },
+    "text": {
+      "type": "string",
+      "description": "Shown before the list starts."
+    },
     "when": {
       "enum": [
         "match",
@@ -51,6 +55,15 @@
         "maxLength": 80
       },
       "description": "Reasons to offer first when a step is skipped."
+    },
+    "resume": {
+      "enum": [
+        "list",
+        "step",
+        "parent"
+      ],
+      "default": "list",
+      "description": "Where to pick up after an e-stop or a restart partway through this list: its first step, the interrupted step, or wherever the list containing it does."
     }
   },
   "$defs": {
