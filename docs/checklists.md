@@ -11,6 +11,7 @@ Status: **format proposed 2026-12-23. The page builder is in review (robot-2027 
 | --- | --- | --- |
 | Who runs a checklist | robot code; raptaboard shows it and sends the operator's answers. The robot has the sensors, limits and motors, a restarted laptop picks up where it was, and it can be tested in the sim. As in model-view-controller: the robot is the model and the controller, raptaboard the view ("Who owns what") | the user, 2026-12-23 |
 | Dashboards | one connected to the robot at a time. It's assumed, not enforced, so nothing sorts out two of them | the user, 2026-12-23 |
+| Where it runs | on the Driver Station's computer. Also assumed, not enforced | the user, 2026-12-23 |
 | Moving motors | held by default: letting go stops it. A step or page can be a toggle instead (tracking test: turn the tracker on, then move the camera target) | the user, 2026-12-23 |
 | Who judges a step | robot code, the operator, or both: the robot checks first, then the operator is asked ("Did it show broken while your hand was there?"). It catches a broken wire or a misaligned sensor that either alone would miss | the user, 2026-12-23 |
 | Skipping a step | allowed, but a pop-up asks for a reason, which is logged | the user, 2026-12-23 |
@@ -179,7 +180,7 @@ a run at every step. The file and `resume-last` come later, in the robot's libra
 
 ## No keyboard needed
 
-The Driver Station listens to the keyboard even when another window is in front. **Space is the e-stop** (WPILib's
+raptaboard runs on the Driver Station's computer, and the Driver Station listens to the keyboard even when another window is in front. **Space is the e-stop** (WPILib's
 docs), and Enter disables the robot. Typing "belt was loose" as a skip reason could e-stop the robot. The FIRST Driver
 Station for 2027 listens in the background as well; its keys still need checking. So:
 
@@ -207,6 +208,8 @@ always the easy way.
    network, so a plain `true` would keep a motor running. While a control is held, or its toggle is on,
    raptaboard sends `Hold` every 100 ms with a count that goes up. The robot stops the step 300 ms after the
    count last changed, and at once when told it was let go.
+   The Driver Station is on the same computer, so if the computer or its network goes, the robot is disabled anyway. `Hold` is for
+   what that misses: raptaboard freezing or crashing while the Driver Station carries on with the robot enabled.
 4. **A toggle isn't a latch.** It turns off when the operator leaves the step or page, closes raptaboard, or
    the robot is disabled. It has to be turned on again by hand.
 5. **Every `run` step has a time limit,** and so does a page's control.
@@ -342,8 +345,11 @@ Steps 2 and 3 don't need each other, so they can be done in either order.
   anyone relies on them. The guide's settings table says brake for the steer motors; the list switches them to coast
   for the turning step, and back to their normal setting when the step or the run ends, however it ends.
 - **The Driver Station's keys:** try Space and Enter in the 2027 Driver Station, enabled and disabled. If Space also e-stops
-  a disabled robot, the real keyboard stays off in these boxes whenever a Driver Station is connected.
+  a disabled robot, the real keyboard stays off in these boxes all the time.
 - **Clearing an e-stop in 2027:** whether SystemCore needs a restart, or robot code keeps running. Both are planned for; it decides
   how often the file is needed.
 - **To measure in steps 3 and 5:** how large a list or page NetworkTables carries without delaying other values, and whether
-  300 ms is long enough on field Wi-Fi not to stop a held step by mistake.
+  300 ms is long enough on the robot's Wi-Fi not to stop a held step by mistake.
+- **Hands on the robot, buttons on the computer:** the Driver Station's computer may be out of reach of someone blocking a beam.
+  Such a step needs a second person to tap, or its question could wait until the hand is out, with the screen still showing what it
+  read while blocked. To try in the pit.
