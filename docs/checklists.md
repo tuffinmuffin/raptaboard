@@ -13,6 +13,7 @@ Status: **format proposed 2026-12-23, nothing built yet.**
 | Moving motors | held by default: letting go stops it. A step or page can be a toggle instead (tracking test: turn the tracker on, then move the camera target) | the user, 2026-12-23 |
 | Who judges a step | robot code, the operator, or both: the robot checks first, then the operator is asked ("Did it show broken while your hand was there?"). It catches a broken wire or a misaligned sensor that either alone would miss | the user, 2026-12-23 |
 | Skipping a step | allowed, but a pop-up asks for a reason, which is logged | the user, 2026-12-23 |
+| Skip reasons | picked from a list of common ones, as the Driver Station takes Space and Enter while the robot is enabled | the user, 2026-12-23 |
 | Who did it | a name field, filled in by itself once typed, so nobody has to retype it and stops bothering | the user, 2026-12-23 |
 | Zeroing the swerve modules | the steer motors are in coast while the wheels are turned by hand; the drive motors don't matter | the user, 2026-12-23 |
 | Results | in the robot's log, and in a file on the laptop that can be shown as a web page | the user, 2026-12-23 |
@@ -101,6 +102,25 @@ and the robot copies it into the result, so a run can change hands halfway.
 Robot code can **offer** a list (`State.offer`), after a match for example. raptaboard shows a notice with
 **Start** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
 
+## No keyboard needed
+
+The Driver Station listens to the keyboard even when another window is in front. **Space is the e-stop** (WPILib's
+docs), and Enter disables the robot. Typing "belt was loose" as a skip reason could e-stop the robot. The FIRST Driver
+Station for 2027 listens in the background as well; its keys still need checking. So:
+
+1. **Everything can be done with taps:** on the touchscreen, with a mouse, and pass, fail and hold on the Stream Deck.
+2. **Skip reasons are a list.** The built-in ones are "Not enough time", "Checked by hand", "Part isn't
+   installed", "Waiting for a repair" and "Doesn't apply today". A list's or a step's `skip_reasons` go first.
+   The pop-up has nothing picked at first, so a reason is a choice.
+3. **Names are a list** of those used on this laptop, with the last one already picked.
+4. **Numbers** have a number pad on the screen.
+5. **"Other…", a new name and notes** open a small keyboard on the screen. The real keyboard works in these boxes only
+   while the robot is disabled. When it's enabled they say "Robot enabled: use the keys on the screen".
+6. **Space and Enter never press a button** on the checklist screen. Otherwise an e-stop could also press **Pass**.
+
+raptaboard can't stop the Driver Station from seeing a key, so rule 5 can't make typing safe by itself. Tapping is
+always the easy way.
+
 ## Safety
 
 1. **raptaboard can't enable the robot.** Motors move only while the Driver Station has it enabled in Utility
@@ -174,7 +194,7 @@ timer) don't import WPILib, so they're tested alone.
 
 1. **This format**, its schema and examples.
 2. **Python library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
-3. **The checklist screen** (raptaboard), the skip pop-up, and lists in `examples/dashboard-test`.
+3. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
 4. **Pages:** temporary tabs, then Deck tabs, and the Python builder. *Swerve zeroing is usable from here.*
 5. **`run` steps:** hold and toggle, on the screen and the deck, and the flywheel example.
 6. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.
@@ -185,5 +205,7 @@ timer) don't import WPILib, so they're tested alone.
   robot (the user, 2026-12-23), so the `swerve-zero` example is a draft. Its steps get checked on the real robot before
   anyone relies on them. The guide's settings table says brake for the steer motors; the list switches them to coast
   for the turning step, and back to their normal setting when the step or the run ends, however it ends.
+- **The Driver Station's keys:** try Space and Enter in the 2027 Driver Station, enabled and disabled. If Space also e-stops
+  a disabled robot, the real keyboard stays off in these boxes whenever a Driver Station is connected.
 - **To measure in step 2:** how large a list or page NetworkTables carries without delaying other values, and whether
   300 ms is long enough on field Wi-Fi not to stop a held step by mistake.

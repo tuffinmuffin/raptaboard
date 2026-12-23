@@ -30,7 +30,7 @@
       "step": "look",
       "try": 1,
       "result": "skip",
-      "reason": "Mechanical checked it on the cart",
+      "reason": "Checked by hand",
       "by": "Sam"
     },
     {

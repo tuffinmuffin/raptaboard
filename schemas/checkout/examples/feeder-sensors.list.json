@@ -3,6 +3,9 @@
   "id": "feeder-sensors",
   "title": "Feeder sensors",
   "when": "repair",
+  "skip_reasons": [
+    "Feeder is off the robot"
+  ],
   "steps": [
     {
       "id": "beam",
@@ -25,7 +28,10 @@
       ],
       "verdict": "both",
       "ask": "Are you pressing the lower switch, and does it show pressed?",
-      "limit_s": 60
+      "limit_s": 60,
+      "skip_reasons": [
+        "Hood is locked in place"
+      ]
     }
   ]
 }

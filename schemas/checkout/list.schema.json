@@ -40,6 +40,17 @@
       "items": {
         "$ref": "#/$defs/step"
       }
+    },
+    "skip_reasons": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 80
+      },
+      "description": "Reasons to offer first when a step is skipped."
     }
   },
   "$defs": {
@@ -164,6 +175,17 @@
         "page": {
           "$ref": "#/$defs/id",
           "description": "A page to open with the step."
+        },
+        "skip_reasons": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 80
+          },
+          "description": "Reasons to offer first when a step is skipped."
         }
       }
     },
@@ -223,6 +245,17 @@
           "exclusiveMinimum": 0,
           "maximum": 600,
           "description": "The most seconds it may take."
+        },
+        "skip_reasons": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 80
+          },
+          "description": "Reasons to offer first when a step is skipped."
         }
       },
       "allOf": [
@@ -317,6 +350,17 @@
           "exclusiveMinimum": 0,
           "maximum": 600,
           "description": "The most seconds it may take."
+        },
+        "skip_reasons": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 80
+          },
+          "description": "Reasons to offer first when a step is skipped."
         }
       },
       "allOf": [
@@ -408,6 +452,17 @@
           "items": {
             "type": "string"
           }
+        },
+        "skip_reasons": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 80
+          },
+          "description": "Reasons to offer first when a step is skipped."
         }
       },
       "if": {
@@ -463,6 +518,17 @@
         },
         "list": {
           "$ref": "#/$defs/id"
+        },
+        "skip_reasons": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 80
+          },
+          "description": "Reasons to offer first when a step is skipped."
         }
       }
     }
