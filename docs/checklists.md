@@ -18,7 +18,7 @@ Status: **format proposed 2026-12-23, nothing built yet.**
 | Zeroing the swerve modules | the steer motors are in coast while the wheels are turned by hand; the drive motors don't matter | the user, 2026-12-23 |
 | Results | in the robot's log, and in a file on the laptop that can be shown as a web page | the user, 2026-12-23 |
 | Release | 0.8.0; 0.7.0 goes out without it | the user, 2026-12-23 |
-| Python library | starts in robot-2027, in a folder of its own that imports nothing else from it, so it can go to PyPI once the format settles | proposed |
+| Python library | two parts, the page builder and the checklists, in a folder of their own in robot-2027 that imports nothing else from it, so it can go to PyPI once the format settles | proposed |
 | Pages' format | raptaboard's own tab format, as in layout files. No second format to learn, and a page can be designed in raptaboard and copied into code | proposed |
 
 ## On NetworkTables
@@ -102,7 +102,7 @@ it shows the name, and a tap on it picks another, so a run can change hands half
 
 With the robot enabled, the start screen says to disable it first, and **Start** waits. A sub-list doesn't ask again.
 
-Robot code can **offer** a list (`State.offer`), after a match for example. raptaboard shows a notice with
+Robot code can **offer** a list or a page (`State.offer`), after a match for example. raptaboard shows a notice with
 **Start** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
 
 ## No keyboard needed
@@ -159,6 +159,54 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
 Nearly every widget is there already (graphs, PIDController, Radio and step keys, toggles). New: a Text Display
 option to copy its text, for the offsets to paste into the config.
 
+## The page builder
+
+The Python half of pages: robot code describes a tab and its Stream Deck keys, and the builder makes the JSON. It knows
+nothing about checklists, so it's useful alone, for a zeroing page, a test bench or a driver's layout.
+
+```python
+RPM = "/Telemetry/Flywheel/rpm"
+SETPOINT = "/Tunables/Flywheel/setpoint"
+POWER = "/Telemetry/Flywheel/power"
+
+page = Page("flywheel", "Flywheel", control="hold", limit_s=60)
+page.row(graph(RPM, SETPOINT, title="Speed and setpoint", size=(6, 3)),
+         graph(POWER, title="Power", size=(4, 3)))
+page.row(pid("/Tunables/Flywheel/pid", allow_control=True, size=(4, 2)),
+         slider(SETPOINT, 0, 6000), gauge(RPM, 0, 6000))
+
+page.deck(control_key(),                                  # hold it to run the motor
+          choices(SETPOINT, {"Off": 0, "2000": 2000, "4000": 4000}),
+          step(SETPOINT, +100), step(SETPOINT, -100),
+          gauge(RPM, 0, 6000, size=(2, 2), optional=True))
+
+page.while_on(shooter.follow_setpoint())   # runs while the control is on and it's safe
+page.publish()
+```
+
+- **Placing:** `row` fills left to right in grid cells, and the next row goes below. `at=(column, row)` places one by hand.
+  Widgets that overlap are an error.
+- **Loops and functions:** a page is ordinary Python, so one function can make a swerve module's row and a loop makes four.
+- **Widgets:** short functions for the common ones (text, number, graph, gauge, slider, toggle, button, PID, command, camera,
+  field), and `widget("Any Type", topic, setting=value)` for the rest, plugins too. Settings have the names layout files use.
+- **Stream Deck:** `deck` takes keys in order of importance and arranges them for every model. `optional` keys are left
+  off a deck that's too small; a needed one that doesn't fit is an error. `page.deck_for("xl", …)` lays out one model by hand.
+- **Changing a page:** build it again and `publish()`. raptaboard updates it in place, within a second of the last change.
+- **Opening a page:** a checklist step, the Utility menu, or robot code offering it (`page.offer()`), which shows a notice as
+  for a list. Robot code can't push a page in front of the driver by itself.
+
+**Without code:** arrange a tab in raptaboard, right-click it → **Copy as page**, save it in the robot project, and load it
+with `Page.from_file("pages/flywheel.json")`. Code can still add to it.
+
+**Without a robot:** `page.save("flywheel.json")` writes an ordinary layout file. It opens in raptaboard today, so the builder can
+be made and tried before raptaboard shows pages itself. `Layout(page, …).save(…)` makes a whole layout the same way.
+
+**Catching mistakes:** the builder checks widget types, their settings and which topics they can show against a catalog
+that raptaboard writes (`raptaboard-cli widgets --json`, new), so a misspelled setting fails in `robotpy test`, not at the event.
+
+**Its first page, zeroing the swerve modules:** for each corner the raw angle, the angle with today's offset and whether its
+encoder is connected; the Calibrate button; and the offsets as text with **Copy**. Made by one loop over the robot's corners.
+
 ## Results
 
 - **Robot:** `State` and `LastRun` go into the `.wpilog`, as every NetworkTables value does in robot-2027.
@@ -174,7 +222,7 @@ option to copy its text, for the offsets to paste into the config.
 - **Against a robot or the sim:** `raptaboard-cli checkout check --address sim` also reports topics in `live` and
   on pages that nothing publishes, and widgets that overlap or don't exist.
 
-## The Python library
+## The checklist library
 
 ```python
 flywheel = Checklist("flywheel", "Flywheel", page=flywheel_page)
@@ -197,11 +245,16 @@ timer) don't import WPILib, so they're tested alone.
 ## Build order
 
 1. **This format**, its schema and examples.
-2. **Python library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
-3. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
-4. **Pages:** temporary tabs, then Deck tabs, and the Python builder. *Swerve zeroing is usable from here.*
-5. **`run` steps:** hold and toggle, on the screen and the deck, and the flywheel example.
-6. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.
+2. **The page builder** (robot-2027), tried by saving layout files, with raptaboard's widget catalog. *The zeroing page can
+   be used from here, opened as a file: it moves nothing. The flywheel page shows its readings, but its motor waits for step 6.*
+3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
+4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
+5. **Pages from the robot** (raptaboard): temporary tabs, the Utility menu, then Deck tabs, and Copy as page. *Swerve zeroing is
+   guided from here.*
+6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
+7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.
+
+Steps 2 and 3 don't need each other, so they can be done in either order.
 
 ## Open questions
 
@@ -211,5 +264,5 @@ timer) don't import WPILib, so they're tested alone.
   for the turning step, and back to their normal setting when the step or the run ends, however it ends.
 - **The Driver Station's keys:** try Space and Enter in the 2027 Driver Station, enabled and disabled. If Space also e-stops
   a disabled robot, the real keyboard stays off in these boxes whenever a Driver Station is connected.
-- **To measure in step 2:** how large a list or page NetworkTables carries without delaying other values, and whether
+- **To measure in steps 3 and 5:** how large a list or page NetworkTables carries without delaying other values, and whether
   300 ms is long enough on field Wi-Fi not to stop a held step by mistake.

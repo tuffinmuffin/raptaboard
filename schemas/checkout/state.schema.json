@@ -44,9 +44,23 @@
       "type": "string"
     },
     "offer": {
-      "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]*$",
-      "maxLength": 64
+      "type": "object",
+      "description": "A list or a page the robot suggests opening.",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "list": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64
+        },
+        "page": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64
+        }
+      }
     },
     "answered": {
       "type": "object",
