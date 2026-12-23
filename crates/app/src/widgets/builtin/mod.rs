@@ -5,6 +5,7 @@
 pub mod alerts;
 pub mod battery;
 pub mod boolean_box;
+pub mod camera;
 pub mod chassis_speeds;
 pub mod chooser;
 pub mod color_view;

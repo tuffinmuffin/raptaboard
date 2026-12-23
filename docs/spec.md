@@ -113,7 +113,7 @@ text size. `Large Text Display` is also a name `find` knows for Text Display.
 | PowerDistribution | PowerDistribution / PDP | Chan0..23, Voltage, TotalCurrent | no |
 | RobotPreferences | RobotPreferences | /Preferences | yes |
 | DSInfo | DSInfo / DriverStation, FMSInfo | ControlWord, MatchState/* | no |
-| Camera Stream | Camera Stream | CameraPublisher table (MJPEG, WHEP) | no |
+| Camera Stream | Camera Stream | CameraPublisher table (MJPEG, WHEP) | yes (MJPEG) |
 
 Not in Elastic: Mechanism2d, any display of the 2027 `unit` topic property (raptaboard's bars,
 gauges, sliders and Text Displays show it when their own `unit` isn't set; `types/units.rs`). The sim layout's
@@ -218,6 +218,11 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `stats_window` | `shared/stats.rs` | the same | the statistics cover the last this many seconds (0.5–600); not set: since the last reset (the app's start, the server reconnecting, or Reset min/max in the right-click menu) | not set |
 | `autoscale_keep_range` | `shared/scale.rs` | the same | with `autoscale`, `min_value` to `max_value` stays on the scale and only an end that's passed moves out | false |
 | `time_displayed` (Elastic; older `visibleTime`) | `builtin/graph.rs` | Graph | seconds shown | 5 |
+| `fps`, `resolution`, `compression` (Elastic) | `builtin/camera.rs` | Camera Stream | the pictures a second, `[width, height]` and JPEG quality (1–100) to ask the camera for | the camera's own |
+| `rotation_turns` (Elastic) | `builtin/camera.rs` | Camera Stream | quarter turns clockwise | 0 |
+| `stream_type` (Elastic) | `builtin/camera.rs` | Camera Stream | `mjpeg` or `whep`; kept, not used yet | none |
+| `low_fps` | `builtin/camera.rs` | Camera Stream | pictures a second while the **Low rate** button is on | 5 |
+| `show_rate` | `builtin/camera.rs` | Camera Stream | write the frame rate and traffic in the corner | false |
 | `min_value`, `max_value` (Elastic) | `builtin/graph.rs` | Graph | a fixed range; both unset fits the values | unset |
 | `counter_clockwise_positive` (Elastic) | `builtin/gyro.rs` | Gyro | `true`: a number (or a `Gyro` table's `Value`) counts counterclockwise; a `Rotation2d` always does | off (clockwise) |
 | `show_robot_rotation` (Elastic) | `builtin/swerve.rs` | SwerveDrive | turn the robot with its heading (the table's `Robot Angle`, or `heading_topic`); off: front up | on |
@@ -296,6 +301,28 @@ turned over) are left out.
 Adding a setting: a key constant and a reader in the file that owns it, its row in that widget's
 `WidgetType::settings` (shared rows: `props::text_size_row`, `props::color_row`, `format::rows`),
 the key in the widget's `setting_keys` so "Reset settings" clears it, and a row here.
+
+### Cameras
+
+`types/camera.rs` reads WPILib's `/CameraPublisher/<name>` tables (no `.type`; `nt.rs` gives them one, as for
+alerts), `cameras.rs` reads the MJPEG streams, and `builtin/camera.rs` is the Camera Stream widget. The rate,
+size and quality are asked of the camera server in the stream's address (`&fps=`, `&resolution=`,
+`&compression=`), so the robot sends less, rather than raptaboard dropping pictures. Decided with the user
+2026-12-22: a camera that isn't drawn doesn't stream. One rule does it: a stream closes 1 s after it was last
+drawn, whether its tab is hidden, its window minimized, or it's scrolled away, deleted or asked for differently.
+A changed setting keeps the old stream on screen until the new one has a picture.
+
+Next, in this order:
+1. **Named views** in the widget: each a camera, rate, size and quality, plus "Off". Robot code picks one by
+   writing its name to a string topic chosen in the settings (as the Stream Deck's `SelectedTab` and "Follow
+   robot"), and the driver can override it with a click. An unknown name, or none, is the first view. It's for
+   robot code to swap cameras, drop the rate of one not needed now, or swap the raw picture and the vision
+   overlay, by match phase or driver input. A widget's settings today become its first view.
+2. The sim: a vision overlay camera boxing the tags it sees, and a topic that switches views by itself.
+
+Later: a camera struct of our own, with its `.schema`, for robot code that wants finer control than a name (the
+user's idea); rates that follow the robot's state or a poor connection; WHEP (milestone 6). A camera's
+brightness and exposure stay with robot code.
 
 ### Grid size
 
@@ -1409,8 +1436,8 @@ raptaboard is meant to rest in, apart from feature requests.
 4. Plugins v1 (**done**; "Plugin system" has what's next): wasmtime host, limits, hot reload, plugin template and SDK crate, and Number and Alerts
    plugins matching the built-ins; then Doom, graphs, the 3D robot viewer and a log viewer ("Plugin
    system", "Order").
-5. Robot hooks and the rest (**not started**): ElasticLib hooks, layout download, remaining widgets, MJPEG
-   cameras (Mechanism2d was done in milestone 3).
+5. Robot hooks and the rest (**started**): ElasticLib hooks, layout download, remaining widgets, MJPEG
+   cameras (**done**: Camera Stream, see "Cameras"; Mechanism2d was done in milestone 3).
    Low priority, after the other features (asked for by the user 2026-11-20), both for the Field:
    - Path files as layers: load a PathWeaver `.wpilib.json` trajectory (or a PathPlanner `.path`)
      straight into a path layer, so planned paths show without robot code publishing them. Today

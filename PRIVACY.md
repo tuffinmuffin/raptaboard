@@ -1,6 +1,6 @@
 # raptaboard privacy policy
 
-Last updated: December 21, 2026
+Last updated: December 22, 2026
 
 raptaboard is a driver dashboard for FIRST Robotics Competition robots, made by Team 3200
 (Raptacon). This policy covers the raptaboard app, from the Microsoft Store or from GitHub. It's
@@ -16,7 +16,8 @@ analytics, no advertising and no crash reporting, and it sends nothing to us.
 
 raptaboard connects to services on your local network for your robot: the robot or simulator you
 choose (robot code's NetworkTables server, and on the same address SystemCore's own server, port
-6810, to read the robot's alerts), and the FRC Driver Station on the same computer.
+6810, to read the robot's alerts), the cameras that robot lists, while you show them (their pictures
+are shown, never saved), and the FRC Driver Station on the same computer.
 
 It also downloads content packs (extra sounds and plugins) from GitHub, or from other sources you
 add: the list of packs when it checks for updates (which you can turn off in ⚙ Settings), and a

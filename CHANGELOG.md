@@ -4,6 +4,9 @@ What changes in each raptaboard release. Newest first.
 
 ## 0.7.0 (not released yet)
 
+- **Camera Stream widget:** a robot camera's live picture (MJPEG, as WPILib's camera server sends).
+  Ask for a lower frame rate, size or quality to save network traffic, or press **Low rate** on the
+  picture. Cameras on hidden tabs don't stream, and a picture that stopped says so.
 - **Show a number in another unit:** radians as degrees, meters as feet, rpm as rotations per second,
   °C as °F and more, or your own factor and offset. Pick it in a number widget's settings, **Show as**.
   Sliders and typed values are sent in the robot's own unit.

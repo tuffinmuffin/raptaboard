@@ -443,26 +443,35 @@ impl NtConnection {
     /// SystemCore's alerts come too, from the second connection: its
     /// `/Netcomm/Alerts/` topics with their values, and a `.type` of
     /// `"Alerts"` for each group (`/Netcomm/Alerts/CTRE`), made here (id -1;
-    /// SystemCore doesn't publish them), so they're alert tables.
+    /// SystemCore doesn't publish them), so they're alert tables. Cameras'
+    /// tables have no `.type` either, and get `"Camera Stream"` the same way
+    /// ([`crate::types::camera`]).
     pub fn topics(&self) -> Vec<Topic> {
         let Some(r) = &self.running else {
             return Vec::new();
         };
         let mut topics = r.client.topics();
+        let made = |table: String, ty: &str| Topic {
+            name: format!("{table}/.type").into(),
+            id: -1,
+            ty: NtType::String,
+            properties: Properties::new(),
+            value: Some(TopicValue {
+                value: Value::String(ty.to_owned()),
+                server_time_us: 0,
+                local_time_us: 0,
+            }),
+        };
+        let cameras = crate::types::camera::tables(topics.iter().map(|t| &*t.name));
+        topics.extend(
+            cameras
+                .into_iter()
+                .map(|table| made(table, crate::types::camera::TYPE)),
+        );
         if let Some(sc) = &r.systemcore {
             let alerts = sc.client.topics();
             let tables = crate::types::alerts::systemcore_tables(alerts.iter().map(|t| &*t.name));
-            topics.extend(tables.into_iter().map(|table| Topic {
-                name: format!("{table}/.type").into(),
-                id: -1,
-                ty: NtType::String,
-                properties: Properties::new(),
-                value: Some(TopicValue {
-                    value: Value::String(ALERTS_TYPE.to_owned()),
-                    server_time_us: 0,
-                    local_time_us: 0,
-                }),
-            }));
+            topics.extend(tables.into_iter().map(|table| made(table, ALERTS_TYPE)));
             topics.extend(alerts);
         }
         topics
