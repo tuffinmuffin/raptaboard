@@ -127,7 +127,7 @@ fn watch_until(
 ) -> View {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        let view = watch(ctx, "/CameraPublisher/Front", addresses, ask);
+        let view = watch(ctx, "/CameraPublisher/Front", Kind::Mjpeg, addresses, ask);
         if done(&view) {
             return view;
         }
@@ -165,7 +165,13 @@ fn a_stream_runs_only_while_its_drawn() {
     assert_eq!(width(&view), Some(64));
     assert!(view.mbps > 0.0 && view.problem.is_none());
     // A second widget on the same camera shares it.
-    watch(&ctx, "/CameraPublisher/Front", &addresses, Ask::default());
+    watch(
+        &ctx,
+        "/CameraPublisher/Front",
+        Kind::Mjpeg,
+        &addresses,
+        Ask::default(),
+    );
     assert_eq!((camera.open(), open_streams(&ctx)), (1, 1));
     // Nothing draws it: the connection closes.
     wait_for("the stream closes", || camera.open() == 0);
@@ -187,7 +193,13 @@ fn a_change_shows_the_old_stream_until_the_new_one_has_a_picture() {
             ..SLOW
         };
         assert_eq!(
-            width(&watch(&ctx, "/CameraPublisher/Front", &addresses, ask)),
+            width(&watch(
+                &ctx,
+                "/CameraPublisher/Front",
+                Kind::Mjpeg,
+                &addresses,
+                ask
+            )),
             Some(64)
         );
     }
@@ -317,7 +329,13 @@ fn every_picture_wakes_the_window() {
     let before = woken.load(Ordering::Relaxed);
     draw(&ctx);
     wait_for("pictures wake the window", || {
-        watch(&ctx, "/CameraPublisher/Front", &addresses, Ask::default());
+        watch(
+            &ctx,
+            "/CameraPublisher/Front",
+            Kind::Mjpeg,
+            &addresses,
+            Ask::default(),
+        );
         draw(&ctx);
         woken.load(Ordering::Relaxed) >= before + 10
     });

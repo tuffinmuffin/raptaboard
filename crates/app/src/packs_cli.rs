@@ -319,7 +319,7 @@ fn list(from: &From, env: &mut Env<'_>) -> Result<(), String> {
 
 /// Show `pack`'s license and credits, and ask to install it (yes if
 /// `yes`). Prints why not if not.
-fn agreed(pack: &Pack, yes: bool, env: &mut Env<'_>) -> bool {
+fn agreed(source: &str, pack: &Pack, yes: bool, env: &mut Env<'_>) -> bool {
     say(env, "");
     say(
         env,
@@ -327,7 +327,7 @@ fn agreed(pack: &Pack, yes: bool, env: &mut Env<'_>) -> bool {
     );
     say(env, &format!("  {}", pack.summary));
     say(env, &format!("  Holds: {}", pack.contents()));
-    for line in pack.plugin_lines() {
+    for line in pack.notes(source) {
         say(env, &format!("  {line}"));
     }
     say(env, &format!("  License: {}", pack.license));
@@ -398,7 +398,7 @@ fn install(ids: &[String], from: &From, yes: bool, env: &mut Env<'_>) -> Result<
             ok = false;
             continue;
         }
-        if !agreed(pack, yes, env) {
+        if !agreed(&source.url, pack, yes, env) {
             ok = false;
             continue;
         }
@@ -453,7 +453,7 @@ fn update(ids: &[String], from: &From, yes: bool, env: &mut Env<'_>) -> Result<(
             // (Available can't be: it's installed.)
             Status::Update { .. } | Status::Available => {
                 any = true;
-                if agreed(pack, yes, env) {
+                if agreed(&source.url, pack, yes, env) {
                     say(
                         env,
                         &format!("Updating {id} from {} to {}.", i.pack.version, pack.version),

@@ -9,6 +9,11 @@ What changes in each raptaboard release. Newest first.
   switch with a tap on the picture. Cameras on hidden tabs don't stream, and a picture that stopped says so.
 - **Camera views:** a Camera Stream can have several named views (another camera, a lower rate, off). A tap
   steps through them, and robot code can pick one by name.
+- **WebRTC cameras** (H.264), as SystemCore and Limelight send in 2027: about an eighth of MJPEG's network
+  traffic. They need a video decoder, Cisco's OpenH264, a content pack that downloads it from Cisco. A camera with
+  both kinds of stream shows MJPEG without it, or while WebRTC doesn't work. Tried with a test server only, not yet
+  with a real SystemCore or Limelight.
+- The **Full rate / Low rate** button is larger, for touchscreens.
 - **Show a number in another unit:** radians as degrees, meters as feet, rpm as rotations per second,
   °C as °F and more, or your own factor and offset. Pick it in a number widget's settings, **Show as**.
   Sliders and typed values are sent in the robot's own unit.

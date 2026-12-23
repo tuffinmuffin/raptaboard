@@ -10,8 +10,11 @@
 //! It can have several named views ([`views`]), which robot code picks from
 //! through a topic and a tap on the picture steps through.
 //!
-//! The settings are Elastic's, by its names. WebRTC (`whep:`) streams aren't
-//! read yet.
+//! A camera may offer an MJPEG stream, a WebRTC one or both. The Stream setting
+//! picks; left on Auto, it's the one the camera lists first that this computer
+//! can show, and MJPEG while WebRTC doesn't work.
+//!
+//! The settings are Elastic's, by its names.
 
 use std::time::Duration;
 
@@ -21,7 +24,7 @@ use raptaboard_layout::WidgetContainer;
 use serde_json::{Map, Value as Json};
 
 use crate::cameras::{self, Picture};
-use crate::types::camera::{self, Address, Ask};
+use crate::types::camera::{self, Ask, Kind, Streams};
 use crate::widgets::shared::{card, colors, props};
 use crate::widgets::{Live, Server, ValueInfo, WidgetType};
 
@@ -37,7 +40,7 @@ pub const RESOLUTION: &str = "resolution";
 pub const COMPRESSION: &str = "compression";
 /// Quarter turns clockwise (Elastic's).
 pub const ROTATION: &str = "rotation_turns";
-/// Which kind of stream (Elastic's); kept, not used yet.
+/// Which kind of stream, `mjpeg` or `whep` (Elastic's); not set is Auto.
 pub const STREAM_TYPE: &str = "stream_type";
 /// Whether the rate and traffic are shown.
 pub const SHOW_RATE: &str = "show_rate";
@@ -52,9 +55,15 @@ const OLD: Duration = Duration::from_secs(1);
 /// How long the view before is still shown, dimmed, while a new one has no
 /// picture yet.
 const SWITCH: Duration = Duration::from_secs(1);
-/// How far around the rate tag a tap still counts as on it, points: it's
-/// small, and fingers aren't.
+/// The rate tag's text size and the space around it, points: large enough to
+/// hit on a touchscreen.
+const TAG_FONT: f32 = 16.0;
+const TAG_SPACE: Vec2 = egui::vec2(10.0, 7.0);
+/// How far around the rate tag a tap still counts as on it, points.
 const TAG_REACH: f32 = 10.0;
+/// How long WebRTC may show nothing new, with something wrong, before MJPEG
+/// is shown in its place.
+const FALL_BACK: Duration = Duration::from_secs(2);
 /// Sizes to offer when the camera doesn't say its own.
 const COMMON_SIZES: [(u32, u32); 5] = [(1280, 720), (640, 480), (320, 240), (160, 120), (80, 60)];
 
@@ -241,7 +250,7 @@ fn write_over(painter: &egui::Painter, at: Pos2, align: Align2, text: &str, size
 /// traffic readout where there's no room beside it (`above`). With `works`
 /// it's a button, a little larger than it looks. Whether it was clicked.
 fn rate_tag(ui: &mut egui::Ui, rect: Rect, works: bool, on: bool, fps: u32, above: bool) -> bool {
-    let font = egui::FontId::proportional(11.0);
+    let font = egui::FontId::proportional(TAG_FONT);
     let text = if on { "Low rate" } else { "Full rate" };
     let (fill, color) = if on {
         (colors::AMBER, Color32::BLACK)
@@ -251,7 +260,7 @@ fn rate_tag(ui: &mut egui::Ui, rect: Rect, works: bool, on: bool, fps: u32, abov
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
     let up = if above { 22.0 } else { 4.0 };
     let at = rect.right_bottom() - egui::vec2(4.0, up);
-    let place = Align2::RIGHT_BOTTOM.anchor_size(at, galley.size() + egui::vec2(8.0, 4.0));
+    let place = Align2::RIGHT_BOTTOM.anchor_size(at, galley.size() + TAG_SPACE * 2.0);
     let sense = if works {
         Sense::click()
     } else {
@@ -266,7 +275,7 @@ fn rate_tag(ui: &mut egui::Ui, rect: Rect, works: bool, on: bool, fps: u32, abov
         painter.rect_stroke(place, 3.0, line, egui::StrokeKind::Outside);
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    painter.galley(place.min + egui::vec2(4.0, 2.0), galley, color);
+    painter.galley(place.min + TAG_SPACE, galley, color);
     tag.widget_info(|| {
         egui::WidgetInfo::selected(egui::accesskit::Role::Switch, works, on, "Low rate")
     });
@@ -298,18 +307,27 @@ impl Drawn {
 }
 
 /// Draw `view`'s newest picture in `rect`, asking its camera, called
-/// `source`, at `addresses` for `ask`.
+/// `source`, for `ask`: the first of `kinds` of its `streams`, and the next
+/// while that one doesn't work.
 fn draw_view(
     ui: &egui::Ui,
     rect: Rect,
     view: &View<'_>,
     source: &str,
-    addresses: &[Address],
+    (streams, kinds): (&Streams, &[Kind]),
     ask: Ask,
     show_rate: bool,
 ) -> Drawn {
     let new = shown_for(ui, source) < SWITCH;
-    let now = cameras::watch(ui.ctx(), source, addresses, ask);
+    let watch = |kind: Kind| cameras::watch(ui.ctx(), source, kind, streams.at(kind), ask);
+    let mut now = cameras::View::default();
+    for kind in kinds {
+        now = watch(*kind);
+        let stuck = |p: &Picture| p.at.elapsed() > FALL_BACK;
+        if now.problem.is_none() || !now.picture.as_ref().is_none_or(stuck) {
+            break;
+        }
+    }
     let Some(picture) = now.picture else {
         let before = ui.data(|d| d.get_temp::<Uploaded>(uploaded_id(ui)));
         if let Some(before) = before.filter(|_| new) {
@@ -341,6 +359,32 @@ fn draw_view(
             String::new()
         },
     }
+}
+
+/// The row for which kind of stream to show, where a camera has both.
+fn stream_row(ui: &mut egui::Ui, p: &mut Map<String, Json>) {
+    let name = ui.label("Stream").id;
+    let now = Kind::from_name(props::text(p, STREAM_TYPE, ""));
+    let mut picked = now;
+    let text = |kind: Option<Kind>| kind.map_or("Auto", Kind::label);
+    egui::ComboBox::from_id_salt(STREAM_TYPE)
+        .selected_text(text(now))
+        .show_ui(ui, |ui| {
+            for kind in [None, Some(Kind::Mjpeg), Some(Kind::Whep)] {
+                ui.selectable_value(&mut picked, kind, text(kind));
+            }
+        })
+        .response
+        .labelled_by(name)
+        .on_hover_text(
+            "Auto shows the stream the camera lists first. WebRTC uses less network traffic, \
+             needs a content pack, and can't be asked for a rate, quality or size",
+        );
+    if picked != now {
+        let kind = picked.map(|kind| kind.name().into());
+        props::set_property(p, STREAM_TYPE, kind);
+    }
+    ui.end_row();
 }
 
 /// The rows for what one view's settings `p` ask its camera, at `table`, for.
@@ -577,7 +621,10 @@ fn views_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(String, S
             if ui
                 .add(edit)
                 .labelled_by(label)
-                .on_hover_text("An MJPEG stream's address, for a camera the server doesn't list")
+                .on_hover_text(
+                    "A stream's address, for a camera the server doesn't list: http://… for MJPEG, \
+                     whep:http://… for WebRTC",
+                )
                 .changed()
             {
                 view.insert(views::ADDRESS.into(), address.into());
@@ -686,32 +733,38 @@ impl WidgetType for CameraStream {
         }
         let view = &views[choice.shown(&views)];
 
-        let (source, addresses, problem) = match view.source {
-            Source::Off => ("", Vec::new(), "off"),
-            Source::Address(address) => (
-                address,
-                Address::parse(address).into_iter().collect(),
-                "not an http:// address",
-            ),
+        let decoder = cameras::has_decoder(&ctx);
+        let wanted = Kind::from_name(props::text(p, STREAM_TYPE, ""));
+        // The camera, its streams, and the kinds to try or why there are none.
+        let (source, streams, kinds) = match view.source {
+            Source::Off => ("", Streams::default(), Err("off")),
+            Source::Address(address) => {
+                let streams = Streams::typed(address);
+                // The address says which kind it is.
+                let kinds = match streams.first {
+                    Some(_) => streams.order(None, decoder),
+                    None => Err("not an http:// address"),
+                };
+                (address, streams, kinds)
+            }
             Source::Table(table) => {
                 if let Some(modes) = strings(topic(&format!("{table}/modes"))) {
                     ctx.data_mut(|d| d.insert_temp(sizes_id(table), camera::sizes(&modes)));
                 }
                 let now = strings(topic(&format!("{table}/streams")));
-                let streams = cameras::known_addresses(&ctx, table, now);
-                let addresses: Vec<Address> = camera::mjpeg_addresses(&streams)
-                    .iter()
-                    .filter_map(|a| Address::parse(a))
-                    .collect();
-                let problem = if streams.is_empty() {
-                    "no camera"
+                let listed = cameras::known_addresses(&ctx, table, now);
+                let streams = Streams::of(&listed);
+                let kinds = if listed.is_empty() {
+                    Err("no camera")
                 } else {
-                    "no MJPEG stream (WebRTC isn't supported yet)"
+                    streams.order(wanted, decoder)
                 };
-                (table, addresses, problem)
+                (table, streams, kinds)
             }
         };
-        let can_slow = props::flag(p, TAP_LOW_RATE, false) && !addresses.is_empty();
+        // A WebRTC stream can't be asked for less.
+        let slows = matches!(kinds.as_deref(), Ok([Kind::Mjpeg, ..]));
+        let can_slow = props::flag(p, TAP_LOW_RATE, false) && slows;
         let low = can_slow
             && window
                 .data(|d| d.get_temp(low_rate_id(source)))
@@ -719,12 +772,13 @@ impl WidgetType for CameraStream {
         let ask_low = ask(view.settings, true, p);
         let ask = ask(view.settings, low, p);
         let show_rate = props::flag(p, SHOW_RATE, false);
-        let drawn = if addresses.is_empty() {
-            // Nothing to dim when it's switched back on.
-            ctx.data_mut(|d| d.remove::<Uploaded>(uploaded_id(ui)));
-            Drawn::nothing(problem)
-        } else {
-            draw_view(ui, rect, view, source, &addresses, ask, show_rate)
+        let drawn = match &kinds {
+            Err(why) => {
+                // Nothing to dim when it's switched back on.
+                ctx.data_mut(|d| d.remove::<Uploaded>(uploaded_id(ui)));
+                Drawn::nothing(*why)
+            }
+            Ok(kinds) => draw_view(ui, rect, view, source, (&streams, kinds), ask, show_rate),
         };
 
         let message = drawn.message.as_deref();
@@ -785,7 +839,7 @@ impl WidgetType for CameraStream {
         let mut slower = false;
         if can_slow {
             let fps = ask_low.fps.unwrap_or_default();
-            let above = show_rate && rect.width() < 200.0;
+            let above = show_rate && rect.width() < 250.0;
             slower = rate_tag(ui, rect, live.place.locked, low, fps, above);
         }
         if slower || (tapped && !many) {
@@ -812,6 +866,7 @@ impl WidgetType for CameraStream {
 
     fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<'_>) {
         let table = props::text(p, "topic", "").trim_end_matches('/').to_owned();
+        stream_row(ui, p);
         view_rows(ui, p, &table, 1);
         let many = !views::all(p)[1..].is_empty();
         let tap = if many {

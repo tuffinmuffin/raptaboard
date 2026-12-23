@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use eframe::egui;
 
+use crate::cameras::Decoder;
 use crate::content::{self, Content, Pack, Status};
 use crate::types::robot_state::Mode;
 
@@ -116,6 +117,29 @@ fn installing_window(ctx: &egui::Context, content: &Content, packs: &[Pack]) -> 
     done
 }
 
+/// The switch for the installed video decoder. Cisco's terms ask for one, and
+/// for their line beside it.
+fn decoder_switch(ui: &mut egui::Ui, content: &mut Content) {
+    let mut on = content.decoder_on();
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .checkbox(&mut on, "Use it for WebRTC cameras")
+            .on_hover_text("Off, a camera shows its MJPEG stream, if it has one")
+            .changed()
+            && let Err(why) = content.set_decoder_on(on)
+        {
+            eprintln!("raptaboard: can't save the decoder's switch: {why}");
+        }
+        ui.weak(crate::cameras::DECODER_CREDIT);
+    });
+}
+
+/// Give the cameras the installed video decoder, if it's to be used.
+pub(super) fn share_decoder(ctx: &egui::Context, content: &Content) {
+    let decoder = content.decoder().map(|file| Decoder::File(file.into()));
+    crate::cameras::set_decoder(ctx, decoder);
+}
+
 /// Remember that the list of `packs` was answered: not pending, and those
 /// packs shown.
 fn answered(content: &Content, packs: &[Pack]) -> Result<(), String> {
@@ -192,6 +216,7 @@ impl DashboardApp {
             }
             ctx.request_repaint();
         }
+        share_decoder(ctx, content);
         if !content.idle() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
@@ -270,7 +295,7 @@ impl DashboardApp {
                 ui.checkbox(on, egui::RichText::new(&pack.name).strong());
                 ui.indent(&pack.id, |ui| {
                     ui.label(&pack.summary);
-                    for line in pack.plugin_lines() {
+                    for line in pack.notes(content::OFFICIAL) {
                         ui.label(egui::RichText::new(line).weak());
                     }
                     ui.label(egui::RichText::new(format!("License: {}", pack.license)).weak());
@@ -474,7 +499,10 @@ impl DashboardApp {
                 });
             });
             ui.label(&pack.summary);
-            for line in pack.plugin_lines() {
+            if status == Status::Installed && !pack.decoders.is_empty() && !busy {
+                decoder_switch(ui, content);
+            }
+            for line in pack.notes(source) {
                 ui.label(egui::RichText::new(line).weak());
             }
             ui.label(egui::RichText::new(format!("License: {}", pack.license)).weak());
@@ -493,6 +521,7 @@ impl DashboardApp {
         }
         for installed in &orphans {
             let id = &installed.pack.id;
+            let decodes = !installed.pack.decoders.is_empty();
             ui.horizontal(|ui| {
                 ui.strong(&installed.pack.name);
                 ui.label(egui::RichText::new(&installed.pack.version).weak());
@@ -505,6 +534,9 @@ impl DashboardApp {
                     ui.label("Installed");
                 });
             });
+            if decodes && !content.busy.contains(id) {
+                decoder_switch(ui, content);
+            }
             ui.label(
                 egui::RichText::new(format!(
                     "From {}, which doesn't list it now",

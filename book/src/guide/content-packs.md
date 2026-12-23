@@ -66,6 +66,13 @@ A pack can bring a plugin that fills a whole tab, such as the **Doom: the 2026 f
 empty tab with the plugin's name (`Doom`), and the plugin fills it. Click the tab's contents to give
 it the keyboard (and the mouse, for a game); **Shift+Escape** gives them back to the dashboard.
 
+## The WebRTC camera decoder
+
+The **WebRTC camera decoder (OpenH264)** pack lets a Camera Stream show
+[WebRTC cameras](widgets/cameras.md#webrtc-cameras). The decoder is Cisco's, and is downloaded from
+Cisco's server rather than raptaboard's; the window says so before you install it. Once it's
+installed, **Use it for WebRTC cameras** turns it off and on.
+
 ## Sounds from packs
 
 A pack's sounds appear in the sound lists of Driver Station and Alerts. A pack sound with the same name as

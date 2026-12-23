@@ -87,6 +87,35 @@ for less:
 
 ![Two cameras, one asked for 10 pictures a second, one small and turned, and one that isn't there](../../images/tabs/cameras.png)
 
+## WebRTC cameras
+
+A camera can send its picture in two ways. **MJPEG** is a whole JPEG for each picture; WPILib's
+`CameraServer` and PhotonVision send it. **WebRTC** (H.264 video) sends mostly what changed, for
+about an eighth of the traffic at the same quality. SystemCore's built-in vision and Limelight's
+2027 firmware send it.
+
+> raptaboard's WebRTC has only been tried with a test server, not yet with a real SystemCore or
+> Limelight. If yours doesn't work, please
+> [tell us](https://github.com/tuffinmuffin/raptaboard/issues), with what the widget says.
+
+WebRTC needs a video decoder, which isn't built into raptaboard. Install it once, with internet, **before
+an event**: ⚙ Settings → **Content packs…** → **WebRTC camera decoder (OpenH264)**. It's downloaded from
+Cisco, which makes it. **Use it for WebRTC cameras**, in the same window, turns it off and on.
+
+**Stream**, in the widget's settings, picks the kind:
+
+- **Auto** shows the first one the camera lists that works. With no decoder, or while WebRTC
+  doesn't work, that's MJPEG if the camera has it.
+- **MJPEG** or **WebRTC** shows only that one.
+
+What's different with WebRTC:
+
+- Frame rate, quality and resolution are set on the camera (Limelight's own web page, for example), not in the
+  widget, and there's no **Low rate** button.
+- On a poor connection the picture can freeze for a moment, where MJPEG only slows down.
+- For a stream the server doesn't list, type its address in a view with `whep:` in front, such as
+  `whep:http://10.32.0.11:8889/front/whep`.
+
 ## When there's no picture
 
 - **no camera**: the server doesn't list one under that name. Is robot code running, and the camera
@@ -94,4 +123,6 @@ for less:
 - **can't find** a name, or **no answer**: the camera is listed, but this computer can't reach its
   address. raptaboard also tries the address it reached the robot by. A firewall may be blocking the
   camera's port: WPILib's cameras use 1181 and up.
-- **no MJPEG stream**: the camera only sends WebRTC, which raptaboard can't show yet.
+- **WebRTC video needs a decoder**: the camera only sends WebRTC. Install the decoder (above).
+- **no MJPEG stream** or **no WebRTC stream**: the camera doesn't send the kind picked in
+  **Stream**. Pick **Auto**.

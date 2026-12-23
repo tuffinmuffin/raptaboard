@@ -1,6 +1,8 @@
 //! Reading camera streams: MJPEG over HTTP, one JPEG picture after another
 //! in an answer that never ends, as WPILib's camera server and most cameras
-//! send them. [`crate::types::camera`] reads which cameras there are.
+//! send them; and H.264 video over WebRTC ([`webrtc`]), as Limelights and
+//! SystemCore's own vision do. [`crate::types::camera`] reads which cameras
+//! there are.
 //!
 //! A widget calls [`watch`] each time it's drawn, and gets the newest
 //! picture. Each stream is read by a thread of its own, so the window never
@@ -22,7 +24,11 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use crate::types::camera::{Address, Ask, is_this_computer};
+use crate::types::camera::{Address, Ask, Kind, is_this_computer};
+
+pub(crate) mod webrtc;
+
+pub use webrtc::{DECODER_CREDIT, Decoder};
 
 /// How long a stream goes on after it was last drawn. The window draws at
 /// least 4 times a second while it shows.
@@ -59,6 +65,18 @@ pub struct Picture {
     pub at: Instant,
 }
 
+impl Picture {
+    fn new(image: egui::ColorImage, at: Instant) -> Picture {
+        use std::sync::atomic::AtomicU64;
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Picture {
+            image: Arc::new(image),
+            number: NEXT.fetch_add(1, Ordering::Relaxed),
+            at,
+        }
+    }
+}
+
 /// What a camera's widget has to show.
 #[derive(Clone, Default)]
 pub struct View {
@@ -85,10 +103,11 @@ struct Stream {
     over: AtomicBool,
 }
 
-/// What makes two streams the same: the addresses, and which server the
-/// spare address is on.
+/// What makes two streams the same: the kind, the addresses, and which server
+/// the spare address is on.
 #[derive(Clone, PartialEq, Eq)]
 struct Key {
+    kind: Kind,
     addresses: Vec<Address>,
     server: Option<String>,
 }
@@ -145,6 +164,8 @@ struct Cameras(Arc<Mutex<Inner>>);
 struct Inner {
     /// The NetworkTables server's address, for [`spare`].
     server: Option<String>,
+    /// What unpacks WebRTC's video, if there's one here.
+    decoder: Option<Decoder>,
     streams: Vec<Arc<Stream>>,
     /// New ways of asking a camera already streaming: since when, and when
     /// last asked for.
@@ -194,6 +215,24 @@ pub fn known_addresses(ctx: &egui::Context, camera: &str, now: Option<Vec<String
     }
 }
 
+/// Say what unpacks WebRTC's video (`None` for nothing: those streams end).
+pub fn set_decoder(ctx: &egui::Context, decoder: Option<Decoder>) {
+    let (_, cameras) = cameras(ctx);
+    let mut inner = cameras.lock();
+    if inner.decoder != decoder {
+        for stream in inner.streams.iter().filter(|s| s.key.kind == Kind::Whep) {
+            stream.over.store(true, Ordering::Relaxed);
+            stream.arrived.notify_all();
+        }
+        inner.decoder = decoder;
+    }
+}
+
+/// Whether WebRTC's video can be shown here.
+pub fn has_decoder(ctx: &egui::Context) -> bool {
+    cameras(ctx).1.lock().decoder.is_some()
+}
+
 /// How many streams the window `ctx` has open.
 pub fn open_streams(ctx: &egui::Context) -> usize {
     let (_, cameras) = cameras(ctx);
@@ -205,12 +244,23 @@ pub fn open_streams(ctx: &egui::Context) -> usize {
 /// address: it's used as it is) from one of `addresses`,
 /// asking for `ask`: opened if it isn't yet, and kept open for [`LINGER`].
 /// Call it each time the camera is drawn; a new picture asks for a repaint.
-pub fn watch(ctx: &egui::Context, camera: &str, addresses: &[Address], ask: Ask) -> View {
+/// A WebRTC stream can't be asked for anything, so `ask` does nothing there.
+pub fn watch(
+    ctx: &egui::Context,
+    camera: &str,
+    kind: Kind,
+    addresses: &[Address],
+    ask: Ask,
+) -> View {
     let (window, cameras) = cameras(ctx);
     let mut inner = cameras.lock();
     inner.streams.retain(|s| s.wanted());
     let key = Key {
-        addresses: addresses.iter().map(|a| a.asking(ask)).collect(),
+        kind,
+        addresses: match kind {
+            Kind::Mjpeg => addresses.iter().map(|a| a.asking(ask)).collect(),
+            Kind::Whep => addresses.to_vec(),
+        },
         server: inner.server.clone(),
     };
     let now = Instant::now();
@@ -229,7 +279,7 @@ pub fn watch(ctx: &egui::Context, camera: &str, addresses: &[Address], ask: Ask)
             return old.draw();
         }
         (None, _) => {
-            let stream = start(camera, key, window);
+            let stream = start(camera, key, inner.decoder.clone(), window);
             inner.streams.push(stream.clone());
             stream
         }
@@ -262,7 +312,7 @@ impl Inner {
 
 /// Start reading a stream, on two threads: one takes the pictures as they
 /// come, the other unpacks the newest.
-fn start(camera: &str, key: Key, window: egui::Context) -> Arc<Stream> {
+fn start(camera: &str, key: Key, decoder: Option<Decoder>, window: egui::Context) -> Arc<Stream> {
     let now = Instant::now();
     let stream = Arc::new(Stream {
         camera: camera.to_owned(),
@@ -280,9 +330,23 @@ fn start(camera: &str, key: Key, window: egui::Context) -> Arc<Stream> {
     });
     let named = |name: &str| std::thread::Builder::new().name(name.to_owned());
     let (reader, unpacker) = (stream.clone(), stream.clone());
-    let started = named("raptaboard-camera")
-        .spawn(move || read_stream(&reader))
-        .and_then(|_| named("raptaboard-jpeg").spawn(move || unpack_pictures(&unpacker, &window)));
+    let started = match (stream.key.kind, decoder) {
+        (Kind::Mjpeg, _) => named("raptaboard-camera")
+            .spawn(move || read_stream(&reader))
+            .and_then(|_| {
+                named("raptaboard-jpeg").spawn(move || unpack_pictures(&unpacker, &window))
+            }),
+        (Kind::Whep, Some(decoder)) => {
+            let (video, frames) = webrtc::video();
+            named("raptaboard-webrtc")
+                .spawn(move || webrtc::read_stream(&reader, &video))
+                .and_then(|_| {
+                    named("raptaboard-h264")
+                        .spawn(move || frames.unpack(&unpacker, &decoder, &window))
+                })
+        }
+        (Kind::Whep, None) => Err(std::io::Error::other("there's no decoder")),
+    };
     if let Err(why) = started {
         stream.state().problem = Some(format!("can't start: {why}"));
     }
@@ -297,7 +361,7 @@ fn read_stream(stream: &Stream) {
         stream.state().problem = Some("no address raptaboard can read".to_owned());
     }
     while stream.wanted() && !places.is_empty() {
-        let why = match connect(&places, stream) {
+        let why = match connect(&places, stream, open) {
             Ok((which, connection)) => {
                 places.swap(0, which);
                 take_pictures(connection, stream)
@@ -369,7 +433,11 @@ fn spares<'a>(
 /// Open the first of `places` that answers with a stream. Each is tried on
 /// a thread of its own a moment after the one before, as looking up a name
 /// can take seconds. Returns which it was, or the first one's problem.
-fn connect(places: &[Place], stream: &Stream) -> Result<(usize, Connection), String> {
+fn connect<T: Send + 'static>(
+    places: &[Place],
+    stream: &Stream,
+    open: fn(&Place) -> Result<T, String>,
+) -> Result<(usize, T), String> {
     let (send, answers) = mpsc::channel();
     let found = Arc::new(AtomicBool::new(false));
     for (i, place) in places.iter().enumerate() {
@@ -458,9 +526,15 @@ fn is_camera(address: &Address, name: &str) -> bool {
 }
 
 /// Ask `address` for `path`: the connection, the answer's headers, and what
-/// was read after them. HTTP/1.0, so the answer comes as it is, not in
-/// chunks.
+/// was read after them.
 fn get(address: &Address, path: &str) -> Result<(TcpStream, String, Vec<u8>), String> {
+    let mut socket = dial(address)?;
+    let (headers, after) = request(&mut socket, address, "GET", path, None)?;
+    Ok((socket, headers, after))
+}
+
+/// Connect to `address`.
+fn dial(address: &Address) -> Result<TcpStream, String> {
     let Address { host, port, .. } = address;
     let places = (host.as_str(), *port)
         .to_socket_addrs()
@@ -472,24 +546,47 @@ fn get(address: &Address, path: &str) -> Result<(TcpStream, String, Vec<u8>), St
             break;
         }
     }
-    let mut socket = socket.ok_or_else(|| format!("no answer from {host}:{port}"))?;
+    let socket = socket.ok_or_else(|| format!("no answer from {host}:{port}"))?;
     let failed = |why: std::io::Error| format!("{host}:{port}: {why}");
     socket.set_read_timeout(Some(CONNECT)).map_err(failed)?;
     socket.set_write_timeout(Some(CONNECT)).map_err(failed)?;
+    Ok(socket)
+}
+
+/// Send a request for `path`, with an SDP `body` if there's one: the answer's
+/// headers, and what was read after them. HTTP/1.0, so the answer comes as it
+/// is, not in chunks.
+fn request(
+    socket: &mut TcpStream,
+    address: &Address,
+    method: &str,
+    path: &str,
+    body: Option<&str>,
+) -> Result<(String, Vec<u8>), String> {
+    let Address { host, port, .. } = address;
+    let failed = |why: std::io::Error| format!("{host}:{port}: {why}");
     let name = if host.contains(':') {
         format!("[{host}]")
     } else {
         host.clone()
     };
-    let request =
-        format!("GET {path} HTTP/1.0\r\nHost: {name}:{port}\r\nUser-Agent: raptaboard\r\n\r\n");
-    socket.write_all(request.as_bytes()).map_err(failed)?;
+    let mut text =
+        format!("{method} {path} HTTP/1.0\r\nHost: {name}:{port}\r\nUser-Agent: raptaboard\r\n");
+    if let Some(body) = body {
+        let length = body.len();
+        text += &format!(
+            "Content-Type: application/sdp\r\nAccept: application/sdp\r\nContent-Length: {length}\r\n"
+        );
+    }
+    text += "\r\n";
+    text += body.unwrap_or_default();
+    socket.write_all(text.as_bytes()).map_err(failed)?;
     let mut read = Vec::new();
     let mut part = [0; 4096];
     loop {
         if let Some(end) = find(&read, b"\r\n\r\n") {
             let after = read.split_off(end + 4);
-            return Ok((socket, String::from_utf8_lossy(&read).into_owned(), after));
+            return Ok((String::from_utf8_lossy(&read).into_owned(), after));
         }
         match socket.read(&mut part) {
             Ok(n) if n > 0 && read.len() < 65_536 => read.extend_from_slice(&part[..n]),
@@ -606,8 +703,6 @@ impl Parts {
 
 /// Unpack the newest picture whenever one arrives, until the stream is over.
 fn unpack_pictures(stream: &Stream, window: &egui::Context) {
-    use std::sync::atomic::AtomicU64;
-    static NEXT: AtomicU64 = AtomicU64::new(1);
     loop {
         let mut state = stream.state();
         let jpeg = loop {
@@ -627,11 +722,7 @@ fn unpack_pictures(stream: &Stream, window: &egui::Context) {
         let mut state = stream.state();
         match image {
             Some(image) => {
-                state.picture = Some(Picture {
-                    image: Arc::new(image),
-                    number: NEXT.fetch_add(1, Ordering::Relaxed),
-                    at,
-                });
+                state.picture = Some(Picture::new(image, at));
                 state.problem = None;
             }
             None => state.problem = Some("a picture can't be read".to_owned()),

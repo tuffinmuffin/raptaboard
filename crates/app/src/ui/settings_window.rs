@@ -297,7 +297,10 @@ impl DashboardApp {
         ui.separator();
         match self.gear.page {
             AboutPage::Raptaboard => about_raptaboard(ui),
-            AboutPage::Media => about_media(ui),
+            AboutPage::Media => {
+                let packs = self.content.as_ref().map(|c| c.installed.as_slice());
+                about_media(ui, packs.unwrap_or_default());
+            }
             AboutPage::Privacy => about_privacy(ui),
             AboutPage::Crates => about_crates(ui, &mut self.gear.crate_filter),
             AboutPage::Texts => about_texts(ui),
@@ -362,7 +365,7 @@ fn about_privacy(ui: &mut egui::Ui) {
     });
 }
 
-fn about_media(ui: &mut egui::Ui) {
+fn about_media(ui: &mut egui::Ui, packs: &[crate::content::Installed]) {
     egui::ScrollArea::vertical().show(ui, |ui| {
         for m in credits::MEDIA {
             ui.group(|ui| {
@@ -389,6 +392,18 @@ fn about_media(ui: &mut egui::Ui) {
         ui.collapsing("WPILib's license (the field)", |ui| {
             ui.monospace(credits::WPILIB_LICENSE);
         });
+        if !packs.is_empty() {
+            ui.separator();
+            ui.strong("Content packs installed");
+        }
+        for pack in packs.iter().map(|i| &i.pack) {
+            ui.group(|ui| {
+                ui.set_width(ui.available_width());
+                ui.strong(&pack.name);
+                ui.label(format!("License: {}", pack.license));
+                ui.collapsing("Credits and license", |ui| ui.label(&pack.credits));
+            });
+        }
     });
 }
 
