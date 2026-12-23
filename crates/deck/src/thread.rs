@@ -80,10 +80,37 @@ pub const DEFAULT_BRIGHTNESS: u8 = 70;
 enum Command {
     Show(RgbImage),
     Brightness(u8),
+    Goodbye(Goodbye),
+    /// Stop now; the sender is dropped once the keys show their last picture.
+    Stop(Sender<()>),
 }
 
-/// The deck thread's handle. Dropping it clears the deck's keys and stops
-/// the thread.
+/// Draws the picture left on a deck with these keys ([`Deck::set_goodbye`]).
+type Goodbye = Box<dyn Fn(Grid) -> RgbImage + Send>;
+
+/// The longest [`Stopper::stop`] waits for the deck, so a stuck one can't
+/// keep a program from quitting.
+const STOP_WITHIN: Duration = Duration::from_secs(1);
+
+/// Stops a [`Deck`]'s thread from anywhere, for a program told to quit at
+/// once (Ctrl+C) that won't drop its `Deck`: see [`Deck::stopper`].
+#[derive(Clone)]
+pub struct Stopper(Sender<Command>);
+
+impl Stopper {
+    /// Leaves the deck as dropping its [`Deck`] does, and returns when
+    /// that's done, or after a second if the deck doesn't answer.
+    pub fn stop(&self) {
+        let (done, wait) = mpsc::channel();
+        if self.0.send(Command::Stop(done)).is_ok() {
+            let _ = wait.recv_timeout(STOP_WITHIN);
+        }
+    }
+}
+
+/// The deck thread's handle. Dropping it leaves the goodbye picture on the
+/// deck's keys ([`Deck::set_goodbye`]; none: they're cleared) and stops the
+/// thread.
 pub struct Deck {
     commands: Option<Sender<Command>>,
     events: Receiver<DeckEvent>,
@@ -122,7 +149,7 @@ impl Deck {
                         *shared.lock().unwrap() = Status::Unavailable(e.0);
                         wake();
                         // Nothing to do; wait to be stopped.
-                        while commands_in.recv().is_ok() {}
+                        while !matches!(commands_in.recv(), Ok(Command::Stop(_)) | Err(_)) {}
                         return;
                     }
                 };
@@ -138,6 +165,7 @@ impl Deck {
                     sent: Vec::new(),
                     brightness: DEFAULT_BRIGHTNESS,
                     elgato: false,
+                    goodbye: None,
                 }
                 .run();
             })
@@ -163,6 +191,18 @@ impl Deck {
         self.send(Command::Brightness(percent.min(100)));
     }
 
+    /// Sets the picture left on the deck when raptaboard is done with it: a
+    /// deck keeps showing its last picture for as long as it has power.
+    /// `draw` makes it for the open deck's keys, on the deck thread.
+    pub fn set_goodbye(&self, draw: impl Fn(Grid) -> RgbImage + Send + 'static) {
+        self.send(Command::Goodbye(Box::new(draw)));
+    }
+
+    /// A way to stop the deck thread without this handle.
+    pub fn stopper(&self) -> Option<Stopper> {
+        self.commands.clone().map(Stopper)
+    }
+
     fn send(&self, command: Command) {
         if let Some(commands) = &self.commands {
             let _ = commands.send(command);
@@ -182,7 +222,9 @@ impl Deck {
 
 impl Drop for Deck {
     fn drop(&mut self) {
-        // Closing the channel tells the thread to clear the keys and stop.
+        // A Stopper may keep the channel open, so the thread is told.
+        let (done, _) = mpsc::channel();
+        self.send(Command::Stop(done));
         self.commands = None;
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -206,6 +248,8 @@ struct Worker {
     sent: Vec<Option<RgbImage>>,
     brightness: u8,
     elgato: bool,
+    /// Draws the picture to leave on the deck.
+    goodbye: Option<Goodbye>,
 }
 
 impl Worker {
@@ -214,6 +258,8 @@ impl Worker {
         let mut next_scan = now;
         let mut next_listed = now + self.timing.listed_every;
         let mut next_elgato = now;
+        // Whoever asked it to stop: told by dropping these, at the end.
+        let mut stopping = Vec::new();
         loop {
             // Commands: wait for one while no deck is open, so the thread
             // sleeps; with a deck open, reading it does the waiting.
@@ -237,7 +283,13 @@ impl Worker {
             });
             let commands: Vec<Command> = first.into_iter().chain(more).collect();
             for command in commands {
-                self.apply(command);
+                match command {
+                    Command::Stop(done) => {
+                        stopping.push(done);
+                        stop = true;
+                    }
+                    command => self.apply(command),
+                }
             }
             if stop {
                 break;
@@ -262,7 +314,18 @@ impl Worker {
             self.send_picture();
             self.read();
         }
-        if let Some((device, _, _)) = &mut self.open {
+        self.leave();
+    }
+
+    /// The last thing the deck is sent: the goodbye picture, or cleared keys.
+    fn leave(&mut self) {
+        let Some((device, _, grid)) = &mut self.open else {
+            return;
+        };
+        if let Some(goodbye) = &self.goodbye {
+            self.picture = Some(goodbye(*grid));
+            self.send_picture();
+        } else {
             let _ = device.clear();
         }
     }
@@ -270,6 +333,9 @@ impl Worker {
     fn apply(&mut self, command: Command) {
         match command {
             Command::Show(picture) => self.picture = Some(picture),
+            Command::Goodbye(draw) => self.goodbye = Some(draw),
+            // Handled by `run`.
+            Command::Stop(_) => {}
             Command::Brightness(percent) => {
                 self.brightness = percent;
                 if let Some((device, _, _)) = &mut self.open
@@ -630,6 +696,64 @@ mod tests {
         let fake = fake.lock().unwrap();
         assert_eq!(fake.cleared, 1);
         assert!(fake.shown.iter().all(Option::is_none));
+    }
+
+    /// Whether every key of the fake is `color`.
+    fn all(fake: &Fake, color: [u8; 3]) -> bool {
+        let is =
+            |k: &Option<RgbImage>| k.as_ref().is_some_and(|k| *k.get_pixel(5, 5) == Rgb(color));
+        fake.shown.iter().all(is)
+    }
+
+    #[test]
+    fn stopping_leaves_the_goodbye_picture() {
+        let (deck, fake) = start(true);
+        deck.set_goodbye(|grid| {
+            let (w, h) = grid.picture_size();
+            RgbImage::from_pixel(w, h, Rgb([1, 2, 3]))
+        });
+        wait_for(&deck, connected());
+        deck.show(picture([50, 50, 50], None));
+        wait_fake(&fake, |f| all(f, [50, 50, 50]));
+        drop(deck);
+        let fake = fake.lock().unwrap();
+        assert!(all(&fake, [1, 2, 3]));
+        assert_eq!(fake.cleared, 0);
+    }
+
+    #[test]
+    fn a_stopper_leaves_the_goodbye_picture_with_the_deck_still_held() {
+        let (deck, fake) = start(true);
+        deck.set_goodbye(|_| picture([1, 2, 3], None));
+        let stopper = deck.stopper().unwrap();
+        wait_for(&deck, connected());
+        deck.show(picture([50, 50, 50], None));
+        wait_fake(&fake, |f| all(f, [50, 50, 50]));
+        stopper.stop();
+        // Done when it returns, and a picture sent later isn't shown.
+        assert!(all(&fake.lock().unwrap(), [1, 2, 3]));
+        deck.show(picture([50, 50, 50], None));
+        // Stopping again returns at once, and so does dropping the deck.
+        let start = Instant::now();
+        stopper.stop();
+        drop(deck);
+        assert!(start.elapsed() < STOP_WITHIN);
+        assert!(all(&fake.lock().unwrap(), [1, 2, 3]));
+    }
+
+    #[test]
+    fn dropping_the_deck_stops_it_though_a_stopper_is_kept() {
+        let (deck, fake) = start(true);
+        let stopper = deck.stopper().unwrap();
+        wait_for(&deck, connected());
+        drop(deck);
+        assert_eq!(fake.lock().unwrap().cleared, 1);
+        stopper.stop();
+        // And with no USB, where there's no deck to leave.
+        let deck = Deck::start_with(|| Err(Gone("no HID library".into())), FAST, || {});
+        let stopper = deck.stopper().unwrap();
+        drop(deck);
+        stopper.stop();
     }
 
     #[test]

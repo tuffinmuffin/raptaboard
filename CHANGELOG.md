@@ -10,6 +10,8 @@ What changes in each raptaboard release. Newest first.
   left corner. The book has a guide to writing one, with an example.
 - **A plugin that stopped** has its **Restart** button right under the reason, not at the bottom edge
   of the tab, and a long reason wraps instead of running off the sides.
+- Closing raptaboard leaves its logo on the Stream Deck, not the last keys, also when it's stopped with
+  Ctrl+C.
 
 ## 0.6.0
 
