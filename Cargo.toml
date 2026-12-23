@@ -69,3 +69,16 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.miniz_oxide]
 opt-level = 3
+# Lightly optimized, as they're big: with them as they are, the program's
+# unwinding tables pass what macOS's linker can index (16 MB) and every build
+# warns "__eh_frame section too large".
+[profile.dev.package.cranelift-codegen]
+opt-level = 1
+[profile.dev.package.wasmtime]
+opt-level = 1
+[profile.dev.package.str0m]
+opt-level = 1
+[profile.dev.package.wgpu-core]
+opt-level = 1
+[profile.dev.package.naga]
+opt-level = 1
