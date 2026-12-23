@@ -14,7 +14,7 @@ Status: **format proposed 2026-12-23, nothing built yet.**
 | Who judges a step | robot code, the operator, or both: the robot checks first, then the operator is asked ("Did it show broken while your hand was there?"). It catches a broken wire or a misaligned sensor that either alone would miss | the user, 2026-12-23 |
 | Skipping a step | allowed, but a pop-up asks for a reason, which is logged | the user, 2026-12-23 |
 | Skip reasons | picked from a list of common ones, as the Driver Station takes Space and Enter while the robot is enabled | the user, 2026-12-23 |
-| Who did it | a name field, filled in by itself once typed, so nobody has to retype it and stops bothering | the user, 2026-12-23 |
+| Who did it | asked once, at the start of a run, where a stray Space or Enter does the least harm; filled in with the last name used, so nobody has to retype it and stops bothering | the user, 2026-12-23 |
 | Zeroing the swerve modules | the steer motors are in coast while the wheels are turned by hand; the drive motors don't matter | the user, 2026-12-23 |
 | Results | in the robot's log, and in a file on the laptop that can be shown as a web page | the user, 2026-12-23 |
 | Release | 0.8.0; 0.7.0 goes out without it | the user, 2026-12-23 |
@@ -95,9 +95,12 @@ for the current step and try, so a late or doubled click can't pass the next ste
 request's `id`, and why it was refused if it was. Actions: `begin` (with `list`), `pass`, `fail`, `skip`
 (with `reason`), `enter` (with `value`), `note`, `retry`, `back` and `end`.
 
-**Name:** the start of a run and the skip pop-up have a **Name** box. Once a name is typed, raptaboard fills it in for
-the rest of the run and for later runs, until someone changes it. It can be left empty. Every request carries it as `by`,
-and the robot copies it into the result, so a run can change hands halfway.
+**Name:** starting a list asks who is running it, before its first step, while the robot is still disabled. The last name
+used is already filled in, so it's usually one tap on **Start**. It can be left empty. The skip pop-up doesn't ask again:
+it shows the name, and a tap on it picks another, so a run can change hands halfway. Every request carries the name as
+`by`, and the robot copies it into the result.
+
+With the robot enabled, the start screen says to disable it first, and **Start** waits. A sub-list doesn't ask again.
 
 Robot code can **offer** a list (`State.offer`), after a match for example. raptaboard shows a notice with
 **Start** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
