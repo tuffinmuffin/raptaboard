@@ -322,3 +322,22 @@ fn every_picture_wakes_the_window() {
         woken.load(Ordering::Relaxed) >= before + 10
     });
 }
+
+#[test]
+fn this_computer_in_a_robots_list_isnt_this_one() {
+    // PhotonVision on another computer lists 0.0.0.0, and a sim here has a
+    // camera on the same port.
+    let sim = FakeCamera::start("Back Camera");
+    let ctx = egui::Context::default();
+    set_server(&ctx, Some("no-such-robot.invalid"));
+    let addresses = ["0.0.0.0", "127.0.0.1", "localhost"]
+        .map(|host| Address::parse(&sim.address(host)).unwrap());
+    let view = watch_until(&ctx, &addresses, Ask::default(), |v| v.problem.is_some());
+    assert!(view.picture.is_none());
+    assert!(sim.asked.lock().unwrap().is_empty(), "never asked");
+    // With the server here, they're this computer's.
+    set_server(&ctx, Some("127.0.0.1"));
+    watch_until(&ctx, &addresses[1..2], Ask::default(), |v| {
+        v.picture.is_some()
+    });
+}

@@ -313,6 +313,12 @@ size and quality are asked of the camera server in the stream's address (`&fps=`
 drawn, whether its tab is hidden, its window minimized, or it's scrolled away, deleted or asked for differently.
 A changed setting keeps the old stream on screen until the new one has a picture.
 
+PhotonVision (2025.3.2 in its test mode, tried 2026-12-22; the stream code is the same in 2026.3.4) serves its
+streams with WPILib's camera server, so it takes the rate, size and quality too. It lists `0.0.0.0` among its
+addresses, which on the dashboard's computer is another camera (the sim's), so an address meaning "this computer"
+is only used when the server is here (`Address::is_this_computer`). It listed only the processed stream (port
+1182), not the raw one (1181): a view needs a way to give an address by hand.
+
 Next, in this order:
 1. **Named views** in the widget: each a camera, rate, size and quality, plus "Off". Robot code picks one by
    writing its name to a string topic chosen in the settings (as the Stream Deck's `SelectedTab` and "Follow

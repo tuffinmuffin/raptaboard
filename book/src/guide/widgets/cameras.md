@@ -15,7 +15,9 @@ CameraServer.start_automatic_capture()
 ```
 
 Then drag the camera's table, under `CameraPublisher` in the tree, onto the grid. Vision programs
-that list their streams there, as WPILib's camera server does, work the same way.
+that list their streams there, as WPILib's camera server does, work the same way. PhotonVision is
+one: its processed picture is the camera ending in `Output_MJPEG_Server`, and it takes all the
+settings below.
 
 **A camera uses the network only while you can see it.** On a hidden tab, in a minimized window or
 scrolled out of sight, its stream closes about a second later, and opens again when you come back.

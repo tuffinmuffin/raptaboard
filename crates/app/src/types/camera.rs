@@ -137,6 +137,20 @@ impl Address {
         })
     }
 
+    /// Whether the host means "the computer reading this" (`127.0.0.1`,
+    /// `localhost`, `0.0.0.0`), not one that can be found from another. A
+    /// camera server can list such addresses; PhotonVision does.
+    ///
+    /// ```
+    /// use raptaboard::types::camera::Address;
+    /// let here = |a| Address::parse(a).unwrap().is_this_computer();
+    /// assert!(here("http://0.0.0.0:1182/") && here("http://localhost:1181/"));
+    /// assert!(!here("http://10.32.0.11:1182/"));
+    /// ```
+    pub fn is_this_computer(&self) -> bool {
+        is_this_computer(&self.host)
+    }
+
     /// This address asking for `ask`: each part set replaces the address's
     /// own.
     ///
@@ -175,6 +189,20 @@ impl Address {
             path,
             ..self.clone()
         }
+    }
+}
+
+/// Whether `host` means the computer reading it
+/// ([`Address::is_this_computer`]).
+///
+/// ```
+/// use raptaboard::types::camera::is_this_computer;
+/// assert!(is_this_computer("127.0.0.1") && !is_this_computer("10.32.0.2"));
+/// ```
+pub fn is_this_computer(host: &str) -> bool {
+    match host.parse::<std::net::IpAddr>() {
+        Ok(ip) => ip.is_loopback() || ip.is_unspecified(),
+        Err(_) => host.eq_ignore_ascii_case("localhost"),
     }
 }
 

@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use crate::types::camera::{Address, Ask};
+use crate::types::camera::{Address, Ask, is_this_computer};
 
 /// How long a stream goes on after it was last drawn. The window draws at
 /// least 4 times a second while it shows.
@@ -322,11 +322,21 @@ struct Place {
 /// The addresses to try, in order: the camera's own, then their spares.
 fn places(stream: &Stream) -> Vec<Place> {
     let key = &stream.key;
-    let own = key.addresses.iter().map(|address| Place {
-        address: address.clone(),
+    let server = key.server.as_deref();
+    // "This computer" in a robot's list is the robot. Here it could be
+    // another camera, such as the sim's, so it only counts with the server
+    // here too. Its spare still does.
+    let here = server.is_none_or(is_this_computer);
+    let own: Vec<Address> = (key.addresses.iter())
+        .filter(|address| here || !address.is_this_computer())
+        .cloned()
+        .collect();
+    let spares: Vec<Address> = spares(&key.addresses, &own, server).collect();
+    let own = own.into_iter().map(|address| Place {
+        address,
         name: None,
     });
-    let spares = spares(&key.addresses, key.server.as_deref()).map(|address| Place {
+    let spares = spares.into_iter().map(|address| Place {
         address,
         name: stream.camera.rsplit('/').next().map(str::to_owned),
     });
@@ -339,9 +349,10 @@ fn places(stream: &Stream) -> Vec<Place> {
 /// another computer's, and the server have a different one on that port.
 fn spares<'a>(
     addresses: &'a [Address],
+    own: &[Address],
     server: Option<&'a str>,
 ) -> impl Iterator<Item = Address> + 'a {
-    let mut seen: Vec<Address> = addresses.to_vec();
+    let mut seen: Vec<Address> = own.to_vec();
     addresses.iter().filter_map(move |a| {
         let spare = Address {
             host: server?.to_owned(),
