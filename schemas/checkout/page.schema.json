@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A robot page",
+  "description": "What robot code publishes on /Checkout/Pages/<id>. See docs/checklists.md.",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "tab"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tab": {
+      "type": "object",
+      "required": [
+        "name",
+        "grid_layout"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "grid_layout": {
+          "type": "object"
+        }
+      },
+      "description": "A tab as in a raptaboard layout file."
+    },
+    "decks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "grid_layout",
+          "deck"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "grid_layout": {
+            "type": "object"
+          },
+          "deck": {
+            "type": "object",
+            "required": [
+              "model"
+            ],
+            "properties": {
+              "model": {
+                "enum": [
+                  "mk2",
+                  "mini",
+                  "xl",
+                  "neo"
+                ]
+              }
+            }
+          }
+        },
+        "description": "A tab as in a raptaboard layout file."
+      }
+    },
+    "control": {
+      "enum": [
+        "hold",
+        "toggle"
+      ],
+      "description": "How the operator allows the page's motors to run; left out, it moves nothing."
+    },
+    "limit_s": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 600,
+      "description": "The most seconds it may take."
+    }
+  },
+  "dependentRequired": {
+    "control": [
+      "limit_s"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "../list.schema.json",
+  "id": "tracking",
+  "title": "Turret tracking",
+  "when": "repair",
+  "skip_reasons": [
+    "Not testable in current location",
+    "Not enough time",
+    "Checked by hand",
+    "Part isn't installed",
+    "Waiting for a repair",
+    "Doesn't apply today"
+  ],
+  "steps": [
+    {
+      "id": "follow",
+      "kind": "run",
+      "title": "Turn tracking on and move the target",
+      "text": "Turn it on, then move the target slowly left and right.",
+      "control": "toggle",
+      "verdict": "operator",
+      "limit_s": 120,
+      "ask": "Did the turret follow the target smoothly, both ways?"
+    }
+  ]
+}

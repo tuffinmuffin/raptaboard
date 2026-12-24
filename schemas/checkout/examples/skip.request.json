@@ -1,0 +1,13 @@
+{
+  "$schema": "../request.schema.json",
+  "id": "a7-29",
+  "action": "skip",
+  "run": 12,
+  "path": [
+    "after-match"
+  ],
+  "step": "look",
+  "try": 1,
+  "reason": "Checked by hand",
+  "by": "Sam"
+}

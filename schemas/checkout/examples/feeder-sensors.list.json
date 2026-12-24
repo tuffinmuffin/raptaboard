@@ -1,0 +1,51 @@
+{
+  "$schema": "../list.schema.json",
+  "id": "feeder-sensors",
+  "title": "Feeder sensors",
+  "when": "repair",
+  "resume": "step",
+  "skip_reasons": [
+    "Feeder is off the robot",
+    "Not testable in current location",
+    "Not enough time",
+    "Checked by hand",
+    "Part isn't installed",
+    "Waiting for a repair",
+    "Doesn't apply today"
+  ],
+  "steps": [
+    {
+      "id": "beam",
+      "kind": "watch",
+      "title": "Block the feeder's beam",
+      "text": "Keep your hand in the beam until it asks you to take it out.",
+      "live": [
+        "/Telemetry/Feeder/beamBroken"
+      ],
+      "verdict": "both",
+      "ask": "Is your hand in the beam, and does it show broken?",
+      "limit_s": 60
+    },
+    {
+      "id": "hood-limit",
+      "kind": "watch",
+      "title": "Press the hood's lower limit switch",
+      "live": [
+        "/Telemetry/Hood/lowerLimit"
+      ],
+      "verdict": "both",
+      "ask": "Are you pressing the lower switch, and does it show pressed?",
+      "limit_s": 60,
+      "skip_reasons": [
+        "Hood is locked in place",
+        "Feeder is off the robot",
+        "Not testable in current location",
+        "Not enough time",
+        "Checked by hand",
+        "Part isn't installed",
+        "Waiting for a repair",
+        "Doesn't apply today"
+      ]
+    }
+  ]
+}

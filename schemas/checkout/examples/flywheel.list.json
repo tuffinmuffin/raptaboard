@@ -1,0 +1,51 @@
+{
+  "$schema": "../list.schema.json",
+  "id": "flywheel",
+  "title": "Flywheel",
+  "when": "repair",
+  "page": "flywheel",
+  "skip_reasons": [
+    "Not testable in current location",
+    "Not enough time",
+    "Checked by hand",
+    "Part isn't installed",
+    "Waiting for a repair",
+    "Doesn't apply today"
+  ],
+  "steps": [
+    {
+      "id": "turn",
+      "kind": "watch",
+      "title": "Turn the flywheel by hand",
+      "text": "Robot disabled. Half a turn is enough.",
+      "live": [
+        "/Telemetry/Flywheel/position"
+      ],
+      "limit_s": 60
+    },
+    {
+      "id": "low",
+      "kind": "run",
+      "title": "Spin to 2000 rpm",
+      "text": "Hands clear. Hold the button until it asks about the graph.",
+      "limit_s": 5,
+      "live": [
+        "/Telemetry/Flywheel/rpm"
+      ],
+      "verdict": "both",
+      "ask": "Did the graph settle at 2000 rpm without swinging?"
+    },
+    {
+      "id": "high",
+      "kind": "run",
+      "title": "Spin to 4000 rpm",
+      "text": "Hands clear. Hold the button until it asks about the graph.",
+      "limit_s": 8,
+      "live": [
+        "/Telemetry/Flywheel/rpm"
+      ],
+      "verdict": "both",
+      "ask": "Did the graph settle at 4000 rpm without swinging?"
+    }
+  ]
+}

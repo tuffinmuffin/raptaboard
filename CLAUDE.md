@@ -27,6 +27,9 @@ converts Elastic layouts into it (one way). raptaboard-only widget settings, wid
 welcome. Keep Elastic's names (`.type` strings, `/Elastic/` topics) where
 robot code depends on them.
 
+Planned for 0.8.0: checkout checklists that robot code runs, and tabs that robot code builds and sends. Read `docs/checklists.md` (the
+decisions, the NetworkTables format, safety and build order) and `schemas/checkout/` before working on them.
+
 ## Commands
 
 ```sh
