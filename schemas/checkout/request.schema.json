@@ -25,6 +25,7 @@
         "enter",
         "note",
         "retry",
+        "next",
         "back",
         "end"
       ]
@@ -36,7 +37,8 @@
     },
     "run": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "description": "The run it's for. For begin, the state's next_run."
     },
     "path": {
       "type": "array",
@@ -87,7 +89,8 @@
       },
       "then": {
         "required": [
-          "list"
+          "list",
+          "run"
         ]
       }
     },
@@ -158,6 +161,7 @@
               "enter",
               "note",
               "retry",
+              "next",
               "back"
             ]
           }

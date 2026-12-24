@@ -3,7 +3,7 @@
 Robot code runs checkout checklists ("after the match", "after a repair"), and raptaboard shows them to
 the pit crew one step at a time. Robot code can also send its own test pages: tabs and Stream Deck tabs
 with the readings and controls for one job, such as zeroing the swerve modules. Planned for 0.8.0.
-Status: **format proposed 2026-12-23. The page builder is in review (robot-2027 #56); nothing else is built yet.**
+Status: **format proposed 2026-12-23. The page builder is built (robot-2027 #56), and the checklist library is in review there; nothing in raptaboard yet.**
 
 ## Decisions
 
@@ -105,11 +105,11 @@ check in the robot's library. raptaboard shows the step the same way.
 `step`, its `phase`, a `message` from robot code, and the `results`.
 
 - **Phases:** `waiting` (for the operator, or for a `watch`), `ready` (a `run` step that can start),
-  `running`, `judging` (the operator is asked the step's `ask`), and `blocked` with the reason
-  in `message` ("Enable in Utility mode").
+  `running`, `judging` (the operator is asked the step's `ask`), `failed` (the operator picks `retry` or `next`), `blocked`
+  with the reason in `message` ("Enable in Utility mode"), and `finished`, with the whole list's `result`.
 - **Results:** `pass`, `fail`, `skip` or `stopped` (interrupted, with why in `reason`), with `reason`, `measured`, `value` and a `note`. A step with two checks
   also has what each said, `robot` and `operator`. A failed step can
-  be tried again; every try is kept.
+  be tried again; every try is kept. A sub-list gets a result too, under its `list` step, when it ends.
 - A finished list is `pass` only if everything in it passed. With skips it's `skip`, with any
   step's last try failed it's `fail`, and ended early it's `stopped`.
 - After a sub-list's last step the run goes back to the list it came from.
@@ -117,7 +117,12 @@ check in the robot's library. raptaboard shows the step the same way.
 `Request` names what it answers: `{"id", "action", "run", "path", "step", "try"}`. The robot ignores one that isn't
 for the current step and try, so a late or doubled click can't pass the next step. `State.answered` has the last
 request's `id`, and why it was refused if it was. Actions: `begin` (with `list`), `pass`, `fail`, `skip`
-(with `reason`), `enter` (with `value`), `note`, `retry`, `back` and `end`.
+(with `reason`), `enter` (with `value`), `note`, `retry`, `next`, `back` and `end`.
+
+- **`next`** moves on from a failed step. It also moves on after `back`, from a step that already has a result, and keeps that result.
+- **`skip` can name the `list` step the run is inside,** with that step's path, to skip the rest of the sub-list: "Feeder is off the robot".
+- **`begin` sends the state's `next_run` as its `run`.** The dashboard's last request stays on NetworkTables, so it arrives again when
+  robot code restarts. The number is used up by then, so an old `begin` can't start a run by itself.
 
 `run` goes up by one each run and never starts over: the robot keeps the last number in a file. Otherwise the first run after
 a restart would look like an old one, in the laptop's files and to a late request.

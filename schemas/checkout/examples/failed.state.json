@@ -1,0 +1,66 @@
+{
+  "$schema": "../state.schema.json",
+  "run": 13,
+  "path": [
+    "after-match",
+    "feeder-sensors"
+  ],
+  "step": "beam",
+  "try": 1,
+  "phase": "failed",
+  "message": "It read broken before anyone touched it",
+  "names": [
+    "Sam",
+    "Alex"
+  ],
+  "answered": {
+    "id": "a7-4"
+  },
+  "results": [
+    {
+      "path": [
+        "after-match"
+      ],
+      "step": "battery",
+      "try": 1,
+      "result": "pass",
+      "value": 12.7,
+      "seconds": 18.2,
+      "by": "Sam"
+    },
+    {
+      "path": [
+        "after-match"
+      ],
+      "step": "look",
+      "try": 1,
+      "result": "pass",
+      "seconds": 40.6,
+      "by": "Sam"
+    },
+    {
+      "path": [
+        "after-match"
+      ],
+      "step": "flywheel",
+      "try": 1,
+      "result": "skip",
+      "reason": "Waiting for a repair",
+      "by": "Sam"
+    },
+    {
+      "path": [
+        "after-match",
+        "feeder-sensors"
+      ],
+      "step": "beam",
+      "try": 1,
+      "result": "fail",
+      "reason": "It read broken before anyone touched it",
+      "measured": "broken from the start",
+      "seconds": 0,
+      "robot": "fail",
+      "by": "Sam"
+    }
+  ]
+}

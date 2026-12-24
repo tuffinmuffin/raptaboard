@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A checkout run",
-  "description": "What robot code publishes on /Checkout/State and /Checkout/LastRun. With no run, only offer and answered.",
+  "description": "What robot code publishes on /Checkout/State and /Checkout/LastRun. With no run, only next_run, offer, names and answered.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -12,6 +12,11 @@
       "type": "integer",
       "minimum": 1,
       "description": "Goes up by one each run; never starts over, even when robot code restarts."
+    },
+    "next_run": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The number the next run will have, to send with begin. Only while no run is going on."
     },
     "path": {
       "type": "array",
@@ -37,9 +42,19 @@
         "ready",
         "running",
         "judging",
+        "failed",
         "blocked",
         "finished"
       ]
+    },
+    "result": {
+      "enum": [
+        "pass",
+        "fail",
+        "skip",
+        "stopped"
+      ],
+      "description": "How the whole list went, once finished."
     },
     "message": {
       "type": "string"
@@ -199,5 +214,29 @@
         ]
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "phase"
+        ],
+        "properties": {
+          "phase": {
+            "const": "finished"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "result"
+        ]
+      },
+      "else": {
+        "properties": {
+          "result": false
+        }
+      }
+    }
+  ]
 }
