@@ -18,7 +18,7 @@ From the top:
 | **◀ Tree** / **▶ Tree** | Hides or shows the NetworkTables tree. |
 | **🔓 Unlocked** / **🔒 Locked** | Locked, nothing on the grid or the tab bar moves or changes by accident: lock it for driving. Unlocked, widgets and tabs can be added, moved, resized and edited. Widgets that send values (toggles, sliders, choosers) work either way. |
 | **🔔** / **🔕** | Sounds on or off: the tone when a value can't be sent, the Alerts widget's and Driver Station's sounds, and plugins' sound. |
-| **⚙** | Settings: the robot connection, sound, the robot's state on the window's border, content packs, and About and licenses. |
+| **⚙** | Settings: the robot connection, sound, the robot's state on the window's border, what robot code may do, content packs, and About and licenses. |
 | **Alerts** | Shows or hides the alert history: every alert the robot raised since connecting. With alerts active, it shows how many and the worst one's sign. |
 
 Then the connection's status: see [Connecting to the robot](connecting.md).
@@ -108,6 +108,72 @@ The window's border can show the robot's state from any tab: a color for autonom
 e-stop and no robot or no Driver Station (disabled has none unless you pick one), a red flash for 3 s when the robot is
 disabled, and a pop-up over the whole window when it's e-stopped. Set them in ⚙ Settings, under
 **Robot state**. They're kept in the layout file, so save the layout to keep them.
+
+## Robot code's tabs and notifications
+
+Robot code can show a tab in the main window, and pop up a message over it. Both work the way
+Elastic's do, so code that uses its library, ElasticLib, works unchanged.
+
+![Three notifications in the bottom right corner: a warning, an error and an info](../images/window/notifications.png)
+
+With ElasticLib (one file to copy into the robot project, from
+[Elastic's repository](https://github.com/Gold872/elastic_dashboard/tree/main/elasticlib)):
+
+Java:
+
+```java
+Elastic.selectTab("Climb");
+Elastic.sendNotification(new Elastic.Notification(
+    Elastic.NotificationLevel.WARNING, "Battery low", "Change it before the next match"));
+```
+
+C++:
+
+```cpp
+elastic::SelectTab("Climb");
+elastic::SendNotification({.level = elastic::NotificationLevel::WARNING,
+                           .title = "Battery low",
+                           .description = "Change it before the next match"});
+```
+
+Python:
+
+```python
+import elasticlib
+
+elasticlib.select_tab("Climb")
+elasticlib.send_notification(elasticlib.Notification(
+    elasticlib.NotificationLevel.WARNING, "Battery low", "Change it before the next match"))
+```
+
+Call them once, when something happens (the climb starts, the battery gets low), not every loop.
+
+- **Tabs** are picked by name, or by number: counted from 0, left to right, without the
+  [Deck tabs](stream-deck.md). If you're in the middle of something (a settings dialog, a drag,
+  renaming a tab), raptaboard switches when you're done. A tab the layout doesn't have changes
+  nothing, and the file bar says which one was asked for. Tabs in windows of their own stay as
+  they are. The Stream Deck's tab has [a topic of its own](stream-deck.md#choosing-the-decks-tab).
+- **Notifications** show for 3 s unless robot code sets another time; with a time of 0 they stay
+  until closed. Click one to close it. The same message sent again while it's showing counts up
+  ("3 times") instead of filling the screen, and at most five show at once. For a problem that
+  lasts, use WPILib's alerts and an [Alerts widget](widgets.md): a notification is gone after a few
+  seconds.
+
+To turn either off, untick **Robot code can switch tabs** or **Show robot code's notifications**
+in ⚙ Settings, under **Robot code**. They're kept in the layout file, so save the layout to keep
+them.
+
+Without the library, publish the topics yourself: `/Elastic/SelectedTab` is a string, the tab's
+name or number, and `/Elastic/RobotNotifications` a string of JSON:
+
+```json
+{"level": "WARNING", "title": "Battery low", "description": "Change it before the next match",
+ "displayTime": 3000, "width": 350, "height": -1}
+```
+
+`level` is `INFO`, `WARNING` or `ERROR`, `displayTime` is in milliseconds, `width` and `height` are
+in pixels, and a `height` of -1 fits the text. Publish with the `keepDuplicates` option on, or
+asking for the same tab twice in a row counts once.
 
 ## Keyboard shortcuts
 

@@ -85,7 +85,7 @@ for less:
   view, a tap anywhere on the picture does the same. It switches every widget of that camera in the window that has it turned on, and starts at
   the full rate each time raptaboard does.
 
-![Two cameras, one asked for 10 pictures a second, one small and turned, and one that isn't there](../../images/tabs/cameras.png)
+![Two cameras, the front one also with the tags found marked and over WebRTC; the back one asked for 10 pictures a second; the front one small and turned; and one that isn't there](../../images/tabs/cameras.png)
 
 ## WebRTC cameras
 

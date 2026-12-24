@@ -205,6 +205,9 @@ impl DashboardApp {
             self.robot.look = look;
         }
         ui.separator();
+        ui.strong("Robot code");
+        self.robot_code_rows(ui);
+        ui.separator();
         ui.strong("Stream Deck");
         ui.horizontal(|ui| {
             ui.label("Refresh at least every");
