@@ -40,8 +40,10 @@ jobs:
           cargo clippy --target wasm32-wasip2 --all-targets -- -D warnings
           cargo clippy --all-targets -- -D warnings
           cargo test
-      - name: The Mac runner script's tests
-        run: python3 -m unittest discover -s scripts -p 'test_mac_runners.py'
+      - name: The build scripts' tests
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_mac_runners.py'
+          python3 -m unittest discover -s scripts -p 'test_windows_dlls.py'
 
   # Which systems to test on. Macs are scarce (retry-mac.yml), so main leaves
   # them out: the pull request just tested the same code on one. It still

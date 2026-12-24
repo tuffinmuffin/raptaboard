@@ -1498,7 +1498,8 @@ raptaboard is meant to rest in, apart from feature requests.
      triples, which draws a botpose wrong; until then robot code republishes it as a `Pose2d` or
      `Pose3d`.
 6. Competition hardening: DS docking, WHEP cameras (**built**, to be tried on a real SystemCore), crash reports, Windows installer, plugins from
-   the robot. **Started**: the Windows installer (and the Microsoft Store package) is done.
+   the robot. **Started**: the Windows installer (and the Microsoft Store package) is done, and a message box says
+   why when raptaboard can't start (`startup_error.rs`).
 7. Pop-out tabs (asked for by the user 2026-12-18, after the Stream Deck work, `docs/streamdeck.md`):
    a tab torn off into a window of its own, to put on a second screen (a pit display, a coach's
    monitor) while the main window shows another tab. **Done** 2026-12-20. The first plan drew

@@ -43,6 +43,8 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+import windows_dlls
+
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGING = ROOT / "packaging"
 ICONS = ROOT / "media" / "icon"
@@ -112,9 +114,12 @@ def debug_file(folder: Path, program: str, suffix: str) -> Path:
 
 
 def add_windows_programs(release: Path, stage: Path) -> None:
-    """Copy each program (.exe) into `stage`."""
+    """Copy each program (.exe) into `stage`, once checked that it needs no
+    DLL that some Windows computers don't have."""
     for name in PROGRAMS:
-        shutil.copy(built(release / f"{name}.exe"), stage)
+        program = built(release / f"{name}.exe")
+        windows_dlls.check(program)
+        shutil.copy(program, stage)
 
 
 def fresh(path: Path) -> Path:

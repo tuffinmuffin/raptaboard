@@ -686,6 +686,7 @@ impl eframe::App for DashboardApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
+        crate::startup_error::window_drawn();
     }
 }
 

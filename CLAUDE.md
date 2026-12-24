@@ -75,7 +75,9 @@ each build handed out. Day-to-day work uses debug builds, which the release prof
 
 Windows builds link Microsoft's C runtime statically (`.cargo/config.toml`, `+crt-static`, from 0.6.0):
 `VCRUNTIME140.dll` is only on computers with the Visual C++ Redistributable, and without it raptaboard
-didn't start. Check a Windows build's imports with `llvm-readobj --coff-imports` (rustup's llvm-tools).
+didn't start. `scripts/windows_dlls.py` stops the packaging if a Windows program needs a DLL that doesn't come with
+Windows (its list is there; it runs on any system). When raptaboard itself can't start (graphics, a panic before the
+first frame, options it doesn't know), `startup_error.rs` shows a message box, as a Windows release has no console.
 
 Release packages (`scripts/package.py`, files in `packaging/`): Windows gets a portable zip (with its
 own `.raptaboard/` settings folder) and a per-user Inno Setup installer (`packaging/windows/raptaboard.iss`;

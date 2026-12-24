@@ -2,6 +2,11 @@
 
 What changes in each raptaboard release. Newest first.
 
+## 0.8.0
+
+- **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
+  options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
+
 ## 0.7.0
 
 Cameras, numbers in the unit you want, and plugins on the Stream Deck.
