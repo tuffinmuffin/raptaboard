@@ -1390,6 +1390,32 @@
               "topic": "/DashTest/ManualChooser",
               "period": 0.06
             }
+          },
+          {
+            "title": "Robot code: show Cameras",
+            "x": 1024.0,
+            "y": 0.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Toggle Button",
+            "properties": {
+              "topic": "/DashTest/ShowCameras",
+              "period": 0.06,
+              "data_type": "boolean"
+            }
+          },
+          {
+            "title": "Robot code: notify",
+            "x": 1024.0,
+            "y": 128.0,
+            "width": 256.0,
+            "height": 128.0,
+            "type": "Toggle Button",
+            "properties": {
+              "topic": "/DashTest/SendNotification",
+              "period": 0.06,
+              "data_type": "boolean"
+            }
           }
         ]
       }
@@ -1777,8 +1803,8 @@
             "title": "Front Camera",
             "x": 0.0,
             "y": 0.0,
-            "width": 768.0,
-            "height": 640.0,
+            "width": 640.0,
+            "height": 512.0,
             "type": "Camera Stream",
             "properties": {
               "topic": "/CameraPublisher/Front Camera",
@@ -1808,9 +1834,35 @@
             }
           },
           {
-            "title": "Back Camera (10 fps)",
-            "x": 768.0,
+            "title": "Vision Camera",
+            "x": 640.0,
             "y": 0.0,
+            "width": 640.0,
+            "height": 512.0,
+            "type": "Camera Stream",
+            "properties": {
+              "topic": "/CameraPublisher/Vision Camera",
+              "period": 0.25,
+              "show_rate": true
+            }
+          },
+          {
+            "title": "Front Camera (WebRTC)",
+            "x": 0.0,
+            "y": 512.0,
+            "width": 512.0,
+            "height": 384.0,
+            "type": "Camera Stream",
+            "properties": {
+              "topic": "/CameraPublisher/Front Camera (WebRTC)",
+              "period": 0.25,
+              "show_rate": true
+            }
+          },
+          {
+            "title": "Back Camera (10 fps)",
+            "x": 512.0,
+            "y": 512.0,
             "width": 512.0,
             "height": 384.0,
             "type": "Camera Stream",
@@ -1823,8 +1875,8 @@
           },
           {
             "title": "Front, small and turned",
-            "x": 768.0,
-            "y": 384.0,
+            "x": 1024.0,
+            "y": 512.0,
             "width": 256.0,
             "height": 256.0,
             "type": "Camera Stream",
@@ -1841,9 +1893,9 @@
           {
             "title": "Never published camera",
             "x": 1024.0,
-            "y": 384.0,
+            "y": 768.0,
             "width": 256.0,
-            "height": 256.0,
+            "height": 128.0,
             "type": "Camera Stream",
             "properties": {
               "topic": "/CameraPublisher/Missing Camera",

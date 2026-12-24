@@ -1,0 +1,10 @@
+{
+  "$schema": "../state.schema.json",
+  "offer": {
+    "list": "after-match"
+  },
+  "names": [
+    "Sam",
+    "Alex"
+  ]
+}

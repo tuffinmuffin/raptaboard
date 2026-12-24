@@ -40,12 +40,38 @@ jobs:
           cargo clippy --target wasm32-wasip2 --all-targets -- -D warnings
           cargo clippy --all-targets -- -D warnings
           cargo test
+      - name: The build scripts' tests
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_mac_runners.py'
+          python3 -m unittest discover -s scripts -p 'test_windows_dlls.py'
+
+  # Which systems to test on. Macs are scarce (retry-mac.yml), so main leaves
+  # them out: the pull request just tested the same code on one. It still
+  # uses one when the build cache for the Mac tests needs saving.
+  systems:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      os: ${{ steps.pick.outputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          os=$(python3 scripts/mac_runners.py systems)
+          echo "$os"
+          echo "os=$os" >> "$GITHUB_OUTPUT"
 
   test:
+    needs: systems
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(needs.systems.outputs.os) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

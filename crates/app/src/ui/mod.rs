@@ -13,6 +13,7 @@ mod panels;
 mod plugin_tab;
 pub mod pop_out;
 mod radio_wizard;
+mod robot_requests;
 pub mod robot_state_view;
 mod sandbox_panel;
 mod settings_window;
@@ -185,6 +186,8 @@ pub struct DashboardApp {
     window_mode: Option<window_mode::WindowMode>,
     /// A picture of a tab asked for from its menu, and how the last went.
     pictures: tab_picture::TabPictures,
+    /// Tabs and notifications robot code asked for.
+    robot_requests: robot_requests::RobotRequests,
 }
 
 impl DashboardApp {
@@ -262,6 +265,7 @@ impl DashboardApp {
             server_host: None,
             window_mode: None,
             pictures: Default::default(),
+            robot_requests: Default::default(),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -682,6 +686,7 @@ impl eframe::App for DashboardApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
+        crate::startup_error::window_drawn();
     }
 }
 
@@ -713,6 +718,7 @@ impl DashboardApp {
             .iter()
             .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))
             .collect();
+        self.follow_robot_code(Instant::now());
         let clicked = egui::Panel::top("settings")
             .show(ui, |ui| {
                 self.settings_bar(ui);
@@ -835,6 +841,7 @@ impl DashboardApp {
         wanted.push((0.1, self.radio_wizard_topics()));
         self.nt.watch_widget_values(wanted);
         self.draw_robot_border(ui.ctx(), Instant::now());
+        self.draw_notifications(ui.ctx(), Instant::now());
 
         // The client runs on its own thread, so egui doesn't know when values
         // change. Redraw when the next widget is due for a new value, and at

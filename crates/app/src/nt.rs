@@ -151,6 +151,11 @@ struct Running {
     traced_values: Watch,
     // The topics whose values `take_traced` returns.
     traced: HashSet<String>,
+    // Their values, and robot code's requests, until they're taken.
+    traced_arrived: Vec<(Arc<str>, TopicValue)>,
+    requests_arrived: Vec<(Arc<str>, TopicValue)>,
+    // Keeps robot code's requests coming, every one.
+    _requests: SubscriptionHandle,
     // Topics this dashboard has written, each published once with the
     // type it was published with, and kept until the client restarts.
     publishers: HashMap<String, (NtType, GenericPublisher)>,
@@ -371,6 +376,15 @@ impl NtConnection {
                     ..Default::default()
                 },
             );
+            // Every request, not only the newest: robot code may send two
+            // notifications at once.
+            let requests = client.subscribe_multiple(
+                crate::robot_requests::TOPICS.map(String::from).to_vec(),
+                SubscriptionOptions {
+                    all: true,
+                    ..Default::default()
+                },
+            );
             // Every value as it arrives; taken from before any subscription
             // can deliver one.
             let events = client.events();
@@ -391,6 +405,9 @@ impl NtConnection {
                 events,
                 traced_values: Watch::default(),
                 traced: HashSet::new(),
+                traced_arrived: Vec::new(),
+                requests_arrived: Vec::new(),
+                _requests: requests,
                 publishers: HashMap::new(),
                 _state_sounds: state_sounds,
                 systemcore,
@@ -528,18 +545,35 @@ impl NtConnection {
     /// last call, oldest first, with its topic name. Call once a frame:
     /// other values are thrown away here, so nothing piles up.
     pub fn take_traced(&mut self) -> Vec<(Arc<str>, TopicValue)> {
-        let Some(r) = &mut self.running else {
-            return Vec::new();
-        };
-        let mut values = Vec::new();
+        self.sort_arrived();
+        let running = self.running.as_mut();
+        running.map_or_else(Vec::new, |r| std::mem::take(&mut r.traced_arrived))
+    }
+
+    /// Every value of [`robot_requests::TOPICS`](crate::robot_requests::TOPICS)
+    /// received since the last call, oldest first, with its topic name.
+    pub fn take_requests(&mut self) -> Vec<(Arc<str>, TopicValue)> {
+        self.sort_arrived();
+        let running = self.running.as_mut();
+        running.map_or_else(Vec::new, |r| std::mem::take(&mut r.requests_arrived))
+    }
+
+    /// Put the values that came in where they'll be taken from.
+    fn sort_arrived(&mut self) {
+        let Some(r) = &mut self.running else { return };
         while let Some(event) = r.events.try_recv() {
-            if let Event::Value { name, value, .. } = event
-                && r.traced.contains(&*name)
-            {
-                values.push((name, value));
+            let Event::Value { name, value, .. } = event else {
+                continue;
+            };
+            if crate::robot_requests::TOPICS.contains(&&*name) {
+                // A tab's own window never takes them.
+                if r.requests_arrived.len() < 100 {
+                    r.requests_arrived.push((name, value));
+                }
+            } else if r.traced.contains(&*name) {
+                r.traced_arrived.push((name, value));
             }
         }
-        values
     }
 
     /// Add any struct schemas in `topics` that are new or changed, so struct

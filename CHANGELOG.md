@@ -2,7 +2,14 @@
 
 What changes in each raptaboard release. Newest first.
 
-## 0.7.0 (not released yet)
+## 0.8.0
+
+- **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
+  options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
+
+## 0.7.0
+
+Cameras, numbers in the unit you want, and plugins on the Stream Deck.
 
 - **Camera Stream widget:** a robot camera's live picture (MJPEG, as WPILib's camera server sends).
   Ask for a lower frame rate, size or quality to save network traffic, or turn on **Low rate** to
@@ -13,6 +20,8 @@ What changes in each raptaboard release. Newest first.
   traffic. They need a video decoder, Cisco's OpenH264, a content pack that downloads it from Cisco. A camera with
   both kinds of stream shows MJPEG without it, or while WebRTC doesn't work. Tried with a test server only, not yet
   with a real SystemCore or Limelight.
+- **Robot code can switch tabs and pop up notifications**, on the same topics as Elastic, so robot code that
+  uses ElasticLib works unchanged. ⚙ Settings can turn either off.
 - The **Full rate / Low rate** button is larger, for touchscreens.
 - **Show a number in another unit:** radians as degrees, meters as feet, rpm as rotations per second,
   °C as °F and more, or your own factor and offset. Pick it in a number widget's settings, **Show as**.

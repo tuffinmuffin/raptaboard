@@ -406,11 +406,16 @@ const PICTURED: &[(&str, &str)] = &[
 ];
 
 /// Tabs pictured at a certain moment: (tab, what a widget on it says then,
-/// to a screen reader). The Commands tab while IntakeRun runs, 2 s of 4.
-const MOMENTS: &[(&str, &str)] = &[(
-    "Commands",
-    "IntakeRun, named for a driver: Intaking, running",
-)];
+/// to a screen reader). The Commands tab while IntakeRun runs, 2 s of 4, and
+/// the Cameras tab when robot code picks the first camera's first view, 8 s
+/// of 32.
+const MOMENTS: &[(&str, &str)] = &[
+    (
+        "Commands",
+        "IntakeRun, named for a driver: Intaking, running",
+    ),
+    ("Cameras", "Front Camera, Front: live, 640 by 480"),
+];
 
 /// Whether the card titled `title` is the one to cut out for `kind`: the
 /// one [`PICTURED`] names, or else the first (`seen` has the types done).
@@ -455,6 +460,11 @@ fn slugs_are_lowercase_words_with_dashes() {
 fn record_docs_screenshots() {
     const MARGIN: f32 = 16.0;
     let mut harness = sim_harness(egui::vec2(1280.0, 800.0), 1.0);
+    // The WebRTC camera needs the decoder's file, from its installed pack.
+    if let Ok(file) = std::env::var("RAPTABOARD_H264") {
+        let decoder = crate::cameras::Decoder::File(file.into());
+        crate::cameras::set_decoder(&harness.ctx, Some(decoder));
+    }
     let tabs: Vec<String> = harness
         .state()
         .layout
@@ -518,7 +528,7 @@ fn record_docs_screenshots() {
         if let Some((_, says)) = MOMENTS.iter().find(|(t, _)| t == tab) {
             // Not running, then running: the moment it starts.
             for running in [false, true] {
-                let until = Instant::now() + Duration::from_secs(10);
+                let until = Instant::now() + Duration::from_secs(40);
                 while harness.query_by_label(says).is_some() != running {
                     assert!(Instant::now() < until, "never {running}: {says:?}");
                     harness.step();
@@ -655,6 +665,31 @@ fn record_docs_screenshots() {
     save_png(&image, &format!("{BOOK_IMAGES}/window/group-settings.png"));
     harness.state_mut().editing = None;
     harness.state_mut().selected = None;
+
+    // Robot code's notifications, one of each level: the sim sends the next
+    // each time it's asked.
+    harness.set_size(egui::vec2(1280.0, 800.0));
+    harness.state_mut().locked = true;
+    show_tab(&mut harness, "Field", 2);
+    for sent in 1..=3 {
+        // Back to false here too: this tab doesn't ask for the topic's
+        // values, so it never hears that the robot did it.
+        for ask in [false, true] {
+            let sent = (harness.state_mut().nt)
+                .write("/DashTest/SendNotification", nt4::Value::Boolean(ask));
+            assert_eq!(sent, Ok(()), "robot-2027's sim takes it");
+        }
+        let until = Instant::now() + Duration::from_secs(4);
+        while harness.state().robot_requests.shown.len() < sent {
+            assert!(Instant::now() < until, "notification {sent} never came");
+            harness.step();
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    }
+    harness.step();
+    let image = harness.render().expect("render a frame");
+    save_png(&image, &format!("{BOOK_IMAGES}/window/notifications.png"));
+    harness.state_mut().robot_requests.shown.clear();
 
     // The window as it's set up: unlocked, the tree shown, at a laptop's
     // size.

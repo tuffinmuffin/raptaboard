@@ -128,6 +128,19 @@ shows a topic's unit after its value and every property in its hover text.
   ERROR), `displayTime` ms (default 3000), `width` (350), `height`. Skip one older than 3 s on connect.
 - `/Elastic/SelectedTab`: tab name or index.
 
+**Done** 2026-12-23 (`robot_requests.rs` the rules, `ui/robot_requests.rs` the window's side):
+
+- Both topics are always subscribed with every value kept (`nt.rs` `take_requests`), as ElasticLib
+  publishes with `keepDuplicates`: the same request twice counts twice, told apart by server time.
+- A tab is found by its exact name, then in any capitals, then by number from 0, not counting Deck
+  tabs. Main window only. It waits while a dialog, a drag or a tab's renaming is open. An unknown tab
+  changes nothing and is named in the file bar.
+- Notifications show bottom right, five at most, the newest at the bottom; a repeat while one shows
+  counts up and starts its time over. `displayTime` of 0 or less stays until closed.
+- On by default, turned off in ⚙ Settings, "Robot code". Kept in the layout file as a raptaboard-only
+  top-level object, `"robot_code": {"tabs": false, "notifications": false}`, each part left out while
+  on. Undo leaves them alone, as with `"robot_state"`.
+
 ### Layout JSON (v1)
 
 ```json
@@ -1478,7 +1491,7 @@ raptaboard is meant to rest in, apart from feature requests.
 4. Plugins v1 (**done**; "Plugin system" has what's next): wasmtime host, limits, hot reload, plugin template and SDK crate, and Number and Alerts
    plugins matching the built-ins; then Doom, graphs, the 3D robot viewer and a log viewer ("Plugin
    system", "Order").
-5. Robot hooks and the rest (**started**): ElasticLib hooks, layout download, remaining widgets, MJPEG
+5. Robot hooks and the rest (**started**): ElasticLib hooks (**done**), layout download, remaining widgets, MJPEG
    cameras (**done**: Camera Stream, see "Cameras"; Mechanism2d was done in milestone 3).
    Low priority, after the other features (asked for by the user 2026-11-20), both for the Field:
    - Path files as layers: load a PathWeaver `.wpilib.json` trajectory (or a PathPlanner `.path`)
@@ -1490,7 +1503,8 @@ raptaboard is meant to rest in, apart from feature requests.
      triples, which draws a botpose wrong; until then robot code republishes it as a `Pose2d` or
      `Pose3d`.
 6. Competition hardening: DS docking, WHEP cameras (**built**, to be tried on a real SystemCore), crash reports, Windows installer, plugins from
-   the robot. **Started**: the Windows installer (and the Microsoft Store package) is done.
+   the robot. **Started**: the Windows installer (and the Microsoft Store package) is done, and a message box says
+   why when raptaboard can't start (`startup_error.rs`).
 7. Pop-out tabs (asked for by the user 2026-12-18, after the Stream Deck work, `docs/streamdeck.md`):
    a tab torn off into a window of its own, to put on a second screen (a pit display, a coach's
    monitor) while the main window shows another tab. **Done** 2026-12-20. The first plan drew

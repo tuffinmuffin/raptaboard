@@ -27,6 +27,9 @@ converts Elastic layouts into it (one way). raptaboard-only widget settings, wid
 welcome. Keep Elastic's names (`.type` strings, `/Elastic/` topics) where
 robot code depends on them.
 
+Planned for 0.8.0: checkout checklists that robot code runs, and tabs that robot code builds and sends. Read `docs/checklists.md` (the
+decisions, the NetworkTables format, safety and build order) and `schemas/checkout/` before working on them.
+
 ## Commands
 
 ```sh
@@ -49,6 +52,7 @@ cargo test -p raptaboard --lib record_store_screenshots -- --ignored --nocapture
 # The book's screenshots (book/src/images/tabs, widgets, window; needs a GPU and robot-2027's sim running here).
 # Retake only the pictures that changed (RAPTABOARD_SHOTS: file names or folder/name), so the others keep their
 # values and good moments; review each picture before committing, and revert any that came out worse:
+# The Cameras tab's WebRTC picture also needs RAPTABOARD_H264, the installed openh264 pack's library file.
 RAPTABOARD_SHOTS=x-y-graph,tabs/styles cargo test -p raptaboard --lib record_docs_screenshots -- --ignored --nocapture
 # Log pointer and touch input to the terminal (input_log.rs: egui's events each frame and what the
 # Field's target made of them), for odd clicks and taps:
@@ -71,7 +75,9 @@ each build handed out. Day-to-day work uses debug builds, which the release prof
 
 Windows builds link Microsoft's C runtime statically (`.cargo/config.toml`, `+crt-static`, from 0.6.0):
 `VCRUNTIME140.dll` is only on computers with the Visual C++ Redistributable, and without it raptaboard
-didn't start. Check a Windows build's imports with `llvm-readobj --coff-imports` (rustup's llvm-tools).
+didn't start. `scripts/windows_dlls.py` stops the packaging if a Windows program needs a DLL that doesn't come with
+Windows (its list is there; it runs on any system). When raptaboard itself can't start (graphics, a panic before the
+first frame, options it doesn't know), `startup_error.rs` shows a message box, as a Windows release has no console.
 
 Release packages (`scripts/package.py`, files in `packaging/`): Windows gets a portable zip (with its
 own `.raptaboard/` settings folder) and a per-user Inno Setup installer (`packaging/windows/raptaboard.iss`;
@@ -123,7 +129,10 @@ instead, for trying the process; delete it afterwards with `gh release delete vx
 
 CI (`.github/workflows/ci.yml`) runs fmt, clippy with `-D warnings` and tests on Linux, Windows and
 macOS. Run the same locally before pushing. The tests run once more if one fails
-(`scripts/retry_tests.sh`), with a warning on the run naming it: look at those, as they're flaky tests to fix. Its `coverage` job (cargo-llvm-cov, as in nt4-rs) posts a
+(`scripts/retry_tests.sh`), with a warning on the run naming it: look at those, as they're flaky tests to fix.
+GitHub often has no Mac free and cancels the job after 15 minutes (its own limit, no setting for it): `retry-mac.yml` runs
+such CI and Release runs again by itself, up to ten tries, never after a real failure. Pushes to `main` skip the Mac tests unless
+their build cache needs saving; both decisions are in `scripts/mac_runners.py`. CI's `coverage` job (cargo-llvm-cov, as in nt4-rs) posts a
 coverage report on each PR, compared with the base branch, via `scripts/coverage_summary.py`
 (one comment, edited each push; its first line links the commit measured and gives the time).
 Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|benches)/' --html`.
@@ -270,7 +279,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   e-stop pop-up; the state from the first Driver Station widget's table or the
   server's `/DriverStation` / `/FMSInfo`, its topics asked for whatever tab is open; their settings, `Look`, are kept
   in the layout file's `"robot_state"` object, look and feel being the layout's and connections the settings file's,
-  and changed with `History::set_everywhere` so undo leaves them alone), `nt.rs` the live connection (`NtConnection`: a 1-thread tokio runtime that owns the `nt4::Client`
+  and changed with `History::set_everywhere` so undo leaves them alone), `robot_requests.rs` (no egui) and
+  `ui/robot_requests.rs` what robot code asks of the window on ElasticLib's topics: `/Elastic/SelectedTab` and pop-up
+  notifications, `/Elastic/RobotNotifications`; turned off in the layout's `"robot_code"` object, `nt.rs` the live connection (`NtConnection`: a 1-thread tokio runtime that owns the `nt4::Client`
   and restarts it when the address changes; the UI only makes non-blocking calls; `write` sends a
   widget's value to an announced topic in that topic's type, or returns a `WriteError` saying why
   not; every value is sent (`send_all`) and flushed at once, not on nt4's 0.1 s period, so quick presses arrive
@@ -398,7 +409,9 @@ are converted as they're drawn), `stats.rs` (min, max and average under a number
   Display on `/DashTest/SetpointEcho`, and "Setpoint (typed)", an editable Text Display. "Auto mode" (Dropdown) and "Test" (Split Button) are choosers on
   robot-2027's `/Tunables/DashTest/Auto mode` and `DashTest/Test mode` (2027 `tunables.Selectable` choosers). "Manual chooser" is on
   `/DashTest/ManualChooser`, one made by hand from plain topics (`.type` and all) to show a chooser is
-  found by its `.type` at any path.
+  found by its `.type` at any path. "Robot code: show Cameras" (`/DashTest/ShowCameras`: the sim asks for the Cameras tab, then
+  Writing after 5 s) and "Robot code: notify" (`/DashTest/SendNotification`: an info, a warning, then an error) try
+  ElasticLib's requests; the sim never sends them unasked.
   Its Enums tab has enum widgets on robot-2027's `/DashTest/IntakeMode` (two-way: the robot steps
   it every 5 s, names in `IntakeModeOptions`) and `/DashTest/ArmLevel` (int, names listed), an
   Enum Toggle on the Test chooser, and watch-only (not editable) widgets. Its Widgets tab has a Boolean Box on `IntakeDeployed` showing the built-in `motor-on.svg` / `motor-off.svg`, a Struct on `/DashTest/CyclingMode` (an enum that
@@ -416,7 +429,7 @@ are converted as they're drawn), `stats.rs` (min, max and average under a number
   Pose3d that pitches and rolls). Its Commands tab (after Alerts) has Commands on robot-2027's `/Tunables/DashTest/IntakeRun` (scheduled 2 s of
   every 4) and `IntakeIdle`, the `Intake` Subsystem (`/Telemetry/DashTest/`, as a subsystem can't be a tunable) and the
   `/Tunables/` `Scheduler`; IntakeRun and the Subsystem have `allow_control` on, so clicking them starts or cancels
-  IntakeRun. Below them, PIDControllers on `LiftPID` (following the Lift) and `TurretPID` (profiled; it turns to a goal typed in). Its Controllers tab has robot-2027's `Driver` (an Xbox controller on port 0, moved by the sim GUI's joysticks) and `CoDriver` (a pretend DualSense that works itself). Its Cameras tab has robot-2027's two sim cameras (`/CameraPublisher/`, drawn from the robot's place on the field) and "Never published camera", missing on purpose. Its Alerts tab shows robot-2027's alerts (its
+  IntakeRun. Below them, PIDControllers on `LiftPID` (following the Lift) and `TurretPID` (profiled; it turns to a goal typed in). Its Controllers tab has robot-2027's `Driver` (an Xbox controller on port 0, moved by the sim GUI's joysticks) and `CoDriver` (a pretend DualSense that works itself). Its Cameras tab has robot-2027's sim cameras (`/CameraPublisher/`, drawn from the robot's place on the field): the front one, whose view robot code changes every 8 s (`/DashTest/CameraView`), "Vision Camera" (the same with a box on each AprilTag, as PhotonVision draws), "Front Camera (WebRTC)" (H.264, which needs the decoder pack, and `aiortc` in the sim's Python) and the back one; and "Never published camera", missing on purpose. Its Alerts tab shows robot-2027's alerts (its
   test topics add a warning, an info, and an error on for 3 s every 10 s, in the group `Alerts` on its stand-in for
   SystemCore's alerts server, port 6810: `/Netcomm/Alerts/Alerts`; "Every group" adds the pretend `CTRE` fault,
   on while the battery sags), and a Driver Station on `/DriverStation` (the sim

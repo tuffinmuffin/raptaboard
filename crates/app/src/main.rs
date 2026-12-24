@@ -19,20 +19,40 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use raptaboard::cli::{self, StartupOptions};
-use raptaboard::{packs_cli, settings};
+use raptaboard::{packs_cli, settings, startup_error};
+use std::process::ExitCode;
 
-fn main() -> eframe::Result {
+fn main() -> ExitCode {
+    match start() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            let message = startup_error::for_error(&e);
+            eprintln!("{message}");
+            startup_error::show(&message);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Everything `main` does, up to the window closing. An error is a window
+/// that couldn't open.
+fn start() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
     #[cfg(all(windows, not(debug_assertions)))]
-    if prints(&args) {
-        raptaboard_win_console::attach_parent();
-    }
+    let in_terminal = prints(&args) && raptaboard_win_console::attach_parent();
     // Bad options, --help and --version print and exit here.
     let cli::Parsed {
         settings: given,
         command,
         plugins,
-    } = cli::parse_all(args).unwrap_or_else(|e| e.exit());
+    } = cli::parse_all(args).unwrap_or_else(|e| {
+        // No terminal to print the mistake to.
+        #[cfg(all(windows, not(debug_assertions)))]
+        if e.use_stderr() && !in_terminal {
+            startup_error::show(&startup_error::for_options(&e.to_string()));
+        }
+        e.exit()
+    });
     // The sandbox shows the robot or sim only when told where it is.
     let address_given = given.address.is_some();
     let start = std::env::current_dir().ok();
@@ -60,6 +80,8 @@ fn main() -> eframe::Result {
         );
         std::process::exit(code);
     }
+    // From here on it opens a window.
+    startup_error::catch_panics();
     if let Some(home) = &home {
         raptaboard::plugins::set_data_dir(
             home.join(settings::DIR_NAME)

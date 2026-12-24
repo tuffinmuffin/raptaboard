@@ -9,6 +9,15 @@ yet. Click **More info**, then **Run anyway**. The Microsoft Store version doesn
 **macOS says it can't check raptaboard for malicious software.** Right-click raptaboard.app,
 choose **Open**, then **Open** again. macOS remembers the choice.
 
+**A box says "raptaboard couldn't start".** It says what went wrong. If it's about graphics, update the
+computer's graphics driver and restart. If it keeps happening, send us a picture of the box, at
+[raptaboard's issues](https://github.com/tuffinmuffin/raptaboard/issues).
+
+![The message box when raptaboard can't use the computer's graphics](../images/window/cannot-start.png)
+
+**Windows says a DLL such as `VCRUNTIME140.dll` was not found.** That's raptaboard 0.5.0 or older:
+install the newest version.
+
 **Linux: it won't start, or complains about a library.** It needs the usual desktop libraries
 (`libxkbcommon`, `libxcb`); see [Building from source](../dev/building.md) for the list.
 
@@ -73,6 +82,10 @@ read what changed; right-click it to copy the list. Saving keeps the fixed value
 **An Elastic layout looks different.** raptaboard opens Elastic's layouts and saves them so Elastic
 can open them again, but draws some widgets its own way. Widgets Elastic has that raptaboard doesn't
 show as cards with their type and topic, and keep their settings.
+
+**The tab changes by itself.** Robot code asked for it (see
+[Robot code's tabs and notifications](window.md#robot-codes-tabs-and-notifications)). To stop it, untick
+**Robot code can switch tabs** in ⚙ Settings.
 
 ## Sound
 

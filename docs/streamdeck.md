@@ -62,8 +62,8 @@ steppers (drive sensitivity), status lights, and enum values shown as image or c
     choice during a match. Then the topic only reports the operator's choice.
   - The robot-side code is a single `publish` or `set` of a string. Document it in the book with a
     WPILib Java/C++/Python example.
-  - Later: give normal tabs the same mechanism (Elastic's `/Elastic/SelectedTab`), which raptaboard
-    does not support yet.
+  - Normal tabs have the same mechanism on Elastic's `/Elastic/SelectedTab` (`docs/spec.md`
+    "ElasticLib hooks").
 - **A5** Deck tabs are stored in the layout file with the other tabs, marked by a `"deck"` object
   holding the model: `{"name": "Driver deck", "deck": {"model": "mk2"}, "grid_layout": …}` (models:
   `mk2` 5×3, `mini` 3×2, `xl` 8×4, `neo` 4×2; an unknown one opens as `mk2`). Elastic ignores the
