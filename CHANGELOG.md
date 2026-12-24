@@ -6,6 +6,8 @@ What changes in each raptaboard release. Newest first.
 
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
+- **`raptaboard-cli widgets`** lists every widget and its settings (`--json` for programs that write layouts, such
+  as robot code building its own pages).
 
 ## 0.7.0
 
