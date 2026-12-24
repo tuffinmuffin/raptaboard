@@ -4,6 +4,9 @@ What changes in each raptaboard release. Newest first.
 
 ## 0.8.0
 
+- **Checkout checklists:** robot code can run a checklist, after a match or a repair, and raptaboard shows it one
+  step at a time. The robot checks its own sensors, and asks about the rest. Made for tapping, as the Driver Station
+  uses Space and Enter. The **Checklists** button is there only when the robot has some. The book has a new page on it.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
 - **`raptaboard-cli widgets`** lists every widget and its settings (`--json` for programs that write layouts, such

@@ -1,0 +1,676 @@
+//! Checkout checklists: what robot code publishes under `/Checkout/`, and the
+//! operator's answers to it. The format is in `docs/checklists.md`, with
+//! schemas in `schemas/checkout/`.
+//!
+//! The robot runs the checklist and makes every decision. So this only reads
+//! what it says ([`Checkout`]), works out what to list on the screen
+//! ([`rows`]), and writes requests ([`State::request`]). No egui here;
+//! `ui/checkout_view.rs` draws it.
+//!
+//! Written by Claude.
+
+use std::collections::{BTreeMap, HashMap};
+
+use nt4::Value;
+use serde::Deserialize;
+use serde_json::{Map, Value as Json, json};
+
+/// The format's version this raptaboard knows.
+pub const FORMAT: i64 = 1;
+/// The robot's topic for the format's version (int).
+pub const FORMAT_TOPIC: &str = "/Checkout/Format";
+/// The robot's topic for the run going on ([`State`], as JSON).
+pub const STATE_TOPIC: &str = "/Checkout/State";
+/// Before each checklist's id, the robot's topics for the lists ([`List`]).
+pub const LISTS: &str = "/Checkout/Lists/";
+/// The dashboard's topic for the operator's answers.
+pub const REQUEST_TOPIC: &str = "/Checkout/Request";
+
+/// How deep lists inside lists are followed: past this, robot code has a
+/// mistake (a list that contains itself).
+const DEEPEST: usize = 16;
+/// The most rows made of one list, for the same reason.
+const MOST_ROWS: usize = 2000;
+
+/// One checklist, as robot code publishes it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct List {
+    /// Its short name, the last part of its topic.
+    pub id: String,
+    /// What people call it.
+    pub title: String,
+    /// Shown before it starts.
+    pub text: String,
+    /// When it's for.
+    pub when: When,
+    /// What to do, in order.
+    pub steps: Vec<Step>,
+    /// Reasons to offer when a step is skipped.
+    pub skip_reasons: Vec<String>,
+}
+
+/// When a checklist is for, to group the menu.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+    /// After a match.
+    Match,
+    /// Once a day.
+    Day,
+    /// After a repair.
+    Repair,
+    /// Any time, or a word this raptaboard doesn't know.
+    #[default]
+    #[serde(other)]
+    Any,
+}
+
+impl When {
+    /// The menu's heading.
+    pub fn label(self) -> &'static str {
+        match self {
+            When::Match => "After a match",
+            When::Day => "Once a day",
+            When::Repair => "After a repair",
+            When::Any => "Any time",
+        }
+    }
+}
+
+/// What kind of step it is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// The operator says whether it's right.
+    Confirm,
+    /// The robot sees it happen.
+    Watch,
+    /// The operator enters a value.
+    Enter,
+    /// Another list.
+    List,
+    /// The robot moves something, which this raptaboard can't start yet, or
+    /// a kind it doesn't know.
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+/// One step of a checklist.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Step {
+    /// Its short name, used once in its list.
+    pub id: String,
+    /// What kind of step it is.
+    pub kind: Kind,
+    /// What to do, in a few words.
+    pub title: String,
+    /// The instructions.
+    pub text: String,
+    /// Topics to show beside it.
+    pub live: Vec<String>,
+    /// What the operator is asked, once the robot's check has passed.
+    pub ask: String,
+    /// What an `enter` step takes: `number`, `text` or `choice`.
+    pub value: String,
+    /// The number's unit.
+    pub unit: String,
+    /// The smallest number taken.
+    pub min: Option<f64>,
+    /// The largest number taken.
+    pub max: Option<f64>,
+    /// What to pick from.
+    pub choices: Vec<String>,
+    /// The id of the list a `list` step runs.
+    pub list: String,
+    /// Reasons to offer when it's skipped, instead of its list's.
+    pub skip_reasons: Vec<String>,
+}
+
+/// What the run is waiting for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    /// The operator, or the robot's check.
+    Waiting,
+    /// The operator's answer to the step's question.
+    Judging,
+    /// The step failed: try again, or go on.
+    Failed,
+    /// The run is over.
+    Finished,
+    /// A phase of a motor step, or one this raptaboard doesn't know.
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+/// How a step, a list or a run ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Outcome {
+    /// Right.
+    Pass,
+    /// Wrong.
+    Fail,
+    /// Not done, with a reason.
+    Skip,
+    /// Interrupted, or ended early.
+    #[serde(other)]
+    Stopped,
+}
+
+impl Outcome {
+    /// How it's written.
+    pub fn label(self) -> &'static str {
+        match self {
+            Outcome::Pass => "Passed",
+            Outcome::Fail => "Failed",
+            Outcome::Skip => "Skipped",
+            Outcome::Stopped => "Stopped",
+        }
+    }
+
+    /// How it's written for a whole run.
+    pub fn run_label(self) -> &'static str {
+        match self {
+            Outcome::Skip => "Some steps skipped",
+            Outcome::Stopped => "Ended early",
+            _ => self.label(),
+        }
+    }
+}
+
+/// How one try of a step ended.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct StepResult {
+    /// The lists it's in, the outermost first.
+    pub path: Vec<String>,
+    /// The step's id.
+    pub step: String,
+    /// How it ended.
+    pub result: Outcome,
+    /// Why, if it didn't pass.
+    #[serde(default)]
+    pub reason: String,
+    /// What the robot measured.
+    #[serde(default)]
+    pub measured: String,
+    /// What was entered.
+    #[serde(default)]
+    pub value: Option<Json>,
+    /// What the operator wrote.
+    #[serde(default)]
+    pub note: String,
+    /// Who did it.
+    #[serde(default)]
+    pub by: String,
+}
+
+/// The answer to a request.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Answered {
+    /// The request's id.
+    pub id: String,
+    /// Why it didn't count, if it didn't.
+    pub refused: Option<String>,
+}
+
+/// A list the robot suggests starting.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Offer {
+    /// The list's id (empty for a page, which this raptaboard can't open).
+    pub list: String,
+}
+
+/// The run going on, or the last one, as robot code publishes it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct State {
+    /// The run's number, or `None` if there hasn't been one.
+    pub run: Option<u64>,
+    /// The lists the operator is in, the outermost first.
+    pub path: Vec<String>,
+    /// The step's id.
+    pub step: String,
+    /// Which try of the step it is, from 1.
+    #[serde(rename = "try")]
+    pub tries: u64,
+    /// What it's waiting for.
+    pub phase: Phase,
+    /// What the robot tells the operator.
+    pub message: String,
+    /// How the whole run ended, once it has.
+    pub result: Option<Outcome>,
+    /// The number the next run will have, while none is going on.
+    pub next_run: Option<u64>,
+    /// A list the robot suggests.
+    pub offer: Option<Offer>,
+    /// Names to pick from, the last one used first.
+    pub names: Vec<String>,
+    /// The last request the robot answered.
+    pub answered: Option<Answered>,
+    /// Every result so far, oldest first.
+    pub results: Vec<StepResult>,
+}
+
+impl State {
+    /// Whether a run is going on.
+    pub fn going(&self) -> bool {
+        self.run.is_some() && self.phase != Phase::Finished
+    }
+
+    /// The last result of `step` in the lists `path`, if it has one.
+    pub fn last(&self, path: &[String], step: &str) -> Option<&StepResult> {
+        let mut found = self.results.iter().rev();
+        found.find(|r| r.path == path && r.step == step)
+    }
+
+    /// A request to do `action` to the step the run is at.
+    ///
+    /// ```
+    /// use raptaboard::types::checkout::State;
+    /// let state: State = serde_json::from_str(
+    ///     r#"{"run": 3, "path": ["daily"], "step": "bolts", "try": 1, "phase": "waiting"}"#,
+    /// ).unwrap();
+    /// let request = state.request("pass");
+    /// assert_eq!(request["run"], 3);
+    /// assert_eq!(request["step"], "bolts");
+    /// ```
+    pub fn request(&self, action: &str) -> Map<String, Json> {
+        let mut request = Map::new();
+        request.insert("action".into(), json!(action));
+        if let Some(run) = self.run {
+            request.insert("run".into(), json!(run));
+        }
+        request.insert("path".into(), json!(self.path));
+        request.insert("step".into(), json!(self.step));
+        request.insert("try".into(), json!(self.tries));
+        request
+    }
+
+    /// A request to skip the whole list `depth` lists in from the outermost
+    /// (1 for a list in it), named by the step that holds it. `None` if the
+    /// run isn't in that many lists, or the robot doesn't have them.
+    pub fn skip_list(
+        &self,
+        lists: &BTreeMap<String, List>,
+        depth: usize,
+    ) -> Option<Map<String, Json>> {
+        let inner = self.path.get(depth)?;
+        let outer = self.path.get(..depth).filter(|p| !p.is_empty())?;
+        let holder = holder(lists.get(outer.last()?)?, inner)?;
+        let tries = self
+            .results
+            .iter()
+            .filter(|r| r.path == outer && r.step == holder.id)
+            .count();
+        let mut request = self.request("skip");
+        request.insert("path".into(), json!(outer));
+        request.insert("step".into(), json!(holder.id));
+        request.insert("try".into(), json!(tries + 1));
+        Some(request)
+    }
+}
+
+/// The step of `list` that runs the list called `inner`.
+fn holder<'a>(list: &'a List, inner: &str) -> Option<&'a Step> {
+    let mut steps = list.steps.iter();
+    steps.find(|s| s.kind == Kind::List && s.list == inner)
+}
+
+/// One line of the list on the screen: a step, or the heading of a list
+/// inside.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Row<'a> {
+    /// The lists it's in, the outermost first.
+    pub path: Vec<String>,
+    /// The step.
+    pub step: &'a Step,
+}
+
+impl Row<'_> {
+    /// Whether it's a list's heading, not something to do itself.
+    pub fn is_heading(&self) -> bool {
+        self.step.kind == Kind::List
+    }
+}
+
+/// Every line of the checklist `id`, in order, each list inside following
+/// its heading. Lists the robot doesn't have are only a heading.
+pub fn rows<'a>(lists: &'a BTreeMap<String, List>, id: &str) -> Vec<Row<'a>> {
+    fn add<'a>(lists: &'a BTreeMap<String, List>, path: &[String], rows: &mut Vec<Row<'a>>) {
+        let Some(list) = path.last().and_then(|id| lists.get(id)) else {
+            return;
+        };
+        for step in &list.steps {
+            if rows.len() >= MOST_ROWS {
+                return;
+            }
+            rows.push(Row {
+                path: path.to_vec(),
+                step,
+            });
+            let loops = path.contains(&step.list) || path.len() >= DEEPEST;
+            if step.kind == Kind::List && !loops {
+                let inner: Vec<String> = path.iter().chain([&step.list]).cloned().collect();
+                add(lists, &inner, rows);
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    add(lists, &[id.to_owned()], &mut rows);
+    rows
+}
+
+/// What robot code publishes, read again only when it changes.
+#[derive(Debug, Default)]
+pub struct Checkout {
+    /// The format's version, if robot code has checklists at all.
+    pub format: Option<i64>,
+    /// Every list, by id.
+    pub lists: BTreeMap<String, List>,
+    /// The run.
+    pub state: State,
+    /// Topics whose JSON can't be read, for a message.
+    pub unreadable: Vec<String>,
+    /// The texts these were read from, by topic.
+    texts: HashMap<String, String>,
+}
+
+impl Checkout {
+    /// Whether `topic` is one of the robot's, to ask for its values.
+    pub fn wants(topic: &str) -> bool {
+        topic == FORMAT_TOPIC || topic == STATE_TOPIC || topic.starts_with(LISTS)
+    }
+
+    /// Take in the server's `values`. Cheap while nothing changes.
+    pub fn update(&mut self, values: &HashMap<&str, &Value>) {
+        self.format = match values.get(FORMAT_TOPIC) {
+            Some(Value::Int(n)) => Some(*n),
+            _ => None,
+        };
+        let ours: HashMap<&str, &str> = values
+            .iter()
+            .filter(|(topic, _)| Self::wants(topic))
+            .filter_map(|(topic, value)| match value {
+                Value::String(text) => Some((*topic, text.as_str())),
+                _ => None,
+            })
+            .collect();
+        let same = ours.len() == self.texts.len()
+            && ours
+                .iter()
+                .all(|(topic, text)| self.texts.get(*topic).is_some_and(|t| t == text));
+        if same {
+            return;
+        }
+        self.lists
+            .retain(|id, _| ours.contains_key(format!("{LISTS}{id}").as_str()));
+        self.unreadable.retain(|t| ours.contains_key(t.as_str()));
+        if !ours.contains_key(STATE_TOPIC) {
+            self.state = State::default();
+        }
+        for (topic, text) in &ours {
+            if self.texts.get(*topic).is_some_and(|t| t == text) {
+                continue;
+            }
+            self.unreadable.retain(|t| t != topic);
+            let read = match topic.strip_prefix(LISTS) {
+                Some(id) => serde_json::from_str(text).map(|list| {
+                    self.lists.insert(id.to_owned(), list);
+                }),
+                None => serde_json::from_str(text).map(|state| self.state = state),
+            };
+            if read.is_err() {
+                self.unreadable.push((*topic).to_owned());
+            }
+        }
+        self.unreadable.sort();
+        self.texts = ours
+            .into_iter()
+            .map(|(topic, text)| (topic.to_owned(), text.to_owned()))
+            .collect();
+    }
+
+    /// The lists for the menu, by title: those to start from, grouped by
+    /// when they're for, and those that are part of another.
+    pub fn menu(&self) -> (Vec<&List>, Vec<&List>) {
+        let inside = |id: &str| {
+            let mut others = self.lists.iter().filter(|(other, _)| *other != id);
+            others.any(|(_, l)| holder(l, id).is_some())
+        };
+        let mut sorted: Vec<(&String, &List)> = self.lists.iter().collect();
+        sorted.sort_by_key(|(_, l)| (l.when, l.title.to_lowercase()));
+        let (mut whole, mut parts) = (Vec::new(), Vec::new());
+        for (id, list) in sorted {
+            if inside(id) {
+                parts.push(list);
+            } else {
+                whole.push(list);
+            }
+        }
+        // Two lists that contain each other: a mistake, but don't hide both.
+        if whole.is_empty() {
+            std::mem::swap(&mut whole, &mut parts);
+        }
+        (whole, parts)
+    }
+
+    /// The step the run is at, and the list it's in.
+    pub fn now(&self) -> Option<(&List, &Step)> {
+        let list = self.lists.get(self.state.path.last()?)?;
+        let step = list.steps.iter().find(|s| s.id == self.state.step)?;
+        Some((list, step))
+    }
+
+    /// Where the run is among its steps, from 1, and how many there are.
+    pub fn progress(&self) -> Option<(usize, usize)> {
+        let rows = rows(&self.lists, self.state.path.first()?);
+        let steps: Vec<&Row> = rows.iter().filter(|r| !r.is_heading()).collect();
+        let at = steps
+            .iter()
+            .position(|r| r.path == self.state.path && r.step.id == self.state.step)?;
+        Some((at + 1, steps.len()))
+    }
+
+    /// Reasons to offer for skipping the step the run is at: its own, or its
+    /// list's.
+    pub fn skip_reasons(&self) -> &[String] {
+        match self.now() {
+            Some((_, step)) if !step.skip_reasons.is_empty() => &step.skip_reasons,
+            Some((list, _)) => &list.skip_reasons,
+            None => &[],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Tests written by Claude.
+    use super::*;
+
+    fn read(topics: &[(&str, Value)]) -> Checkout {
+        let mut checkout = Checkout::default();
+        let values = topics.iter().map(|(name, value)| (*name, value)).collect();
+        checkout.update(&values);
+        checkout
+    }
+
+    fn text(json: Json) -> Value {
+        Value::String(json.to_string())
+    }
+
+    fn lists() -> Vec<(&'static str, Value)> {
+        let step = |id: &str| json!({"id": id, "kind": "confirm", "title": id});
+        let sub = |id: &str| json!({"id": id, "kind": "list", "title": id, "list": id});
+        vec![
+            (FORMAT_TOPIC, Value::Int(1)),
+            (
+                "/Checkout/Lists/after",
+                text(
+                    json!({"id": "after", "title": "After", "when": "match", "skip_reasons": ["No time"],
+                    "steps": [step("look"), sub("arm"), step("end")]}),
+                ),
+            ),
+            (
+                "/Checkout/Lists/arm",
+                text(json!({"id": "arm", "title": "Arm", "when": "repair",
+                    "steps": [step("turn"), sub("hand")]})),
+            ),
+            (
+                "/Checkout/Lists/hand",
+                text(json!({"id": "hand", "title": "Hand", "steps": [
+                    {"id": "grip", "kind": "watch", "title": "Grip", "skip_reasons": ["No hand"]}]})),
+            ),
+        ]
+    }
+
+    #[test]
+    fn lists_inside_lists_follow_their_headings() {
+        let checkout = read(&lists());
+        let all = rows(&checkout.lists, "after");
+        let shown: Vec<String> = all
+            .iter()
+            .map(|r| format!("{}/{}", r.path.join("/"), r.step.id))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                "after/look",
+                "after/arm",
+                "after/arm/turn",
+                "after/arm/hand",
+                "after/arm/hand/grip",
+                "after/end"
+            ]
+        );
+        assert_eq!(all.iter().filter(|r| r.is_heading()).count(), 2);
+        assert!(rows(&checkout.lists, "nope").is_empty());
+    }
+
+    #[test]
+    fn a_list_that_contains_itself_ends() {
+        let sub = |id: &str| json!({"id": id, "kind": "list", "title": id, "list": id});
+        let checkout = read(&[
+            (
+                "/Checkout/Lists/a",
+                text(json!({"title": "A", "steps": [sub("b"), sub("a")]})),
+            ),
+            (
+                "/Checkout/Lists/b",
+                text(json!({"title": "B", "steps": [sub("a")]})),
+            ),
+        ]);
+        assert_eq!(rows(&checkout.lists, "a").len(), 3);
+        assert_eq!(checkout.menu().0.len(), 2, "neither is hidden");
+    }
+
+    #[test]
+    fn the_menu_keeps_parts_apart() {
+        let checkout = read(&lists());
+        let (whole, parts) = checkout.menu();
+        let titles = |l: Vec<&List>| l.iter().map(|l| l.title.clone()).collect::<Vec<_>>();
+        assert_eq!(titles(whole), ["After"]);
+        assert_eq!(titles(parts), ["Arm", "Hand"], "by when they're for");
+    }
+
+    #[test]
+    fn requests_name_the_step_or_the_list_around_it() {
+        let mut topics = lists();
+        topics.push((
+            STATE_TOPIC,
+            text(
+                json!({"run": 7, "path": ["after", "arm", "hand"], "step": "grip", "try": 2,
+                "phase": "waiting", "results": [
+                    {"path": ["after"], "step": "arm", "try": 1, "result": "skip", "reason": "x"},
+                    {"path": ["after", "arm", "hand"], "step": "grip", "try": 1, "result": "fail"}]}),
+            ),
+        ));
+        let checkout = read(&topics);
+        let (state, all) = (&checkout.state, &checkout.lists);
+        assert!(state.going());
+        assert_eq!(checkout.progress(), Some((3, 4)));
+        assert_eq!(checkout.skip_reasons(), ["No hand"]);
+        assert_eq!(
+            state.last(&state.path, "grip").map(|r| r.result),
+            Some(Outcome::Fail)
+        );
+        let skip = |depth| state.skip_list(all, depth).map(Json::Object);
+        assert_eq!(
+            skip(2),
+            Some(
+                json!({"action": "skip", "run": 7, "path": ["after", "arm"], "step": "hand", "try": 1})
+            )
+        );
+        assert_eq!(
+            skip(1),
+            Some(json!({"action": "skip", "run": 7, "path": ["after"], "step": "arm", "try": 2}))
+        );
+        assert_eq!((skip(0), skip(3)), (None, None));
+    }
+
+    #[test]
+    fn what_a_later_format_adds_is_not_an_error() {
+        let state: State = serde_json::from_value(json!({"run": 1, "path": ["a"], "step": "b",
+            "try": 1, "phase": "floating", "result": "exploded", "new": 5, "offer": {"page": "p"}}))
+        .unwrap();
+        assert_eq!(
+            (state.phase, state.result),
+            (Phase::Other, Some(Outcome::Stopped))
+        );
+        let step: Step = serde_json::from_value(json!({"id": "x", "kind": "run"})).unwrap();
+        assert_eq!(step.kind, Kind::Other);
+    }
+
+    #[test]
+    fn changes_are_read_and_mistakes_are_named() {
+        let mut topics = lists();
+        topics.push(("/Checkout/Lists/bad", Value::String("{oops".into())));
+        let mut checkout = read(&topics);
+        assert_eq!(checkout.unreadable, ["/Checkout/Lists/bad"]);
+        assert_eq!(checkout.lists.len(), 3);
+        // Fixed, another gone, and a list with another title.
+        topics.pop();
+        topics.pop();
+        topics[2].1 = text(json!({"title": "New arm", "steps": []}));
+        checkout.update(&topics.iter().map(|(n, v)| (*n, v)).collect());
+        assert!(checkout.unreadable.is_empty());
+        assert_eq!(checkout.lists.len(), 2);
+        assert_eq!(checkout.lists["arm"].title, "New arm");
+        // Another robot, without checklists.
+        checkout.update(&HashMap::new());
+        assert!(checkout.lists.is_empty() && checkout.format.is_none());
+    }
+
+    /// The plan's example files can be read, whatever else changes.
+    #[test]
+    fn the_schemas_examples_are_read() {
+        let folder = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../schemas/checkout/examples"
+        );
+        let (mut lists, mut states) = (0, 0);
+        for file in std::fs::read_dir(folder).unwrap() {
+            let path = file.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let text = std::fs::read_to_string(&path).unwrap();
+            if name.ends_with(".list.json") {
+                let list: List = serde_json::from_str(&text).expect(&name);
+                assert!(
+                    !list.steps.is_empty() && !list.title.is_empty(),
+                    "{name}: {list:?}"
+                );
+                lists += 1;
+            } else if name.ends_with(".state.json") {
+                serde_json::from_str::<State>(&text).expect(&name);
+                states += 1;
+            }
+        }
+        assert!(lists >= 5 && states >= 2, "{lists} lists, {states} states");
+    }
+}

@@ -211,6 +211,14 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   time and its memory against the limits (`runtime::Instance::usage`, kept by the worker), its log, why it stopped,
   Restart; `plugins::dev_view`). `main.rs` starts it with nowhere to save settings and no content packs. With `--address`, no
   server: the widget is bound to `--topic`. `ui/tests/sandbox.rs` runs it with `topic-test` and `table-test`.
+- Checkout checklists (`docs/checklists.md` has the plan, the format and the build order): `types/checkout.rs` (no egui) reads
+  what robot code publishes on `/Checkout/` (`Checkout::update`, parsed again only when a text changes), lays lists inside
+  lists out as `rows`, and writes requests; `ui/checkout_view.rs` is the screen in the grid's place (`Checklists`:
+  `show`'s menu, start, run and results pages and the pop-ups; `take_keys` keeps Space and Enter from pressing buttons
+  and feeds the on-screen keys' boxes; `ready` is when a tap counts), its top-bar button and the notice for an offered
+  list. The robot decides everything: never work out a result or move on here. The robot's side is robot-2027's
+  `raptaboard_robot/`. `ui/tests/checkout.rs` has a scripted robot; `record_checklist_pictures` (ignored) goes through
+  robot-2027's `examples/dashboard-test/sample_checklists.py` with the real library and takes the book's pictures.
 - Tab plugins (plugin.toml `tab = "…"`): `plugins::tab_plugin(tab)` finds the plugin claiming an empty tab's name,
   `tab_widget` its stand-in widget (its worker kept while the tab exists); `ui/plugin_tab.rs` draws it in place of the
   grid and turns the dashboard's shortcuts off while it has focus (`plugin_has_keys`); `PluginType::show_tab` and

@@ -106,9 +106,11 @@ impl DashboardApp {
     }
 
     /// Whether the user is in the middle of something on the open tab that
-    /// another tab would interrupt: a dialog, a drag, a tab's new name.
+    /// another tab would interrupt: a dialog, a drag, a tab's new name, a
+    /// checklist.
     fn busy_on_tab(&self) -> bool {
         self.editing.is_some()
+            || self.checklists.open
             || self.radio_wizard.is_some()
             || self.renaming.is_some()
             || self.confirm_close.is_some()

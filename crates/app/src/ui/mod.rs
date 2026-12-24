@@ -1,6 +1,7 @@
 //! The main window: settings bar, tab bar and the widget grid.
 
 mod alert_history_panel;
+mod checkout_view;
 mod content_window;
 mod deck_out;
 mod deck_select;
@@ -188,6 +189,8 @@ pub struct DashboardApp {
     pictures: tab_picture::TabPictures,
     /// Tabs and notifications robot code asked for.
     robot_requests: robot_requests::RobotRequests,
+    /// The robot's checkout checklists, and their screen.
+    checklists: checkout_view::Checklists,
 }
 
 impl DashboardApp {
@@ -266,6 +269,7 @@ impl DashboardApp {
             window_mode: None,
             pictures: Default::default(),
             robot_requests: Default::default(),
+            checklists: Default::default(),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -701,6 +705,9 @@ impl DashboardApp {
             self.show_window(ui);
             return;
         }
+        // Before anything reads the keyboard: Space and Enter don't press
+        // buttons on the checklist screen.
+        self.checkout_keys(ui.ctx());
         // Pointer and touch events, when RAPTABOARD_LOG_INPUT is set.
         crate::input_log::log_frame(ui.ctx());
         // The sound pickers in settings dialogs list the installed packs'.
@@ -719,6 +726,7 @@ impl DashboardApp {
             .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))
             .collect();
         self.follow_robot_code(Instant::now());
+        self.follow_checkout(ui.ctx(), &values, Instant::now());
         let clicked = egui::Panel::top("settings")
             .show(ui, |ui| {
                 self.settings_bar(ui);
@@ -739,12 +747,19 @@ impl DashboardApp {
             tabs::shortcut(&ctx)
         };
         if let Some(action) = clicked.or(pressed) {
+            // A tab was picked: it takes the checklist screen's place. The run
+            // waits on the robot.
+            self.checklists.open = false;
             self.run_tab_action(action);
         }
         if !dialog_open && let Some(action) = layout_file::shortcut(&ctx) {
             self.run_file_action(action);
         }
-        if !dialog_open && let Some(action) = edit::shortcut(&ctx) {
+        // The grid can't be edited while it's out of sight.
+        if !dialog_open
+            && !self.checklists.open
+            && let Some(action) = edit::shortcut(&ctx)
+        {
             self.run_edit_action(&ctx, action);
         }
         // Closing the window with unsaved changes asks first.
@@ -799,12 +814,16 @@ impl DashboardApp {
         }
         let add = std::mem::take(&mut self.tree.selection.add);
         if !add.is_empty() && !self.locked {
+            self.checklists.open = false;
             let (to, as_type) = (self.tree.selection.add_to, self.tree.selection.add_as);
             self.add_topics(&add, to, as_type);
         }
         self.record_traces(&topics);
         let now = Instant::now();
         match self.tab_plugin() {
+            _ if self.checklists.open => {
+                egui::CentralPanel::default().show(ui, |ui| self.checkout_screen(ui, &topics, now));
+            }
             Some(ty) => {
                 egui::CentralPanel::default().show(ui, |ui| self.plugin_tab(ui, ty, &values));
             }
@@ -839,9 +858,11 @@ impl DashboardApp {
         ));
         wanted.push((robot_state_view::STATE_PERIOD_S, self.robot_topics(&topics)));
         wanted.push((0.1, self.radio_wizard_topics()));
+        wanted.push((checkout_view::PERIOD_S, self.checkout_topics(&topics)));
         self.nt.watch_widget_values(wanted);
         self.draw_robot_border(ui.ctx(), Instant::now());
         self.draw_notifications(ui.ctx(), Instant::now());
+        self.checkout_offer(ui.ctx());
 
         // The client runs on its own thread, so egui doesn't know when values
         // change. Redraw when the next widget is due for a new value, and at

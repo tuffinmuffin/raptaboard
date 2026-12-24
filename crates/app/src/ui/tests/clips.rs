@@ -266,7 +266,7 @@ fn save_gif(frames: &[RgbaImage], path: &str) {
 /// The window, connected to robot-2027's sim on this computer and showing
 /// `layouts/robot2027_sim.json`, locked and without the tree, `size` points
 /// big at `pixels_per_point`.
-fn sim_harness(size: egui::Vec2, pixels_per_point: f32) -> Harness {
+pub(super) fn sim_harness(size: egui::Vec2, pixels_per_point: f32) -> Harness {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let path = root.join("layouts/robot2027_sim.json");
     let layout = crate::layout_file::load(&path).expect("the sim layout opens");
@@ -363,7 +363,7 @@ fn only_the_pictures_asked_for_are_retaken() {
 
 /// Save `image` at `path` (from the repo's root), making its folder, unless
 /// `RAPTABOARD_SHOTS` names other pictures ([`wanted`]).
-fn save_png(image: &RgbaImage, path: &str) {
+pub(super) fn save_png(image: &RgbaImage, path: &str) {
     if !wanted(path, std::env::var("RAPTABOARD_SHOTS").ok().as_deref()) {
         return;
     }

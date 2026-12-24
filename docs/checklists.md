@@ -40,6 +40,9 @@ Everything is under `/Checkout/`. Values are JSON in string topics, described by
 | `Request` | dashboard | one answer or action from the operator |
 | `Hold` | dashboard | "still held", sent over and over (below) |
 
+The topics' NetworkTables type is `json`, `Request`'s too. WPILib only queues values for a subscriber of the same type, so robot
+code has to subscribe to `Request` as `json` (and as `string` too, for a dashboard that sends plain strings).
+
 Lists and pages are published once and again when they change, so code can adjust one at any time.
 Changing readings aren't in the JSON: a step names ordinary topics (`live`), shown beside it.
 
@@ -111,7 +114,7 @@ check in the robot's library. raptaboard shows the step the same way.
   also has what each said, `robot` and `operator`. A failed step can
   be tried again; every try is kept. A sub-list gets a result too, under its `list` step, when it ends.
 - A finished list is `pass` only if everything in it passed. With skips it's `skip`, with any
-  step's last try failed it's `fail`, and ended early it's `stopped`.
+  step's last try failed it's `fail`, also when the rest of that step's list was skipped afterwards, and ended early it's `stopped`.
 - After a sub-list's last step the run goes back to the list it came from.
 
 `Request` names what it answers: `{"id", "action", "run", "path", "step", "try"}`. The robot ignores one that isn't
@@ -129,8 +132,8 @@ a restart would look like an old one, in the laptop's files and to a late reques
 
 **Name:** starting a list asks who is running it, before its first step, while the robot is still disabled. The last name
 used is already filled in, so it's usually one tap on **Start**. It can be left empty. The skip pop-up doesn't ask again:
-it shows the name, and a tap on it picks another, so a run can change hands halfway. Every request carries the name as
-`by`, and the robot copies it into the result.
+it shows the name, and a tap on it picks another, so a run can change hands halfway. `begin`
+carries the name as `by`, and so does every request after a change; the robot copies it into each result.
 
 With the robot enabled, the start screen says to disable it first, and **Start** waits. A sub-list doesn't ask again.
 
@@ -206,6 +209,8 @@ Station for 2027 listens in the background as well; its keys still need checking
 5. **"Other…", a new name and notes** open a small keyboard on the screen. The real keyboard works in these boxes only
    while the robot is disabled. When it's enabled they say "Robot enabled: use the keys on the screen".
 6. **Space and Enter never press a button** on the checklist screen. Otherwise an e-stop could also press **Pass**.
+7. **A double-tap answers once.** After a step changes, taps don't count for 0.4 s: the request names the step on the
+   screen, so the robot alone can't tell that the second tap was meant for the step before.
 
 raptaboard can't stop the Driver Station from seeing a key, so rule 5 can't make typing safe by itself. Tapping is
 always the easy way.

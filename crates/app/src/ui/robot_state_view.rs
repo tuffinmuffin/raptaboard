@@ -257,6 +257,11 @@ impl RobotView {
         color_for(&self.look.border_colors, self.mode.unwrap_or(Mode::NoRobot))
     }
 
+    /// Whether the robot is enabled, as far as its topics say.
+    pub fn enabled(&self) -> bool {
+        self.mode.is_some_and(Mode::is_enabled)
+    }
+
     /// Whether the border is flashing, so the window should redraw often.
     pub fn flashing(&self) -> bool {
         self.look.flash && self.flash_from.is_some()
@@ -386,9 +391,10 @@ impl DashboardApp {
     }
 
     /// The robot state's topics, to ask for whatever tab is open, while the
-    /// border or the e-stop pop-up is on.
+    /// border or the e-stop pop-up is on, or the robot has checklists (which
+    /// start only while it's disabled).
     pub(super) fn robot_topics(&self, topics: &[Topic]) -> Vec<String> {
-        if !(self.robot.look.border || self.robot.look.estop_popup()) {
+        if !(self.robot.look.border || self.robot.look.estop_popup() || self.has_checklists()) {
             return Vec::new();
         }
         self.robot_table(topics)

@@ -167,6 +167,7 @@ impl DashboardApp {
             // as alerts come and go, so the gear stays put.
             self.gear_button(ui);
             self.alert_history_button(ui);
+            self.checkout_button(ui);
             ui.separator();
             // The address is set in the Settings window; the connection
             // follows it every frame, whether that window is open or not.
