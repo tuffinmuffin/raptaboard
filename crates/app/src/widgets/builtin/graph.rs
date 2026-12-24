@@ -1293,6 +1293,10 @@ impl WidgetType for Graph {
         ui.end_row();
     }
 
+    fn kept_keys(&self) -> &'static [&'static str] {
+        &[SERIES, COLOR, UNIT, CONVERT]
+    }
+
     fn setting_keys(&self) -> &'static [&'static str] {
         // Not the lines, their colors or units: Reset settings keeps what's shown.
         &KEYS

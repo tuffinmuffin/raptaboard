@@ -56,6 +56,7 @@ fn main() {
             &mut packs_cli::ask_terminal,
         ),
         Command::Deck => cli::run_deck("raptaboard-cli"),
+        Command::Widgets { json } => cli::run_widgets(*json),
         // It opens a window, which this console program doesn't.
         Command::Plugin(_) => {
             eprintln!(

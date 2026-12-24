@@ -540,6 +540,10 @@ impl WidgetType for BooleanBox {
         true
     }
 
+    fn kept_keys(&self) -> &'static [&'static str] {
+        &[TRUE_COLOR, FALSE_COLOR]
+    }
+
     fn setting_keys(&self) -> &'static [&'static str] {
         &[
             SHOW_TEXT,

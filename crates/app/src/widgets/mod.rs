@@ -37,6 +37,7 @@
 //! its press action instead ([`crate::deck::action`]).
 
 pub mod builtin;
+pub mod catalog;
 pub mod group;
 pub mod list_layout;
 pub mod shared;
@@ -442,6 +443,13 @@ pub trait WidgetType: Sync {
     /// This widget's own setting keys, all of which default to "not set".
     /// "Reset settings" removes them.
     fn setting_keys(&self) -> &'static [&'static str];
+
+    /// Settings "Reset settings" keeps, as they're what the widget shows
+    /// rather than how: a graph's other lines. Only listed for the
+    /// [`catalog`].
+    fn kept_keys(&self) -> &'static [&'static str] {
+        &[]
+    }
 
     /// Put any settings that default to a saved value back to it, for
     /// "Reset settings". Most widgets have none.

@@ -9,8 +9,8 @@
 //!
 //! Release builds on Windows are window programs: no console window opens
 //! beside the dashboard (so startup notes print nothing there; debug builds
-//! still have the console). `raptaboard packs …`, `--help` and `--version`
-//! print to the terminal they were typed in.
+//! still have the console). `raptaboard packs …`, `deck`, `widgets`, `--help`
+//! and `--version` print to the terminal they were typed in.
 //!
 //! `raptaboard plugin dev <folder>` opens the plugin sandbox instead of the
 //! dashboard (see `raptaboard::sandbox`).
@@ -63,6 +63,9 @@ fn start() -> eframe::Result {
     }
     if let Some(cli::Command::Deck) = command {
         std::process::exit(cli::run_deck("raptaboard"));
+    }
+    if let Some(cli::Command::Widgets { json }) = command {
+        std::process::exit(cli::run_widgets(json));
     }
     if let Some(cli::Command::Packs(packs)) = command {
         let sources = loaded.settings.content_sources.clone().unwrap_or_default();
@@ -254,7 +257,7 @@ fn prints(args: &[String]) -> bool {
     args.iter().any(|a| {
         matches!(
             a.as_str(),
-            "packs" | "--help" | "-h" | "help" | "--version" | "-V"
+            "packs" | "deck" | "widgets" | "--help" | "-h" | "help" | "--version" | "-V"
         )
     })
 }
