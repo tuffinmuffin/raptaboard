@@ -35,6 +35,7 @@ pub mod sampling;
 pub mod sandbox;
 pub mod settings;
 pub mod sound;
+pub mod startup_error;
 pub mod state_sounds;
 pub mod tabler;
 pub mod tabs;

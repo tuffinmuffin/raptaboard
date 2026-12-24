@@ -9,6 +9,15 @@ yet. Click **More info**, then **Run anyway**. The Microsoft Store version doesn
 **macOS says it can't check raptaboard for malicious software.** Right-click raptaboard.app,
 choose **Open**, then **Open** again. macOS remembers the choice.
 
+**A box says "raptaboard couldn't start".** It says what went wrong. If it's about graphics, update the
+computer's graphics driver and restart. If it keeps happening, send us a picture of the box, at
+[raptaboard's issues](https://github.com/tuffinmuffin/raptaboard/issues).
+
+![The message box when raptaboard can't use the computer's graphics](../images/window/cannot-start.png)
+
+**Windows says a DLL such as `VCRUNTIME140.dll` was not found.** That's raptaboard 0.5.0 or older:
+install the newest version.
+
 **Linux: it won't start, or complains about a library.** It needs the usual desktop libraries
 (`libxkbcommon`, `libxcb`); see [Building from source](../dev/building.md) for the list.
 

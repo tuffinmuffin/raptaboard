@@ -21,6 +21,7 @@ on:
       - ".github/workflows/release.yml"
       - "packaging/**"
       - "scripts/package.py"
+      - "scripts/windows_dlls.py"
       - "scripts/release_notes.py"
       - "crates/app/build.rs"
       - "crates/app/windows/**"
