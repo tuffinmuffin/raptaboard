@@ -664,6 +664,11 @@ fn record_checklist_pictures() {
     tap(&mut harness, "Skip…");
     tap(&mut harness, "The rest of \"Intake\"");
     tap(&mut harness, "Waiting for a repair");
+    // The robot sees the Driver Station connect, and the robot disabled:
+    // these pass by themselves.
+    for step in ["Step 11 of 12", "Step 12 of 12"] {
+        wait_for(&mut harness, step);
+    }
     tap(&mut harness, "Skip…");
     tap(&mut harness, "Nothing to add");
     wait_for(&mut harness, "Done");

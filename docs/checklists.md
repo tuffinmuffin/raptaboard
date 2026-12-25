@@ -100,6 +100,10 @@ differ. For a longer second look, such as studying a graph, use a `confirm` step
 
 `message` tells the operator what to do at each point ("Block the beam", "Now take your hand out").
 
+**Steps that pass by themselves:** a `watch` step with no question passes as soon as the robot sees what it waits for, such as the
+Driver Station connecting or the robot being disabled. A list asks for the robot to be enabled only right before its first `run`
+step (the user, 2026-12-24), and to be disabled again before anyone goes near it.
+
 **Two people or one:** a step may expect one person at the robot and one at the Driver Station, as the beam break above does. For one
 person, the check can be **sticky**: once the robot has seen the change it stays seen. The beam break then waits for the
 beam to clear before asking, with `message` saying what it saw ("Saw it break for 1.2 s, then clear"). `sticky` is a setting of the
