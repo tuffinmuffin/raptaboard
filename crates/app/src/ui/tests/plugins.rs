@@ -10,7 +10,7 @@ use super::*;
 
 /// The repo's plugins, built, and the one named `name` loaded. Returns its
 /// widget type name.
-fn load(name: &str) -> String {
+pub(super) fn load(name: &str) -> String {
     raptaboard_plugin_host::dev::repo_plugins();
     let folder: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../plugins")

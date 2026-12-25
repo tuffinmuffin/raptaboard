@@ -215,7 +215,7 @@ impl DashboardApp {
         crate::input_log::log_frame(&ctx);
         crate::sound::share_files(&ctx, &self.sound.files());
         self.sound.audio().set_enabled(self.alert_sound);
-        crate::plugins::frame_started(&ctx, &self.layout, &self.sound.audio());
+        crate::plugins::frame_started(&ctx, &self.layout, &[], &self.sound.audio());
         self.share_server(&ctx);
         self.window_plugins(&ctx);
         self.window_inbox(&ctx);

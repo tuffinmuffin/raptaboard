@@ -590,6 +590,42 @@ pub fn show(
         draw_grid_lines(ui.painter(), ui.visuals(), &m, group);
     }
     let clip = grid_rect(card_rect, group).intersect(ui.clip_rect());
+    let children = group.children.iter().map(|c| with_shared(group, c));
+    show_scaled(
+        ui,
+        clip,
+        &m,
+        children,
+        layer,
+        base,
+        key,
+        interactive,
+        !interactive,
+        value_of,
+        frame,
+        place,
+    )
+}
+
+/// Show `widgets` on a layer of their own, drawn at full size and scaled by
+/// `m` onto the part `clip` of the screen: a group's, or a checklist
+/// step's. `corners`: whether each has a resize corner, as widgets on the
+/// grid do. The rest is as for [`show`].
+#[allow(clippy::too_many_arguments)]
+pub fn show_scaled<'a>(
+    ui: &egui::Ui,
+    clip: Rect,
+    m: &Mapping,
+    widgets: impl Iterator<Item = Cow<'a, WidgetContainer>>,
+    layer: egui::Id,
+    base: egui::LayerId,
+    key: egui::Id,
+    interactive: bool,
+    corners: bool,
+    value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
+    frame: &crate::widgets::Frame<'_>,
+    place: crate::widgets::Place,
+) -> Vec<(usize, Value)> {
     let mut writes = Vec::new();
     let area = egui::Area::new(layer)
         // The grid's own order, so it can sit just above the grid.
@@ -605,8 +641,8 @@ pub fn show(
                 egui::pos2(x0 as f32, y0 as f32),
                 egui::pos2(x1 as f32, y1 as f32),
             ));
-            for (i, child) in group.children.iter().enumerate() {
-                let child = &*with_shared(group, child);
+            for (i, child) in widgets.enumerate() {
+                let child = &*child;
                 let r = child.rect;
                 let at = Rect::from_min_size(
                     egui::pos2(r.x as f32, r.y as f32),
@@ -624,8 +660,7 @@ pub fn show(
                 if let Some(v) = card::show(&mut child_ui, at, child, &live) {
                     writes.push((i, v));
                 }
-                // Unlocked, each has a resize corner, as widgets on the grid do.
-                if !interactive {
+                if corners {
                     let corner = at.max - Vec2::splat(RESIZE_MARK_INSET);
                     let stroke = egui::Stroke::new(1.5, ui.visuals().weak_text_color());
                     for size in RESIZE_MARKS {

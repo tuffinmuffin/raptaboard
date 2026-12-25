@@ -543,8 +543,14 @@ fn restart(ty: &PluginType, widget: &WidgetContainer, ctx: &egui::Context) {
 
 /// Once a frame of the window `ctx`: remember it for starting workers outside
 /// drawing (tab marks), load again any plugin whose `.wasm` changed (once a
-/// second), and drop the window's workers of widgets no longer in `layout`.
-pub fn frame_started(ctx: &egui::Context, layout: &ElasticLayout, audio: &crate::sound::AudioOut) {
+/// second), and drop the window's workers of widgets no longer in `layout` or
+/// `also` (a checklist step's widgets, which aren't in a layout).
+pub fn frame_started(
+    ctx: &egui::Context,
+    layout: &ElasticLayout,
+    also: &[WidgetContainer],
+    audio: &crate::sound::AudioOut,
+) {
     let reg = registry();
     {
         let mut outs = reg.audio.lock().unwrap();
@@ -596,6 +602,7 @@ pub fn frame_started(ctx: &egui::Context, layout: &ElasticLayout, audio: &crate:
     let wanted: Vec<String> = layout
         .widgets()
         .chain(tab_widgets.iter())
+        .chain(also)
         .filter_map(|w| {
             let ty = find(&w.widget_type)?;
             Some(key(ty, ty.loaded().generation, w))

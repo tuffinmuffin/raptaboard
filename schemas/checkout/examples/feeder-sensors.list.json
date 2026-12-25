@@ -19,8 +19,21 @@
       "kind": "watch",
       "title": "Block the feeder's beam",
       "text": "Keep your hand in the beam until it asks you to take it out.",
-      "live": [
-        "/Telemetry/Feeder/beamBroken"
+      "widgets": [
+        {
+          "title": "Beam",
+          "x": 0,
+          "y": 0,
+          "width": 256,
+          "height": 128,
+          "type": "Boolean Box",
+          "properties": {
+            "topic": "/Checkout/Readings/feeder-sensors/beam",
+            "show_text": true,
+            "true_text": "broken",
+            "false_text": "clear"
+          }
+        }
       ],
       "verdict": "both",
       "ask": "Is your hand in the beam, and does it show broken?",

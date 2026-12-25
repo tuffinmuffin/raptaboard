@@ -41,6 +41,10 @@ The steps are at the left with how each went, and the one to do now is large.
 | Something the robot sees, such as a beam being blocked | Do what it says in the blue box. The step passes by itself, or asks a question first: **Yes** or **No** |
 | A value | Tap in the number, or pick one |
 
+A step can show widgets too. One that checks a sensor has a light that says what the robot reads, such as
+**broken** or **clear**, so you can compare it with where your hand is. They're only for looking at: tapping them does
+nothing.
+
 A longer list has parts, such as the feeder. Each part first says what it's for and what's in it: **Start** it, or
 **Skip all of it…**.
 
@@ -89,7 +93,7 @@ A checklist is Python in the robot's code, with the `raptaboard_robot` folder fr
 ```python
 feeder = Checklist("feeder", "Feeder", when="repair")
 feeder.watch("beam", "Block the feeder's beam", beam_break(feed.beam_broken),
-             ask="Is your hand in the beam, and does it show broken?")
+             ask="Is your hand in the beam, and does the light say broken?")
 
 after_match = Checklist("after-match", "After match", when="match")
 after_match.enter("battery", "Battery's resting voltage", unit="V", low=0, high=15)
@@ -97,6 +101,9 @@ after_match.confirm("loose", "Nothing loose or bent")
 after_match.sublist(feeder)
 ```
 
-Its `examples/dashboard-test` has a sample with pretend sensors, to try this screen in the simulator. Robot
+`beam_break` and `pressed` bring their light, and `moved` and `within` a number, with no topic to publish. For anything
+else, give the step its own: `widgets=[graph("/Telemetry/Feeder/rollerTurns")]`.
+
+Its `examples/dashboard-test` has a sample with sensors you set in the sim's window, to try this screen in the simulator. Robot
 code in another language can publish the same topics: the format is in
 [docs/checklists.md](https://github.com/tuffinmuffin/raptaboard/blob/main/docs/checklists.md).

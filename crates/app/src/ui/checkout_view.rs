@@ -11,18 +11,24 @@
 //!
 //! Written by Claude.
 
+use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use eframe::egui::{self, Color32, Event, Key, RichText};
+use eframe::egui::{self, Color32, Event, Key, Rect, RichText, Vec2};
 use nt4::{NtType, Topic, Value};
+use raptaboard_layout::WidgetContainer;
 use serde_json::{Map, Value as Json, json};
 
 use super::DashboardApp;
+use crate::binding::WidgetValues;
 use crate::types::checkout::{
     self, Checkout, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Row, State, Step, When,
 };
 use crate::types::structs;
+use crate::widgets;
+use crate::widgets::group::{self, Mapping};
 use crate::widgets::shared::colors;
 
 /// How often the robot's checklist topics are asked for (seconds).
@@ -45,6 +51,9 @@ const COLUMN: f32 = 320.0;
 const COLUMN_FROM: f32 = 760.0;
 /// Room for the buttons in the screen's top right corner (points).
 const CORNER: f32 = 168.0;
+/// How small a step's widgets are drawn to keep its buttons on the screen,
+/// of their full size (a cell is 128 points). Past that the step scrolls.
+const LEAST_SCALE: f32 = 0.4;
 
 /// A window over the screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,16 +148,22 @@ pub(super) struct Checklists {
     keys: Vec<Typing>,
     /// This is the checklists' own window.
     own_window: bool,
+    /// How much room the step took last frame below its widgets (points).
+    below: f32,
     /// The corner button to show it elsewhere was tapped.
     pub(super) move_to: Option<Home>,
 }
 
+/// Draws a step's widgets in an area of the screen, at a scale that fills it.
+type DrawWidgets<'a> = dyn Fn(&egui::Ui, Rect, f32, &[WidgetContainer]) + 'a;
+
 /// What the screen needs to know about the rest of the window this frame.
-struct Surroundings {
+struct Surroundings<'a> {
     connected: bool,
     enabled: bool,
     /// The step's live topics: a short name and the value.
     live: Vec<(String, String)>,
+    draw: &'a DrawWidgets<'a>,
 }
 
 impl Checklists {
@@ -613,6 +628,7 @@ impl Checklists {
                     }
                 });
         }
+        let widgets_end = self.widget_area(ui, &step, around);
         ui.add_space(12.0);
         match (phase, step.kind) {
             (Phase::Failed, _) => {
@@ -656,6 +672,38 @@ impl Checklists {
             ui.add_space(24.0);
             ui.horizontal_wrapped(|ui| self.side_actions(ui, phase));
         });
+        if let Some(end) = widgets_end {
+            let below = ui.min_rect().bottom() - end;
+            if (below - self.below).abs() > 1.0 {
+                self.below = below;
+                ui.ctx().request_repaint();
+            }
+        }
+    }
+
+    /// The step's widgets, as large as fits with the buttons still on the
+    /// screen. Returns where they end, if it has any.
+    fn widget_area(&self, ui: &mut egui::Ui, step: &Step, around: &Surroundings) -> Option<f32> {
+        let size = step.widgets.iter().fold(Vec2::ZERO, |size, w| {
+            let end = Vec2::new(
+                (w.rect.x + w.rect.width) as f32,
+                (w.rect.y + w.rect.height) as f32,
+            );
+            size.max(end)
+        });
+        if size == Vec2::ZERO {
+            return None;
+        }
+        ui.add_space(8.0);
+        // What the step takes above them, and took below them last frame.
+        let above = ui.cursor().top() - ui.min_rect().top();
+        let room = ui.clip_rect().height() - above - self.below - 16.0;
+        let scale = (room / size.y)
+            .clamp(LEAST_SCALE, 1.0)
+            .min(ui.available_width() / size.x);
+        let (area, _) = ui.allocate_exact_size(size * scale, egui::Sense::hover());
+        (around.draw)(ui, area, scale, &step.widgets);
+        Some(area.bottom())
     }
 
     /// The step's main buttons.
@@ -1417,8 +1465,23 @@ impl DashboardApp {
         wanted
     }
 
+    /// The widgets of the step on the screen, while it's open.
+    pub(super) fn step_widgets(&self) -> &[WidgetContainer] {
+        let robot = &self.checklists.robot;
+        match robot.now() {
+            Some((_, step)) if self.checklists.open && robot.state.going() => &step.widgets,
+            _ => &[],
+        }
+    }
+
     /// Draw the screen, and send what was tapped.
-    pub(super) fn checkout_screen(&mut self, ui: &mut egui::Ui, topics: &[Topic], now: Instant) {
+    pub(super) fn checkout_screen(
+        &mut self,
+        ui: &mut egui::Ui,
+        topics: &[Topic],
+        values: &HashMap<&str, &Value>,
+        now: Instant,
+    ) {
         let live = match self.checklists.robot.now() {
             Some((_, step)) => step
                 .live
@@ -1427,13 +1490,56 @@ impl DashboardApp {
                 .collect(),
             None => Vec::new(),
         };
+        let connected = self.nt_connected();
+        self.checklists.own_window = self.is_checklist_window();
+        // The step's widgets are drawn as the grid's are, but only to look
+        // at: they take no input, and what they'd send or play is dropped.
+        let sampler = RefCell::new(std::mem::take(&mut self.sampler));
+        let shown = WidgetValues::new(&sampler, values, self.nt.structs(), self.nt.units(), now);
+        let effects = RefCell::new(Vec::new());
+        let frame = widgets::Frame {
+            traces: &self.traces,
+            now_us: self.nt.client().map_or(0, |c| c.now_us()),
+            others: values,
+            connected,
+            effects: &effects,
+            structs: self.nt.structs(),
+            units: self.nt.units(),
+        };
+        let state = &self.checklists.robot.state;
+        let key = egui::Id::unique(("checkout_widgets", &state.path, &state.step));
+        let draw = |ui: &egui::Ui, area: Rect, scale: f32, step: &[WidgetContainer]| {
+            let mapping = Mapping {
+                origin: area.min,
+                scale,
+            };
+            let place = widgets::Place {
+                locked: true,
+                ..Default::default()
+            };
+            group::show_scaled(
+                ui,
+                area.intersect(ui.clip_rect()),
+                &mapping,
+                step.iter().map(Cow::Borrowed),
+                egui::Id::unique("checkout_widget_layer"),
+                ui.layer_id(),
+                key,
+                false,
+                false,
+                &|w| shown.of(w),
+                &frame,
+                place,
+            );
+        };
         let around = Surroundings {
-            connected: self.nt_connected(),
+            connected,
             enabled: self.robot.enabled(),
             live,
+            draw: &draw,
         };
-        self.checklists.own_window = self.is_checklist_window();
         self.checklists.show(ui, &around, now);
+        self.sampler = sampler.into_inner();
         for request in std::mem::take(&mut self.checklists.outbox) {
             let mut request = self.checklists.signed(request);
             self.checklists.count += 1;

@@ -724,7 +724,8 @@ impl DashboardApp {
         crate::sound::share_files(ui.ctx(), &self.sound.files());
         // Plugin widgets: reload changed plugins, stop those of deleted widgets.
         self.sound.audio().set_enabled(self.alert_sound);
-        crate::plugins::frame_started(ui.ctx(), &self.layout, &self.sound.audio());
+        let audio = self.sound.audio();
+        crate::plugins::frame_started(ui.ctx(), &self.layout, self.step_widgets(), &audio);
         self.share_server(ui.ctx());
         // One copy of every topic per frame, shared by the tab marks, the tree
         // and the grid.
@@ -832,7 +833,8 @@ impl DashboardApp {
         let now = Instant::now();
         match self.tab_plugin() {
             _ if self.checklists.open => {
-                egui::CentralPanel::default().show(ui, |ui| self.checkout_screen(ui, &topics, now));
+                egui::CentralPanel::default()
+                    .show(ui, |ui| self.checkout_screen(ui, &topics, &values, now));
             }
             Some(ty) => {
                 egui::CentralPanel::default().show(ui, |ui| self.plugin_tab(ui, ty, &values));
