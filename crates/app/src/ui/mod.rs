@@ -737,7 +737,7 @@ impl DashboardApp {
         // Plugin widgets: reload changed plugins, stop those of deleted widgets.
         self.sound.audio().set_enabled(self.alert_sound);
         let audio = self.sound.audio();
-        self.with_page(|app| {
+        self.with_page_keys(|app| {
             crate::plugins::frame_started(ui.ctx(), &app.layout, app.step_widgets(), &audio);
         });
         self.share_server(ui.ctx());
@@ -847,8 +847,8 @@ impl DashboardApp {
             self.add_topics(&add, to, as_type);
         }
         let now = Instant::now();
+        self.with_page_keys(|app| app.record_traces(&topics));
         self.with_page(|app| {
-            app.record_traces(&topics);
             egui::CentralPanel::default().show(ui, |ui| match app.tab_plugin() {
                 _ if app.checklists.open => app.checkout_screen(ui, &topics, &values, now),
                 Some(ty) => app.plugin_tab(ui, ty, &values),
@@ -879,7 +879,7 @@ impl DashboardApp {
 
         self.nt.watch_values(tree_topics);
         // The history records every alert group, whatever the tab shows.
-        let mut wanted = self.with_page(|app| app.tab_topics(&topics));
+        let mut wanted = self.with_page_keys(|app| app.tab_topics(&topics));
         wanted.push((
             alert_history_panel::ALERT_HISTORY_PERIOD_S,
             self.alert_history_topics(&topics),

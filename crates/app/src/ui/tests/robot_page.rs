@@ -444,7 +444,7 @@ fn the_latest_choice_has_the_deck() {
     open_arm(&mut harness);
     wait_until(&mut harness, |_| lit(&fake, false) == [0]);
     // The dropdown says so, and gives the deck back to the layout's tab.
-    assert_eq!(harness.state().page_on_deck(), Some("Arm"));
+    assert_eq!(harness.state().page_on_deck().as_deref(), Some("arm"));
     harness.get_by_label("Deck:").click();
     settle(&mut harness);
     let names = harness.get_all_by_label("Driver keys");
@@ -457,6 +457,52 @@ fn the_latest_choice_has_the_deck() {
     wait_until(&mut harness, |_| lit(&fake, false) == [0]);
     // As a key that switches the Deck tab does.
     harness.state_mut().select_deck_tab_named("Driver keys");
+    wait_until(&mut harness, |_| lit(&fake, false) == [2]);
+}
+
+#[test]
+fn a_page_picked_for_the_deck_stays_there_whatever_is_open() {
+    let robot = Pages::start();
+    robot.arm.set(arm_with_key(0.0));
+    let (mut harness, fake) = deck_harness(&robot, 128);
+    let before = harness.state().layout.clone();
+    click(&mut harness, "Robot pages");
+    let pick = |harness: &mut Harness, name: &str| {
+        harness.get_by_label("Deck:").click();
+        settle(harness);
+        // The tab bar has the name too, well to the left.
+        let left = |n: &egui_kittest::Node<'_>| n.rect().left() as i32;
+        let names = harness.get_all_by_label_contains(name);
+        names.max_by_key(left).unwrap().click();
+        settle(harness);
+    };
+    pick(&mut harness, "Arm (robot)");
+    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
+    assert!(!harness.state().page_shown(), "only its keys");
+    press(&fake, Press::Down(0));
+    wait_until(&mut harness, |_| {
+        robot.robot.seen_enabled.get() == Some(true) && lit(&fake, true) == [0]
+    });
+    press(&fake, Press::Up(0));
+    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
+    // Opening it and leaving it, or going to another tab, keeps them.
+    click(&mut harness, "⊞ Arm (robot)");
+    assert!(harness.state().page_shown());
+    for tab in ["Pit", "Teleop"] {
+        click(&mut harness, tab);
+        for _ in 0..5 {
+            turn(&mut harness);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(lit(&fake, false), [0], "{tab}");
+    }
+    assert_eq!(harness.state().layout, before);
+    pick(&mut harness, "Driver keys");
+    wait_until(&mut harness, |_| lit(&fake, false) == [2]);
+    // With the pages turned off, the deck isn't left on one.
+    pick(&mut harness, "Arm (robot)");
+    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
+    click(&mut harness, "Robot pages");
     wait_until(&mut harness, |_| lit(&fake, false) == [2]);
 }
 

@@ -99,9 +99,10 @@ their values. It's locked, and it isn't part of your layout, so nothing you save
 - If robot code changes the page while it's open, it changes here too. If it takes the page back, the tab goes once
   you leave it.
 
-**On the Stream Deck:** if the page has keys for your model, clicking its tab puts them on the deck, and its ⊞ is green.
-Another tab brings your own keys back. To keep the page on the screen with your own keys, pick a Deck tab in the
-**Deck:** dropdown; click the page's tab again for its keys.
+**On the Stream Deck:** a page can come with keys for each deck model, and raptaboard uses the ones for the deck
+plugged in, so there's no model to choose. If the page has keys for yours, clicking its tab puts them on the deck, and its ⊞ is green.
+Another tab brings your own keys back. The **Deck:** dropdown has the pages too: pick one there and its keys stay on the
+deck whatever tab you open, until you pick another. Pages are in it while **Robot pages** is ticked.
 
 ![The same page's keys on a Stream Deck: a toggle, three setpoints with the one chosen lit, and a graph](../images/window/robot-page-keys.png)
 

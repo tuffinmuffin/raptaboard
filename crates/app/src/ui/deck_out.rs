@@ -309,7 +309,7 @@ impl DashboardApp {
     }
 
     /// The Deck tab the deck shows: the robot's page's, while its tabs are
-    /// in the layout ([`Self::with_page`]), else the one chosen or the first.
+    /// in the layout ([`Self::with_page_keys`]), else the one chosen or the first.
     pub(super) fn deck_tab(&self) -> Option<usize> {
         self.page_deck_tab()
             .or_else(|| self.deck_choice().active(&self.layout))
@@ -870,7 +870,7 @@ impl DashboardApp {
             return;
         }
         self.follow_page_keys();
-        self.with_page(|app| app.deck_frame(ctx));
+        self.with_page_keys(|app| app.deck_frame(ctx));
     }
 
     /// [`Self::deck_tick`], with the robot's page's keys among the Deck tabs.

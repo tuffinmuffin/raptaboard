@@ -312,7 +312,8 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   file. **Keep a copy** makes an ordinary tab of it. *Built.* The pages stay while the robot is away.
 - Opening the page puts its keys for the connected model on the deck, and leaving it brings back the tab the deck had.
   *Built.* The latest choice wins, as among Deck tabs: the `Deck:` dropdown, a key that switches the Deck tab or the robot
-  picking another takes the deck, and clicking the page's tab again gives it back. The choice published on
+  picking another takes the deck, and clicking the page's tab again gives it back. The dropdown lists the pages too, and one
+  picked there keeps the deck whatever the window shows (asked for by the user 2026-12-24). The choice published on
   `/raptaboard/Deck/SelectedTab` stays the layout's own. With no keys for the connected model, the page is on the
   screen only.
 - **Pages can come and go.** One the robot takes back is gone after 3 s, or once it's left if it's being shown. That's for

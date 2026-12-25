@@ -9,7 +9,8 @@
 //! it.
 //!
 //! A page can have Stream Deck keys of its own. The deck shows them from when
-//! the page is opened until another Deck tab is picked or the page is left.
+//! the page is opened until another Deck tab is picked or the page is left. Or
+//! the page is picked in the `Deck:` dropdown, whatever the window shows.
 //!
 //! Written by Claude.
 
@@ -35,15 +36,18 @@ pub(super) struct RobotPages {
     open: BTreeMap<String, OpenPage>,
     /// The id of the one the window shows, instead of the layout's tab.
     shown: Option<String>,
-    /// The shown page has the Stream Deck, if it has keys for it: until
-    /// another Deck tab is picked.
-    has_deck: bool,
+    /// The page whose keys are on the Stream Deck, by id: until another Deck
+    /// tab is picked.
+    deck: Option<String>,
+    /// It was picked for the deck, so it stays there when the window shows
+    /// something else.
+    picked: bool,
     /// Where the page's Deck tab is in the layout's tabs, only inside
-    /// [`DashboardApp::with_page`].
+    /// [`DashboardApp::with_page_keys`].
     deck_at: Option<usize>,
     /// What the deck showed last frame, to forget its keys' state when that
-    /// changes: the page, and its version.
-    was_on_deck: Option<(String, u64)>,
+    /// changes: the page, its version, and where its Deck tab goes.
+    was_on_deck: Option<(String, u64, bool)>,
 }
 
 /// How long a page has to be missing before its tab goes, so they don't come
@@ -75,6 +79,17 @@ impl OpenPage {
             version,
             missing: None,
         }
+    }
+
+    /// Its tab's name in the window.
+    fn name(&self) -> String {
+        format!("{} (robot)", self.source.title)
+    }
+
+    /// Its Deck tab for a deck with these keys.
+    fn keys_for(&self, keys: raptaboard_deck::Grid) -> Option<&Tab> {
+        let fits = |t: &&Tab| DeckModel::of_tab(t).is_some_and(|m| m.grid() == keys);
+        self.decks.iter().find(fits)
     }
 }
 
@@ -143,28 +158,52 @@ impl DashboardApp {
     /// Back to the layout's own tab. The pages stay in the tab bar.
     pub(super) fn hide_page(&mut self) {
         self.pages.shown = None;
-    }
-
-    /// The Deck tab the shown page has for the deck plugged in, unless
-    /// another was picked since it was opened.
-    fn page_keys(&self) -> Option<&Tab> {
-        let keys = self.deck_out.keys?;
-        if !self.pages.has_deck || !self.page_shown() {
-            return None;
+        if !self.pages.picked {
+            self.pages.deck = None;
         }
-        let fits = |t: &&Tab| DeckModel::of_tab(t).is_some_and(|m| m.grid() == keys);
-        self.pages.shown()?.decks.iter().find(fits)
     }
 
-    /// The title of the page on the Stream Deck, if one is.
-    pub(super) fn page_on_deck(&self) -> Option<&str> {
-        self.page_keys()?;
-        Some(&self.pages.shown()?.source.title)
+    /// Whether `page` has keys for the deck plugged in, or for any with none.
+    fn has_keys(&self, page: &OpenPage) -> bool {
+        match self.deck_out.keys {
+            Some(keys) => page.keys_for(keys).is_some(),
+            None => !page.decks.is_empty(),
+        }
+    }
+
+    /// The keys to draw on the deck plugged in, if a page has it.
+    fn page_keys(&self) -> Option<&Tab> {
+        let id = self.page_on_deck()?;
+        self.pages.open.get(&id)?.keys_for(self.deck_out.keys?)
+    }
+
+    /// The id of the page that has the Stream Deck, if one does. One that has
+    /// it from being opened lends it back while the checklists are in its place.
+    pub(super) fn page_on_deck(&self) -> Option<String> {
+        let id = self.pages.deck.as_ref()?;
+        let there = self.pages.picked || self.page_shown();
+        let page = self.pages.open.get(id).filter(|_| there)?;
+        self.has_keys(page).then(|| id.clone())
+    }
+
+    /// The pages with keys for the deck: each one's id and tab name, by name.
+    pub(super) fn pages_with_keys(&self) -> Vec<(String, String)> {
+        let pages = self.pages.open.iter().filter(|(_, p)| self.has_keys(p));
+        let mut pages: Vec<_> = pages.map(|(id, p)| (id.clone(), p.name())).collect();
+        pages.sort_by_key(|(_, name)| name.to_lowercase());
+        pages
+    }
+
+    /// Puts page `id`'s keys on the deck, whatever the window shows.
+    pub(super) fn pick_page_keys(&mut self, id: String) {
+        self.pages.deck = Some(id);
+        self.pages.picked = true;
     }
 
     /// The deck goes back to the layout's Deck tab, though the page stays.
     pub(super) fn take_deck_from_page(&mut self) {
-        self.pages.has_deck = false;
+        self.pages.deck = None;
+        self.pages.picked = false;
     }
 
     /// Where the page's keys are in the layout's tabs, while they're there.
@@ -175,36 +214,32 @@ impl DashboardApp {
     /// Once a frame, before the deck's work: what a key was doing is
     /// forgotten when the page behind the keys changes.
     pub(super) fn follow_page_keys(&mut self) {
-        let now = self.page_keys().and_then(|_| {
-            let page = self.pages.shown()?;
-            Some((page.source.id.clone(), page.version))
+        let now = self.page_on_deck().and_then(|id| {
+            let version = self.pages.open.get(&id)?.version;
+            Some((id, version, self.page_shown()))
         });
         if now == self.pages.was_on_deck {
             return;
         }
         self.pages.was_on_deck = now;
-        // The page's Deck tab comes after the layout's own and the page.
+        // The page's Deck tab comes after the layout's own and any page shown.
         self.deck_out.forget_tabs_from(self.layout.tabs.len());
     }
 
     /// Runs `work` with the shown page as the open tab, locked, and then puts
-    /// everything back. Its Stream Deck keys are a Deck tab after it, if the
-    /// deck shows them. With no page it only runs `work`.
+    /// everything back. With no page it only runs `work`.
     pub(super) fn with_page<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
         if !self.page_shown() {
             return work(self);
         }
         // Put back by its id: `work` may show another tab.
         let id = self.pages.shown.clone().unwrap_or_default();
-        let keys = self.page_keys().cloned();
         let Some(open) = self.pages.open.get_mut(&id) else {
             return work(self);
         };
         let tab = std::mem::replace(&mut open.tab, Tab::new(""));
         self.layout.tabs.push(tab);
         let last = self.layout.tabs.len() - 1;
-        self.pages.deck_at = keys.as_ref().map(|_| last + 1);
-        self.layout.tabs.extend(keys);
         let was = std::mem::replace(&mut self.current_tab, last);
         let locked = std::mem::replace(&mut self.locked, true);
         let selected = self.selected.take();
@@ -212,15 +247,28 @@ impl DashboardApp {
         self.current_tab = was;
         self.locked = locked;
         self.selected = selected;
-        if self.pages.deck_at.take().is_some() {
-            self.layout.tabs.pop();
-        }
         if let Some(tab) = self.layout.tabs.pop()
             && let Some(open) = self.pages.open.get_mut(&id)
         {
             open.tab = tab;
         }
         done
+    }
+
+    /// Runs `work` as [`Self::with_page`] does, with the keys of the page on
+    /// the Stream Deck as a Deck tab after the rest.
+    pub(super) fn with_page_keys<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
+        self.with_page(|app| {
+            let Some(keys) = app.page_keys().cloned() else {
+                return work(app);
+            };
+            app.pages.deck_at = Some(app.layout.tabs.len());
+            app.layout.tabs.push(keys);
+            let done = work(app);
+            app.layout.tabs.pop();
+            app.pages.deck_at = None;
+            done
+        })
     }
 
     /// Once a frame: a tab for each of the robot's pages, as the robot has
@@ -232,6 +280,7 @@ impl DashboardApp {
         if !pages.on {
             pages.open.clear();
             pages.shown = None;
+            pages.deck = None;
             return;
         }
         let robot = &self.checklists.robot.pages;
@@ -258,13 +307,27 @@ impl DashboardApp {
             let since = *page.missing.get_or_insert(now);
             shown == Some(id) || now < since + GONE_AFTER
         });
+        if pages
+            .deck
+            .as_ref()
+            .is_some_and(|id| !pages.open.contains_key(id))
+        {
+            pages.deck = None;
+        }
     }
 
     /// Shows the page `id`, which has a tab.
     fn show_page(&mut self, id: String) {
         self.checklists.open = false;
-        // Clicked again, it takes the deck back.
-        self.pages.has_deck = true;
+        // Its keys go on the deck, again if it's clicked again.
+        if self.pages.open.get(&id).is_some_and(|p| self.has_keys(p)) {
+            if self.pages.deck.as_ref() != Some(&id) {
+                self.pages.picked = false;
+            }
+            self.pages.deck = Some(id.clone());
+        } else if !self.pages.picked {
+            self.pages.deck = None;
+        }
         if self.pages.shown.as_ref() == Some(&id) {
             return;
         }
@@ -294,11 +357,12 @@ impl DashboardApp {
             .map(|(id, p)| (id.clone(), p.source.title.clone()))
             .collect();
         pages.sort_by_key(|(_, title)| title.to_lowercase());
-        let on_deck = self.page_on_deck().is_some();
+        let on_deck = self.page_on_deck();
         let mut show = None;
         let mut keep = false;
         for (i, (id, title)) in pages.into_iter().enumerate() {
             let is_shown = shown.as_ref() == Some(&id);
+            let on_deck = on_deck.as_ref() == Some(&id);
             // The tab and its button stay together on a row.
             together(ui, &format!("page {id}"), |ui| {
                 if i == 0 {
@@ -306,7 +370,7 @@ impl DashboardApp {
                 }
                 let name = format!("{title} (robot)");
                 let mut hint = "A page from robot code. It isn't part of your layout".to_owned();
-                let label: egui::WidgetText = if is_shown && on_deck {
+                let label: egui::WidgetText = if on_deck {
                     hint.push_str("\nIts keys are on the Stream Deck");
                     deck_tab_label(ui.style(), &name, true).into()
                 } else {
