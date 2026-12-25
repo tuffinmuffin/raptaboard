@@ -198,7 +198,12 @@ impl DashboardApp {
         self.follow_checkout(&ctx, &values, now);
         self.watch_robot(&topics, &values, now);
         self.estop_dialog(&ctx);
-        egui::CentralPanel::default().show(ui, |ui| self.checkout_screen(ui, &topics, now));
+        let audio = self.sound.audio();
+        crate::plugins::frame_started(&ctx, &self.layout, self.step_widgets(), &audio);
+        self.record_traces(&topics);
+        egui::CentralPanel::default()
+            .show(ui, |ui| self.checkout_screen(ui, &topics, &values, now));
+        let next_value = self.sampler.finish_frame(now);
         if self.checklists.move_to.take().is_some() {
             self.tell_main(&FromWindow::Dock);
         }
@@ -211,10 +216,13 @@ impl DashboardApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         self.remember_place(&ctx);
-        self.nt.watch_widget_values(vec![
-            (robot_state_view::STATE_PERIOD_S, self.robot_topics(&topics)),
-            (checkout_view::PERIOD_S, self.checkout_topics(&topics)),
-        ]);
+        let mut wanted = self.tab_topics(&topics);
+        wanted.push((robot_state_view::STATE_PERIOD_S, self.robot_topics(&topics)));
+        wanted.push((checkout_view::PERIOD_S, self.checkout_topics(&topics)));
+        self.nt.watch_widget_values(wanted);
         self.draw_robot_border(&ctx, now);
+        if let Some(due) = next_value {
+            ctx.request_repaint_after(due.max(super::MIN_REDRAW));
+        }
     }
 }

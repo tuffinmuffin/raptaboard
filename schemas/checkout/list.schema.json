@@ -185,6 +185,14 @@
           },
           "description": "Topics shown beside the step."
         },
+        "widgets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/widget"
+          },
+          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+        },
         "page": {
           "$ref": "#/$defs/id",
           "description": "A page to open with the step."
@@ -235,6 +243,14 @@
           },
           "description": "Topics shown beside the step."
         },
+        "widgets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/widget"
+          },
+          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+        },
         "page": {
           "$ref": "#/$defs/id",
           "description": "A page to open with the step."
@@ -252,6 +268,11 @@
           "type": "string",
           "minLength": 1,
           "description": "What the operator is asked."
+        },
+        "acknowledge": {
+          "type": "boolean",
+          "default": false,
+          "description": "Once the robot's check passes, wait for the operator to go on. Without it the step passes by itself. Only for the robot's verdict, as an answer to ask already ends a step."
         },
         "limit_s": {
           "type": "number",
@@ -289,7 +310,12 @@
           "then": {
             "required": [
               "ask"
-            ]
+            ],
+            "properties": {
+              "acknowledge": {
+                "const": false
+              }
+            }
           },
           "else": {
             "properties": {
@@ -333,6 +359,14 @@
           },
           "description": "Topics shown beside the step."
         },
+        "widgets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/widget"
+          },
+          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+        },
         "page": {
           "$ref": "#/$defs/id",
           "description": "A page to open with the step."
@@ -357,6 +391,11 @@
           "type": "string",
           "minLength": 1,
           "description": "What the operator is asked."
+        },
+        "acknowledge": {
+          "type": "boolean",
+          "default": false,
+          "description": "Once the robot's check passes, wait for the operator to go on. Without it the step passes by itself. Only for the robot's verdict, as an answer to ask already ends a step."
         },
         "limit_s": {
           "type": "number",
@@ -394,7 +433,12 @@
           "then": {
             "required": [
               "ask"
-            ]
+            ],
+            "properties": {
+              "acknowledge": {
+                "const": false
+              }
+            }
           },
           "else": {
             "properties": {
@@ -437,6 +481,14 @@
             "pattern": "^/"
           },
           "description": "Topics shown beside the step."
+        },
+        "widgets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/widget"
+          },
+          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
         },
         "page": {
           "$ref": "#/$defs/id",
@@ -542,6 +594,53 @@
             "maxLength": 80
           },
           "description": "Every reason to offer when a step is skipped, in order. A step's replace its list's."
+        }
+      }
+    },
+    "widget": {
+      "type": "object",
+      "description": "A widget as in a raptaboard layout file.",
+      "required": [
+        "title",
+        "x",
+        "y",
+        "width",
+        "height",
+        "type",
+        "properties"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3072
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3072
+        },
+        "width": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3072
+        },
+        "height": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3072
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The widget's name, from raptaboard-cli widgets."
+        },
+        "properties": {
+          "type": "object",
+          "description": "Its settings, such as its topic."
         }
       }
     }

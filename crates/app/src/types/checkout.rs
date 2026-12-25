@@ -12,7 +12,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use nt4::Value;
-use serde::Deserialize;
+use raptaboard_layout::{GROUP_CELL, GROUP_MAX_CELLS, WidgetContainer};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value as Json, json};
 
 /// The format's version this raptaboard knows.
@@ -111,7 +112,12 @@ pub struct Step {
     pub text: String,
     /// Topics to show beside it.
     pub live: Vec<String>,
-    /// What the operator is asked, once the robot's check has passed.
+    /// Widgets to show with it, placed as on a tab with a grid of
+    /// [`GROUP_CELL`] pixels.
+    #[serde(deserialize_with = "step_widgets")]
+    pub widgets: Vec<WidgetContainer>,
+    /// What the operator is asked, once the robot's check has passed. Empty
+    /// for a step that only waits for them to go on.
     pub ask: String,
     /// What an `enter` step takes: `number`, `text` or `choice`.
     pub value: String,
@@ -129,13 +135,29 @@ pub struct Step {
     pub skip_reasons: Vec<String>,
 }
 
+/// A step's widgets. One that can't be read or placed is left out: a mistake
+/// in a picture must not lose the whole checklist.
+fn step_widgets<'de, D: Deserializer<'de>>(json: D) -> Result<Vec<WidgetContainer>, D::Error> {
+    let most = GROUP_CELL * f64::from(GROUP_MAX_CELLS);
+    let fits = |start: f64, size: f64| start >= 0.0 && size >= 1.0 && start + size <= most;
+    let Json::Array(all) = Json::deserialize(json)? else {
+        return Ok(Vec::new());
+    };
+    Ok(all
+        .into_iter()
+        .filter_map(|w| serde_json::from_value::<WidgetContainer>(w).ok())
+        .filter(|w| fits(w.rect.x, w.rect.width) && fits(w.rect.y, w.rect.height))
+        .collect())
+}
+
 /// What the run is waiting for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Phase {
     /// The operator, or the robot's check.
     Waiting,
-    /// The operator's answer to the step's question.
+    /// The operator's answer to the step's question, or, with no question,
+    /// for them to have looked and go on.
     Judging,
     /// The step failed: try again, or go on.
     Failed,
@@ -662,6 +684,30 @@ mod tests {
         );
         let step: Step = serde_json::from_value(json!({"id": "x", "kind": "run"})).unwrap();
         assert_eq!(step.kind, Kind::Other);
+    }
+
+    #[test]
+    fn a_widget_with_a_mistake_is_left_out_and_the_step_stays() {
+        let at = |x: f64, width: f64| {
+            json!({"title": "Beam", "type": "Boolean Box", "x": x, "y": 0.0, "width": width,
+                "height": 128.0, "properties": {"topic": "/Beam"}})
+        };
+        let step = |widgets: Json| -> Step {
+            serde_json::from_value(json!({"id": "beam", "kind": "watch", "widgets": widgets}))
+                .unwrap()
+        };
+        let read = step(json!([
+            at(0.0, 256.0),
+            at(-5.0, 128.0),
+            at(0.0, 1e9),
+            at(0.0, 0.0),
+            5,
+            {}
+        ]));
+        assert_eq!(read.widgets.len(), 1);
+        assert_eq!(read.widgets[0].topic(), Some("/Beam"));
+        assert_eq!(step(json!("oops")).widgets, []);
+        assert_eq!(step(json!("oops")).id, "beam");
     }
 
     #[test]

@@ -21,6 +21,7 @@
       "live": [
         "/Telemetry/Flywheel/position"
       ],
+      "acknowledge": true,
       "limit_s": 60
     },
     {

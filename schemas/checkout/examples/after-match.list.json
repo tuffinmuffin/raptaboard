@@ -16,14 +16,11 @@
       "id": "battery",
       "kind": "enter",
       "title": "Battery's resting voltage",
-      "text": "Read it on the battery tester, or on the dashboard with everything off. Change it below 12.5 V.",
+      "text": "Unplug the battery and read it on the battery beak. Change it below 12.5 V.",
       "value": "number",
       "unit": "V",
       "min": 0,
-      "max": 15,
-      "live": [
-        "/Telemetry/Health/batteryVoltage"
-      ]
+      "max": 15
     },
     {
       "id": "look",

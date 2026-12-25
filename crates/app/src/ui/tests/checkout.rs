@@ -48,7 +48,14 @@ impl Checkouts {
             "steps": [
                 {"id": "beam", "kind": "watch", "title": "Block the beam", "verdict": "both",
                     "ask": "Is your hand in it?"},
-                {"id": "belt", "kind": "confirm", "title": "Belt is tight"}]});
+                {"id": "belt", "kind": "confirm", "title": "Belt is tight", "widgets": [
+                    {"title": "Beam", "x": 0.0, "y": 0.0, "width": 256.0, "height": 128.0,
+                        "type": "Boolean Box", "properties": {"topic": "/Test/flag", "show_text": true,
+                            "true_text": "broken", "false_text": "clear"}},
+                    {"title": "Enabled", "x": 256.0, "y": 0.0, "width": 256.0, "height": 128.0,
+                        "type": "Toggle Switch", "properties": {"topic": "/Test/enabled"}},
+                    {"title": "Speed", "x": 0.0, "y": 128.0, "width": 768.0, "height": 384.0,
+                        "type": "Graph", "properties": {"topic": "/Test/number"}}]}]});
         let kept = vec![
             text(&format!("{LISTS}after"), after),
             text(&format!("{LISTS}feeder"), feeder),
@@ -312,7 +319,7 @@ fn skipping_asks_why_and_can_skip_a_whole_list() {
     // may move along meanwhile.
     tap(&mut harness, "Skip…");
     robot.at(&feeder, "belt", "judging", json!({"message": "Seen"}));
-    wait_for(&mut harness, "Seen");
+    wait_for(&mut harness, "Passed: Seen");
     assert!(shows(&harness, "Pick a reason to skip it:"), "still open");
     tap(&mut harness, "The rest of \"Feeder\"");
     tap(&mut harness, "Change");
@@ -371,6 +378,43 @@ fn a_list_inside_says_what_it_is_before_its_first_step() {
     let mut skip = here("skip");
     skip["reason"] = json!("Not enough time");
     assert_eq!(robot.request(&mut harness, last), skip);
+}
+
+#[test]
+fn a_step_that_passed_waits_for_next() {
+    let robot = Checkouts::start();
+    let turn = robot
+        .robot
+        ._server
+        .publish::<String>(&format!("{LISTS}turn"));
+    turn.set(
+        json!({"id": "turn", "title": "Turning", "when": "repair", "steps": [
+            {"id": "wheel", "kind": "watch", "title": "Turn the wheel", "acknowledge": true}]})
+        .to_string(),
+    );
+    let mut harness = screen_harness(&robot);
+    let last = &mut String::new();
+    robot.at(&["turn"], "wheel", "waiting", json!({"message": "Move it"}));
+    wait_for(&mut harness, "Checklist 1/1");
+    tap(&mut harness, "Checklist 1/1");
+    wait_for(&mut harness, "Move it");
+    assert!(!shows(&harness, "Next"), "nothing to look at yet");
+    for (button, action) in [
+        ("It doesn't work", "fail"),
+        ("Start over", "retry"),
+        ("Next", "pass"),
+    ] {
+        robot.at(
+            &["turn"],
+            "wheel",
+            "judging",
+            json!({"message": "moved 1.0 turns", "answered": {"id": last}}),
+        );
+        wait_for(&mut harness, "Passed: moved 1.0 turns");
+        assert!(!shows(&harness, "Yes"), "there's no question");
+        tap(&mut harness, button);
+        assert_eq!(robot.request(&mut harness, last)["action"], action);
+    }
 }
 
 #[test]
@@ -477,6 +521,124 @@ fn a_run_starts_only_while_disabled_and_is_only_offered() {
     settle(&mut harness);
     let app = harness.state();
     assert!(!app.checklists.open && app.current_tab == 1);
+}
+
+/// Where `text` was last painted on the screen, if it was.
+fn painted(harness: &Harness, text: &str) -> Option<egui::Rect> {
+    fn find(shape: &egui::Shape, text: &str) -> Option<egui::Rect> {
+        match shape {
+            egui::Shape::Text(t) if t.galley.text() == text => Some(t.visual_bounding_rect()),
+            egui::Shape::Vec(all) => all.iter().find_map(|s| find(s, text)),
+            _ => None,
+        }
+    }
+    let shapes = &harness.output().shapes;
+    shapes.iter().find_map(|s| find(&s.shape, text))
+}
+
+/// Wait until `text` is painted, and say where.
+fn wait_painted(harness: &mut Harness, text: &str) -> egui::Rect {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(at) = painted(harness, text) {
+            return at;
+        }
+        assert!(Instant::now() < deadline, "never painted {text:?}");
+        settle(harness);
+    }
+}
+
+#[test]
+fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
+    let robot = Checkouts::start();
+    let flag = &robot.robot.flag;
+    flag.set(false);
+    let mut harness = screen_harness(&robot);
+    tap(&mut harness, "Checklists");
+    robot.at(&["after", "feeder"], "belt", "waiting", json!({}));
+    wait_painted(&mut harness, "clear");
+    flag.set(true);
+    let full = wait_painted(&mut harness, "broken");
+    // The graph records its line while the step is up.
+    let key = crate::traces::SeriesKey {
+        topic: "/Test/number".into(),
+        field: None,
+    };
+    let recorded = |h: &Harness| h.state().traces.points(&key).count();
+    assert!(recorded(&harness) > 0);
+    // A tap on the switch changes nothing on the robot.
+    let switch = wait_painted(&mut harness, "Enabled").center() + egui::vec2(0.0, 50.0);
+    let before = robot.robot.seen_enabled.get();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerMoved(switch));
+        harness.event(egui::Event::PointerButton {
+            pos: switch,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        });
+        settle(&mut harness);
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(robot.robot.seen_enabled.get(), before);
+    // In a small window they shrink, and the buttons stay on it.
+    harness.set_size(egui::vec2(1000.0, 680.0));
+    settle(&mut harness);
+    settle(&mut harness);
+    let small = wait_painted(&mut harness, "broken");
+    assert!(small.height() < full.height() * 0.9, "{small} of {full}");
+    for button in ["Pass", "Skip…"] {
+        let end = harness.get_by_label(button).rect().bottom();
+        assert!(end <= 680.0, "{button} ends at {end}");
+    }
+    // The next step has none, and the graph's history goes.
+    robot.at(&["after", "feeder"], "beam", "waiting", json!({}));
+    wait_for(&mut harness, "Block the beam");
+    settle(&mut harness);
+    assert!(painted(&harness, "broken").is_none());
+    assert_eq!(recorded(&harness), 0);
+    assert!(!harness.state().unsaved(), "nothing goes in the layout");
+}
+
+#[test]
+fn a_plugin_works_on_a_step_though_its_not_in_the_layout() {
+    let plugin = super::plugins::load("topic-test");
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let publish = &robot.robot._server;
+    let list = publish.publish::<String>(&format!("{LISTS}arm"));
+    list.set(
+        json!({"id": "arm", "title": "Arm", "steps": [{"id": "look", "kind": "confirm",
+            "title": "Look", "widgets": [{"title": "Angle", "type": plugin, "x": 0.0, "y": 0.0,
+                "width": 256.0, "height": 128.0, "properties": {"topic": "/Test/number"}}]}]})
+        .to_string(),
+    );
+    tap(&mut harness, "Checklists");
+    robot.at(&["arm"], "look", "waiting", json!({}));
+    wait_painted(&mut harness, "0.25");
+    // It keeps running, rather than starting again each frame.
+    for _ in 0..5 {
+        settle(&mut harness);
+        assert!(painted(&harness, "0.25").is_some());
+    }
+}
+
+#[test]
+fn a_steps_widgets_show_in_the_checklists_own_window() {
+    let robot = Checkouts::start();
+    let (mut main, launch) = main_harness(&robot);
+    tap(&mut main, "Checklists");
+    let (mut window, _) = window_harness(&launch);
+    robot.at(&["after", "feeder"], "belt", "waiting", json!({}));
+    wait_painted(&mut window, "Beam");
+    robot.robot.flag.set(true);
+    wait_painted(&mut window, "broken");
+    robot.robot.flag.set(false);
+    wait_painted(&mut window, "clear");
+    assert!(
+        painted(&main, "clear").is_none(),
+        "the dashboard has its tab"
+    );
 }
 
 /// [`screen_harness`], with the checklists opening in a window of their own.
@@ -684,8 +846,9 @@ fn record_checklist_pictures() {
     }
     picture(&mut harness, "checklist-number");
     tap(&mut harness, "Save 12.7 V");
-    // The robot sees the Driver Station connect, and goes on by itself, to
-    // the first list inside.
+    // The robot sees the Driver Station connect and goes on by itself. Its
+    // battery's voltage waits to be looked at, before the first list inside.
+    tap(&mut harness, "Next");
     wait_for(&mut harness, "Skip all of it…");
     picture(&mut harness, "checklist-list");
     tap(&mut harness, "Start");
@@ -695,19 +858,32 @@ fn record_checklist_pictures() {
     wait_for(&mut harness, "Yes");
     picture(&mut harness, "checklist-question");
     tap(&mut harness, "Yes");
-    wait_for(&mut harness, "Did you press it once?");
+    wait_for(
+        &mut harness,
+        "Did the light say pressed only while you pressed it?",
+    );
     tap(&mut harness, "Skip…");
     picture(&mut harness, "checklist-skip");
     tap(&mut harness, "Not enough time");
     // The intake's sensor reads blocked at once, and isn't fixed.
     tap(&mut harness, "Start");
     tap(&mut harness, "Go on");
+    // The pretend hands turn the wheel only on the second try.
     wait_for(&mut harness, "Turn the intake's wheel by hand");
+    tap(&mut harness, "It doesn't work");
+    tap(&mut harness, "Try again");
+    wait_for(&mut harness, "Next");
+    // Until they've stopped, a bit past a turn.
+    let stopped = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < stopped {
+        settle(&mut harness);
+    }
+    picture(&mut harness, "checklist-next");
     tap(&mut harness, "Skip…");
     tap(&mut harness, "The rest of \"Intake\"");
     tap(&mut harness, "Waiting for a repair");
     // It sees it's disabled too.
-    wait_for(&mut harness, "Step 11 of 12");
+    wait_for(&mut harness, "Step 12 of 13");
     tap(&mut harness, "Skip…");
     tap(&mut harness, "Nothing to add");
     wait_for(&mut harness, "From 1 to 99");

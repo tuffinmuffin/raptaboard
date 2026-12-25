@@ -120,11 +120,10 @@ impl DashboardApp {
     /// often they want updates (each widget's `period`, in seconds), with
     /// what each needs besides (`extra_topics`), from the server's `topics`.
     /// Only widgets raptaboard can draw are counted. Widgets on other tabs
-    /// add what they need for their tab's mark (`background_topics`).
+    /// add what they need for their tab's mark (`background_topics`). A
+    /// checklist step's widgets count too, while its screen is open.
     pub(super) fn tab_topics(&self, topics: &[Topic]) -> Vec<(f64, Vec<String>)> {
-        let Some(tab) = self.layout.tabs.get(self.current_tab) else {
-            return Vec::new();
-        };
+        let tab = self.layout.tabs.get(self.current_tab);
         let tables: Vec<String> = topics
             .iter()
             .filter_map(|t| t.name.strip_suffix("/.type").map(str::to_owned))
@@ -143,14 +142,17 @@ impl DashboardApp {
         };
         // A tab a plugin fills: what its subscriptions need (it has no
         // topic of its own).
-        if let Some(ty) = crate::plugins::tab_plugin(tab) {
+        if let Some(tab) = tab
+            && let Some(ty) = crate::plugins::tab_plugin(tab)
+        {
             let widget = crate::plugins::tab_widget(ty, tab);
             add(
                 props::period_s(&widget),
                 widgets::WidgetType::extra_topics(ty, &widget.properties, server),
             );
         }
-        for w in drawn(tab) {
+        let on_step = self.step_widgets().iter().map(Cow::Borrowed);
+        for w in tab.into_iter().flat_map(drawn).chain(on_step) {
             // Its border rules' topics too, even with no topic of its own (a
             // Label).
             let mut wanted = border::topics(&w.properties);
@@ -218,10 +220,9 @@ impl DashboardApp {
             self.nt.status(),
             crate::nt::ConnectionStatus::Connected { .. }
         ));
-        let Some(tab) = self.layout.tabs.get(self.current_tab) else {
-            return;
-        };
-        let grid = &tab.grid_layout;
+        let empty = raptaboard_layout::GridLayout::default();
+        let tab = self.layout.tabs.get(self.current_tab);
+        let grid = tab.map_or(&empty, |t| &t.grid_layout);
         let mut wanted = Vec::new();
         let mut fastest = f64::INFINITY;
         let children = grid
@@ -240,6 +241,7 @@ impl DashboardApp {
             .map(Cow::Borrowed)
             .chain(children)
             .chain(deck)
+            .chain(self.step_widgets().iter().map(Cow::Borrowed))
         {
             let Some(ty) = widgets::find(&w.widget_type) else {
                 continue;
