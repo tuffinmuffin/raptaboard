@@ -269,6 +269,11 @@
           "minLength": 1,
           "description": "What the operator is asked."
         },
+        "acknowledge": {
+          "type": "boolean",
+          "default": false,
+          "description": "Once the robot's check passes, wait for the operator to go on. Without it the step passes by itself. Only for the robot's verdict, as an answer to ask already ends a step."
+        },
         "limit_s": {
           "type": "number",
           "exclusiveMinimum": 0,
@@ -305,7 +310,12 @@
           "then": {
             "required": [
               "ask"
-            ]
+            ],
+            "properties": {
+              "acknowledge": {
+                "const": false
+              }
+            }
           },
           "else": {
             "properties": {
@@ -382,6 +392,11 @@
           "minLength": 1,
           "description": "What the operator is asked."
         },
+        "acknowledge": {
+          "type": "boolean",
+          "default": false,
+          "description": "Once the robot's check passes, wait for the operator to go on. Without it the step passes by itself. Only for the robot's verdict, as an answer to ask already ends a step."
+        },
         "limit_s": {
           "type": "number",
           "exclusiveMinimum": 0,
@@ -418,7 +433,12 @@
           "then": {
             "required": [
               "ask"
-            ]
+            ],
+            "properties": {
+              "acknowledge": {
+                "const": false
+              }
+            }
           },
           "else": {
             "properties": {

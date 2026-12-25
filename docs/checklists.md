@@ -74,8 +74,8 @@ step has an `id` (unique in its list), a `kind`, a `title`, and optionally `text
 | Kind | Passes when | Its own settings |
 | --- | --- | --- |
 | `confirm` | the operator says so | |
-| `watch` | the robot sees it: an encoder moved, a beam break tripped | `verdict`, `ask`, `limit_s` (optional) |
-| `run` | the robot moved something, and it's judged right | `control` (`hold` or `toggle`), `verdict`, `ask`, `limit_s` (required) |
+| `watch` | the robot sees it: an encoder moved, a beam break tripped | `verdict`, `ask` or `acknowledge`, `limit_s` (optional) |
+| `run` | the robot moved something, and it's judged right | `control` (`hold` or `toggle`), `verdict`, `ask` or `acknowledge`, `limit_s` (required) |
 | `enter` | a value was typed or picked | `value` (`number`, `text` or `choice`), `unit`, `min`, `max`, `choices` |
 | `list` | the other list finished | `list`, its id |
 
@@ -101,8 +101,18 @@ differ. For a longer second look, such as studying a graph, use a `confirm` step
 
 `message` tells the operator what to do at each point ("Block the beam", "Now take your hand out").
 
-**Steps that pass by themselves:** a `watch` step with no question passes as soon as the robot sees what it waits for, such as the
-Driver Station connecting or the robot being disabled. A list asks for the robot to be enabled only right before its first `run`
+**Going on, or waiting for Next** (the user, 2026-12-24). Both are useful for a step with no question:
+
+- **By itself:** the step passes as soon as the robot sees what it waits for, such as the Driver Station connecting or the
+  robot being disabled. There's nothing more to look at.
+- **`acknowledge`:** the robot's check passes, and the step waits in `judging` until the operator taps **Next**, so they can look at the
+  voltage or finish turning the wheel. Its widgets stay live. **It doesn't work** fails it all the same, and **Start over** tries
+  again. The time limit stops once the check passes, and the log has what the check found and what it read at the end.
+
+In the library, `moved` and `within` wait unless told otherwise, as they measure a number, and the others go on.
+`acknowledge=True` or `False` on a step changes that. A dashboard knows the step by its missing `ask`.
+
+A list asks for the robot to be enabled only right before its first `run`
 step (the user, 2026-12-24), and to be disabled again before anyone goes near it.
 
 **Two people or one:** a step may expect one person at the robot and one at the Driver Station, as the beam break above does. For one
@@ -116,7 +126,7 @@ check in the robot's library. raptaboard shows the step the same way.
 `step`, its `phase`, a `message` from robot code, and the `results`.
 
 - **Phases:** `waiting` (for the operator, or for a `watch`), `ready` (a `run` step that can start),
-  `running`, `judging` (the operator is asked the step's `ask`), `failed` (the operator picks `retry` or `next`), `blocked`
+  `running`, `judging` (the operator is asked the step's `ask`, or, without one, taps **Next**), `failed` (the operator picks `retry` or `next`), `blocked`
   with the reason in `message` ("Enable in Utility mode"), and `finished`, with the whole list's `result`.
 - **Results:** `pass`, `fail`, `skip` or `stopped` (interrupted, with why in `reason`), with `reason`, `measured`, `value` and a `note`. A step with two checks
   also has what each said, `robot` and `operator`. A failed step can

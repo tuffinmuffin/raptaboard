@@ -639,6 +639,15 @@ impl Checklists {
                 };
                 notice(ui, colors::RED, &why);
             }
+            // It passed, and waits for the operator to have looked.
+            (Phase::Judging, _) if step.ask.is_empty() => {
+                let what = if message.is_empty() {
+                    "Passed".to_owned()
+                } else {
+                    format!("Passed: {message}")
+                };
+                notice(ui, colors::GREEN, &what);
+            }
             (Phase::Judging, _) => {
                 if !message.is_empty() {
                     notice(ui, colors::BLUE, &message);
@@ -668,7 +677,7 @@ impl Checklists {
             self.enter_box(ui, &step, around, ready);
         }
         ui.add_enabled_ui(ready, |ui| {
-            ui.horizontal_wrapped(|ui| self.answers(ui, phase, step.kind));
+            ui.horizontal_wrapped(|ui| self.answers(ui, phase, &step));
             ui.add_space(24.0);
             ui.horizontal_wrapped(|ui| self.side_actions(ui, phase));
         });
@@ -707,13 +716,18 @@ impl Checklists {
     }
 
     /// The step's main buttons.
-    fn answers(&mut self, ui: &mut egui::Ui, phase: Phase, kind: Kind) {
+    fn answers(&mut self, ui: &mut egui::Ui, phase: Phase, step: &Step) {
         let mut button = |ui: &mut egui::Ui, text: &str, color: Color32, action: &str| {
             if ui.add(colored(text, color)).clicked() {
                 self.act(action);
             }
         };
-        match (phase, kind) {
+        match (phase, step.kind) {
+            (Phase::Judging, _) if step.ask.is_empty() => {
+                button(ui, "Next", colors::GREEN, "pass");
+                button(ui, "It doesn't work", colors::RED, "fail");
+                button(ui, "Start over", colors::GREY, "retry");
+            }
             (Phase::Judging, _) => {
                 button(ui, "Yes", colors::GREEN, "pass");
                 button(ui, "No", colors::RED, "fail");

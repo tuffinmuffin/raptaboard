@@ -116,7 +116,8 @@ pub struct Step {
     /// [`GROUP_CELL`] pixels.
     #[serde(deserialize_with = "step_widgets")]
     pub widgets: Vec<WidgetContainer>,
-    /// What the operator is asked, once the robot's check has passed.
+    /// What the operator is asked, once the robot's check has passed. Empty
+    /// for a step that only waits for them to go on.
     pub ask: String,
     /// What an `enter` step takes: `number`, `text` or `choice`.
     pub value: String,
@@ -155,7 +156,8 @@ fn step_widgets<'de, D: Deserializer<'de>>(json: D) -> Result<Vec<WidgetContaine
 pub enum Phase {
     /// The operator, or the robot's check.
     Waiting,
-    /// The operator's answer to the step's question.
+    /// The operator's answer to the step's question, or, with no question,
+    /// for them to have looked and go on.
     Judging,
     /// The step failed: try again, or go on.
     Failed,

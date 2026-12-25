@@ -219,7 +219,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `show`'s menu, start, run and results pages and the pop-ups; `take_keys` keeps Space and Enter from pressing buttons
   and feeds the on-screen keys' boxes; `ready` is when a tap counts), its top-bar button and the notice for an offered
   list. The robot decides everything: never work out a result or move on here. The robot's side is robot-2027's
-  `raptaboard_robot/`. A step's `widgets` are drawn by `group::show_scaled`, only to look at (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the deck's are). `ui/tests/checkout.rs` has a scripted robot; `record_checklist_pictures` (ignored) goes through
+  `raptaboard_robot/`. A step's `widgets` are drawn by `group::show_scaled`, only to look at (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the deck's are). In `judging`, a step with no `ask` shows Next instead of Yes and No (`acknowledge`). `ui/tests/checkout.rs` has a scripted robot; `record_checklist_pictures` (ignored) goes through
   robot-2027's `examples/dashboard-test/sample_checklists.py` with the real library and takes the book's pictures.
 - Tab plugins (plugin.toml `tab = "…"`): `plugins::tab_plugin(tab)` finds the plugin claiming an empty tab's name,
   `tab_widget` its stand-in widget (its worker kept while the tab exists); `ui/plugin_tab.rs` draws it in place of the
