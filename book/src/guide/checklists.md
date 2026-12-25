@@ -96,21 +96,19 @@ Each page is a tab after your own, marked **(robot)**. Nothing opens until you c
 their values. It's locked, and it isn't part of your layout, so nothing you save has it.
 
 - **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first.
-- If robot code changes the page while it's open, it changes here too. If it takes the page back, the tab goes once
-  you leave it.
+- If robot code changes the page while it's open, it changes here too. If it takes the page back, as when
+  a test ends, its tabs go, and you're back on your own tab.
 
 ### A page's Stream Deck keys
 
-A page can come with keys for each deck model, and raptaboard uses the ones for the deck plugged in, so there's no model to
-choose. To put them on the deck, pick the page in the **Deck:** dropdown. They stay there, whatever tab you open, until you
-pick another. Pages are in the dropdown while **Robot pages** is ticked.
+A page can come with Stream Deck keys. They have a tab of their own beside the page's, marked **⊞** as Deck tabs are. It
+shows the keys as they are on the deck, and clicking one presses it, with or without a deck. The page has keys for each deck
+model, and raptaboard uses the ones for the deck plugged in, so there's no model to choose.
 
-The page's tab then shows the keys as they are on the deck, and clicking one presses it. Its ⊞ is green while the deck has
-them. To change what the tab shows, right-click it: **Show as page** or **Show as Stream Deck**. That doesn't change the
-deck, so you can see the page on the screen and its keys on the deck. Picking the page for the deck again shows the keys
-again. It works with no deck too, to see what the keys look like.
+To put them on the deck, pick them in the **Deck:** dropdown. They stay there, whatever tab you open, until you pick
+another, and the tab's ⊞ is green. They're in the dropdown while **Robot pages** is ticked.
 
-![The same tab showing its Stream Deck keys: a toggle, three setpoints with the one chosen lit, a number and a graph](../images/window/robot-page-keys.png)
+![The tab with the page's Stream Deck keys: a toggle, three setpoints with the one chosen lit, a number and a graph](../images/window/robot-page-keys.png)
 
 ## What it can't do yet
 

@@ -313,12 +313,13 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
 - The `Deck:` dropdown lists the pages that have keys for the connected model, and picking one puts them on the deck until
   another is picked, whatever the window shows. *Built.* The choice published on `/raptaboard/Deck/SelectedTab` stays the
   layout's own. Opening a page leaves the deck alone.
-- A page is one tab, which shows the page or its keys (**Show as Stream Deck**, **Show as page** in the tab's right-click
-  menu). Picking it for the deck shows the keys, each time. *Built.* The user's design (2026-12-24), in place of keys that
-  were only on the deck and came with opening the page: nobody could see them on the screen, and the deck changed by surprise.
-- **Pages can come and go.** One the robot takes back is gone after 3 s, or once it's left if it's being shown. That's for
-  the user's next use (2026-12-24): in Utility mode a subsystem or a test brings its own page, with its readings and
-  controls, while it's picked. Swerve calibration comes first, as a page, or as a checklist if that turns out better.
+- A page and its keys are two tabs, side by side, the keys' marked ⊞ and drawn as a Deck tab's are. *Built.* The user's choice
+  (2026-12-24): they hold different widgets, so they're two pages. One tab with two views was tried first.
+- **Pages come and go.** One the robot takes back (`page.withdraw()`) goes at once, on the screen and the deck. After robot
+  code restarts, it has 10 s to publish them again. *Built.* In Utility mode a test or a subsystem publishes its page, with its
+  readings and controls, when it starts, and takes it back when it ends (the user, 2026-12-24). Swerve calibration comes first,
+  as a page, or as a checklist if that turns out better.
+- **If there get to be too many tabs:** a list of checkboxes to choose which pages show, in place of all or none (the user's idea).
 - A page with a `control` gets a bar with the hold button or toggle, and robot code allows its motors only
   while that's on. Setpoints and steps on the page then change what the motor does, not whether it runs.
 - Publishing a page again updates it in place. *Built.*
