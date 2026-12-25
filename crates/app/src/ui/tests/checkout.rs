@@ -647,7 +647,7 @@ fn record_checklist_pictures() {
     }
     picture(&mut harness, "checklist-number");
     tap(&mut harness, "Save 12.7 V");
-    tap(&mut harness, "Red 2");
+    // The robot sees the Driver Station connect, and goes on by itself.
     tap(&mut harness, "Yes");
     // The loose wire, then again with a good one.
     tap(&mut harness, "Try again");
@@ -664,13 +664,13 @@ fn record_checklist_pictures() {
     tap(&mut harness, "Skip…");
     tap(&mut harness, "The rest of \"Intake\"");
     tap(&mut harness, "Waiting for a repair");
-    // The robot sees the Driver Station connect, and the robot disabled:
-    // these pass by themselves.
-    for step in ["Step 11 of 12", "Step 12 of 12"] {
-        wait_for(&mut harness, step);
-    }
+    // It sees it's disabled too.
+    wait_for(&mut harness, "Step 11 of 12");
     tap(&mut harness, "Skip…");
     tap(&mut harness, "Nothing to add");
+    wait_for(&mut harness, "From 1 to 99");
+    tap(&mut harness, "7");
+    tap(&mut harness, "Save 7");
     wait_for(&mut harness, "Done");
     picture(&mut harness, "checklist-results");
 }
