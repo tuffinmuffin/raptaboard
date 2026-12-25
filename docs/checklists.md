@@ -3,7 +3,7 @@
 Robot code runs checkout checklists ("after the match", "after a repair"), and raptaboard shows them to
 the pit crew one step at a time. Robot code can also send its own test pages: tabs and Stream Deck tabs
 with the readings and controls for one job, such as zeroing the swerve modules. Planned for 0.8.0.
-Status: **format proposed 2026-12-23. The page builder is built (robot-2027 #56), and the checklist library is in review there; nothing in raptaboard yet.**
+Status: **the format and the page builder (robot-2027 #56) are merged. The checklist library (robot-2027 #57) and the checklist screen (#211) are in review. Next: the checklist in its own window, and widgets on a step.**
 
 ## Decisions
 
@@ -21,6 +21,9 @@ Status: **format proposed 2026-12-23. The page builder is built (robot-2027 #56)
 | Zeroing the swerve modules | the steer motors are in coast while the wheels are turned by hand; the drive motors don't matter | the user, 2026-12-23 |
 | Picking up after an e-stop | wanted, built later; planned for from the start. The robot saves the run and its data itself, and publishes "Resume last test" like any other list; the dashboard doesn't drive it. Not every step can be picked up, so by default it's a subsystem's list that starts again ("Picking up an interrupted run") | the user, 2026-12-23 |
 | Results | in the robot's log, and in a file on the laptop that can be shown as a web page | the user, 2026-12-23 |
+| Where a checklist shows | in a window of its own, so the dashboard stays usable beside it ("Its own window") | the user, 2026-12-24 |
+| Widgets on a step | a step can bring its own widgets, such as the beam break's status, drawn in an area of the step ("Widgets on a step") | the user, 2026-12-24 |
+| Trying lists without a robot | the sim drives the sensors, where it doesn't get in the way of testing ("Inputs from the sim") | the user, 2026-12-24 |
 | Release | 0.8.0; 0.7.0 goes out without it | the user, 2026-12-23 |
 | Python library | two parts, the page builder and the checklists, in a folder of their own in robot-2027 that imports nothing else from it, so it can go to PyPI once the format settles | proposed |
 | Pages' format | raptaboard's own tab format, as in layout files. No second format to learn, and a page can be designed in raptaboard and copied into code | proposed |
@@ -139,6 +142,48 @@ With the robot enabled, the start screen says to disable it first, and **Start**
 
 Robot code can **offer** a list or a page (`State.offer`), after a match for example. raptaboard shows a notice with
 **Start** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
+
+## Its own window
+
+*Planned; the first version of the screen covers the dashboard.* **Checklists** opens the list in a separate window, so the
+operator can still see and use the dashboard.
+
+- It works as pop-out tabs do (`docs/spec.md` milestone 7): a program of its own with its own connection to the robot, a taskbar
+  button, and its place on the screen remembered. A slow dashboard tab then can't hold up a `Hold`.
+- One window at a time: clicking **Checklists** again brings it to the front. While it's open, the main window sends no
+  checklist requests.
+- A button moves it back into the main window, for a computer with one small screen.
+- Closing it stops anything held, and leaves the run on the robot as it was. Closing raptaboard closes it too.
+- The notice offering a list stays in the main window. Space and Enter press nothing in the checklist's window, but the main
+  window has its ordinary keys.
+
+## Widgets on a step
+
+*Planned.* A step can show widgets in an area between its instructions and its buttons: a Boolean Box for a beam break, a
+graph for a motor. `live` stays as the short way to show a value as text, and `page` for a whole tab.
+
+```python
+feeder.watch("beam", "Block the feeder's beam", beam_break(feed.beam_broken),
+             widgets=[light("/Telemetry/Feeder/beam", title="Beam", size=(2, 2))])
+```
+
+- **Same format as pages:** the area is a small tab, made by the page builder's widget functions, so every widget and plugin
+  works and the same checks catch mistakes. The step gets an optional `widgets` in the schema.
+- **It fits the window:** the area is scaled to the room there is, and never pushes the buttons off the screen.
+- **For looking at:** its widgets take no input. Controls belong on a page, where the hold rules apply.
+- **Proposed, a default:** the library publishes what a check reads, so `beam_break`, `pressed` and `moved` can bring a
+  widget without the team publishing a topic or writing `widgets`.
+
+## Inputs from the sim
+
+*Planned.* The sample list's sensors are Python functions, so the code that reads a real sensor isn't tried. Instead the sample
+gets real WPILib inputs, and in the sim a script sets them (`DIOSim` for a beam break or switch): blocked 2 s after the step
+starts, then clear.
+
+- It works without the sim's window (a `DIOSim` tried from a plain script, 2026-12-24), so automatic tests can use it.
+- The script runs only in the sim, never on a robot.
+- The rules' own tests keep plain functions, as they don't import WPILib and take no time to run.
+- Later, a team's own list could be tried the same way: `robotpy test` runs it from start to finish with scripted inputs.
 
 ## Picking up an interrupted run
 
@@ -348,7 +393,8 @@ timer) don't import WPILib, so they're tested alone.
    be used from here, opened as a file: it moves nothing. The flywheel page shows its readings, but its motor waits for step 6.*
 3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
-5. **Pages from the robot** (raptaboard): temporary tabs, the Utility menu, then Deck tabs, and Copy as page. *Swerve zeroing is
+   - *Then:* the checklist in its own window, and the sample list's inputs from the sim.
+5. **Widgets on a step** (both), which first needs a robot's tab drawn from its JSON. **Pages from the robot** (raptaboard): temporary tabs, the Utility menu, then Deck tabs, and Copy as page. *Swerve zeroing is
    guided from here.*
 6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.
