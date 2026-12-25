@@ -43,6 +43,7 @@ impl Checkouts {
                 {"id": "who", "kind": "enter", "title": "Which battery?", "value": "choice",
                     "choices": ["Red 1", "Blue 2"]}]});
         let feeder = json!({"id": "feeder", "title": "Feeder", "when": "repair",
+            "text": "Both its sensors.",
             "skip_reasons": ["Part isn't installed"],
             "steps": [
                 {"id": "beam", "kind": "watch", "title": "Block the beam", "verdict": "both",
@@ -337,6 +338,39 @@ fn skipping_asks_why_and_can_skip_a_whole_list() {
     robot.at(&["after"], "look", "waiting", json!({}));
     wait_for(&mut harness, "Walk round it.");
     assert!(!shows(&harness, "Pick a reason to skip it:"));
+}
+
+#[test]
+fn a_list_inside_says_what_it_is_before_its_first_step() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let last = &mut String::new();
+    robot.at(&["after"], "feeder", "waiting", json!({}));
+    wait_for(&mut harness, "Checklist 3/5");
+    tap(&mut harness, "Checklist 3/5");
+    // What it's for and what's in it, with nothing to pass or note.
+    for shown in ["Both its sensors.", "• Block the beam", "• Belt is tight"] {
+        wait_for(&mut harness, shown);
+    }
+    for hidden in ["Pass", "Fail", "Skip…", "Add a note…"] {
+        assert!(!shows(&harness, hidden), "{hidden}");
+    }
+    tap(&mut harness, "Start");
+    let here = |action: &str| json!({"action": action, "run": 5, "path": ["after"], "step": "feeder", "try": 1});
+    assert_eq!(robot.request(&mut harness, last), here("start"));
+    robot.at(
+        &["after"],
+        "feeder",
+        "waiting",
+        json!({"answered": {"id": last}}),
+    );
+    // Or none of it.
+    tap(&mut harness, "Skip all of it…");
+    assert!(!shows(&harness, "The rest of \"Feeder\""));
+    tap(&mut harness, "Not enough time");
+    let mut skip = here("skip");
+    skip["reason"] = json!("Not enough time");
+    assert_eq!(robot.request(&mut harness, last), skip);
 }
 
 #[test]
@@ -650,7 +684,11 @@ fn record_checklist_pictures() {
     }
     picture(&mut harness, "checklist-number");
     tap(&mut harness, "Save 12.7 V");
-    // The robot sees the Driver Station connect, and goes on by itself.
+    // The robot sees the Driver Station connect, and goes on by itself, to
+    // the first list inside.
+    wait_for(&mut harness, "Skip all of it…");
+    picture(&mut harness, "checklist-list");
+    tap(&mut harness, "Start");
     tap(&mut harness, "Yes");
     // The loose wire, then again with a good one.
     tap(&mut harness, "Try again");
@@ -662,6 +700,7 @@ fn record_checklist_pictures() {
     picture(&mut harness, "checklist-skip");
     tap(&mut harness, "Not enough time");
     // The intake's sensor reads blocked at once, and isn't fixed.
+    tap(&mut harness, "Start");
     tap(&mut harness, "Go on");
     wait_for(&mut harness, "Turn the intake's wheel by hand");
     tap(&mut harness, "Skip…");

@@ -579,8 +579,23 @@ impl Checklists {
             },
         };
         ui.add(egui::Label::new(RichText::new(&step.title).size(30.0).strong()).wrap());
-        if !step.text.is_empty() {
-            ui.add(egui::Label::new(RichText::new(&step.text).size(18.0).strong()).wrap());
+        // In front of a list: what it's for, and what's in it.
+        let list = self.robot.next_list().cloned();
+        let text = match &list {
+            Some(list) if step.text.is_empty() => &list.text,
+            _ => &step.text,
+        };
+        if !text.is_empty() {
+            ui.add(egui::Label::new(RichText::new(text).size(18.0).strong()).wrap());
+        }
+        if let Some(list) = &list {
+            ui.add_space(8.0);
+            for inside in &list.steps {
+                ui.horizontal(|ui| {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(format!("• {}", inside.title)).size(16.0));
+                });
+            }
         }
         if self.robot.state.tries > 1 {
             ui.weak(format!("Try {}", self.robot.state.tries));
@@ -667,13 +682,19 @@ impl Checklists {
                 button(ui, "It doesn't work", colors::RED, "fail");
                 button(ui, "Start over", colors::GREY, "retry");
             }
+            (Phase::Waiting, Kind::List) => {
+                button(ui, "Start", colors::GREEN, "start");
+                if ui.add(colored("Skip all of it…", colors::GREY)).clicked() {
+                    self.popup = Some(Popup::Skip { list: None });
+                }
+            }
             _ => {}
         }
     }
 
     /// The smaller buttons under them: back, skip, a note.
     fn side_actions(&mut self, ui: &mut egui::Ui, phase: Phase) {
-        let first = self.robot.progress().is_some_and(|(at, _)| at == 1);
+        let first = self.robot.at_start();
         if ui.add_enabled(!first, big("Back")).clicked() {
             self.act("back");
         }
@@ -688,6 +709,10 @@ impl Checklists {
                 self.act("next");
                 return;
             }
+        }
+        // In front of a list: it's skipped above, and has nothing to note.
+        if self.robot.next_list().is_some() {
+            return;
         }
         // A failed step is done, but the rest of its list can be skipped.
         let inside = self.robot.state.path.len() > 1;
@@ -903,7 +928,12 @@ impl Checklists {
         if path.len() > 1 {
             ui.horizontal_wrapped(|ui| {
                 if !failed {
-                    let this = format!("Only \"{}\"", step.unwrap_or_default());
+                    let which = if self.robot.next_list().is_some() {
+                        "All of"
+                    } else {
+                        "Only"
+                    };
+                    let this = format!("{which} \"{}\"", step.unwrap_or_default());
                     if ui.add(big(&this).selected(list.is_none())).clicked() {
                         self.popup = Some(Popup::Skip { list: None });
                     }

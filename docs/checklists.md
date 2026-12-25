@@ -122,15 +122,18 @@ check in the robot's library. raptaboard shows the step the same way.
   be tried again; every try is kept. A sub-list gets a result too, under its `list` step, when it ends.
 - A finished list is `pass` only if everything in it passed. With skips it's `skip`, with any
   step's last try failed it's `fail`, also when the rest of that step's list was skipped afterwards, and ended early it's `stopped`.
-- After a sub-list's last step the run goes back to the list it came from.
+- **A sub-list is a stop of its own** before its first step (the user, 2026-12-24): `State` has the `list` step, `waiting`, in the list
+  around it. The screen shows what the sub-list is for and what's in it, and the operator starts it (`start`) or skips all of it
+  (`skip`). `next` passes it by once it has a result, and `back` from its first step comes back here.
+- After a sub-list's last step the run goes on in the list it came from.
 
 `Request` names what it answers: `{"id", "action", "run", "path", "step", "try"}`. The robot ignores one that isn't
 for the current step and try, so a late or doubled click can't pass the next step. `State.answered` has the last
 request's `id`, and why it was refused if it was. Actions: `begin` (with `list`), `pass`, `fail`, `skip`
-(with `reason`), `enter` (with `value`), `note`, `retry`, `next`, `back` and `end`.
+(with `reason`), `enter` (with `value`), `start` (a list inside), `note`, `retry`, `next`, `back` and `end`.
 
 - **`next`** moves on from a failed step. It also moves on after `back`, from a step that already has a result, and keeps that result.
-- **`skip` can name the `list` step the run is inside,** with that step's path, to skip the rest of the sub-list: "Feeder is off the robot".
+- **`skip` can also name the `list` step the run is inside,** with that step's path, to skip the rest of the sub-list: "Feeder is off the robot".
 - **`begin` sends the state's `next_run` as its `run`.** The dashboard's last request stays on NetworkTables, so it arrives again when
   robot code restarts. The number is used up by then, so an old `begin` can't start a run by itself.
 

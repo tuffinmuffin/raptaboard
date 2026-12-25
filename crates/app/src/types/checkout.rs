@@ -468,14 +468,31 @@ impl Checkout {
         Some((list, step))
     }
 
-    /// Where the run is among its steps, from 1, and how many there are.
+    /// The list the run has stopped in front of, before its first step.
+    pub fn next_list(&self) -> Option<&List> {
+        let (_, step) = self.now().filter(|(_, s)| s.kind == Kind::List)?;
+        self.lists.get(&step.list)
+    }
+
+    /// Whether the run is at its very first stop, with nothing to go back to.
+    pub fn at_start(&self) -> bool {
+        let state = &self.state;
+        let first = state.path.first().and_then(|id| self.lists.get(id));
+        state.path.len() == 1
+            && first
+                .and_then(|l| l.steps.first())
+                .is_some_and(|s| s.id == state.step)
+    }
+
+    /// Where the run is among its steps, from 1, and how many there are. In
+    /// front of a list, it's at that list's first step.
     pub fn progress(&self) -> Option<(usize, usize)> {
         let rows = rows(&self.lists, self.state.path.first()?);
-        let steps: Vec<&Row> = rows.iter().filter(|r| !r.is_heading()).collect();
-        let at = steps
+        let here = rows
             .iter()
             .position(|r| r.path == self.state.path && r.step.id == self.state.step)?;
-        Some((at + 1, steps.len()))
+        let steps = |rows: &[Row]| rows.iter().filter(|r| !r.is_heading()).count();
+        Some((steps(&rows[..here]) + 1, steps(&rows)))
     }
 
     /// Reasons to offer for skipping the step the run is at: its own, or its
@@ -612,6 +629,26 @@ mod tests {
             Some(json!({"action": "skip", "run": 7, "path": ["after"], "step": "arm", "try": 2}))
         );
         assert_eq!((skip(0), skip(3)), (None, None));
+    }
+
+    #[test]
+    fn the_run_stops_in_front_of_a_list() {
+        let mut topics = lists();
+        let at = |path: Json, step: &str| {
+            let state = json!({"run": 7, "path": path, "step": step, "try": 1, "phase": "waiting"});
+            (STATE_TOPIC, text(state))
+        };
+        topics.push(at(json!(["after"]), "arm"));
+        let checkout = read(&topics);
+        assert_eq!(checkout.next_list().unwrap().title, "Arm");
+        assert_eq!(checkout.progress(), Some((2, 4)), "as its first step");
+        assert!(!checkout.at_start());
+        *topics.last_mut().unwrap() = at(json!(["after", "arm"]), "turn");
+        let checkout = read(&topics);
+        assert!(checkout.next_list().is_none());
+        assert_eq!(checkout.progress(), Some((2, 4)));
+        *topics.last_mut().unwrap() = at(json!(["after"]), "look");
+        assert!(read(&topics).at_start());
     }
 
     #[test]
