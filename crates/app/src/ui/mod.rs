@@ -98,6 +98,8 @@ pub struct DashboardApp {
     /// The last thing that happened, shown in the settings bar.
     status: String,
     current_tab: usize,
+    /// Which parts the settings and file bars show.
+    bar: settings::BarParts,
     /// Where to find the robot.
     address: Address,
     nt: NtConnection,
@@ -196,7 +198,7 @@ pub struct DashboardApp {
     /// The checklists' own window, from the main window.
     checklist_window: checkout_window::ChecklistWindow,
     /// The robot's page that's open, beside the layout's tabs.
-    page: robot_page::RobotPage,
+    pages: robot_page::RobotPages,
 }
 
 impl DashboardApp {
@@ -209,6 +211,7 @@ impl DashboardApp {
             file: LayoutFile::default(),
             status: String::new(),
             current_tab: 0,
+            bar: options.bar,
             address: Address {
                 team: options.team,
                 mode: options.mode,
@@ -280,7 +283,7 @@ impl DashboardApp {
                 options.checklists_in_window,
                 options.checklist_window,
             ),
-            page: Default::default(),
+            pages: robot_page::RobotPages::new(options.robot_pages),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -337,6 +340,10 @@ impl DashboardApp {
             deck_refresh_ms: Some(self.deck_out.refresh_ms),
             deck_brightness: Some(self.deck_out.brightness),
             checklists_in_window: Some(self.checklist_window.own),
+            bar_connection: Some(self.bar.connection),
+            bar_deck: Some(self.bar.deck),
+            bar_file_name: Some(self.bar.file_name),
+            robot_pages: Some(self.pages.on),
             checklist_window: self.checklist_window.place,
             tab: self
                 .layout
@@ -745,7 +752,7 @@ impl DashboardApp {
             .collect();
         self.follow_robot_code(Instant::now());
         self.follow_checkout(ui.ctx(), &values, Instant::now());
-        self.follow_page();
+        self.follow_pages();
         let clicked = egui::Panel::top("settings")
             .show(ui, |ui| {
                 self.settings_bar(ui);

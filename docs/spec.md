@@ -380,8 +380,8 @@ popped-out tab's is (milestone 7). With `checklists_in_window = false`, or if th
 place: picking a tab closes it, and a tab robot code asks for waits until then. The setting and the window's size and place
 (`checklist_window`) are in the settings file, as checklists belong to the robot and not to a layout. No results are kept on the laptop yet.
 
-Robot code can also publish **pages**, tabs it builds itself. The **Utility** menu in the settings bar opens one beside the layout's
-tabs, locked, and never saved in the layout file (`docs/checklists.md` "Pages").
+Robot code can also publish **pages**, tabs it builds itself. The settings bar's **Robot pages** checkbox (`robot_pages` in the settings
+file, off at first) shows them all beside the layout's tabs, locked, and never saved in the layout file (`docs/checklists.md` "Pages").
 
 ### Grid size
 
@@ -1181,7 +1181,11 @@ raptaboard is meant to rest in, apart from feature requests.
      2026-11-22): a ⚙ button in the settings bar opens a Settings window with the team number,
      address mode, custom address and port, and sound on or off (later: volume). The bar keeps the
      raptaboard name, the connection status, Tree, Lock, the bell, the alert history, undo and redo,
-     so it stays short on a DS laptop.
+     so it stays short on a DS laptop. Its two rows go on below when they don't fit the window (as the tabs do),
+     and the message at the end of the file bar is cut to the row. **Top bar** in Settings hides parts (asked for
+     2026-12-24), kept in the settings file, not the layout: `bar_connection` (while connected, only the green
+     dot; not connected, the reason always shows), `bar_deck` (the `Deck:` dropdown; the ⚠ for a tab the robot
+     asked for and the layout doesn't have still shows) and `bar_file_name` (the unsaved dot still shows).
    - About and licenses (**done**, asked for 2026-11-22): a button in the Settings window opens a
      window with pages for raptaboard (version, repository, MIT license), the built-in sounds,
      images and fields (each one's source, license and credit, from `credits.rs`; CC BY credits

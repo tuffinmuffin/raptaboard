@@ -222,7 +222,7 @@ restart or once an e-stop is cleared, it publishes one more list, `resume-last`:
 > **Resume last test: After match**
 > E-stopped at "Spin to 2000 rpm". Flywheel starts again. Battery and the look round are kept.
 
-It's in the Utility menu, and the robot can offer it (`State.offer`). Starting it is an ordinary `begin`: the robot loads the
+It's with the other checklists, and the robot can offer it (`State.offer`). Starting it is an ordinary `begin`: the robot loads the
 file and carries on with the same `run` number and results. raptaboard needs no Resume button and keeps nothing for this, so any
 dashboard and any laptop can do it. The list goes away when the run ends or a new one begins.
 
@@ -309,13 +309,15 @@ A page is `{"id", "title", "tab", "decks", "control", "limit_s"}`. `tab` and eac
 file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/streamdeck.md` A5).
 
 - raptaboard opens a page as a temporary tab, marked as the robot's and locked. It never goes in the layout
-  file. **Keep a copy** makes an ordinary tab of it. *Built.* One page is open at a time, and it stays open while the robot is away.
+  file. **Keep a copy** makes an ordinary tab of it. *Built.* The pages stay while the robot is away.
 - The deck shows the one for its model while the page is open, then goes back to the tab it had. With no
   Deck tab for the connected model, the page is on the screen only.
 - A page with a `control` gets a bar with the hold button or toggle, and robot code allows its motors only
   while that's on. Setpoints and steps on the page then change what the motor does, not whether it runs.
 - Publishing a page again updates it in place. *Built.*
-- The **Utility** menu in the top bar lists every list and page the robot has. *Built;* it's there once the robot has a page.
+- The **Robot pages** checkbox in the top bar shows every page as a tab, or none. *Built;* it's there once the robot has a
+  page, and off until ticked. (It was a Utility menu of pages and checklists; the user found that confusing beside the
+  **Checklists** button, 2026-12-24.)
 
 Nearly every widget is there already (graphs, PIDController, Radio and step keys, toggles). New: a Text Display
 option to copy its text, for the offsets to paste into the config, and text of several lines shown as lines (today it's
@@ -357,7 +359,7 @@ page.publish()
 - **Stream Deck:** `deck` takes keys in order of importance and arranges them for every model. `optional` keys are left
   off a deck that's too small; a needed one that doesn't fit is an error. `page.deck_for("xl", …)` lays out one model by hand.
 - **Changing a page:** build it again and `publish()`. raptaboard updates it in place, within a second of the last change.
-- **Opening a page:** a checklist step, the Utility menu, or robot code offering it (`page.offer()`), which shows a notice as
+- **Opening a page:** its tab, a checklist step, or robot code offering it (`page.offer()`), which shows a notice as
   for a list. Robot code can't push a page in front of the driver by itself.
 
 **Without code:** arrange a tab in raptaboard, right-click it → **Copy as page**, save it in the robot project, and load it
@@ -417,7 +419,7 @@ timer) don't import WPILib, so they're tested alone.
 3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
    - *Then (built):* the checklist in its own window, and the sample list's inputs from the sim.
-5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs and the Utility menu (built), then Deck tabs, Copy as page, and pages opened by a step or an offer. *Swerve zeroing is
+5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs and the **Robot pages** checkbox (built), then Deck tabs, Copy as page, and pages opened by a step or an offer. *Swerve zeroing is
    guided from here.*
 6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.

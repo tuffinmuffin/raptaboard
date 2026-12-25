@@ -1,4 +1,4 @@
-//! Pages from the robot: the Utility menu, a page's tab, and that it never
+//! Pages from the robot: the "Robot pages" checkbox, a page's tab, and that it never
 //! gets into the layout.
 
 // Tests written by Claude.
@@ -64,7 +64,7 @@ fn page_harness(robot: &Pages) -> Harness {
     app.history = History::new(&app.layout);
     app.current_tab = 0;
     app.locked = false;
-    wait_until(&mut harness, |h| shows(h, "Utility"));
+    wait_until(&mut harness, |h| shows(h, "Robot pages"));
     harness
 }
 
@@ -88,9 +88,10 @@ fn click(harness: &mut Harness, label: &str) {
 }
 
 fn open_arm(harness: &mut Harness) {
-    click(harness, "Utility");
-    click(harness, "Arm");
-    wait_until(harness, |h| shows(h, "Arm (robot)"));
+    if !harness.state().pages.on {
+        click(harness, "Robot pages");
+    }
+    click(harness, "Arm (robot)");
 }
 
 fn titles(harness: &Harness) -> Vec<String> {
@@ -142,9 +143,13 @@ fn a_page_works_as_a_tab_and_never_gets_into_the_layout() {
     assert_eq!(app.layout, before);
     assert!(!app.unsaved() && !app.history.can_undo());
     assert_eq!(app.current_settings(None).tab.as_deref(), Some("Pit"));
-    // Closed, it's only in the menu.
-    click(&mut harness, "×");
+    assert_eq!(app.current_settings(None).robot_pages, Some(true));
+    // Turned off from the page itself: back to the layout's tab.
+    click(&mut harness, "Arm (robot)");
+    click(&mut harness, "Robot pages");
     assert!(!shows(&harness, "Arm (robot)"));
+    assert!(!harness.state().page_shown());
+    assert_eq!(harness.state().current_tab, 1);
     assert_eq!(harness.state().layout, before);
 }
 
@@ -177,6 +182,43 @@ fn a_page_published_again_changes_while_its_open() {
 }
 
 #[test]
+fn the_checkbox_shows_every_page_and_opens_none() {
+    let robot = Pages::start();
+    let server = &robot.robot._server;
+    let zero = server.publish::<String>(&format!("{PAGES}zero"));
+    let page = arm(&[NUMBER]).replace("\"title\":\"Arm\"", "\"title\":\"A zero\"");
+    zero.set(page.clone());
+    let mut harness = page_harness(&robot);
+    assert!(!shows(&harness, "Arm (robot)"), "off until it's ticked");
+    click(&mut harness, "Robot pages");
+    wait_until(&mut harness, |h| {
+        shows(h, "Arm (robot)") && shows(h, "A zero (robot)")
+    });
+    assert!(!harness.state().page_shown());
+    let left = |h: &Harness, name: &str| h.get_by_label(name).rect().left();
+    assert!(left(&harness, "A zero (robot)") < left(&harness, "Arm (robot)"));
+    // From one to the other, each with its own widgets.
+    let count = |h: &mut Harness| {
+        h.state_mut()
+            .with_page(|app| app.layout.tabs[2].grid_layout.containers.len())
+    };
+    click(&mut harness, "Arm (robot)");
+    assert_eq!(count(&mut harness), 2);
+    click(&mut harness, "A zero (robot)");
+    assert_eq!(count(&mut harness), 1);
+    // One the robot takes back stays while it's shown, then goes.
+    drop(zero);
+    wait_until(&mut harness, |h| {
+        !h.state().checklists.robot.pages.contains_key("zero")
+    });
+    settle(&mut harness);
+    assert!(harness.state().page_shown());
+    click(&mut harness, "Arm (robot)");
+    wait_until(&mut harness, |h| !shows(h, "A zero (robot)"));
+    assert!(shows(&harness, "Arm (robot)"));
+}
+
+#[test]
 fn keep_a_copy_makes_an_ordinary_tab() {
     let robot = Pages::start();
     let mut harness = page_harness(&robot);
@@ -192,7 +234,7 @@ fn keep_a_copy_makes_an_ordinary_tab() {
     assert_eq!(app.current_tab, 1);
     assert_eq!(app.layout.tabs[1].grid_layout.containers.len(), 2);
     assert!(app.unsaved() && app.history.can_undo());
-    assert!(!shows(&harness, "Arm (robot)"));
+    assert!(!app.page_shown() && shows(&harness, "Arm (robot)"));
     // Again: a name of its own.
     open_arm(&mut harness);
     click(&mut harness, "Keep a copy");
@@ -214,7 +256,7 @@ fn a_page_that_runs_motors_says_it_cant_yet() {
 }
 
 #[test]
-fn the_menu_has_the_checklists_too() {
+fn a_page_and_a_checklist_take_turns() {
     let robot = Pages::start();
     let server = &robot.robot._server;
     let list = server.publish::<String>(&format!("{LISTS}pit"));
@@ -228,7 +270,7 @@ fn the_menu_has_the_checklists_too() {
     let mut harness = page_harness(&robot);
     wait_until(&mut harness, |h| shows(h, "Checklists"));
     open_arm(&mut harness);
-    click(&mut harness, "Utility");
+    click(&mut harness, "Checklists");
     click(&mut harness, "Pit check");
     wait_until(&mut harness, |h| shows(h, "Robot on blocks."));
     assert!(!harness.state().page_shown(), "one or the other");
@@ -273,7 +315,7 @@ fn robot_code_can_switch_from_a_page_to_a_tab() {
 }
 
 #[test]
-fn a_pages_tab_and_buttons_stay_on_one_row() {
+fn a_pages_tab_and_button_stay_on_one_row() {
     let robot = Pages::start();
     let mut harness = page_harness(&robot);
     let tabs = (1..=9).map(|n| Tab::new(format!("Subsystem {n}")));
@@ -287,9 +329,8 @@ fn a_pages_tab_and_buttons_stay_on_one_row() {
         }
         let middle = |label: &str| harness.get_by_label(label).rect().center().y;
         let tab = middle("Arm (robot)");
-        for button in ["Keep a copy", "×"] {
-            assert!((middle(button) - tab).abs() < 5.0, "{button} at {width}");
-        }
+        let button = middle("Keep a copy");
+        assert!((button - tab).abs() < 5.0, "at {width}");
         rows.insert(tab as i32);
     }
     assert!(rows.len() > 1, "it was on different rows");
@@ -314,8 +355,8 @@ fn record_robot_page_pictures() {
     .expect("the app starts");
     app.sound = crate::sound::Sound::silent();
     let mut harness = super::clips::drawn_harness(app, size, 1.0);
-    click(&mut harness, "Utility");
-    click(&mut harness, "Sample page");
+    click(&mut harness, "Robot pages");
+    click(&mut harness, "Sample page (robot)");
     // Time for the graph to fill.
     let filled = Instant::now() + Duration::from_secs(6);
     while Instant::now() < filled {
@@ -332,4 +373,15 @@ fn record_robot_page_pictures() {
     }
     let image = harness.render().expect("render");
     super::clips::save_png(&image, "book/src/images/window/tab-rows.png");
+    // The same window with less in the bars.
+    harness.state_mut().bar = crate::settings::BarParts {
+        connection: false,
+        deck: false,
+        file_name: false,
+    };
+    for _ in 0..4 {
+        settle(&mut harness);
+    }
+    let image = harness.render().expect("render");
+    super::clips::save_png(&image, "book/src/images/window/short-bars.png");
 }

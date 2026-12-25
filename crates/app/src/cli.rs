@@ -202,6 +202,10 @@ pub struct StartupOptions {
     /// The robot's checklists open in a window of their own
     /// ([`settings::Settings::checklists_in_window`]).
     pub checklists_in_window: bool,
+    /// The robot's pages show as tabs ([`settings::Settings::robot_pages`]).
+    pub robot_pages: bool,
+    /// What the top bar shows ([`settings::BarParts`]).
+    pub bar: settings::BarParts,
     /// That window's size and place, if it has been open before.
     pub checklist_window: Option<settings::Window>,
     /// Where content packs are installed (`~/.raptaboard/content`); `None`
@@ -265,6 +269,12 @@ impl From<Loaded> for StartupOptions {
                 .unwrap_or(raptaboard_deck::DEFAULT_BRIGHTNESS)
                 .min(100),
             checklists_in_window: s.checklists_in_window.unwrap_or(true),
+            robot_pages: s.robot_pages.unwrap_or(false),
+            bar: settings::BarParts {
+                connection: s.bar_connection.unwrap_or(true),
+                deck: s.bar_deck.unwrap_or(true),
+                file_name: s.bar_file_name.unwrap_or(true),
+            },
             checklist_window: s.checklist_window,
             // main.rs sets it: the settings files don't say where.
             content_dir: None,

@@ -86,16 +86,16 @@ nothing: tap **Checklist 5/10** in the settings bar to carry on.
 
 ## Pages from the robot
 
-Robot code can also build a whole tab, such as one for zeroing the swerve modules. When it has some, a **Utility** menu in
-the settings bar lists them, with the checklists.
+Robot code can also build a whole tab, such as one for zeroing the swerve modules. When it has some, a
+**Robot pages** checkbox is in the settings bar. Tick it to show them all, and untick it to hide them. raptaboard
+remembers which.
 
 ![A page from robot code: its tab after the layout's own, with a graph, a button and a slider](../images/window/robot-page.png)
 
-The page opens as a tab after your own, marked **(robot)**. Its widgets work as on any tab: buttons and sliders send
+Each page is a tab after your own, marked **(robot)**. Nothing opens until you click one. Its widgets work as on any tab: buttons and sliders send
 their values. It's locked, and it isn't part of your layout, so nothing you save has it.
 
 - **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first.
-- **×** closes it. It stays in the menu.
 - If robot code changes the page while it's open, it changes here too.
 
 ## What it can't do yet

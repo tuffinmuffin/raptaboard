@@ -36,6 +36,10 @@
 //! deck_refresh_ms = 250 # a Stream Deck's values looked at at least this often, ms
 //! deck_brightness = 70 # a Stream Deck's screen brightness, percent
 //! checklists_in_window = true # the robot's checklists in a window of their own
+//! robot_pages = false # tabs from robot code beside the layout's
+//! bar_connection = true # the address and topic count while connected, or only the green dot
+//! bar_deck = true # the bar's `Deck:` dropdown
+//! bar_file_name = true # the layout file's name in the bar
 //! layout = "/Users/me/layouts/match.json"
 //! tab = "Teleoperated"
 //! tab_index = 0
@@ -130,6 +134,20 @@ pub struct Settings {
     /// own, beside the dashboard, or in place of the tab.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checklists_in_window: Option<bool>,
+    /// Whether the pages robot code publishes show as tabs, after the
+    /// layout's (the bar's "Robot pages").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub robot_pages: Option<bool>,
+    /// Whether the top bar says where it's connected and how many topics
+    /// there are, or only shows the green dot. Not connected, it always says why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bar_connection: Option<bool>,
+    /// Whether the top bar has the Stream Deck's `Deck:` dropdown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bar_deck: Option<bool>,
+    /// Whether the top bar shows the layout file's name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bar_file_name: Option<bool>,
     /// The layout file to open at start: the one last opened or saved.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
@@ -164,6 +182,17 @@ pub struct Window {
     pub y: Option<f32>,
 }
 
+/// What the top bar shows, beside its buttons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BarParts {
+    /// The address and topic count while connected ([`Settings::bar_connection`]).
+    pub connection: bool,
+    /// The `Deck:` dropdown ([`Settings::bar_deck`]).
+    pub deck: bool,
+    /// The layout file's name ([`Settings::bar_file_name`]).
+    pub file_name: bool,
+}
+
 /// The built-in defaults: no team number (raptaboard isn't tied to one;
 /// set it in the settings bar or file), robot found by team number, port
 /// 5810 (robot code's NetworkTables server), tree shown, unlocked, no
@@ -186,6 +215,10 @@ pub fn defaults() -> Settings {
         deck_refresh_ms: Some(DEFAULT_DECK_REFRESH_MS),
         deck_brightness: Some(raptaboard_deck::DEFAULT_BRIGHTNESS),
         checklists_in_window: Some(true),
+        robot_pages: Some(false),
+        bar_connection: Some(true),
+        bar_deck: Some(true),
+        bar_file_name: Some(true),
         layout: None,
         tab: None,
         tab_index: None,
@@ -247,6 +280,10 @@ impl Settings {
             deck_refresh_ms: self.deck_refresh_ms.or(lower.deck_refresh_ms),
             deck_brightness: self.deck_brightness.or(lower.deck_brightness),
             checklists_in_window: self.checklists_in_window.or(lower.checklists_in_window),
+            robot_pages: self.robot_pages.or(lower.robot_pages),
+            bar_connection: self.bar_connection.or(lower.bar_connection),
+            bar_deck: self.bar_deck.or(lower.bar_deck),
+            bar_file_name: self.bar_file_name.or(lower.bar_file_name),
             layout: self.layout.or(lower.layout),
             tab: self.tab.or(lower.tab),
             tab_index: self.tab_index.or(lower.tab_index),
@@ -403,6 +440,10 @@ impl Tracker {
         note!(deck_refresh_ms);
         note!(deck_brightness);
         note!(checklists_in_window);
+        note!(robot_pages);
+        note!(bar_connection);
+        note!(bar_deck);
+        note!(bar_file_name);
         note!(checklist_window);
         note!(layout);
         note!(tab);

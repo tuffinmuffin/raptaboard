@@ -38,7 +38,8 @@ The top bar shows how the connection is going, with a colored dot:
 - 🟠 **Connecting to 10.32.0.2:5810…**: trying. It keeps trying, and reconnects by itself if the
   robot reboots or the radio drops.
 - 🟢 **Connected to 10.32.0.2:5810, 342 topics**: connected, with how many topics the server has.
-  **+ SystemCore alerts** is added while the alerts connection is up too.
+  **+ SystemCore alerts** is added while the alerts connection is up too. Settings can shorten this
+  to only the dot (**Top bar**).
 
 If it stays on Connecting: check the team number, that this computer is on the robot's network
 (its WiFi or Ethernet), and that robot code is running. A firewall can block port 5810.

@@ -21,17 +21,31 @@ From the top:
 | **⚙** | Settings: the robot connection, sound, the robot's state on the window's border, what robot code may do, content packs, and About and licenses. |
 | **Alerts** | Shows or hides the alert history: every alert the robot raised since connecting. With alerts active, it shows how many and the worst one's sign. |
 | **Checklists** | The robot's [checkout checklists](checklists.md). There only if the robot has some. During one it says how far it is, such as **Checklist 5/10**. |
-| **Utility** | [Pages from robot code](checklists.md#pages-from-the-robot), and its checklists. There only if the robot has a page. |
+| **Robot pages** | Ticked, shows the [tabs robot code made](checklists.md#pages-from-the-robot) after your own. There only if the robot has some. |
 
-Then the connection's status: see [Connecting to the robot](connecting.md).
+Then the connection's status: see [Connecting to the robot](connecting.md). With a Deck tab or a
+Stream Deck, the [**Deck:** dropdown](stream-deck.md#which-tab-is-on-the-deck) comes last.
+
+What doesn't fit goes on another row. To make the bars shorter, untick what you don't need in
+⚙ Settings, under **Top bar**:
+
+- **Address and topics while connected**: off, only the green dot shows while connected. Point at
+  it for the rest. When it isn't connected, the bar still says why.
+- **Stream Deck's tab**: the **Deck:** dropdown and **Follow robot**. The deck works the same
+  without them.
+- **Layout file's name**: the window's title still has it, and the orange dot still shows unsaved
+  changes.
+
+They're kept on this computer, not in the layout.
 
 ## The file bar
 
 **Open…**, **Save** and **Save as…** open and save layout files (Elastic's JSON layouts open
 too). Next come **Undo** and **Redo** for changes to the layout, then the layout file's name, with
-an orange dot when it has unsaved changes, and the last thing that happened ("Saved", "Opened 7
-tabs, 75 widgets"). If an opened file had values raptaboard couldn't show, a **⚠ fixed N
-problems** note lists what it changed: hover to read it, right-click to copy it.
+an orange dot when it has unsaved changes. If an opened file had values raptaboard couldn't show, a
+**⚠ fixed N problems** note lists what it changed: hover to read it, right-click to copy it. Last is
+what just happened ("Saved", "Opened 7 tabs, 75 widgets"). A long message is cut to fit: hover to
+read all of it.
 
 ## Tabs
 
@@ -42,6 +56,10 @@ other tabs.
 Tabs that don't fit go on another row, so all of them stay in sight.
 
 ![A narrow window with its tabs on several rows, a page from the robot last](../images/window/tab-rows.png)
+
+The same window with all three parts of the top bar turned off:
+
+![The same window with only a green dot for the connection, and no file name](../images/window/short-bars.png)
 
 Unlocked, a tab can be changed:
 

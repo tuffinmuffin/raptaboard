@@ -222,8 +222,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `raptaboard_robot/`. A step's `widgets` are drawn by `group::show_scaled`, only to look at (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the deck's are). In `judging`, a step with no `ask` shows Next instead of Yes and No (`acknowledge`). `ui/tests/checkout.rs` has a scripted robot; `record_checklist_pictures` (ignored) goes through
   robot-2027's `examples/dashboard-test/sample_checklists.py` with the real library and takes the book's pictures.
 - Pages from the robot (`docs/checklists.md` "Pages"): `types/checkout.rs` reads them (`Page`, `/Checkout/Pages/<id>`), and
-  `ui/robot_page.rs` has the **Utility** menu, the open page's tab after the layout's, and **Keep a copy**. The page isn't in the layout:
-  `with_page` adds it as the last tab, open and locked, only around what draws it or counts its widgets (the grid, `record_traces`,
+  `ui/robot_page.rs` has the **Robot pages** checkbox (all of them or none, `robot_pages`), their tabs after the layout's, and **Keep a copy**. Pages aren't in the layout:
+  `with_page` adds the shown one as the last tab, open and locked, only around what draws it or counts its widgets (the grid, `record_traces`,
   `tab_topics`, `plugins::frame_started`), and takes it out again. Anything new that needs the open tab's widgets goes inside it;
   saving, undo, settings and pop-outs stay outside. `ui/tests/robot_page.rs`.
 - Tab plugins (plugin.toml `tab = "…"`): `plugins::tab_plugin(tab)` finds the plugin claiming an empty tab's name,
@@ -259,7 +259,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
 - `crates/app`: the eframe app. `ui/` holds the window (`DashboardApp` in `ui/mod.rs` with file open/save and the edit and tab
   actions; its state is grouped in `ui/state.rs`: `file` (`LayoutFile`), `address`, `tree` (`TreeView`), `grid`
   (`GridState`: drags, where the grid was), `alerts` (the history and its panel) and `sends` (failed sends),
-  beside `layout`, `current_tab`, `locked`, `selected` and `status`; `panels.rs` the settings and tab bars; `tree_panel.rs` the tree panel and adding topics;
+  beside `layout`, `current_tab`, `locked`, `selected` and `status`; `panels.rs` the settings and tab bars (`wrapped_row`: what doesn't fit goes on another row); `tree_panel.rs` the tree panel and adding topics;
   `grid_view.rs` the grid (a frame's input, drawing, outlines, then `apply`; inside a `ScrollArea` sized to the
   widgets, `GridView::area` the whole scrolled grid and `visible` the part on screen, with drags near an edge
   scrolling it, `edge_push`); `drag.rs` drag and drop (the drag
@@ -288,7 +288,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `credits.rs` licenses and credits (no egui: raptaboard's license, `MEDIA` for every built-in clip, image and
   field, and the crate list and license texts from `licenses/`, made by `scripts/crate_licenses.py`; rerun it after
   dependency changes, a test checks it against `Cargo.lock`; a new built-in clip or image needs a `MEDIA` entry,
-  a test checks that too), `ui/settings_window.rs` the ⚙ Settings window (connection, sound, robot state) and the About and
+  a test checks that too), `ui/settings_window.rs` the ⚙ Settings window (connection, sound, what the top bar shows (`settings::BarParts`), robot state) and the About and
   licenses window, `ui/robot_state_view.rs` the robot's state for the whole window (`RobotView`: a border colored by
   state (none while disabled or with no robot unless set), a red flash after a disable (its own option), and the
   e-stop pop-up; the state from the first Driver Station widget's table or the

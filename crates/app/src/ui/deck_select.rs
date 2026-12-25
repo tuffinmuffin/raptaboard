@@ -147,12 +147,30 @@ impl DashboardApp {
     }
 
     /// The top bar's `Deck:` dropdown and "Follow robot", shown while the
-    /// layout has a Deck tab or a deck is plugged in.
+    /// layout has a Deck tab or a deck is plugged in, unless Settings hides
+    /// them.
     pub(super) fn deck_choice_bar(&mut self, ui: &mut egui::Ui) {
         let decks = choice::deck_tabs(&self.layout);
         if decks.is_empty() && self.deck_out.keys.is_none() {
             return;
         }
+        if self.bar.deck {
+            super::panels::together(ui, "deck_choice", |ui| {
+                self.deck_choice_controls(ui, &decks)
+            });
+        }
+        // A tab that can't be shown is said even with the rest hidden.
+        if let Some(asked) = &self.deck_out.select.unknown {
+            ui.label(egui::RichText::new("⚠").color(Color32::from_rgb(230, 160, 40)))
+                .on_hover_text(format!(
+                    "The robot asked for Deck tab \"{asked}\", which this layout doesn't have"
+                ));
+        }
+    }
+
+    /// The dropdown of `decks` (their places in `layout.tabs`) and "Follow
+    /// robot".
+    fn deck_choice_controls(&mut self, ui: &mut egui::Ui, decks: &[usize]) {
         ui.separator();
         let name = ui.label("Deck:").id;
         let active = self.deck_tab();
@@ -162,7 +180,7 @@ impl DashboardApp {
             egui::ComboBox::from_id_salt("deck_active_tab")
                 .selected_text(shown)
                 .show_ui(ui, |ui| {
-                    for &i in &decks {
+                    for &i in decks {
                         ui.selectable_value(&mut picked, Some(i), &self.layout.tabs[i].name);
                     }
                 })
@@ -191,12 +209,6 @@ impl DashboardApp {
         {
             choice.follow_robot = (!follow).then_some(false);
             self.set_deck_choice(&choice);
-        }
-        if let Some(asked) = &self.deck_out.select.unknown {
-            ui.label(egui::RichText::new("⚠").color(Color32::from_rgb(230, 160, 40)))
-                .on_hover_text(format!(
-                    "The robot asked for Deck tab \"{asked}\", which this layout doesn't have"
-                ));
         }
     }
 
