@@ -9,6 +9,16 @@ them is at the [end of this page](#writing-checklists).
 
 ![The Checklists screen: one list for after a match, and its two parts alone](../images/window/checklists.png)
 
+## Their own window
+
+Checklists open in a window of their own, so the dashboard can be used beside them. Tapping **Checklists** again brings
+that window to the front. Its size and place are remembered.
+
+- **Main window**, at its top right, shows them in the main window instead, in place of the tab: for a computer
+  with one small screen. **Own window** moves them back out. raptaboard remembers which.
+- Right-clicking **Checklists** has the same choice, for a window left on a screen that isn't connected any more.
+- Closing either window stops nothing: the run stays on the robot.
+
 ## Starting
 
 1. Disable the robot. A checklist can't start while it's enabled.
@@ -57,7 +67,7 @@ keyboard types too, but only while the robot is disabled.
 What failed or was skipped comes first. **See the results** on the Checklists screen shows the last run again, until
 the next one starts or robot code restarts.
 
-The robot runs the checklist, not raptaboard. Picking a tab, closing raptaboard or changing laptops loses
+The robot runs the checklist, not raptaboard. Closing the window, closing raptaboard or changing laptops loses
 nothing: tap **Checklist 5/10** in the settings bar to carry on.
 
 ## What it can't do yet

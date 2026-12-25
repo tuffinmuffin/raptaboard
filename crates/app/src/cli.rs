@@ -199,6 +199,11 @@ pub struct StartupOptions {
     /// The Stream Deck's brightness, 0 to 100 percent
     /// ([`settings::Settings::deck_brightness`]).
     pub deck_brightness: u8,
+    /// The robot's checklists open in a window of their own
+    /// ([`settings::Settings::checklists_in_window`]).
+    pub checklists_in_window: bool,
+    /// That window's size and place, if it has been open before.
+    pub checklist_window: Option<settings::Window>,
     /// Where content packs are installed (`~/.raptaboard/content`); `None`
     /// for none at all (tests, or no home folder): no packs, and nothing
     /// downloaded.
@@ -259,6 +264,8 @@ impl From<Loaded> for StartupOptions {
                 .deck_brightness
                 .unwrap_or(raptaboard_deck::DEFAULT_BRIGHTNESS)
                 .min(100),
+            checklists_in_window: s.checklists_in_window.unwrap_or(true),
+            checklist_window: s.checklist_window,
             // main.rs sets it: the settings files don't say where.
             content_dir: None,
             store: loaded.store,

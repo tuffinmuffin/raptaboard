@@ -20,9 +20,9 @@ use std::io::{BufReader, Read, Write};
 use std::sync::mpsc;
 
 use eframe::egui;
-use raptaboard_layout::TabWindow;
+use raptaboard_layout::{ElasticLayout, TabWindow};
 
-use super::DashboardApp;
+use super::{Address, DashboardApp};
 use crate::edit::EditAction;
 use crate::layout_file::FileAction;
 use crate::window_link::{self, FromWindow, Showing, ToWindow};
@@ -187,6 +187,67 @@ pub(super) struct PopOut {
     sent: Option<Showing>,
 }
 
+impl PopOut {
+    /// Sends the window what it shows, if any of it changed since the last
+    /// time. `checklists` is the checklists' window's place, needed only when
+    /// it opens (it says where it is after that). True if the window is gone.
+    pub(super) fn keep_in_step(
+        &mut self,
+        layout: &ElasticLayout,
+        tab: &str,
+        host: Option<&str>,
+        address: &Address,
+        sound: bool,
+        checklists: Option<TabWindow>,
+    ) -> bool {
+        // Compared first, copied only when something changed.
+        let same = self.sent.as_ref().is_some_and(|s| {
+            s.layout == *layout
+                && s.tab == tab
+                && s.host.as_deref() == host
+                && s.port == address.port
+                && s.alerts_port == address.alerts()
+                && s.sound == sound
+        });
+        if same {
+            return false;
+        }
+        let showing = Showing {
+            layout: layout.clone(),
+            tab: tab.to_owned(),
+            host: host.map(str::to_owned),
+            port: address.port,
+            alerts_port: address.alerts(),
+            sound,
+            checklists,
+        };
+        let gone = self.tell(&ToWindow::Show(Box::new(showing.clone())));
+        self.sent = Some(showing);
+        gone
+    }
+
+    /// Sends the window `message`. True if the window is gone.
+    pub(super) fn tell(&mut self, message: &ToWindow) -> bool {
+        self.to.send(message).is_err()
+    }
+
+    /// What the window sent since the last time. Sets `gone` if its program
+    /// ended without saying so (it stopped).
+    pub(super) fn messages(&mut self, gone: &mut bool) -> Vec<FromWindow> {
+        let mut messages = Vec::new();
+        loop {
+            match self.from.try_recv() {
+                Ok(message) => messages.push(message),
+                Err(mpsc::TryRecvError::Empty) => return messages,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    *gone = true;
+                    return messages;
+                }
+            }
+        }
+    }
+}
+
 impl Drop for PopOut {
     /// Its input closes (so it closes); its program is waited for on a
     /// thread, so it doesn't linger as a finished process.
@@ -309,43 +370,15 @@ impl DashboardApp {
             let Some(window) = self.pop_outs.get_mut(&name) else {
                 continue;
             };
-            let mut gone = false;
-            // Compared first, copied only when something changed.
-            let same = window.sent.as_ref().is_some_and(|s| {
-                s.layout == self.layout
-                    && s.tab == name
-                    && s.host == self.server_host
-                    && s.port == self.address.port
-                    && s.alerts_port == self.address.alerts()
-                    && s.sound == self.alert_sound
-            });
-            if !same {
-                let showing = Showing {
-                    layout: self.layout.clone(),
-                    tab: name.clone(),
-                    host: self.server_host.clone(),
-                    port: self.address.port,
-                    alerts_port: self.address.alerts(),
-                    sound: self.alert_sound,
-                };
-                gone = window
-                    .to
-                    .send(&ToWindow::Show(Box::new(showing.clone())))
-                    .is_err();
-                window.sent = Some(showing);
-            }
-            let mut messages = Vec::new();
-            loop {
-                match window.from.try_recv() {
-                    Ok(message) => messages.push(message),
-                    Err(mpsc::TryRecvError::Empty) => break,
-                    // Its program ended without saying so (it stopped).
-                    Err(mpsc::TryRecvError::Disconnected) => {
-                        gone = true;
-                        break;
-                    }
-                }
-            }
+            let mut gone = window.keep_in_step(
+                &self.layout,
+                &name,
+                self.server_host.as_deref(),
+                &self.address,
+                self.alert_sound,
+                None,
+            );
+            let messages = window.messages(&mut gone);
             for message in messages {
                 self.window_asked(ctx, &name, message);
             }
@@ -357,7 +390,11 @@ impl DashboardApp {
     }
 
     /// Starts the window for the tab called `name`.
-    fn launch_window(&mut self, ctx: &egui::Context, name: &str) -> std::io::Result<PopOut> {
+    pub(super) fn launch_window(
+        &mut self,
+        ctx: &egui::Context,
+        name: &str,
+    ) -> std::io::Result<PopOut> {
         let launched = self.launcher.launch(name)?;
         let wake = ctx.clone();
         let from = window_link::receive(
@@ -406,6 +443,8 @@ impl DashboardApp {
             }
             FromWindow::Save => self.run_file_action(FileAction::Save),
             FromWindow::Close => self.put_back(tab),
+            // Only the checklists' window asks this (`ui/checkout_window.rs`).
+            FromWindow::Dock => {}
         }
     }
 

@@ -1,6 +1,7 @@
 //! The checklist screen: shows the checkout checklists robot code runs
-//! ([`crate::types::checkout`]) in place of the grid, one step at a time, and
-//! sends what the operator taps (`docs/checklists.md`).
+//! ([`crate::types::checkout`]), one step at a time, and sends what the
+//! operator taps (`docs/checklists.md`). It's in a window of its own
+//! (`ui/checkout_window.rs`) or in place of the grid.
 //!
 //! The robot decides everything. A tap sends a request, and the screen moves
 //! on only when the robot's state does. Everything works by tapping: the
@@ -42,6 +43,8 @@ const TEXT_LENGTH: usize = 200;
 /// The steps' column, and the narrowest window it's shown in (points).
 const COLUMN: f32 = 320.0;
 const COLUMN_FROM: f32 = 760.0;
+/// Room for the buttons in the screen's top right corner (points).
+const CORNER: f32 = 168.0;
 
 /// A window over the screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +92,15 @@ struct Entry {
     shift: bool,
 }
 
+/// Where the screen's corner buttons say to show it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Home {
+    /// In the main window, in place of the tab.
+    Main,
+    /// In a window of its own.
+    Window,
+}
+
 /// What the app keeps for the checklist screen.
 #[derive(Default)]
 pub(super) struct Checklists {
@@ -125,6 +137,10 @@ pub(super) struct Checklists {
     /// Requests to send at the end of the frame.
     outbox: Vec<Map<String, Json>>,
     keys: Vec<Typing>,
+    /// This is the checklists' own window.
+    own_window: bool,
+    /// The corner button to show it elsewhere was tapped.
+    pub(super) move_to: Option<Home>,
 }
 
 /// What the screen needs to know about the rest of the window this frame.
@@ -284,6 +300,12 @@ impl Checklists {
         list.map_or_else(|| id.to_owned(), |l| l.title.clone())
     }
 
+    /// Show the start page of the list `id`, unless a run is going on.
+    pub(super) fn open_list(&mut self, id: String) {
+        self.showing = None;
+        self.chosen = Some(id);
+    }
+
     /// Whether a tap is on its way, for tests.
     #[cfg(test)]
     pub(super) fn waits_for_answer(&self) -> bool {
@@ -342,7 +364,7 @@ impl Checklists {
     fn menu_page(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Checklists").size(28.0).strong());
-            self.close_button(ui, "Back to the tab. The lists stay on the robot.");
+            self.corner_buttons(ui);
         });
         if self.robot.lists.is_empty() {
             ui.label(RichText::new("The robot has no checklists.").size(18.0));
@@ -410,7 +432,7 @@ impl Checklists {
     fn start_page(&mut self, ui: &mut egui::Ui, list: &List, around: &Surroundings, now: Instant) {
         ui.horizontal(|ui| {
             ui.label(RichText::new(&list.title).size(28.0).strong());
-            self.close_button(ui, "Back to the tab");
+            self.corner_buttons(ui);
         });
         let steps = checkout::rows(&self.robot.lists, &list.id);
         let steps = steps.iter().filter(|r| !r.is_heading()).count();
@@ -492,9 +514,9 @@ impl Checklists {
             if !doer.is_empty() {
                 ui.weak(format!("by {doer}"));
             }
-            self.close_button(ui, "Back to the tab. The run waits on the robot.");
+            self.corner_buttons(ui);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(48.0);
+                ui.add_space(CORNER);
                 if ui.button(RichText::new("End run…").size(16.0)).clicked() {
                     self.popup = Some(Popup::End);
                 }
@@ -744,7 +766,7 @@ impl Checklists {
                     .strong()
                     .color(outcome_color(result)),
             );
-            self.close_button(ui, "Back to the tab");
+            self.corner_buttons(ui);
         });
         let state = &self.robot.state;
         if !state.message.is_empty() {
@@ -1001,15 +1023,37 @@ impl Checklists {
             notice(ui, colors::ORANGE, problem);
         }
     }
-
-    fn close_button(&mut self, ui: &mut egui::Ui, hint: &str) {
-        let at = egui::Rect::from_min_size(
-            egui::pos2(ui.max_rect().right() - 40.0, ui.max_rect().top()),
-            egui::vec2(40.0, 32.0),
+    /// Top right: close the screen, and show it in the other window.
+    fn corner_buttons(&mut self, ui: &mut egui::Ui) {
+        let corner = ui.max_rect().right_top();
+        let at = |from: f32, width: f32| {
+            egui::Rect::from_min_size(corner - egui::vec2(from, 0.0), egui::vec2(width, 32.0))
+        };
+        let close = ui.put(
+            at(40.0, 40.0),
+            egui::Button::new(RichText::new("×").size(22.0)),
         );
-        let close = ui.put(at, egui::Button::new(RichText::new("×").size(22.0)));
+        let (hint, home, label, what) = if self.own_window {
+            (
+                "Close this window. The lists, and a run going on, stay on the robot.",
+                Home::Main,
+                "Main window",
+                "Show the checklists in the main window, in place of the tab",
+            )
+        } else {
+            (
+                "Back to the tab. The lists, and a run going on, stay on the robot.",
+                Home::Window,
+                "Own window",
+                "Show the checklists in a window of their own, beside the dashboard",
+            )
+        };
         if close.on_hover_text(hint).clicked() {
             self.open = false;
+        }
+        let other = ui.put(at(CORNER - 8.0, CORNER - 56.0), egui::Button::new(label));
+        if other.on_hover_text(what).clicked() {
+            self.move_to = Some(home);
         }
     }
 }
@@ -1198,7 +1242,8 @@ fn type_box(
     };
     ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
     let capital = !number && (entry.shift || entry.text.is_empty());
-    for row in if number { DIGITS } else { LETTERS } {
+    let rows = if number { DIGITS } else { LETTERS };
+    for (i, row) in rows.iter().enumerate() {
         ui.horizontal(|ui| {
             for c in row.chars() {
                 let c = if capital { c.to_ascii_uppercase() } else { c };
@@ -1206,19 +1251,28 @@ fn type_box(
                     entry.add(c, number, most);
                 }
             }
+            // Beside the digits: a row less, so the step's buttons fit too.
+            if number && i == 0 && key(ui, "Delete", 96.0) {
+                entry.text.pop();
+            }
+            if number && i == 1 && key(ui, "Clear", 96.0) {
+                *entry = Entry::default();
+            }
         });
     }
+    if number {
+        ui.add_space(8.0);
+        return;
+    }
     ui.horizontal(|ui| {
-        if !number {
-            let shift = egui::Button::new(RichText::new("Shift").size(18.0))
-                .selected(capital)
-                .min_size(egui::vec2(96.0, 44.0));
-            if ui.add(shift).clicked() {
-                entry.shift = !entry.shift;
-            }
-            if key(ui, "Space", 240.0) {
-                entry.add(' ', number, most);
-            }
+        let shift = egui::Button::new(RichText::new("Shift").size(18.0))
+            .selected(capital)
+            .min_size(egui::vec2(96.0, 44.0));
+        if ui.add(shift).clicked() {
+            entry.shift = !entry.shift;
+        }
+        if key(ui, "Space", 240.0) {
+            entry.add(' ', number, most);
         }
         if key(ui, "Delete", 96.0) {
             entry.text.pop();
@@ -1274,7 +1328,7 @@ impl DashboardApp {
                 let topics = c.topics();
                 topics.iter().any(|t| any(&t.name))
             });
-            self.checklists.open &= announced;
+            self.checklists.open &= announced || self.is_checklist_window();
         }
     }
 
@@ -1289,18 +1343,32 @@ impl DashboardApp {
         if !self.has_checklists() {
             return;
         }
-        let screen = &mut self.checklists;
+        let screen = &self.checklists;
         let text = match screen.robot.progress() {
             Some((at, of)) if screen.robot.state.going() => {
                 RichText::new(format!("Checklist {at}/{of}")).strong()
             }
             _ => RichText::new("Checklists"),
         };
+        let shown = screen.open || self.checklist_window.is_open();
         let button = ui
-            .add(egui::Button::new(text).selected(screen.open))
-            .on_hover_text("The robot's checkout checklists");
-        if button.clicked() {
-            screen.open = !screen.open;
+            .add(egui::Button::new(text).selected(shown))
+            .on_hover_text("The robot's checkout checklists. Right-click for where they open");
+        let mut own = self.checklist_window.own;
+        button.context_menu(|ui| {
+            if ui.checkbox(&mut own, "In a window of their own").changed() {
+                ui.close();
+            }
+        });
+        let ctx = ui.ctx().clone();
+        if own != self.checklist_window.own {
+            self.move_checklists(&ctx, if own { Home::Window } else { Home::Main });
+        } else if button.clicked() {
+            if self.checklists.open {
+                self.checklists.open = false;
+            } else {
+                self.open_checklists(&ctx, None);
+            }
         }
     }
 
@@ -1332,6 +1400,7 @@ impl DashboardApp {
             enabled: self.robot.enabled(),
             live,
         };
+        self.checklists.own_window = self.is_checklist_window();
         self.checklists.show(ui, &around, now);
         for request in std::mem::take(&mut self.checklists.outbox) {
             let mut request = self.checklists.signed(request);
@@ -1413,9 +1482,11 @@ impl DashboardApp {
                         ui.label(RichText::new(format!("Checklist: {title}?")).size(20.0));
                         ui.horizontal(|ui| {
                             if ui.add(big("Open it")).clicked() {
-                                self.checklists.open = true;
-                                self.checklists.showing = None;
-                                self.checklists.chosen = Some(id.clone());
+                                // Answered: its window has it now.
+                                if self.checklist_window.own {
+                                    self.checklists.declined = Some((id.clone(), next));
+                                }
+                                self.open_checklists(ctx, Some(id.clone()));
                             }
                             if ui.add(big("Not now")).clicked() {
                                 self.checklists.declined = Some((id.clone(), next));

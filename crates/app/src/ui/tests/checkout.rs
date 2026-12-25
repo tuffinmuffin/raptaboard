@@ -3,6 +3,7 @@
 
 // Tests written by Claude.
 
+use super::pop_out::{PipeLaunch, pump, window_harness};
 use super::*;
 use crate::types::checkout::{FORMAT_TOPIC, LISTS, REQUEST_TOPIC, STATE_TOPIC};
 use serde_json::Value as Json;
@@ -441,6 +442,146 @@ fn a_run_starts_only_while_disabled_and_is_only_offered() {
     assert!(!app.checklists.open && app.current_tab == 1);
 }
 
+/// [`screen_harness`], with the checklists opening in a window of their own.
+fn main_harness(robot: &Checkouts) -> (Harness, PipeLaunch) {
+    let mut harness = screen_harness(robot);
+    let launch = PipeLaunch::default();
+    harness
+        .state_mut()
+        .launch_windows_with(Box::new(launch.clone()));
+    (harness, launch)
+}
+
+#[test]
+fn checklists_open_in_a_window_of_their_own_beside_the_dashboard() {
+    let robot = Checkouts::start();
+    let (mut main, launch) = main_harness(&robot);
+    let last = &mut String::new();
+    tap(&mut main, "Checklists");
+    assert_eq!(launch.started(), vec!["Checklists".to_owned()]);
+    let (mut window, main_gone) = window_harness(&launch);
+    // The dashboard stays, and its tabs can be used.
+    assert!(!main.state().checklists.open);
+    main.get_by_label("Pit").click();
+    settle(&mut main);
+    assert_eq!(main.state().current_tab, 1);
+    assert!(main.state().checklist_window.is_open());
+    // A run in the window; the main window's button follows it.
+    tap(&mut window, "After match");
+    tap(&mut window, "Start");
+    assert_eq!(robot.request(&mut window, last)["action"], "begin");
+    robot.at(
+        &["after"],
+        "look",
+        "waiting",
+        json!({"answered": {"id": last}}),
+    );
+    wait_for(&mut window, "Walk round it.");
+    wait_for(&mut window, "0.25");
+    wait_for(&mut main, "Checklist 1/5");
+    // Space and Enter press nothing there either.
+    for _ in 0..8 {
+        press(&mut window, Key::Tab);
+        press(&mut window, Key::Enter);
+        press(&mut window, Key::Space);
+    }
+    assert!(!window.state().checklists.waits_for_answer());
+    // The button again brings it to the front rather than opening another.
+    tap(&mut main, "Checklist 1/5");
+    assert!(launch.started().is_empty(), "no second window");
+    assert!(!main.state().checklists.open);
+    // Closed: the run is still there, and opens again where it was.
+    tap(&mut window, "×");
+    pump(&mut main, &mut window, |m, _| {
+        !m.state().checklist_window.is_open()
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !main_gone.load(std::sync::atomic::Ordering::SeqCst) {
+        assert!(Instant::now() < deadline, "the window's input never ended");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    tap(&mut main, "Checklist 1/5");
+    let (mut window, _) = window_harness(&launch);
+    wait_for(&mut window, "Walk round it.");
+    assert!(!main.state().unsaved(), "nothing goes in the layout");
+}
+
+#[test]
+fn the_checklists_move_between_their_window_and_the_main_one() {
+    let robot = Checkouts::start();
+    let (mut main, launch) = main_harness(&robot);
+    robot.at(&["after"], "look", "waiting", json!({}));
+    wait_for(&mut main, "Checklist 1/5");
+    tap(&mut main, "Checklist 1/5");
+    let (mut window, _) = window_harness(&launch);
+    main.state_mut().checklist_window.place = Some(crate::settings::Window {
+        width: 900.0,
+        height: 600.0,
+        x: Some(5000.0),
+        y: Some(40.0),
+    });
+    tap(&mut window, "Main window");
+    pump(&mut main, &mut window, |m, _| m.state().checklists.open);
+    wait_for(&mut main, "Walk round it.");
+    let app = main.state();
+    assert!(!app.checklist_window.is_open());
+    // Kept for the next time; the size too, but not the place, in case it
+    // was on a screen that's gone.
+    let kept = app.current_settings(None);
+    assert_eq!(kept.checklists_in_window, Some(false));
+    let place = kept.checklist_window.unwrap();
+    assert_eq!((place.width, place.x), (900.0, None));
+    tap(&mut main, "Checklist 1/5");
+    tap(&mut main, "Checklist 1/5");
+    assert!(
+        main.state().checklists.open,
+        "in the main window, as chosen"
+    );
+    // And back out.
+    tap(&mut main, "Own window");
+    assert_eq!(launch.started(), vec!["Checklists".to_owned()]);
+    let (mut window, _) = window_harness(&launch);
+    wait_for(&mut window, "Walk round it.");
+    let app = main.state();
+    assert!(!app.checklists.open && app.checklist_window.own);
+    // The button's menu does the same.
+    main.get_by_label("Checklist 1/5").click_secondary();
+    settle(&mut main);
+    main.get_by_label("In a window of their own").click();
+    settle(&mut main);
+    let app = main.state();
+    assert!(app.checklists.open && !app.checklist_window.is_open());
+}
+
+#[test]
+fn a_suggested_list_opens_in_the_window() {
+    let robot = Checkouts::start();
+    let (mut main, launch) = main_harness(&robot);
+    robot
+        .state
+        .set(json!({"next_run": 5, "names": ["Sam"], "offer": {"list": "after"}}).to_string());
+    wait_for(&mut main, "Checklist: After match?");
+    assert!(launch.started().is_empty(), "never by itself");
+    tap(&mut main, "Open it");
+    assert!(!shows(&main, "Checklist: After match?"), "answered");
+    let (mut window, _) = window_harness(&launch);
+    wait_for(&mut window, "Who is doing it?");
+    assert!(shows(&window, "Robot on blocks."));
+}
+
+#[test]
+fn without_a_window_the_checklists_show_in_the_main_one() {
+    // The harness starts no windows.
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    tap(&mut harness, "Checklists");
+    let app = harness.state();
+    assert!(app.checklists.open && app.checklist_window.own);
+    assert!(app.status.contains("didn't open"), "{}", app.status);
+    tap(&mut harness, "Checklists");
+    assert!(!harness.state().checklists.open);
+}
+
 #[test]
 fn a_robot_without_checklists_has_no_button() {
     let robot = Robot::start();
@@ -456,11 +597,29 @@ fn a_robot_without_checklists_has_no_button() {
             examples/dashboard-test running on this computer (RAPTABOARD_SIM_PORT for its port); \
             run with --ignored"]
 fn record_checklist_pictures() {
-    let mut harness = super::clips::sim_harness(egui::vec2(1280.0, 800.0), 1.0);
-    harness.state_mut().layout = ElasticLayout {
-        tabs: ["Teleop", "Autonomous", "Pit"].map(Tab::new).to_vec(),
-        ..ElasticLayout::default()
+    // The checklists' own window, as the main one would start it.
+    let size = egui::vec2(1000.0, 680.0);
+    let showing = crate::window_link::Showing {
+        layout: ElasticLayout::default(),
+        tab: "Checklists".into(),
+        host: Some("127.0.0.1".into()),
+        port: super::clips::sim_port(),
+        alerts_port: None,
+        sound: false,
+        checklists: Some(raptaboard_layout::TabWindow {
+            x: None,
+            y: None,
+            width: size.x,
+            height: size.y,
+            locked: true,
+        }),
     };
+    let (_main, from) = std::sync::mpsc::channel();
+    let out = Box::new(std::io::sink());
+    let mut app = DashboardApp::new_window(StartupOptions::default(), showing, out, from)
+        .expect("the window starts");
+    app.sound = crate::sound::Sound::silent();
+    let mut harness = super::clips::drawn_harness(app, size, 1.0);
     let picture = |harness: &mut Harness, name: &str| {
         // Past the moment after a step changes when taps don't count.
         for _ in 0..6 {
@@ -469,8 +628,6 @@ fn record_checklist_pictures() {
         let image = harness.render().expect("render");
         super::clips::save_png(&image, &format!("book/src/images/window/{name}.png"));
     };
-    wait_for(&mut harness, "Checklists");
-    tap(&mut harness, "Checklists");
     wait_for(&mut harness, "After match (sample)");
     picture(&mut harness, "checklists");
     tap(&mut harness, "After match (sample)");

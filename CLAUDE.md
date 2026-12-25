@@ -213,7 +213,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   server: the widget is bound to `--topic`. `ui/tests/sandbox.rs` runs it with `topic-test` and `table-test`.
 - Checkout checklists (`docs/checklists.md` has the plan, the format and the build order): `types/checkout.rs` (no egui) reads
   what robot code publishes on `/Checkout/` (`Checkout::update`, parsed again only when a text changes), lays lists inside
-  lists out as `rows`, and writes requests; `ui/checkout_view.rs` is the screen in the grid's place (`Checklists`:
+  lists out as `rows`, and writes requests; `ui/checkout_window.rs` opens it in a window of its own (`raptaboard window` with
+  `Showing::checklists` set; `open_checklists`, `move_checklists`, and the window's own frame, `show_checklist_window`), or in
+  the grid's place if set so or no window can open; `ui/checkout_view.rs` is the screen itself (`Checklists`:
   `show`'s menu, start, run and results pages and the pop-ups; `take_keys` keeps Space and Enter from pressing buttons
   and feeds the on-screen keys' boxes; `ready` is when a tap counts), its top-bar button and the notice for an offered
   list. The robot decides everything: never work out a result or move on here. The robot's side is robot-2027's

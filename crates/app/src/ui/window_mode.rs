@@ -53,6 +53,9 @@ pub fn window_viewport(showing: &Showing) -> egui::ViewportBuilder {
         .with_icon(crate::app_icon::window_icon())
         // On Linux (Wayland), its own app id: its own icon in the dock.
         .with_app_id(window_link::app_id(&showing.tab));
+    if showing.checklists.is_some() {
+        viewport = viewport.with_min_inner_size(super::checkout_window::SMALLEST);
+    }
     if let Some(w) = showing.window() {
         let bar = if w.locked { 0.0 } else { BAR_GUESS };
         viewport = viewport.with_inner_size([w.width, w.height + bar]);
@@ -68,7 +71,7 @@ pub(super) struct WindowMode {
     to: window_link::Sender<FromWindow>,
     from: mpsc::Receiver<ToWindow>,
     /// What the main window sent last, as shown.
-    showing: Showing,
+    pub(super) showing: Showing,
     /// What it sent while an edit was under way here, shown once it ends.
     pending: Option<Showing>,
     /// The tab as the main window last had it (sent or received).
@@ -106,6 +109,8 @@ impl DashboardApp {
             agreed: None,
             bar_height: 0.0,
         });
+        // The checklists' window is always their screen.
+        app.checklists.open = showing.checklists.is_some();
         app.show_from_main(showing);
         Ok(app)
     }
@@ -120,6 +125,18 @@ impl DashboardApp {
         let Some(mode) = &mut self.window_mode else {
             return;
         };
+        self.nt.set_target(showing.host.as_deref(), showing.port);
+        self.nt.set_systemcore_port(showing.alerts_port);
+        self.alert_sound = showing.sound;
+        if showing.checklists.is_some() {
+            // Only for what the layout says about the robot's state.
+            self.layout = showing.layout.clone();
+            // Its place is this side's to say.
+            let place = mode.showing.checklists;
+            mode.showing = showing;
+            mode.showing.checklists = place;
+            return;
+        }
         let Some(tab) = showing
             .layout
             .tabs
@@ -145,15 +162,12 @@ impl DashboardApp {
             self.grid.drag = None;
             self.grid.child_drag = None;
         }
-        self.nt.set_target(showing.host.as_deref(), showing.port);
-        self.nt.set_systemcore_port(showing.alerts_port);
-        self.alert_sound = showing.sound;
         mode.showing = showing;
     }
 
     /// Takes in what the main window sent: a layout waits while an edit is
     /// under way here (a drag or a settings dialog).
-    fn window_inbox(&mut self, ctx: &egui::Context) {
+    pub(super) fn window_inbox(&mut self, ctx: &egui::Context) {
         let Some(mode) = &mut self.window_mode else {
             return;
         };
@@ -164,6 +178,7 @@ impl DashboardApp {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 }
+                ToWindow::OpenList { list } => self.checklists.open_list(list),
             }
         }
         if self.editing_here() {
@@ -184,7 +199,7 @@ impl DashboardApp {
 
     /// Sends the main window a message; a failure means it's gone, and the
     /// window closes when its input ends.
-    fn tell_main(&mut self, message: &FromWindow) {
+    pub(super) fn tell_main(&mut self, message: &FromWindow) {
         if let Some(mode) = &mut self.window_mode {
             let _ = mode.to.send(message);
         }
@@ -192,6 +207,10 @@ impl DashboardApp {
 
     /// One frame of a tab's own window: its bar (unlocked) and its tab.
     pub(super) fn show_window(&mut self, ui: &mut egui::Ui) {
+        if self.is_checklist_window() {
+            self.show_checklist_window(ui);
+            return;
+        }
         let ctx = ui.ctx().clone();
         crate::input_log::log_frame(&ctx);
         crate::sound::share_files(&ctx, &self.sound.files());
@@ -417,12 +436,25 @@ impl DashboardApp {
 
     /// This window's place, size and lock, as the layout has them.
     fn own_window(&self) -> Option<TabWindow> {
+        let checklists = self.window_mode.as_ref().and_then(|m| m.showing.checklists);
+        if checklists.is_some() {
+            return checklists;
+        }
         self.layout.tabs.get(self.current_tab)?.window()
     }
 
     /// Sets this window's place, size and lock, here and in the main
     /// window.
     fn set_own_window(&mut self, window: TabWindow) {
+        if let Some(place) = self
+            .window_mode
+            .as_mut()
+            .and_then(|m| m.showing.checklists.as_mut())
+        {
+            *place = window;
+            self.tell_main(&FromWindow::Window(window));
+            return;
+        }
         let Some(tab) = self.layout.tabs.get_mut(self.current_tab) else {
             return;
         };
@@ -434,7 +466,7 @@ impl DashboardApp {
     }
 
     /// Tells the main window when this window was moved or resized.
-    fn remember_place(&mut self, ctx: &egui::Context) {
+    pub(super) fn remember_place(&mut self, ctx: &egui::Context) {
         let (outer, inner) = ctx.input(|i| (i.viewport().outer_rect, i.viewport().inner_rect));
         let (Some(outer), Some(inner), Some(saved)) = (outer, inner, self.own_window()) else {
             return;

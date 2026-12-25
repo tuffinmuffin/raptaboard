@@ -3,7 +3,7 @@
 Robot code runs checkout checklists ("after the match", "after a repair"), and raptaboard shows them to
 the pit crew one step at a time. Robot code can also send its own test pages: tabs and Stream Deck tabs
 with the readings and controls for one job, such as zeroing the swerve modules. Planned for 0.8.0.
-Status: **the format and the page builder (robot-2027 #56) are merged. The checklist library (robot-2027 #57) and the checklist screen (#211) are in review. Next: the checklist in its own window, and widgets on a step.**
+Status: **the format, the page builder (robot-2027 #56), the checklist screen (#211) and its own window are built. The checklist library (robot-2027 #57) stays open for more changes. Next: the sample's inputs from the sim, then widgets on a step.**
 
 ## Decisions
 
@@ -145,15 +145,15 @@ Robot code can **offer** a list or a page (`State.offer`), after a match for exa
 
 ## Its own window
 
-*Planned; the first version of the screen covers the dashboard.* **Checklists** opens the list in a separate window, so the
-operator can still see and use the dashboard.
+**Checklists** opens the list in a separate window, so the operator can still see and use the dashboard.
 
 - It works as pop-out tabs do (`docs/spec.md` milestone 7): a program of its own with its own connection to the robot, a taskbar
-  button, and its place on the screen remembered. A slow dashboard tab then can't hold up a `Hold`.
+  button, and its size and place remembered (in the settings file). A slow dashboard tab then can't hold up a `Hold`.
 - One window at a time: clicking **Checklists** again brings it to the front. While it's open, the main window sends no
   checklist requests.
-- A button moves it back into the main window, for a computer with one small screen.
-- Closing it stops anything held, and leaves the run on the robot as it was. Closing raptaboard closes it too.
+- **Main window** in its corner moves it into the main window, for a computer with one small screen, and **Own window** back
+  out. If a window can't open, the main window shows the list.
+- Closing it leaves the run on the robot as it was, and will stop anything held (build step 6). Closing raptaboard closes it too.
 - The notice offering a list stays in the main window. Space and Enter press nothing in the checklist's window, but the main
   window has its ordinary keys.
 
@@ -393,7 +393,7 @@ timer) don't import WPILib, so they're tested alone.
    be used from here, opened as a file: it moves nothing. The flywheel page shows its readings, but its motor waits for step 6.*
 3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
-   - *Then:* the checklist in its own window, and the sample list's inputs from the sim.
+   - *Then:* the checklist in its own window (built), and the sample list's inputs from the sim.
 5. **Widgets on a step** (both), which first needs a robot's tab drawn from its JSON. **Pages from the robot** (raptaboard): temporary tabs, the Utility menu, then Deck tabs, and Copy as page. *Swerve zeroing is
    guided from here.*
 6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
@@ -401,6 +401,17 @@ timer) don't import WPILib, so they're tested alone.
 8. **Picking up an interrupted run:** the file on the robot, `resume-last` and `keep`, all in the library. *Can come after 0.8.0.*
 
 Steps 2 and 3 don't need each other, so they can be done in either order.
+
+## Later: on a phone or tablet
+
+*An idea to consider once checklists are finished (the user, 2026-12-24).* The person at the robot sees the steps on a phone or
+tablet, and answers there. The computer still runs NetworkTables and the Driver Station.
+
+- **The phone talks to raptaboard, not to the robot,** which passes the answers on. The robot still has one dashboard, and robot
+  code doesn't change.
+- **The connection is open:** Bluetooth (needs an app on iPhones), a web page over Wi-Fi (no app, but check the event rules on
+  teams' own wireless), or the same page over USB.
+- **Looking and answering first, no motors:** a hold that depends on a phone's connection needs its own safety work.
 
 ## Open questions
 
