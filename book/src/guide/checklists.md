@@ -41,6 +41,11 @@ The steps are at the left with how each went, and the one to do now is large.
 | Something the robot sees, such as a beam being blocked | Do what it says in the blue box. The step passes by itself, or asks a question first: **Yes** or **No** |
 | A value | Tap in the number, or pick one |
 
+A longer list has parts, such as the feeder. Each part first says what it's for and what's in it: **Start** it, or
+**Skip all of it…**.
+
+![A part of a longer checklist before it starts: what it's for, its three steps, Start, and Skip all of it](../images/window/checklist-list.png)
+
 - **It failed:** fix it and **Try again**, or **Go on** and leave it failed. Every try is kept.
 - **Skip…** asks for a reason. Inside a longer list it can also skip the rest of that part, "The rest of Feeder".
 - **Back** goes to the step before. **Keep the last result** moves on again without redoing a step.
