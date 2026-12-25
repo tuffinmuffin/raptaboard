@@ -44,7 +44,7 @@ type WindowEnds = (String, std::io::PipeReader, std::io::PipeWriter);
 /// Starts windows as pipes, keeping the window's ends for the test to make
 /// a window from ([`window_harness`]).
 #[derive(Clone, Default)]
-struct PipeLaunch(Arc<Mutex<Vec<WindowEnds>>>);
+pub(super) struct PipeLaunch(Arc<Mutex<Vec<WindowEnds>>>);
 
 impl Launch for PipeLaunch {
     fn launch(&self, tab: &str) -> std::io::Result<Launched> {
@@ -64,7 +64,7 @@ impl Launch for PipeLaunch {
 
 impl PipeLaunch {
     /// The names of the tabs whose windows were started, in order.
-    fn started(&self) -> Vec<String> {
+    pub(super) fn started(&self) -> Vec<String> {
         self.0.lock().unwrap().iter().map(|w| w.0.clone()).collect()
     }
 }
@@ -83,7 +83,7 @@ fn main_harness(robot: &Robot) -> (Harness, PipeLaunch) {
 /// A tab's own window: the app as `raptaboard window` runs it, for the
 /// window the main window started last, connected to the robot. The flag
 /// turns true when the main window has gone (its input ended).
-fn window_harness(launch: &PipeLaunch) -> (Harness, Arc<AtomicBool>) {
+pub(super) fn window_harness(launch: &PipeLaunch) -> (Harness, Arc<AtomicBool>) {
     let (_, input, output) = launch.0.lock().unwrap().pop().expect("a window started");
     let mut input = std::io::BufReader::new(input);
     let showing = window_link::first_showing(&mut input).expect("told what to show");
@@ -115,7 +115,11 @@ fn window_harness(launch: &PipeLaunch) -> (Harness, Arc<AtomicBool>) {
 
 /// Frames of both windows until `done` (messages cross on threads), for
 /// up to 10 s.
-fn pump(main: &mut Harness, window: &mut Harness, done: impl Fn(&Harness, &Harness) -> bool) {
+pub(super) fn pump(
+    main: &mut Harness,
+    window: &mut Harness,
+    done: impl Fn(&Harness, &Harness) -> bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !done(main, window) {
         assert!(Instant::now() < deadline, "the windows never agreed");

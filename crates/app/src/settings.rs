@@ -35,6 +35,7 @@
 //! content_prereleases = false # the official source's pre-release packs too
 //! deck_refresh_ms = 250 # a Stream Deck's values looked at at least this often, ms
 //! deck_brightness = 70 # a Stream Deck's screen brightness, percent
+//! checklists_in_window = true # the robot's checklists in a window of their own
 //! layout = "/Users/me/layouts/match.json"
 //! tab = "Teleoperated"
 //! tab_index = 0
@@ -42,6 +43,10 @@
 //! [window]
 //! width = 1280.0
 //! height = 720.0
+//!
+//! [checklist_window]
+//! width = 1000.0
+//! height = 680.0
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -121,6 +126,10 @@ pub struct Settings {
     /// A Stream Deck's screen brightness, 0 to 100 percent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deck_brightness: Option<u8>,
+    /// Whether the robot's checkout checklists open in a window of their
+    /// own, beside the dashboard, or in place of the tab.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checklists_in_window: Option<bool>,
     /// The layout file to open at start: the one last opened or saved.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
@@ -135,6 +144,9 @@ pub struct Settings {
     /// The window's size and place.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<Window>,
+    /// The size and place of the checklists' own window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checklist_window: Option<Window>,
 }
 
 /// The window's size and, if known, its place on screen, in points.
@@ -173,10 +185,12 @@ pub fn defaults() -> Settings {
         content_prereleases: Some(false),
         deck_refresh_ms: Some(DEFAULT_DECK_REFRESH_MS),
         deck_brightness: Some(raptaboard_deck::DEFAULT_BRIGHTNESS),
+        checklists_in_window: Some(true),
         layout: None,
         tab: None,
         tab_index: None,
         window: None,
+        checklist_window: None,
     }
 }
 
@@ -232,10 +246,12 @@ impl Settings {
             content_prereleases: self.content_prereleases.or(lower.content_prereleases),
             deck_refresh_ms: self.deck_refresh_ms.or(lower.deck_refresh_ms),
             deck_brightness: self.deck_brightness.or(lower.deck_brightness),
+            checklists_in_window: self.checklists_in_window.or(lower.checklists_in_window),
             layout: self.layout.or(lower.layout),
             tab: self.tab.or(lower.tab),
             tab_index: self.tab_index.or(lower.tab_index),
             window: self.window.or(lower.window),
+            checklist_window: self.checklist_window.or(lower.checklist_window),
         }
     }
 
@@ -386,6 +402,8 @@ impl Tracker {
         note!(content_prereleases);
         note!(deck_refresh_ms);
         note!(deck_brightness);
+        note!(checklists_in_window);
+        note!(checklist_window);
         note!(layout);
         note!(tab);
         note!(tab_index);

@@ -9,6 +9,9 @@
 //! input and output. When the main window closes (or stops), the window's
 //! input ends and the window closes too.
 //!
+//! The checklists' window ([`Showing::checklists`]) works the same way, but
+//! shows the robot's checklists rather than a tab.
+//!
 //! No egui here: `ui/pop_out.rs` is the main window's side and
 //! `ui/window_mode.rs` the window's.
 //!
@@ -45,6 +48,12 @@ pub enum ToWindow {
     Show(Box<Showing>),
     /// Come to the front ("Show its window" in the main window).
     Focus,
+    /// The checklists' window: show the start page of the list with the id
+    /// `list` (robot code suggested it, and the operator said yes).
+    OpenList {
+        /// The list's id.
+        list: String,
+    },
 }
 
 /// What a tab's window shows.
@@ -66,11 +75,18 @@ pub struct Showing {
     pub alerts_port: Option<u16>,
     /// Whether tones play.
     pub sound: bool,
+    /// Set for the checklists' window: its size and place. It shows no tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checklists: Option<TabWindow>,
 }
 
 impl Showing {
-    /// The window's place, size and lock, from its tab in the layout.
+    /// The window's place, size and lock: the checklists' window's own, or
+    /// from the tab in the layout.
     pub fn window(&self) -> Option<TabWindow> {
+        if self.checklists.is_some() {
+            return self.checklists;
+        }
         self.layout
             .tabs
             .iter()
@@ -96,6 +112,8 @@ pub enum FromWindow {
     Save,
     /// The window was closed: the tab goes back to the main window only.
     Close,
+    /// The checklists' window: show them in the main window instead.
+    Dock,
 }
 
 /// Sends messages of type `T` as lines of JSON.
@@ -204,6 +222,7 @@ mod tests {
             port: 5810,
             alerts_port: Some(6810),
             sound: false,
+            checklists: None,
         }
     }
 
@@ -233,6 +252,37 @@ mod tests {
         drop((sender, raw, write));
         assert!(rx.recv_timeout(wait).is_err());
         assert!(ended.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn every_message_can_be_sent_and_read_back() {
+        let list = "after".to_owned();
+        let place = showing().window().unwrap();
+        let checklists = Showing {
+            checklists: Some(place),
+            ..showing()
+        };
+        for message in [
+            ToWindow::Show(Box::new(showing())),
+            ToWindow::Show(Box::new(checklists)),
+            ToWindow::Focus,
+            ToWindow::OpenList { list },
+        ] {
+            let text = serde_json::to_string(&message).unwrap();
+            assert_eq!(serde_json::from_str::<ToWindow>(&text).unwrap(), message);
+        }
+        for message in [
+            FromWindow::Tab(Box::new(Tab::new("Pit"))),
+            FromWindow::Window(place),
+            FromWindow::Undo,
+            FromWindow::Redo,
+            FromWindow::Save,
+            FromWindow::Close,
+            FromWindow::Dock,
+        ] {
+            let text = serde_json::to_string(&message).unwrap();
+            assert_eq!(serde_json::from_str::<FromWindow>(&text).unwrap(), message);
+        }
     }
 
     #[test]

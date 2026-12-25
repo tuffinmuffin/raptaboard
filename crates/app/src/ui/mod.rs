@@ -2,6 +2,7 @@
 
 mod alert_history_panel;
 mod checkout_view;
+mod checkout_window;
 mod content_window;
 mod deck_out;
 mod deck_select;
@@ -191,6 +192,8 @@ pub struct DashboardApp {
     robot_requests: robot_requests::RobotRequests,
     /// The robot's checkout checklists, and their screen.
     checklists: checkout_view::Checklists,
+    /// The checklists' own window, from the main window.
+    checklist_window: checkout_window::ChecklistWindow,
 }
 
 impl DashboardApp {
@@ -270,6 +273,10 @@ impl DashboardApp {
             pictures: Default::default(),
             robot_requests: Default::default(),
             checklists: Default::default(),
+            checklist_window: checkout_window::ChecklistWindow::new(
+                options.checklists_in_window,
+                options.checklist_window,
+            ),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -325,6 +332,8 @@ impl DashboardApp {
             content_prereleases: Some(self.content_prereleases),
             deck_refresh_ms: Some(self.deck_out.refresh_ms),
             deck_brightness: Some(self.deck_out.brightness),
+            checklists_in_window: Some(self.checklist_window.own),
+            checklist_window: self.checklist_window.place,
             tab: self
                 .layout
                 .tabs
@@ -700,14 +709,15 @@ impl DashboardApp {
     /// [`eframe::App::ui`] so tests can run frames without an
     /// [`eframe::Frame`].
     fn show(&mut self, ui: &mut egui::Ui) {
-        // A tab's own window draws only its tab.
+        // Before anything reads the keyboard: Space and Enter don't press
+        // buttons on the checklist screen.
+        self.checkout_keys(ui.ctx());
+        // A tab's own window draws only its tab, and the checklists' only
+        // them.
         if self.is_window() {
             self.show_window(ui);
             return;
         }
-        // Before anything reads the keyboard: Space and Enter don't press
-        // buttons on the checklist screen.
-        self.checkout_keys(ui.ctx());
         // Pointer and touch events, when RAPTABOARD_LOG_INPUT is set.
         crate::input_log::log_frame(ui.ctx());
         // The sound pickers in settings dialogs list the installed packs'.
@@ -835,6 +845,7 @@ impl DashboardApp {
         self.take_tab_picture(&ctx);
         // The tabs in windows of their own.
         self.pop_out_windows(&ctx);
+        self.follow_checklist_window(&ctx);
         let next_value = self.sampler.finish_frame(now);
         let closing = ctx.input(|i| i.viewport().close_requested());
         let now = self.current_settings(settings::window_of(&ctx));

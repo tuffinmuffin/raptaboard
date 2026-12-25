@@ -374,9 +374,11 @@ brightness and exposure stay with robot code.
 ### Checkout checklists
 
 Robot code runs them and raptaboard shows them (0.8.0); the format, the rules and what's left to build are in
-[`docs/checklists.md`](checklists.md). The screen takes the grid's place while it's open: the **Checklists** button in the
-settings bar, there only when the robot publishes `/Checkout/`, opens it, and picking a tab closes it. A tab robot code asks for
-waits until then. Nothing of it is kept in the layout or on the laptop.
+[`docs/checklists.md`](checklists.md). The **Checklists** button in the settings bar, there only
+when the robot publishes `/Checkout/`, opens them in a window of their own (the user, 2026-12-24), a program of its own as a
+popped-out tab's is (milestone 7). With `checklists_in_window = false`, or if the window can't open, the screen takes the grid's
+place: picking a tab closes it, and a tab robot code asks for waits until then. The setting and the window's size and place
+(`checklist_window`) are in the settings file, as checklists belong to the robot and not to a layout. No results are kept on the laptop yet.
 
 ### Grid size
 

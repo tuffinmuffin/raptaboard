@@ -276,12 +276,23 @@ pub(super) fn sim_harness(size: egui::Vec2, pixels_per_point: f32) -> Harness {
     app.address.mode = AddressMode::Custom;
     app.address.custom = "127.0.0.1".into();
     // Another port's sim with RAPTABOARD_SIM_PORT, to leave one in use alone.
-    app.address.port = std::env::var("RAPTABOARD_SIM_PORT")
-        .ok()
-        .and_then(|port| port.parse().ok())
-        .unwrap_or(nt4::proto::ROBOT_CODE_PORT);
+    app.address.port = sim_port();
     app.locked = true;
     app.tree.shown = false;
+    drawn_harness(app, size, pixels_per_point)
+}
+
+/// The port of the sim pictures are taken with.
+pub(super) fn sim_port() -> u16 {
+    std::env::var("RAPTABOARD_SIM_PORT")
+        .ok()
+        .and_then(|port| port.parse().ok())
+        .unwrap_or(nt4::proto::ROBOT_CODE_PORT)
+}
+
+/// `app` drawn on the GPU, `size` points big at `pixels_per_point`, once
+/// it's connected.
+pub(super) fn drawn_harness(app: DashboardApp, size: egui::Vec2, pixels_per_point: f32) -> Harness {
     let mut harness = egui_kittest::Harness::builder()
         .with_size(size)
         .with_pixels_per_point(pixels_per_point)
