@@ -1,0 +1,87 @@
+# Checklists
+
+Robot code can run checkout checklists: "after a match", "after a repair". raptaboard shows them
+to the pit crew one step at a time. The robot checks what it can with its own sensors, asks about
+the rest, and keeps every result.
+
+The **Checklists** button is in the settings bar only while the robot has some. How to write
+them is at the [end of this page](#writing-checklists).
+
+![The Checklists screen: one list for after a match, and its two parts alone](../images/window/checklists.png)
+
+## Starting
+
+1. Disable the robot. A checklist can't start while it's enabled.
+2. Tap **Checklists**, then a list. The parts of a longer list can be done alone too.
+3. Pick who is doing it. The last name used is picked already, and **No name** is fine.
+4. Tap **Start**.
+
+Robot code can also suggest a list, after a match for example. A small notice asks, with **Open it** and
+**Not now**. Nothing opens by itself.
+
+## A step
+
+![A step of a running checklist: the robot says to keep the beam blocked and asks whether it shows broken](../images/window/checklist-question.png)
+
+The steps are at the left with how each went, and the one to do now is large.
+
+| The step | What to do |
+| --- | --- |
+| Something to look at | **Pass** or **Fail** |
+| Something the robot sees, such as a beam being blocked | Do what it says in the blue box. The step passes by itself, or asks a question first: **Yes** or **No** |
+| A value | Tap in the number, or pick one |
+
+- **It failed:** fix it and **Try again**, or **Go on** and leave it failed. Every try is kept.
+- **Skip…** asks for a reason. Inside a longer list it can also skip the rest of that part, "The rest of Feeder".
+- **Back** goes to the step before. **Keep the last result** moves on again without redoing a step.
+- **Add a note…** keeps a few words with the step's result.
+- **End run…** stops early. What's done stays in the robot's log.
+
+For half a second after a step changes its buttons are dim, so the second tap of a double-tap doesn't answer
+a step nobody has read.
+
+![Skipping a step: only this one or the rest of its list, and a reason to pick](../images/window/checklist-skip.png)
+
+## No keyboard needed
+
+The Driver Station uses the keyboard even while raptaboard is in front: **Space is its e-stop**. So on this
+screen Space and Enter never press a button, and words and numbers are tapped in on keys on the screen. The real
+keyboard types too, but only while the robot is disabled.
+
+![Entering the battery's voltage on the screen's number pad](../images/window/checklist-number.png)
+
+## The end
+
+![The results: what failed or was skipped first, then what passed](../images/window/checklist-results.png)
+
+What failed or was skipped comes first. **See the results** on the Checklists screen shows the last run again, until
+the next one starts or robot code restarts.
+
+The robot runs the checklist, not raptaboard. Picking a tab, closing raptaboard or changing laptops loses
+nothing: tap **Checklist 5/10** in the settings bar to carry on.
+
+## What it can't do yet
+
+- Run motors: a checklist only watches sensors and asks people.
+- Keep the results on the laptop, or carry on after robot code restarts.
+- Answer from the Stream Deck.
+
+## Writing checklists
+
+A checklist is Python in the robot's code, with the `raptaboard_robot` folder from
+[robot-2027](https://github.com/Raptacon/robot-2027):
+
+```python
+feeder = Checklist("feeder", "Feeder", when="repair")
+feeder.watch("beam", "Block the feeder's beam", beam_break(feed.beam_broken),
+             ask="Is your hand in the beam, and does it show broken?")
+
+after_match = Checklist("after-match", "After match", when="match")
+after_match.enter("battery", "Battery's resting voltage", unit="V", low=0, high=15)
+after_match.confirm("loose", "Nothing loose or bent")
+after_match.sublist(feeder)
+```
+
+Its `examples/dashboard-test` has a sample with pretend sensors, to try this screen in the simulator. Robot
+code in another language can publish the same topics: the format is in
+[docs/checklists.md](https://github.com/tuffinmuffin/raptaboard/blob/main/docs/checklists.md).

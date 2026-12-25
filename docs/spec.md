@@ -371,6 +371,13 @@ Later: a camera struct of our own, with its `.schema`, for robot code that wants
 user's idea); rates that follow the robot's state or a poor connection. A camera's
 brightness and exposure stay with robot code.
 
+### Checkout checklists
+
+Robot code runs them and raptaboard shows them (0.8.0); the format, the rules and what's left to build are in
+[`docs/checklists.md`](checklists.md). The screen takes the grid's place while it's open: the **Checklists** button in the
+settings bar, there only when the robot publishes `/Checkout/`, opens it, and picking a tab closes it. A tab robot code asks for
+waits until then. Nothing of it is kept in the layout or on the laptop.
+
 ### Grid size
 
 `grid_size` is the cell size in pixels (Elastic's default 128); widget positions and sizes are

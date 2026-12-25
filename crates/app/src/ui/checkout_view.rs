@@ -1,0 +1,1433 @@
+//! The checklist screen: shows the checkout checklists robot code runs
+//! ([`crate::types::checkout`]) in place of the grid, one step at a time, and
+//! sends what the operator taps (`docs/checklists.md`).
+//!
+//! The robot decides everything. A tap sends a request, and the screen moves
+//! on only when the robot's state does. Everything works by tapping: the
+//! Driver Station uses Space and Enter even while this window is in front
+//! (Space is the e-stop), so those two never press a button here, and words
+//! are typed on keys on the screen.
+//!
+//! Written by Claude.
+
+use std::collections::HashMap;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use eframe::egui::{self, Color32, Event, Key, RichText};
+use nt4::{NtType, Topic, Value};
+use serde_json::{Map, Value as Json, json};
+
+use super::DashboardApp;
+use crate::types::checkout::{
+    self, Checkout, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Row, State, Step, When,
+};
+use crate::types::structs;
+use crate::widgets::shared::colors;
+
+/// How often the robot's checklist topics are asked for (seconds).
+pub(super) const PERIOD_S: f64 = 0.05;
+/// How often the screen is drawn while it's open, for the robot's messages.
+const REDRAW: Duration = Duration::from_millis(50);
+/// How long after the step changes a tap counts: the second tap of a
+/// double-tap must not answer the next step, which the reader hasn't seen.
+const SETTLE: Duration = Duration::from_millis(400);
+/// How long the robot has to answer a tap before the screen says it didn't.
+const ANSWER_WAIT: Duration = Duration::from_secs(2);
+/// The most letters in a name, as in the format's schema.
+const NAME_LENGTH: usize = 64;
+/// The most letters in a reason to skip.
+const REASON_LENGTH: usize = 80;
+/// The most letters in a note or an entered text.
+const TEXT_LENGTH: usize = 200;
+/// The steps' column, and the narrowest window it's shown in (points).
+const COLUMN: f32 = 320.0;
+const COLUMN_FROM: f32 = 760.0;
+
+/// A window over the screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Popup {
+    /// Pick a reason to skip: this step, or (`list`) the whole list that
+    /// many lists in.
+    Skip { list: Option<usize> },
+    /// "Other…": type the reason.
+    Reason { list: Option<usize> },
+    /// Pick or type who is doing it. `back` is the skip pop-up to return to.
+    Name { back: Option<Option<usize>> },
+    /// Write a note about the step.
+    Note,
+    /// Really end the run?
+    End,
+}
+
+/// A request waiting for the robot's answer.
+struct Sent {
+    id: String,
+    at: Instant,
+}
+
+/// Where a run is: what a tap on the screen was meant for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Place {
+    run: Option<u64>,
+    path: Vec<String>,
+    step: String,
+    tries: u64,
+    phase: Phase,
+}
+
+/// What came from the real keyboard.
+enum Typing {
+    Text(String),
+    Backspace,
+}
+
+/// Words or a number being typed on the screen's keys.
+#[derive(Default)]
+struct Entry {
+    text: String,
+    /// The next letter is a capital, whatever is there already.
+    shift: bool,
+}
+
+/// What the app keeps for the checklist screen.
+#[derive(Default)]
+pub(super) struct Checklists {
+    /// Whether the screen is shown in place of the grid.
+    pub(super) open: bool,
+    /// What robot code publishes.
+    pub(super) robot: Checkout,
+    /// The list picked in the menu, on its start page.
+    chosen: Option<String>,
+    /// A run seen while it was going on, so its end is shown.
+    watched: Option<u64>,
+    /// The finished run whose results are shown.
+    showing: Option<u64>,
+    popup: Option<Popup>,
+    /// What's typed in a pop-up, and in an `enter` step.
+    typed: Entry,
+    value: Entry,
+    /// The name picked for the next run; `None` for the last one used.
+    name: Option<String>,
+    /// The name picked for the run going on, if it was picked here.
+    by: Option<(u64, String)>,
+    sent: Option<Sent>,
+    /// Why the last tap didn't count.
+    problem: Option<String>,
+    /// The step and phase shown, and since when.
+    place: Option<Place>,
+    since: Option<Instant>,
+    /// The steps' column has to scroll to the step.
+    scroll: bool,
+    /// An offer answered with "Not now", and the run it was for.
+    declined: Option<(String, Option<u64>)>,
+    /// Requests sent, to number them.
+    count: u32,
+    /// Requests to send at the end of the frame.
+    outbox: Vec<Map<String, Json>>,
+    keys: Vec<Typing>,
+}
+
+/// What the screen needs to know about the rest of the window this frame.
+struct Surroundings {
+    connected: bool,
+    enabled: bool,
+    /// The step's live topics: a short name and the value.
+    live: Vec<(String, String)>,
+}
+
+impl Checklists {
+    /// Before anything is drawn: while the screen is open, take what's typed
+    /// for its own boxes, and Space and Enter so they can't press a button.
+    fn take_keys(&mut self, ctx: &egui::Context) {
+        self.keys.clear();
+        // A text box elsewhere (the Settings window's, the tree's filter)
+        // still gets its keys.
+        if !self.open || ctx.text_edit_focused() {
+            return;
+        }
+        let keys = &mut self.keys;
+        ctx.input_mut(|input| {
+            input.events.retain(|event| match event {
+                Event::Text(text) => {
+                    keys.push(Typing::Text(text.clone()));
+                    false
+                }
+                Event::Key { key, pressed, .. } => {
+                    if *key == Key::Backspace && *pressed {
+                        keys.push(Typing::Backspace);
+                    }
+                    !matches!(key, Key::Space | Key::Enter)
+                }
+                _ => true,
+            });
+        });
+    }
+
+    /// Take in the robot's `values`, and what changed since the last frame.
+    fn update(&mut self, values: &HashMap<&str, &Value>, now: Instant) {
+        self.robot.update(values);
+        let state = &self.robot.state;
+        let place = Place {
+            run: state.run,
+            path: state.path.clone(),
+            step: state.step.clone(),
+            tries: state.tries,
+            phase: state.phase,
+        };
+        if self.place.as_ref() != Some(&place) {
+            let same_step = self.place.as_ref().is_some_and(|p| {
+                (p.run, &p.path, &p.step) == (place.run, &place.path, &place.step)
+            });
+            if !same_step {
+                self.value = Entry::default();
+                self.scroll = true;
+            }
+            // A pop-up about a step goes with it, but not while the robot's
+            // check of the same try is only moving along.
+            let open = |p: &Place| matches!(p.phase, Phase::Waiting | Phase::Judging);
+            let same_try = same_step
+                && self
+                    .place
+                    .as_ref()
+                    .is_some_and(|p| p.tries == place.tries && open(p) && open(&place));
+            let ending = self.popup == Some(Popup::End) && state.going();
+            if !same_try && !ending {
+                self.popup = None;
+            }
+            self.problem = None;
+            self.place = Some(place);
+            self.since = Some(now);
+        }
+        if state.going() {
+            self.watched = state.run;
+            self.showing = None;
+            self.chosen = None;
+        } else if state.run.is_some() && self.watched == state.run {
+            self.showing = self.watched.take();
+        } else if self.showing != state.run {
+            self.showing = None;
+        }
+        if let Some(sent) = &self.sent {
+            let answer = state.answered.as_ref().filter(|a| a.id == sent.id);
+            if let Some(answer) = answer {
+                self.problem = answer.refused.clone();
+                self.sent = None;
+            } else if now.duration_since(sent.at) >= ANSWER_WAIT {
+                self.problem = Some("The robot didn't answer. Try again.".into());
+                self.sent = None;
+            }
+        }
+    }
+
+    /// Whether a tap counts at `now`: connected, the last one answered, and
+    /// the step on the screen long enough to have been read.
+    fn ready(&self, around: &Surroundings, now: Instant) -> bool {
+        around.connected
+            && self.sent.is_none()
+            && self.since.is_none_or(|t| now.duration_since(t) >= SETTLE)
+    }
+
+    fn send(&mut self, request: Map<String, Json>) {
+        self.popup = None;
+        self.problem = None;
+        self.typed = Entry::default();
+        self.outbox.push(request);
+    }
+
+    /// Send `action` for the step the run is at.
+    fn act(&mut self, action: &str) {
+        self.send(self.robot.state.request(action));
+    }
+
+    /// The step to do has changed hands, if someone was picked here. Left
+    /// out otherwise: the robot knows who began.
+    fn signed(&self, mut request: Map<String, Json>) -> Map<String, Json> {
+        if let Some((run, by)) = &self.by
+            && Some(*run) == self.robot.state.run
+            && request["action"] != "begin"
+            && !by.is_empty()
+        {
+            request.insert("by".into(), json!(by));
+        }
+        request
+    }
+
+    /// Who starts the next run: the name picked, or the last one used.
+    fn starter(&self) -> String {
+        let last = || self.robot.state.names.first().cloned();
+        self.name.clone().or_else(last).unwrap_or_default()
+    }
+
+    /// Who is doing the run that's going on, as far as this screen knows.
+    fn doer(&self) -> String {
+        let state = &self.robot.state;
+        match &self.by {
+            Some((run, by)) if Some(*run) == state.run => by.clone(),
+            _ => state
+                .results
+                .last()
+                .map(|r| r.by.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// The list robot code suggests, if it's there to start.
+    fn offered(&self) -> Option<&List> {
+        let state = &self.robot.state;
+        let offer = state.offer.as_ref().filter(|_| !state.going())?;
+        self.robot.lists.get(&offer.list)
+    }
+
+    /// A list's title, or its id if the robot doesn't have it.
+    fn title(&self, id: &str) -> String {
+        let list = self.robot.lists.get(id).filter(|l| !l.title.is_empty());
+        list.map_or_else(|| id.to_owned(), |l| l.title.clone())
+    }
+
+    /// Whether a tap is on its way, for tests.
+    #[cfg(test)]
+    pub(super) fn waits_for_answer(&self) -> bool {
+        self.sent.is_some()
+    }
+
+    // The screen
+
+    fn show(&mut self, ui: &mut egui::Ui, around: &Surroundings, now: Instant) {
+        if !around.connected {
+            notice(
+                ui,
+                colors::ORANGE,
+                "Not connected to the robot. The checklist is kept there, and carries on once it's back.",
+            );
+        }
+        if let Some(topic) = self.robot.unreadable.first() {
+            let more = self.robot.unreadable.len() - 1;
+            let more = if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            };
+            notice(
+                ui,
+                colors::RED,
+                &format!("Robot code sent something that can't be read: {topic}{more}"),
+            );
+        }
+        if self.robot.format.is_some_and(|f| f > FORMAT) {
+            notice(
+                ui,
+                colors::ORANGE,
+                "This robot's checklists need a newer raptaboard.",
+            );
+            return;
+        }
+        if self.robot.state.going() {
+            self.run_page(ui, around, now);
+        } else if self.showing.is_some() {
+            self.results_page(ui);
+        } else if let Some(list) = self
+            .chosen
+            .as_ref()
+            .and_then(|id| self.robot.lists.get(id))
+            .cloned()
+        {
+            self.start_page(ui, &list, around, now);
+        } else {
+            self.menu_page(ui);
+        }
+        self.popups(ui.ctx(), around, now);
+    }
+
+    /// Every list the robot has.
+    fn menu_page(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Checklists").size(28.0).strong());
+            self.close_button(ui, "Back to the tab. The lists stay on the robot.");
+        });
+        if self.robot.lists.is_empty() {
+            ui.label(RichText::new("The robot has no checklists.").size(18.0));
+            return;
+        }
+        let (whole, parts) = self.robot.menu();
+        let offered = self.offered().map(|l| l.id.clone());
+        let (mut picked, mut see) = (None, None);
+        let mut group = |ui: &mut egui::Ui, heading: &str, lists: &[&List]| {
+            ui.add_space(12.0);
+            ui.label(RichText::new(heading).size(18.0).strong());
+            for list in lists {
+                let steps = checkout::rows(&self.robot.lists, &list.id);
+                let steps = steps.iter().filter(|r| !r.is_heading()).count();
+                ui.horizontal_wrapped(|ui| {
+                    let title = RichText::new(&list.title).size(20.0);
+                    let button = egui::Button::new(title).min_size(egui::vec2(300.0, 48.0));
+                    if ui.add(button).clicked() {
+                        picked = Some(list.id.clone());
+                    }
+                    ui.weak(format!("{steps} step{}", if steps == 1 { "" } else { "s" }));
+                    if offered.as_ref() == Some(&list.id) {
+                        ui.label(RichText::new("Suggested now").color(colors::ORANGE));
+                    }
+                });
+            }
+        };
+        let last = self.robot.state.run.zip(self.robot.state.result);
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                for when in [When::Match, When::Day, When::Repair, When::Any] {
+                    let lists: Vec<&List> =
+                        whole.iter().filter(|l| l.when == when).copied().collect();
+                    if !lists.is_empty() {
+                        group(ui, when.label(), &lists);
+                    }
+                }
+                if !parts.is_empty() {
+                    group(ui, "One part alone", &parts);
+                }
+                if let Some((run, result)) = last {
+                    ui.add_space(20.0);
+                    let list = self.robot.state.path.first();
+                    let list = list.map(|id| self.title(id)).unwrap_or_default();
+                    ui.horizontal(|ui| {
+                        ui.label(format!("Last run: {list},"));
+                        ui.label(RichText::new(result.run_label()).color(outcome_color(result)));
+                        if ui.button("See the results").clicked() {
+                            see = Some(run);
+                        }
+                    });
+                }
+            });
+        if see.is_some() {
+            self.showing = see;
+        }
+        if picked.is_some() {
+            self.chosen = picked;
+            self.problem = None;
+        }
+    }
+
+    /// A list before it starts: what it's for, and who is doing it.
+    fn start_page(&mut self, ui: &mut egui::Ui, list: &List, around: &Surroundings, now: Instant) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&list.title).size(28.0).strong());
+            self.close_button(ui, "Back to the tab");
+        });
+        let steps = checkout::rows(&self.robot.lists, &list.id);
+        let steps = steps.iter().filter(|r| !r.is_heading()).count();
+        ui.weak(format!("{steps} step{}", if steps == 1 { "" } else { "s" }));
+        if !list.text.is_empty() {
+            ui.label(RichText::new(&list.text).size(18.0).strong());
+        }
+        ui.add_space(16.0);
+        ui.label(RichText::new("Who is doing it?").size(18.0));
+        let who = self.starter();
+        ui.horizontal_wrapped(|ui| {
+            let mut names = self.robot.state.names.clone();
+            if !who.is_empty() && !names.contains(&who) {
+                names.insert(0, who.clone());
+            }
+            for name in names.iter().take(8) {
+                if ui.add(big(name).selected(*name == who)).clicked() {
+                    self.name = Some(name.clone());
+                }
+            }
+            if ui.add(big("Someone else…")).clicked() {
+                self.typed = Entry::default();
+                self.popup = Some(Popup::Name { back: None });
+            }
+            if ui.add(big("No name").selected(who.is_empty())).clicked() {
+                self.name = Some(String::new());
+            }
+        });
+        ui.add_space(20.0);
+        if around.enabled {
+            notice(
+                ui,
+                colors::ORANGE,
+                "The robot is enabled. Disable it to start a checklist.",
+            );
+        }
+        self.show_problem(ui);
+        let next = self.robot.state.next_run;
+        ui.horizontal(|ui| {
+            let can = self.ready(around, now) && !around.enabled && next.is_some();
+            if ui
+                .add_enabled(can, colored("Start", colors::GREEN))
+                .clicked()
+                && let Some(run) = next
+            {
+                let mut request = Map::new();
+                request.insert("action".into(), json!("begin"));
+                request.insert("list".into(), json!(list.id));
+                request.insert("run".into(), json!(run));
+                if !who.is_empty() {
+                    request.insert("by".into(), json!(who));
+                }
+                self.by = Some((run, who.clone()));
+                self.send(request);
+            }
+            if ui.add(big("Other lists")).clicked() {
+                self.chosen = None;
+                self.problem = None;
+            }
+        });
+    }
+
+    /// The run going on: its steps at the side, and the one to do.
+    fn run_page(&mut self, ui: &mut egui::Ui, around: &Surroundings, now: Instant) {
+        let top = self.robot.state.path.first().cloned().unwrap_or_default();
+        ui.horizontal(|ui| {
+            let names: Vec<String> = self
+                .robot
+                .state
+                .path
+                .iter()
+                .map(|id| self.title(id))
+                .collect();
+            ui.label(RichText::new(names.join(" > ")).size(20.0).strong());
+            if let Some((at, of)) = self.robot.progress() {
+                ui.label(RichText::new(format!("Step {at} of {of}")).size(16.0));
+            }
+            let doer = self.doer();
+            if !doer.is_empty() {
+                ui.weak(format!("by {doer}"));
+            }
+            self.close_button(ui, "Back to the tab. The run waits on the robot.");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(48.0);
+                if ui.button(RichText::new("End run…").size(16.0)).clicked() {
+                    self.popup = Some(Popup::End);
+                }
+            });
+        });
+        ui.separator();
+        if ui.available_width() >= COLUMN_FROM {
+            let scroll = std::mem::take(&mut self.scroll);
+            egui::Panel::left("checkout_steps")
+                .resizable(false)
+                .exact_size(COLUMN)
+                .show(ui, |ui| self.steps_column(ui, &top, scroll));
+        }
+        egui::CentralPanel::default().show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| self.step_card(ui, around, now));
+        });
+    }
+
+    /// Every step of the run, with how each went.
+    fn steps_column(&self, ui: &mut egui::Ui, top: &str, scroll: bool) {
+        let state = &self.robot.state;
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                for row in checkout::rows(&self.robot.lists, top) {
+                    let current = row.path == state.path && row.step.id == state.step;
+                    let last = state.last(&row.path, &row.step.id).map(|r| r.result);
+                    let line = ui
+                        .horizontal(|ui| {
+                            ui.add_space(16.0 * (row.path.len() - 1) as f32);
+                            mark(ui, last, current);
+                            let mut text = RichText::new(&row.step.title).size(15.0);
+                            if current || row.is_heading() {
+                                text = text.strong();
+                            } else if last.is_some() {
+                                text = text.weak();
+                            }
+                            ui.add(egui::Label::new(text).wrap().selectable(false));
+                        })
+                        .response;
+                    if current && scroll {
+                        line.scroll_to_me(Some(egui::Align::Center));
+                    }
+                }
+            });
+    }
+
+    /// The step to do now: what to do, what the robot says, and the answers.
+    fn step_card(&mut self, ui: &mut egui::Ui, around: &Surroundings, now: Instant) {
+        let phase = self.robot.state.phase;
+        let message = self.robot.state.message.clone();
+        let step = match self.robot.now() {
+            Some((_, step)) => step.clone(),
+            // The robot is at a step it didn't publish: show what's known.
+            None => Step {
+                title: self.robot.state.step.clone(),
+                ..Step::default()
+            },
+        };
+        ui.add(egui::Label::new(RichText::new(&step.title).size(30.0).strong()).wrap());
+        if !step.text.is_empty() {
+            ui.add(egui::Label::new(RichText::new(&step.text).size(18.0).strong()).wrap());
+        }
+        if self.robot.state.tries > 1 {
+            ui.weak(format!("Try {}", self.robot.state.tries));
+        }
+        if !around.live.is_empty() {
+            ui.add_space(8.0);
+            egui::Grid::new("checkout_live")
+                .num_columns(2)
+                .spacing([16.0, 6.0])
+                .show(ui, |ui| {
+                    for (name, value) in &around.live {
+                        ui.label(RichText::new(name).size(16.0));
+                        ui.label(RichText::new(value).size(20.0).strong());
+                        ui.end_row();
+                    }
+                });
+        }
+        ui.add_space(12.0);
+        match (phase, step.kind) {
+            (Phase::Failed, _) => {
+                let why = if message.is_empty() {
+                    "Failed".to_owned()
+                } else {
+                    format!("Failed: {message}")
+                };
+                notice(ui, colors::RED, &why);
+            }
+            (Phase::Judging, _) => {
+                if !message.is_empty() {
+                    notice(ui, colors::BLUE, &message);
+                }
+                ui.add(egui::Label::new(RichText::new(&step.ask).size(24.0).strong()).wrap());
+            }
+            (Phase::Waiting, Kind::Watch) => {
+                let text = if message.is_empty() {
+                    "The robot is watching for it."
+                } else {
+                    &message
+                };
+                notice(ui, colors::BLUE, text);
+            }
+            (_, Kind::Other) | (Phase::Other, _) => notice(
+                ui,
+                colors::ORANGE,
+                "This raptaboard can't do this kind of step yet. Skip it, or update raptaboard.",
+            ),
+            _ if !message.is_empty() => notice(ui, colors::BLUE, &message),
+            _ => {}
+        }
+        self.show_problem(ui);
+        ui.add_space(8.0);
+        let ready = self.ready(around, now);
+        if phase == Phase::Waiting && step.kind == Kind::Enter {
+            self.enter_box(ui, &step, around, ready);
+        }
+        ui.add_enabled_ui(ready, |ui| {
+            ui.horizontal_wrapped(|ui| self.answers(ui, phase, step.kind));
+            ui.add_space(24.0);
+            ui.horizontal_wrapped(|ui| self.side_actions(ui, phase));
+        });
+    }
+
+    /// The step's main buttons.
+    fn answers(&mut self, ui: &mut egui::Ui, phase: Phase, kind: Kind) {
+        let mut button = |ui: &mut egui::Ui, text: &str, color: Color32, action: &str| {
+            if ui.add(colored(text, color)).clicked() {
+                self.act(action);
+            }
+        };
+        match (phase, kind) {
+            (Phase::Judging, _) => {
+                button(ui, "Yes", colors::GREEN, "pass");
+                button(ui, "No", colors::RED, "fail");
+            }
+            (Phase::Failed, _) => {
+                button(ui, "Try again", colors::BLUE, "retry");
+                button(ui, "Go on", colors::GREY, "next");
+            }
+            (Phase::Waiting, Kind::Confirm) => {
+                button(ui, "Pass", colors::GREEN, "pass");
+                button(ui, "Fail", colors::RED, "fail");
+            }
+            (Phase::Waiting, Kind::Watch) => {
+                button(ui, "It doesn't work", colors::RED, "fail");
+                button(ui, "Start over", colors::GREY, "retry");
+            }
+            _ => {}
+        }
+    }
+
+    /// The smaller buttons under them: back, skip, a note.
+    fn side_actions(&mut self, ui: &mut egui::Ui, phase: Phase) {
+        let first = self.robot.progress().is_some_and(|(at, _)| at == 1);
+        if ui.add_enabled(!first, big("Back")).clicked() {
+            self.act("back");
+        }
+        let state = &self.robot.state;
+        let done = state.last(&state.path, &state.step).is_some();
+        if done && phase != Phase::Failed && phase != Phase::Judging {
+            let keep = ui.add(big("Keep the last result"));
+            if keep
+                .on_hover_text("Go on without doing this step again")
+                .clicked()
+            {
+                self.act("next");
+                return;
+            }
+        }
+        // A failed step is done, but the rest of its list can be skipped.
+        let inside = self.robot.state.path.len() > 1;
+        if (phase != Phase::Failed || inside) && ui.add(big("Skip…")).clicked() {
+            let list = (phase == Phase::Failed).then(|| self.robot.state.path.len() - 1);
+            self.popup = Some(Popup::Skip { list });
+        }
+        if ui.add(big("Add a note…")).clicked() {
+            self.typed = Entry::default();
+            self.popup = Some(Popup::Note);
+        }
+    }
+
+    /// What an `enter` step takes: choices, a number or words.
+    fn enter_box(&mut self, ui: &mut egui::Ui, step: &Step, around: &Surroundings, ready: bool) {
+        let mut entered = None;
+        if step.value == "choice" {
+            ui.add_enabled_ui(ready, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for choice in &step.choices {
+                        if ui.add(big(choice)).clicked() {
+                            entered = Some(json!(choice));
+                        }
+                    }
+                });
+            });
+        } else {
+            let number = step.value == "number";
+            if number && let Some(range) = range_text(step) {
+                ui.label(RichText::new(range).size(16.0));
+            }
+            let keys = if self.popup.is_none() {
+                std::mem::take(&mut self.keys)
+            } else {
+                Vec::new()
+            };
+            type_box(ui, &mut self.value, keys, around, number, TEXT_LENGTH);
+            let text = self.value.text.trim();
+            let value = if number {
+                text.parse::<f64>()
+                    .ok()
+                    .filter(|n| n.is_finite())
+                    .map(|n| json!(n))
+            } else {
+                (!text.is_empty()).then(|| json!(text))
+            };
+            let label = match &value {
+                Some(_) if number => format!("Save {text} {}", step.unit),
+                _ => "Save".to_owned(),
+            };
+            let button = colored(label.trim_end(), colors::GREEN);
+            ui.horizontal(|ui| {
+                if ui.add_enabled(ready && value.is_some(), button).clicked() {
+                    entered = value;
+                }
+            });
+        }
+        if let Some(value) = entered {
+            let mut request = self.robot.state.request("enter");
+            request.insert("value".into(), value);
+            self.send(request);
+        }
+    }
+
+    /// How the run went, with what didn't pass first.
+    fn results_page(&mut self, ui: &mut egui::Ui) {
+        let state = &self.robot.state;
+        let top = state.path.first().cloned().unwrap_or_default();
+        let result = state.result.unwrap_or(Outcome::Stopped);
+        let title = self.title(&top);
+        ui.horizontal(|ui| {
+            mark(ui, Some(result), false);
+            ui.label(
+                RichText::new(format!("{title}: {}", result.run_label()))
+                    .size(28.0)
+                    .strong()
+                    .color(outcome_color(result)),
+            );
+            self.close_button(ui, "Back to the tab");
+        });
+        let state = &self.robot.state;
+        if !state.message.is_empty() {
+            ui.label(RichText::new(&state.message).size(18.0));
+        }
+        let all = checkout::rows(&self.robot.lists, &top);
+        let (mut wrong, mut right) = (Vec::new(), Vec::new());
+        for row in &all {
+            let last = state.last(&row.path, &row.step.id);
+            // A heading counts only if the whole list was skipped at once.
+            if row.is_heading() && !skipped_whole(state, &all, row) {
+                continue;
+            }
+            match last {
+                Some(r) if r.result == Outcome::Pass => right.push((row, last)),
+                Some(_) => wrong.push((row, last)),
+                None if !inside_skipped(state, &all, row) => wrong.push((row, None)),
+                None => {}
+            }
+        }
+        let mut again = false;
+        ui.horizontal(|ui| {
+            if ui.add(colored("Done", colors::GREEN)).clicked() {
+                self.showing = None;
+            }
+            again = ui.add(big("Do it again")).clicked();
+        });
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                for (heading, found) in [("Look at these", &wrong), ("Passed", &right)] {
+                    if found.is_empty() {
+                        continue;
+                    }
+                    ui.add_space(12.0);
+                    ui.label(RichText::new(heading).size(18.0).strong());
+                    for (row, last) in found {
+                        ui.horizontal_wrapped(|ui| {
+                            mark(ui, last.map(|r| r.result), false);
+                            let inside = row.path.iter().skip(1).map(|id| self.title(id));
+                            let place: Vec<String> =
+                                inside.chain([row.step.title.clone()]).collect();
+                            ui.label(RichText::new(place.join(" > ")).size(16.0));
+                            ui.label(
+                                RichText::new(match last {
+                                    Some(r) => result_text(r, &row.step.unit),
+                                    None => "Not reached".into(),
+                                })
+                                .size(16.0)
+                                .weak(),
+                            );
+                        });
+                    }
+                }
+            });
+        if again {
+            self.showing = None;
+            self.chosen = Some(top);
+        }
+    }
+
+    // Pop-ups
+
+    fn popups(&mut self, ctx: &egui::Context, around: &Surroundings, now: Instant) {
+        let Some(popup) = self.popup.clone() else {
+            return;
+        };
+        let ready = self.ready(around, now);
+        let modal = egui::Modal::new(egui::Id::unique("checkout_popup")).show(ctx, |ui| {
+            ui.set_width(640.0_f32.min(ctx.content_rect().width() - 48.0));
+            match popup {
+                Popup::Skip { list } => self.skip_popup(ui, list, ready),
+                Popup::Reason { list } => {
+                    ui.heading("Why is it skipped?");
+                    self.typing(ui, around, REASON_LENGTH);
+                    self.save_or_back(ui, "Skip", ready, |me, text| me.skip(list, text));
+                }
+                Popup::Name { back } => {
+                    ui.heading("Who is doing it?");
+                    if back.is_some() {
+                        let names = self.robot.state.names.clone();
+                        ui.horizontal_wrapped(|ui| {
+                            for name in names.iter().take(8) {
+                                if ui.add(big(name)).clicked() {
+                                    self.set_name(name.clone(), back);
+                                }
+                            }
+                        });
+                    }
+                    if self.popup == Some(Popup::Name { back }) {
+                        self.typing(ui, around, NAME_LENGTH);
+                        self.save_or_back(ui, "Use this name", true, |me, text| {
+                            me.set_name(text, back);
+                        });
+                    }
+                }
+                Popup::Note => {
+                    ui.heading("A note about this step");
+                    ui.weak("It's kept with the step's result.");
+                    self.typing(ui, around, TEXT_LENGTH);
+                    self.save_or_back(ui, "Save the note", ready, |me, text| {
+                        let mut request = me.robot.state.request("note");
+                        request.insert("note".into(), json!(text));
+                        me.send(request);
+                    });
+                }
+                Popup::End => {
+                    ui.heading("End this run?");
+                    ui.label("What's done so far stays in the log. The rest isn't checked.");
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        let end = colored("End the run", colors::RED);
+                        if ui.add_enabled(ready, end).clicked() {
+                            self.act("end");
+                        }
+                        if ui.add(big("Keep going")).clicked() {
+                            self.popup = None;
+                        }
+                    });
+                }
+            }
+        });
+        if modal.should_close() {
+            self.popup = None;
+        }
+    }
+
+    /// Pick a reason to skip the step, or a list the run is in.
+    fn skip_popup(&mut self, ui: &mut egui::Ui, list: Option<usize>, ready: bool) {
+        ui.heading("Skip");
+        let step = self.robot.now().map(|(_, s)| s.title.clone());
+        let failed = self.robot.state.phase == Phase::Failed;
+        let path = self.robot.state.path.clone();
+        if path.len() > 1 {
+            ui.horizontal_wrapped(|ui| {
+                if !failed {
+                    let this = format!("Only \"{}\"", step.unwrap_or_default());
+                    if ui.add(big(&this).selected(list.is_none())).clicked() {
+                        self.popup = Some(Popup::Skip { list: None });
+                    }
+                }
+                for depth in (1..path.len()).rev() {
+                    let all = format!("The rest of \"{}\"", self.title(&path[depth]));
+                    if ui.add(big(&all).selected(list == Some(depth))).clicked() {
+                        self.popup = Some(Popup::Skip { list: Some(depth) });
+                    }
+                }
+            });
+        } else {
+            ui.label(RichText::new(step.unwrap_or_default()).size(18.0));
+        }
+        ui.horizontal(|ui| {
+            let doer = self.doer();
+            ui.label(if doer.is_empty() {
+                "No name".to_owned()
+            } else {
+                format!("By {doer}")
+            });
+            if ui.button("Change").clicked() {
+                self.typed = Entry::default();
+                self.popup = Some(Popup::Name { back: Some(list) });
+            }
+        });
+        ui.separator();
+        ui.label(RichText::new("Pick a reason to skip it:").size(18.0));
+        let reasons = self.robot.skip_reasons().to_vec();
+        ui.add_enabled_ui(ready, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for reason in &reasons {
+                    if ui.add(big(reason)).clicked() {
+                        self.skip(list, reason.clone());
+                    }
+                }
+                if ui.add(big("Other…")).clicked() {
+                    self.typed = Entry::default();
+                    self.popup = Some(Popup::Reason { list });
+                }
+            });
+        });
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.add(big("Cancel")).clicked() {
+                self.popup = None;
+            }
+        });
+    }
+
+    fn skip(&mut self, list: Option<usize>, reason: String) {
+        let request = match list {
+            None => Some(self.robot.state.request("skip")),
+            Some(depth) => self.robot.state.skip_list(&self.robot.lists, depth),
+        };
+        match request {
+            Some(mut request) => {
+                request.insert("reason".into(), json!(reason));
+                self.send(request);
+            }
+            None => {
+                self.popup = None;
+                self.problem =
+                    Some("The robot didn't send that list, so it can't be skipped".into());
+            }
+        }
+    }
+
+    /// Use `name` for the next run, or for the one going on (`back` is the
+    /// skip pop-up it was asked from).
+    fn set_name(&mut self, name: String, back: Option<Option<usize>>) {
+        match (back, self.robot.state.run) {
+            (Some(list), Some(run)) => {
+                self.by = Some((run, name));
+                self.popup = Some(Popup::Skip { list });
+            }
+            _ => {
+                self.name = Some(name);
+                self.popup = None;
+            }
+        }
+    }
+
+    /// The pop-up's box and keys.
+    fn typing(&mut self, ui: &mut egui::Ui, around: &Surroundings, most: usize) {
+        let keys = std::mem::take(&mut self.keys);
+        type_box(ui, &mut self.typed, keys, around, false, most);
+    }
+
+    /// Under them: do it with the text (not while it's empty), or go back.
+    fn save_or_back(
+        &mut self,
+        ui: &mut egui::Ui,
+        label: &str,
+        ready: bool,
+        done: impl FnOnce(&mut Self, String),
+    ) {
+        ui.horizontal(|ui| {
+            let text = self.typed.text.trim().to_owned();
+            let can = ready && !text.is_empty();
+            if ui.add_enabled(can, colored(label, colors::GREEN)).clicked() {
+                done(self, text);
+            }
+            if ui.add(big("Cancel")).clicked() {
+                self.popup = match self.popup {
+                    Some(Popup::Reason { list }) | Some(Popup::Name { back: Some(list) }) => {
+                        Some(Popup::Skip { list })
+                    }
+                    _ => None,
+                };
+            }
+        });
+    }
+
+    fn show_problem(&self, ui: &mut egui::Ui) {
+        if let Some(problem) = &self.problem {
+            notice(ui, colors::ORANGE, problem);
+        }
+    }
+
+    fn close_button(&mut self, ui: &mut egui::Ui, hint: &str) {
+        let at = egui::Rect::from_min_size(
+            egui::pos2(ui.max_rect().right() - 40.0, ui.max_rect().top()),
+            egui::vec2(40.0, 32.0),
+        );
+        let close = ui.put(at, egui::Button::new(RichText::new("×").size(22.0)));
+        if close.on_hover_text(hint).clicked() {
+            self.open = false;
+        }
+    }
+}
+
+/// Whether the list `heading` heads was skipped in one go: the robot skipped
+/// it, and some of its steps have no result. (A list that was gone through
+/// gets a result too, once every step has one.)
+fn skipped_whole(state: &State, all: &[Row], heading: &Row) -> bool {
+    let last = state.last(&heading.path, &heading.step.id);
+    last.is_some_and(|r| r.result == Outcome::Skip)
+        && all.iter().any(|r| {
+            r.path.split_last() == Some((&heading.step.list, &heading.path))
+                && state.last(&r.path, &r.step.id).is_none()
+        })
+}
+
+/// Whether `row` is in a list that was skipped in one go, so having no
+/// result is right.
+fn inside_skipped(state: &State, all: &[Row], row: &Row) -> bool {
+    all.iter().filter(|r| r.is_heading()).any(|heading| {
+        row.path.starts_with(&heading.path)
+            && row.path.get(heading.path.len()) == Some(&heading.step.list)
+            && skipped_whole(state, all, heading)
+    })
+}
+
+/// A result in words: how it ended, what was entered or measured, and why.
+fn result_text(r: &checkout::StepResult, unit: &str) -> String {
+    let mut parts = Vec::new();
+    if let Some(value) = &r.value {
+        let value = match value {
+            Json::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+        parts.push(format!("{value} {unit}").trim_end().to_owned());
+    }
+    for text in [&r.measured, &r.reason] {
+        if !text.is_empty() {
+            parts.push(text.clone());
+        }
+    }
+    if !r.note.is_empty() {
+        parts.push(format!("Note: {}", r.note));
+    }
+    let details = parts.join("; ");
+    match (r.result, details.is_empty()) {
+        (Outcome::Pass, _) => details,
+        (result, true) => result.label().to_owned(),
+        (result, false) => format!("{}: {details}", result.label()),
+    }
+}
+
+/// The numbers an `enter` step takes, in words.
+fn range_text(step: &Step) -> Option<String> {
+    let number = crate::types::format_number;
+    let text = match (step.min, step.max) {
+        (Some(low), Some(high)) => format!("From {} to {}", number(low), number(high)),
+        (Some(low), None) => format!("At least {}", number(low)),
+        (None, Some(high)) => format!("At most {}", number(high)),
+        (None, None) if step.unit.is_empty() => return None,
+        (None, None) => "In".to_owned(),
+    };
+    Some(format!("{text} {}", step.unit).trim_end().to_owned())
+}
+
+fn outcome_color(result: Outcome) -> Color32 {
+    match result {
+        Outcome::Pass => colors::GREEN,
+        Outcome::Fail => colors::RED,
+        Outcome::Skip => colors::AMBER,
+        Outcome::Stopped => colors::ORANGE,
+    }
+}
+
+/// A step's mark, drawn rather than written so every computer shows it: a
+/// tick, a cross, a bar for skipped, a square for stopped, or an empty ring.
+/// The step to do has a blue dot.
+fn mark(ui: &mut egui::Ui, result: Option<Outcome>, current: bool) {
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(20.0), egui::Sense::hover());
+    let c = rect.center();
+    let painter = ui.painter();
+    let line = |a: [f32; 2], b: [f32; 2]| {
+        let at = |[x, y]: [f32; 2]| c + egui::vec2(x, y);
+        painter.line_segment([at(a), at(b)], egui::Stroke::new(2.5, Color32::BLACK));
+    };
+    if current {
+        painter.circle_filled(c, 8.0, colors::BLUE);
+        painter.circle_filled(c, 3.0, Color32::WHITE);
+    } else if let Some(result) = result {
+        painter.circle_filled(c, 8.0, outcome_color(result));
+        match result {
+            Outcome::Pass => {
+                line([-4.0, 0.0], [-1.0, 3.5]);
+                line([-1.0, 3.5], [4.5, -3.0]);
+            }
+            Outcome::Fail => {
+                line([-3.5, -3.5], [3.5, 3.5]);
+                line([-3.5, 3.5], [3.5, -3.5]);
+            }
+            Outcome::Skip => line([-4.0, 0.0], [4.0, 0.0]),
+            Outcome::Stopped => {
+                let square = egui::Rect::from_center_size(c, egui::Vec2::splat(6.0));
+                painter.rect_filled(square, 0.0, Color32::BLACK);
+            }
+        }
+    } else {
+        painter.circle_stroke(c, 7.0, egui::Stroke::new(1.5, colors::GREY));
+    }
+    response.on_hover_text(match (current, result) {
+        (true, _) => "The step to do now",
+        (_, Some(result)) => result.label(),
+        _ => "Not done yet",
+    });
+}
+
+/// A button large enough for a thumb.
+fn big(text: &str) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(text).size(18.0)).min_size(egui::vec2(96.0, 44.0))
+}
+
+/// One of the main answers: larger, and filled.
+fn colored(text: &str, color: Color32) -> egui::Button<'static> {
+    let text = RichText::new(text)
+        .size(22.0)
+        .strong()
+        .color(Color32::BLACK);
+    egui::Button::new(text)
+        .fill(color)
+        .min_size(egui::vec2(150.0, 60.0))
+}
+
+/// A line of text in a box with a colored edge.
+fn notice(ui: &mut egui::Ui, color: Color32, text: &str) {
+    egui::Frame::group(ui.style())
+        .stroke(egui::Stroke::new(2.0, color))
+        .show(ui, |ui| {
+            ui.add(egui::Label::new(RichText::new(text).size(20.0).strong()).wrap());
+        });
+    ui.add_space(4.0);
+}
+
+/// The keys on the screen, row by row.
+const LETTERS: [&str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-"];
+const DIGITS: [&str; 4] = ["789", "456", "123", "-0."];
+
+/// A box with what's typed so far, and keys under it. The real keyboard
+/// (`keys`) works too, but only while the robot is disabled: the Driver
+/// Station listens to it as well, and Space is its e-stop.
+fn type_box(
+    ui: &mut egui::Ui,
+    entry: &mut Entry,
+    keys: Vec<Typing>,
+    around: &Surroundings,
+    number: bool,
+    most: usize,
+) {
+    if !around.enabled {
+        for key in keys {
+            match key {
+                Typing::Text(text) => text.chars().for_each(|c| entry.add(c, number, most)),
+                Typing::Backspace => {
+                    entry.text.pop();
+                }
+            }
+        }
+    }
+    egui::Frame::canvas(ui.style())
+        .inner_margin(8.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width().min(560.0));
+            let shown = format!("{}|", entry.text);
+            ui.add(
+                egui::Label::new(RichText::new(shown).size(22.0))
+                    .wrap()
+                    .selectable(false),
+            );
+        });
+    ui.weak(if around.enabled {
+        "Robot enabled: use the keys on the screen"
+    } else {
+        "Tap the keys, or type"
+    });
+    let key = |ui: &mut egui::Ui, text: &str, width: f32| {
+        let button = egui::Button::new(RichText::new(text).size(20.0));
+        ui.add(button.min_size(egui::vec2(width, 44.0))).clicked()
+    };
+    ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+    let capital = !number && (entry.shift || entry.text.is_empty());
+    for row in if number { DIGITS } else { LETTERS } {
+        ui.horizontal(|ui| {
+            for c in row.chars() {
+                let c = if capital { c.to_ascii_uppercase() } else { c };
+                if key(ui, &c.to_string(), if number { 72.0 } else { 48.0 }) {
+                    entry.add(c, number, most);
+                }
+            }
+        });
+    }
+    ui.horizontal(|ui| {
+        if !number {
+            let shift = egui::Button::new(RichText::new("Shift").size(18.0))
+                .selected(capital)
+                .min_size(egui::vec2(96.0, 44.0));
+            if ui.add(shift).clicked() {
+                entry.shift = !entry.shift;
+            }
+            if key(ui, "Space", 240.0) {
+                entry.add(' ', number, most);
+            }
+        }
+        if key(ui, "Delete", 96.0) {
+            entry.text.pop();
+        }
+        if key(ui, "Clear", 96.0) {
+            *entry = Entry::default();
+        }
+    });
+    ui.add_space(8.0);
+}
+
+impl Entry {
+    /// Add `c`, if it belongs there and there's room.
+    fn add(&mut self, c: char, number: bool, most: usize) {
+        let c = if number && c == ',' { '.' } else { c };
+        let fits = if number {
+            match c {
+                '-' => self.text.is_empty(),
+                '.' => !self.text.contains('.'),
+                _ => c.is_ascii_digit(),
+            }
+        } else {
+            !c.is_control()
+        };
+        if fits && self.text.chars().count() < most {
+            self.text.push(c);
+            self.shift = false;
+        }
+    }
+}
+
+impl DashboardApp {
+    /// At the start of a frame, before anything reads the keyboard.
+    pub(super) fn checkout_keys(&mut self, ctx: &egui::Context) {
+        self.checklists.take_keys(ctx);
+    }
+
+    /// Take in what robot code published, and draw soon enough to follow it.
+    pub(super) fn follow_checkout(
+        &mut self,
+        ctx: &egui::Context,
+        values: &HashMap<&str, &Value>,
+        now: Instant,
+    ) {
+        self.checklists.update(values, now);
+        if self.checklists.open {
+            ctx.request_repaint_after(REDRAW);
+        }
+        // Another robot, or none with checklists: back to the tab.
+        if self.nt_connected() && !self.has_checklists() && !self.checklists.robot.state.going() {
+            let any = |t: &str| Checkout::wants(t);
+            let announced = self.nt.client().is_some_and(|c| {
+                let topics = c.topics();
+                topics.iter().any(|t| any(&t.name))
+            });
+            self.checklists.open &= announced;
+        }
+    }
+
+    /// Whether robot code has checklists.
+    pub(super) fn has_checklists(&self) -> bool {
+        self.checklists.robot.format.is_some() || !self.checklists.robot.lists.is_empty()
+    }
+
+    /// The top bar's button, there only if robot code has checklists. While a
+    /// run is going on it says how far it is.
+    pub(super) fn checkout_button(&mut self, ui: &mut egui::Ui) {
+        if !self.has_checklists() {
+            return;
+        }
+        let screen = &mut self.checklists;
+        let text = match screen.robot.progress() {
+            Some((at, of)) if screen.robot.state.going() => {
+                RichText::new(format!("Checklist {at}/{of}")).strong()
+            }
+            _ => RichText::new("Checklists"),
+        };
+        let button = ui
+            .add(egui::Button::new(text).selected(screen.open))
+            .on_hover_text("The robot's checkout checklists");
+        if button.clicked() {
+            screen.open = !screen.open;
+        }
+    }
+
+    /// The robot's checklist topics, and the step's own while the screen is
+    /// open.
+    pub(super) fn checkout_topics(&self, topics: &[Topic]) -> Vec<String> {
+        let ours = topics.iter().filter(|t| Checkout::wants(&t.name));
+        let mut wanted: Vec<String> = ours.map(|t| t.name.to_string()).collect();
+        if self.checklists.open
+            && let Some((_, step)) = self.checklists.robot.now()
+        {
+            wanted.extend(step.live.iter().cloned());
+        }
+        wanted
+    }
+
+    /// Draw the screen, and send what was tapped.
+    pub(super) fn checkout_screen(&mut self, ui: &mut egui::Ui, topics: &[Topic], now: Instant) {
+        let live = match self.checklists.robot.now() {
+            Some((_, step)) => step
+                .live
+                .iter()
+                .map(|name| (short_name(name).to_owned(), self.live_text(name, topics)))
+                .collect(),
+            None => Vec::new(),
+        };
+        let around = Surroundings {
+            connected: self.nt_connected(),
+            enabled: self.robot.enabled(),
+            live,
+        };
+        self.checklists.show(ui, &around, now);
+        for request in std::mem::take(&mut self.checklists.outbox) {
+            let mut request = self.checklists.signed(request);
+            self.checklists.count += 1;
+            // Different from every other, also after raptaboard restarts.
+            let ms = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis());
+            let id = format!("{ms:x}-{}", self.checklists.count);
+            request.insert("id".into(), json!(id));
+            let text = Json::Object(request).to_string();
+            let sent = self
+                .nt
+                .write_or_publish(REQUEST_TOPIC, Value::String(text), NtType::Json);
+            match sent {
+                Ok(()) => self.checklists.sent = Some(Sent { id, at: now }),
+                Err(why) => self.checklists.problem = Some(why.to_string()),
+            }
+        }
+    }
+
+    /// A live topic's value in words, with its unit.
+    fn live_text(&self, name: &str, topics: &[Topic]) -> String {
+        let Some(topic) = topics.iter().find(|t| *t.name == *name) else {
+            return "not published".into();
+        };
+        let Some(value) = &topic.value else {
+            return "…".into();
+        };
+        let text = match (&value.value, self.nt.structs()) {
+            (Value::Raw(bytes), Some(db)) => {
+                match structs::decode(db, &topic.ty.to_string(), bytes) {
+                    Some(structs::Shown::Leaf(text)) => text,
+                    Some(structs::Shown::Node { summary, children }) => {
+                        let leaf = |(name, shown): &(String, structs::Shown)| match shown {
+                            structs::Shown::Leaf(text) => Some(format!("{name} {text}")),
+                            structs::Shown::Node { .. } => None,
+                        };
+                        let parts: Vec<String> = children.iter().filter_map(leaf).collect();
+                        if parts.is_empty() {
+                            summary
+                        } else {
+                            parts.join(", ")
+                        }
+                    }
+                    None => crate::tree::format_value(&value.value),
+                }
+            }
+            (Value::String(text), _) => text.clone(),
+            (other, _) => crate::tree::format_value(other),
+        };
+        match self.nt.units().and_then(|units| units.get(name)) {
+            Some(unit) => format!("{text} {unit}"),
+            None => text,
+        }
+    }
+
+    /// The notice for a list robot code suggests: only while the robot is
+    /// disabled, and gone once it's answered. It never opens the list alone.
+    pub(super) fn checkout_offer(&mut self, ctx: &egui::Context) {
+        if self.checklists.open || self.robot.enabled() || !self.nt_connected() {
+            return;
+        }
+        let next = self.checklists.robot.state.next_run;
+        let Some(list) = self.checklists.offered() else {
+            return;
+        };
+        let (id, title) = (list.id.clone(), list.title.clone());
+        if self.checklists.declined == Some((id.clone(), next)) {
+            return;
+        }
+        egui::Area::new(egui::Id::unique("checkout_offer"))
+            .order(egui::Order::Foreground)
+            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -16.0])
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style())
+                    .stroke(egui::Stroke::new(2.0, colors::BLUE))
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(format!("Checklist: {title}?")).size(20.0));
+                        ui.horizontal(|ui| {
+                            if ui.add(big("Open it")).clicked() {
+                                self.checklists.open = true;
+                                self.checklists.showing = None;
+                                self.checklists.chosen = Some(id.clone());
+                            }
+                            if ui.add(big("Not now")).clicked() {
+                                self.checklists.declined = Some((id.clone(), next));
+                            }
+                        });
+                    });
+            });
+    }
+}
+
+/// A topic's last two parts, enough to tell what it is.
+fn short_name(topic: &str) -> &str {
+    let mut slashes = topic.rmatch_indices('/').skip(1);
+    slashes.next().map_or(topic, |(at, _)| &topic[at + 1..])
+}

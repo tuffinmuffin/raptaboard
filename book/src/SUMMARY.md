@@ -18,6 +18,7 @@
   - [Cameras](guide/widgets/cameras.md)
 - [Layouts](guide/layouts.md)
 - [Stream Deck](guide/stream-deck.md)
+- [Checklists](guide/checklists.md)
 - [Content packs and plugins](guide/content-packs.md)
 - [Troubleshooting](guide/troubleshooting.md)
 
