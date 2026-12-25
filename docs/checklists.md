@@ -310,8 +310,16 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
 
 - raptaboard opens a page as a temporary tab, marked as the robot's and locked. It never goes in the layout
   file. **Keep a copy** makes an ordinary tab of it. *Built.* The pages stay while the robot is away.
-- The deck shows the one for its model while the page is open, then goes back to the tab it had. With no
-  Deck tab for the connected model, the page is on the screen only.
+- The `Deck:` dropdown lists the pages that have keys for the connected model, and picking one puts them on the deck until
+  another is picked, whatever the window shows. *Built.* The choice published on `/raptaboard/Deck/SelectedTab` stays the
+  layout's own. Opening a page leaves the deck alone.
+- A page and its keys are two tabs, side by side, the keys' marked ⊞ and drawn as a Deck tab's are. *Built.* The user's choice
+  (2026-12-24): they hold different widgets, so they're two pages. One tab with two views was tried first.
+- **Pages come and go.** One the robot takes back (`page.withdraw()`) goes at once, on the screen and the deck. After robot
+  code restarts, it has 10 s to publish them again. *Built.* In Utility mode a test or a subsystem publishes its page, with its
+  readings and controls, when it starts, and takes it back when it ends (the user, 2026-12-24). Swerve calibration comes first,
+  as a page, or as a checklist if that turns out better.
+- **If there get to be too many tabs:** a list of checkboxes to choose which pages show, in place of all or none (the user's idea).
 - A page with a `control` gets a bar with the hold button or toggle, and robot code allows its motors only
   while that's on. Setpoints and steps on the page then change what the motor does, not whether it runs.
 - Publishing a page again updates it in place. *Built.*
@@ -419,7 +427,7 @@ timer) don't import WPILib, so they're tested alone.
 3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
    - *Then (built):* the checklist in its own window, and the sample list's inputs from the sim.
-5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs and the **Robot pages** checkbox (built), then Deck tabs, Copy as page, and pages opened by a step or an offer. *Swerve zeroing is
+5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), then Copy as page, and pages opened by a step or an offer. *Swerve zeroing is
    guided from here.*
 6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.

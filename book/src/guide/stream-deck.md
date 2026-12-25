@@ -88,7 +88,7 @@ what it does ("Intake", "Low", "Climb"). Right-click an empty key → **New Labe
 A layout can have many Deck tabs, such as one for teleop, one for climbing and one for pit tests.
 The deck shows one of them:
 
-- the **Deck:** dropdown in the top bar picks it. Its ⊞ in the tab bar turns green. You can look at
+- the **Deck:** dropdown in the top bar picks it, or a [page from the robot](checklists.md#a-pages-stream-deck-keys) that has keys. Its ⊞ in the tab bar turns green. You can look at
   any other tab on the screen meanwhile.
 - a key with the **Switch deck tab** action (see below) picks another, from the deck.
 - the robot can pick it, through a topic (see [Robot code](#robot-code)), while **Follow robot**

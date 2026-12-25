@@ -48,6 +48,8 @@ impl DashboardApp {
         };
         let mut choice = self.deck_choice();
         if choice.active(&self.layout) != Some(index) || choice.active_tab.is_none() {
+            // The latest choice has the deck, over a robot's page.
+            self.take_deck_from_page();
             choice.active_tab = Some(name);
             self.set_deck_choice(&choice);
             // A ping-pong key's direction belongs to the tab it was on.
@@ -62,7 +64,10 @@ impl DashboardApp {
             .into_iter()
             .find(|&i| self.layout.tabs[i].name == name);
         match found {
-            Some(i) => self.select_deck_tab(i),
+            Some(i) => {
+                self.take_deck_from_page();
+                self.select_deck_tab(i);
+            }
             None => self.status = format!("Stream Deck: there's no Deck tab named \"{name}\""),
         }
     }
@@ -147,11 +152,12 @@ impl DashboardApp {
     }
 
     /// The top bar's `Deck:` dropdown and "Follow robot", shown while the
-    /// layout has a Deck tab or a deck is plugged in, unless Settings hides
+    /// layout has a Deck tab, a robot's page has keys or a deck is plugged in, unless Settings hides
     /// them.
     pub(super) fn deck_choice_bar(&mut self, ui: &mut egui::Ui) {
         let decks = choice::deck_tabs(&self.layout);
-        if decks.is_empty() && self.deck_out.keys.is_none() {
+        let pages = !self.pages_with_keys().is_empty();
+        if decks.is_empty() && !pages && self.deck_out.keys.is_none() {
             return;
         }
         if self.bar.deck {
@@ -173,28 +179,59 @@ impl DashboardApp {
     fn deck_choice_controls(&mut self, ui: &mut egui::Ui, decks: &[usize]) {
         ui.separator();
         let name = ui.label("Deck:").id;
-        let active = self.deck_tab();
-        let shown = active.map_or("no Deck tab", |i| self.layout.tabs[i].name.as_str());
-        let mut picked = active;
-        ui.add_enabled_ui(!decks.is_empty(), |ui| {
+        // A robot's page can have the deck: then none of these does.
+        let pages = self.pages_with_keys();
+        let page = self.page_on_deck();
+        let active = self.deck_tab().filter(|_| page.is_none());
+        let on_page = pages.iter().find(|(id, _)| page.as_ref() == Some(id));
+        let shown = match (on_page, active) {
+            (Some((_, name)), _) => name.as_str(),
+            (None, Some(i)) => self.layout.tabs[i].name.as_str(),
+            (None, None) => "no Deck tab",
+        };
+        // What was clicked: one of the layout's tabs or a page.
+        let mut tab = None;
+        let mut keys = None;
+        ui.add_enabled_ui(!decks.is_empty() || !pages.is_empty(), |ui| {
             egui::ComboBox::from_id_salt("deck_active_tab")
                 .selected_text(shown)
                 .show_ui(ui, |ui| {
                     for &i in decks {
-                        ui.selectable_value(&mut picked, Some(i), &self.layout.tabs[i].name);
+                        let name = &self.layout.tabs[i].name;
+                        if ui.selectable_label(active == Some(i), name).clicked() {
+                            tab = Some(i);
+                        }
+                    }
+                    // As in the tab bar: a line, then the robot's.
+                    if !decks.is_empty() && !pages.is_empty() {
+                        ui.separator();
+                    }
+                    for (id, name) in &pages {
+                        let on = page.as_ref() == Some(id);
+                        if ui
+                            .selectable_label(on, name)
+                            .on_hover_text("A page's Stream Deck keys, from robot code")
+                            .clicked()
+                        {
+                            keys = Some(id.clone());
+                        }
                     }
                 })
                 .response
                 .labelled_by(name)
-                .on_hover_text("The Deck tab the Stream Deck shows")
+                .on_hover_text("The Deck tab, or robot page, the Stream Deck shows")
                 .on_disabled_hover_text(
                     "Add a Deck tab: right-click the tab bar's + and pick New Deck tab",
                 );
         });
-        if let Some(i) = picked
-            && picked != active
+        if let Some(i) = tab
+            && active != Some(i)
         {
+            self.take_deck_from_page();
             self.select_deck_tab(i);
+        }
+        if let Some(id) = keys {
+            self.pick_page_keys(id);
         }
         let mut choice = self.deck_choice();
         let mut follow = choice.follows_robot();

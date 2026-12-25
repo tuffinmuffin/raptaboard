@@ -92,17 +92,29 @@ remembers which.
 
 ![A page from robot code: its tab after the layout's own, with a graph, a button and a slider](../images/window/robot-page.png)
 
-Each page is a tab after your own, marked **(robot)**. Nothing opens until you click one. Its widgets work as on any tab: buttons and sliders send
-their values. It's locked, and it isn't part of your layout, so nothing you save has it.
+Each page is a tab after your own, past a line. Nothing opens until you click one. Its widgets work as on any
+tab: buttons and sliders send their values. It's locked, and it isn't part of your layout, so nothing you save has it.
 
 - **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first.
-- If robot code changes the page while it's open, it changes here too.
+- If robot code changes the page while it's open, it changes here too. If it takes the page back, as when
+  a test ends, its tabs go, and you're back on your own tab.
+
+### A page's Stream Deck keys
+
+A page can come with Stream Deck keys. They have a tab of their own beside the page's, marked **⊞** as Deck tabs are. It
+shows the keys as they are on the deck, and clicking one presses it, with or without a deck. The page has keys for each deck
+model, and raptaboard uses the ones for the deck plugged in, so there's no model to choose.
+
+To put them on the deck, pick them in the **Deck:** dropdown. They stay there, whatever tab you open, until you pick
+another, and the tab's ⊞ is green. They're in the dropdown while **Robot pages** is ticked.
+
+![The tab with the page's Stream Deck keys: a toggle, three setpoints with the one chosen lit, a number and a graph](../images/window/robot-page-keys.png)
 
 ## What it can't do yet
 
 - Run motors: a checklist only watches sensors and asks people.
 - Keep the results on the laptop, or carry on after robot code restarts.
-- Answer from the Stream Deck, or show a page's keys on it.
+- Answer from the Stream Deck.
 
 ## Writing checklists
 

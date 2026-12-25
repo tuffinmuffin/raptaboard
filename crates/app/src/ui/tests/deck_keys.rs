@@ -12,7 +12,7 @@ use raptaboard_deck::{Deck, Press, Timing};
 use serde_json::json;
 
 /// Short times, so the pretend deck is found at once.
-const FAST: Timing = Timing {
+pub(super) const FAST: Timing = Timing {
     scan_every: Duration::from_millis(5),
     listed_every: Duration::from_millis(10),
     elgato_every: Duration::from_millis(5),
@@ -68,7 +68,7 @@ fn key_color(fake: &Shared) -> Option<[u8; 3]> {
     Some(key.get_pixel(36, 40).0)
 }
 
-fn rgb(c: egui::Color32) -> [u8; 3] {
+pub(super) fn rgb(c: egui::Color32) -> [u8; 3] {
     [c.r(), c.g(), c.b()]
 }
 
@@ -144,7 +144,7 @@ fn ready(ctx: &egui::Context, app: &mut DashboardApp, robot: &Robot, fake: &Shar
     });
 }
 
-fn press(fake: &Shared, press: Press) {
+pub(super) fn press(fake: &Shared, press: Press) {
     fake.lock().unwrap().presses.push_back(press);
 }
 

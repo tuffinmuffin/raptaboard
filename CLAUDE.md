@@ -225,6 +225,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `ui/robot_page.rs` has the **Robot pages** checkbox (all of them or none, `robot_pages`), their tabs after the layout's, and **Keep a copy**. Pages aren't in the layout:
   `with_page` adds the shown one as the last tab, open and locked, only around what draws it or counts its widgets (the grid, `record_traces`,
   `tab_topics`, `plugins::frame_started`), and takes it out again. Anything new that needs the open tab's widgets goes inside it;
+  the page's Stream Deck keys are a Deck tab after that one while they have the deck (`with_page_keys`, for the deck's drawing, topics and traces; not the grid);
   saving, undo, settings and pop-outs stay outside. `ui/tests/robot_page.rs`.
 - Tab plugins (plugin.toml `tab = "…"`): `plugins::tab_plugin(tab)` finds the plugin claiming an empty tab's name,
   `tab_widget` its stand-in widget (its worker kept while the tab exists); `ui/plugin_tab.rs` draws it in place of the

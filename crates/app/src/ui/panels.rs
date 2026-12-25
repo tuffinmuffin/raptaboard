@@ -452,7 +452,8 @@ impl DashboardApp {
                     text.push_str("     ");
                 }
                 // A Deck tab's mark, green on the one the deck shows (B7).
-                let on_deck = deck.is_some() && self.deck_tab() == Some(i);
+                let on_deck =
+                    deck.is_some() && self.deck_tab() == Some(i) && self.page_on_deck().is_none();
                 let label: egui::WidgetText = match deck {
                     Some(_) => deck_tab_label(ui.style(), &text, on_deck).into(),
                     None => text.into(),
