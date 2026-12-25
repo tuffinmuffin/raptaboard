@@ -1279,13 +1279,6 @@ fn record_deck_picker_picture() {
     run_until(&ctx, &mut app, &robot, |_| {
         key_pixels(&fake, 1, PICKER_LIT) > 500 && key_pixels(&fake, 4, PICKER_LIT) > 500
     });
-    let to = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../book/src/images/plugins/deck-picker.png");
-    deck_picture(&fake).save(to).unwrap();
-}
-
-/// What an MK.2 shows, its keys apart as on the real one.
-pub(super) fn deck_picture(fake: &Shared) -> image::RgbImage {
     const GAP: u32 = 16;
     let step = 72 + GAP;
     let mut out = image::RgbImage::from_pixel(5 * step + GAP, 3 * step + GAP, image::Rgb([24; 3]));
@@ -1294,5 +1287,7 @@ pub(super) fn deck_picture(fake: &Shared) -> image::RgbImage {
         let (x, y) = (k as u32 % 5 * step + GAP, k as u32 / 5 * step + GAP);
         image::imageops::replace(&mut out, key.as_ref().unwrap_or(&blank), x.into(), y.into());
     }
-    out
+    let to = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../book/src/images/plugins/deck-picker.png");
+    out.save(to).unwrap();
 }

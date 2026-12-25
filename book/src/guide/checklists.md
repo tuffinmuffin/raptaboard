@@ -99,12 +99,18 @@ their values. It's locked, and it isn't part of your layout, so nothing you save
 - If robot code changes the page while it's open, it changes here too. If it takes the page back, the tab goes once
   you leave it.
 
-**On the Stream Deck:** a page can come with keys for each deck model, and raptaboard uses the ones for the deck
-plugged in, so there's no model to choose. If the page has keys for yours, clicking its tab puts them on the deck, and its ⊞ is green.
-Another tab brings your own keys back. The **Deck:** dropdown has the pages too: pick one there and its keys stay on the
-deck whatever tab you open, until you pick another. Pages are in it while **Robot pages** is ticked.
+### A page's Stream Deck keys
 
-![The same page's keys on a Stream Deck: a toggle, three setpoints with the one chosen lit, and a graph](../images/window/robot-page-keys.png)
+A page can come with keys for each deck model, and raptaboard uses the ones for the deck plugged in, so there's no model to
+choose. To put them on the deck, pick the page in the **Deck:** dropdown. They stay there, whatever tab you open, until you
+pick another. Pages are in the dropdown while **Robot pages** is ticked.
+
+The page's tab then shows the keys as they are on the deck, and clicking one presses it. Its ⊞ is green while the deck has
+them. To change what the tab shows, right-click it: **Show as page** or **Show as Stream Deck**. That doesn't change the
+deck, so you can see the page on the screen and its keys on the deck. Picking the page for the deck again shows the keys
+again. It works with no deck too, to see what the keys look like.
+
+![The same tab showing its Stream Deck keys: a toggle, three setpoints with the one chosen lit, a number and a graph](../images/window/robot-page-keys.png)
 
 ## What it can't do yet
 

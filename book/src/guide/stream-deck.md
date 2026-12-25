@@ -88,15 +88,14 @@ what it does ("Intake", "Low", "Climb"). Right-click an empty key → **New Labe
 A layout can have many Deck tabs, such as one for teleop, one for climbing and one for pit tests.
 The deck shows one of them:
 
-- the **Deck:** dropdown in the top bar picks it, or a [page from the robot](checklists.md#pages-from-the-robot) that has keys. Its ⊞ in the tab bar turns green. You can look at
+- the **Deck:** dropdown in the top bar picks it, or a [page from the robot](checklists.md#a-pages-stream-deck-keys) that has keys. Its ⊞ in the tab bar turns green. You can look at
   any other tab on the screen meanwhile.
 - a key with the **Switch deck tab** action (see below) picks another, from the deck.
 - the robot can pick it, through a topic (see [Robot code](#robot-code)), while **Follow robot**
   beside the dropdown is ticked. Untick it to keep the robot from changing the deck, during a
   match say.
 
-The latest choice wins, whichever made it. (Opening a [page from the robot](checklists.md#pages-from-the-robot) that has
-keys counts as a choice too, until you leave it.) It's kept in the layout file, so the deck starts on it
+The latest choice wins, whichever made it. It's kept in the layout file, so the deck starts on it
 next time, but changing it doesn't count as an unsaved change.
 
 ## What a key does when pressed

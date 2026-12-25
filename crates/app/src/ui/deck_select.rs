@@ -152,11 +152,12 @@ impl DashboardApp {
     }
 
     /// The top bar's `Deck:` dropdown and "Follow robot", shown while the
-    /// layout has a Deck tab or a deck is plugged in, unless Settings hides
+    /// layout has a Deck tab, a robot's page has keys or a deck is plugged in, unless Settings hides
     /// them.
     pub(super) fn deck_choice_bar(&mut self, ui: &mut egui::Ui) {
         let decks = choice::deck_tabs(&self.layout);
-        if decks.is_empty() && self.deck_out.keys.is_none() {
+        let pages = !self.pages_with_keys().is_empty();
+        if decks.is_empty() && !pages && self.deck_out.keys.is_none() {
             return;
         }
         if self.bar.deck {

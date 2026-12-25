@@ -3,7 +3,7 @@
 
 // Tests written by Claude.
 
-use super::deck_keys::{FAST, deck_picture, press, rgb};
+use super::deck_keys::{FAST, press, rgb};
 use super::*;
 use crate::types::checkout::{FORMAT_TOPIC, LISTS, PAGES, STATE_TOPIC};
 use crate::widgets::builtin::boolean_box::{DEFAULT_FALSE_COLOR, DEFAULT_TRUE_COLOR};
@@ -404,18 +404,47 @@ fn lit(fake: &Shared, on: bool) -> Vec<usize> {
         .collect()
 }
 
+/// Picks `name` in the `Deck:` dropdown.
+fn pick(harness: &mut Harness, name: &str) {
+    harness.get_by_label("Deck:").click();
+    settle(harness);
+    // The tab bar has the name too, well to the left.
+    let left = |n: &egui_kittest::Node<'_>| n.rect().left() as i32;
+    let names = harness.get_all_by_label_contains(name);
+    names.max_by_key(left).unwrap().click();
+    settle(harness);
+}
+
+/// Right-clicks the page's tab and picks `item`.
+fn tab_menu(harness: &mut Harness, item: &str) {
+    let tab = harness.get_all_by_label_contains("Arm (robot)");
+    let left = |n: &egui_kittest::Node<'_>| n.rect().left() as i32;
+    tab.min_by_key(left).unwrap().click_secondary();
+    settle(harness);
+    click(harness, item);
+}
+
+/// How many widgets the window's tab has, and whether they're deck keys.
+fn view(harness: &mut Harness) -> (usize, bool) {
+    harness.state_mut().with_page(|app| {
+        let tab = &app.layout.tabs[app.current_tab];
+        (tab.grid_layout.containers.len(), tab.deck_model().is_some())
+    })
+}
+
 #[test]
-fn an_open_pages_keys_are_on_the_deck_and_work() {
+fn a_pages_keys_go_on_the_deck_when_picked_and_work() {
     let robot = Pages::start();
     robot.arm.set(arm_with_key(0.0));
     let (mut harness, fake) = deck_harness(&robot, 128);
     let before = harness.state().layout.clone();
-    click(&mut harness, "Robot pages");
-    for _ in 0..5 {
-        turn(&mut harness);
-    }
-    assert_eq!(lit(&fake, false), [2], "not until it's opened");
     open_arm(&mut harness);
+    for _ in 0..10 {
+        turn(&mut harness);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(lit(&fake, false), [2], "opening it leaves the deck alone");
+    pick(&mut harness, "Arm (robot)");
     wait_until(&mut harness, |_| lit(&fake, false) == [0]);
     press(&fake, Press::Down(0));
     wait_until(&mut harness, |_| {
@@ -426,84 +455,111 @@ fn an_open_pages_keys_are_on_the_deck_and_work() {
     wait_until(&mut harness, |_| lit(&fake, true) == [1]);
     press(&fake, Press::Up(0));
     wait_until(&mut harness, |_| {
-        robot.robot.seen_enabled.get() == Some(false)
+        robot.robot.seen_enabled.get() == Some(false) && lit(&fake, false) == [1]
     });
-    // Another tab of the layout's: its own keys again.
-    click(&mut harness, "Pit");
-    wait_until(&mut harness, |_| lit(&fake, false) == [2]);
-    let app = harness.state();
-    assert_eq!(app.layout, before);
-    assert!(!app.unsaved() && !app.history.can_undo());
-}
-
-#[test]
-fn the_latest_choice_has_the_deck() {
-    let robot = Pages::start();
-    robot.arm.set(arm_with_key(0.0));
-    let (mut harness, fake) = deck_harness(&robot, 128);
-    open_arm(&mut harness);
-    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
-    // The dropdown says so, and gives the deck back to the layout's tab.
-    assert_eq!(harness.state().page_on_deck().as_deref(), Some("arm"));
-    harness.get_by_label("Deck:").click();
-    settle(&mut harness);
-    let names = harness.get_all_by_label("Driver keys");
-    names.last().unwrap().click();
-    settle(&mut harness);
-    wait_until(&mut harness, |_| lit(&fake, false) == [2]);
-    assert!(harness.state().page_shown(), "the page is still open");
-    // Clicked again, the page has it.
-    click(&mut harness, "Arm (robot)");
-    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
-    // As a key that switches the Deck tab does.
-    harness.state_mut().select_deck_tab_named("Driver keys");
-    wait_until(&mut harness, |_| lit(&fake, false) == [2]);
-}
-
-#[test]
-fn a_page_picked_for_the_deck_stays_there_whatever_is_open() {
-    let robot = Pages::start();
-    robot.arm.set(arm_with_key(0.0));
-    let (mut harness, fake) = deck_harness(&robot, 128);
-    let before = harness.state().layout.clone();
-    click(&mut harness, "Robot pages");
-    let pick = |harness: &mut Harness, name: &str| {
-        harness.get_by_label("Deck:").click();
-        settle(harness);
-        // The tab bar has the name too, well to the left.
-        let left = |n: &egui_kittest::Node<'_>| n.rect().left() as i32;
-        let names = harness.get_all_by_label_contains(name);
-        names.max_by_key(left).unwrap().click();
-        settle(harness);
-    };
-    pick(&mut harness, "Arm (robot)");
-    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
-    assert!(!harness.state().page_shown(), "only its keys");
-    press(&fake, Press::Down(0));
-    wait_until(&mut harness, |_| {
-        robot.robot.seen_enabled.get() == Some(true) && lit(&fake, true) == [0]
-    });
-    press(&fake, Press::Up(0));
-    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
-    // Opening it and leaving it, or going to another tab, keeps them.
-    click(&mut harness, "⊞ Arm (robot)");
-    assert!(harness.state().page_shown());
+    // Whatever tab is open, they stay.
     for tab in ["Pit", "Teleop"] {
         click(&mut harness, tab);
         for _ in 0..5 {
             turn(&mut harness);
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!(lit(&fake, false), [0], "{tab}");
+        assert_eq!(lit(&fake, false), [1], "{tab}");
     }
-    assert_eq!(harness.state().layout, before);
+    let app = harness.state();
+    assert_eq!(app.layout, before);
+    assert!(!app.unsaved() && !app.history.can_undo());
     pick(&mut harness, "Driver keys");
+    wait_until(&mut harness, |_| lit(&fake, false) == [2]);
+    // As a key that switches the Deck tab does.
+    pick(&mut harness, "Arm (robot)");
+    wait_until(&mut harness, |_| lit(&fake, false) == [1]);
+    harness.state_mut().select_deck_tab_named("Driver keys");
     wait_until(&mut harness, |_| lit(&fake, false) == [2]);
     // With the pages turned off, the deck isn't left on one.
     pick(&mut harness, "Arm (robot)");
-    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
+    wait_until(&mut harness, |_| lit(&fake, false) == [1]);
     click(&mut harness, "Robot pages");
     wait_until(&mut harness, |_| lit(&fake, false) == [2]);
+}
+
+#[test]
+fn a_pages_tab_shows_the_page_or_its_keys() {
+    let robot = Pages::start();
+    robot.arm.set(arm_with_key(0.0));
+    let (mut harness, fake) = deck_harness(&robot, 128);
+    open_arm(&mut harness);
+    assert_eq!(view(&mut harness), (2, false));
+    // From its right-click menu, which leaves the deck alone.
+    tab_menu(&mut harness, "Show as Stream Deck");
+    assert_eq!(view(&mut harness), (1, true));
+    assert_eq!(harness.state().page_on_deck(), None);
+    // Its keys work on the screen, as a Deck tab's do.
+    let spot = harness.state().grid.visible.min + egui::vec2(64.0, 80.0);
+    harness.event(Event::PointerMoved(spot));
+    let button = |pressed| Event::PointerButton {
+        pos: spot,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    harness.event(button(true));
+    wait_until(&mut harness, |_| {
+        robot.robot.seen_enabled.get() == Some(true)
+    });
+    harness.event(button(false));
+    wait_until(&mut harness, |_| {
+        robot.robot.seen_enabled.get() == Some(false)
+    });
+    tab_menu(&mut harness, "Show as page");
+    assert_eq!(view(&mut harness), (2, false));
+    // Picked for the deck, it shows the keys; changed back, the deck has them
+    // still; picked again, it shows them again.
+    for _ in 0..2 {
+        pick(&mut harness, "Arm (robot)");
+        assert_eq!(view(&mut harness), (1, true));
+        wait_until(&mut harness, |_| lit(&fake, false) == [0]);
+        press(&fake, Press::Down(0));
+        wait_until(&mut harness, |_| lit(&fake, true) == [0]);
+        press(&fake, Press::Up(0));
+        wait_until(&mut harness, |_| lit(&fake, false) == [0]);
+        tab_menu(&mut harness, "Show as page");
+        assert_eq!(view(&mut harness), (2, false));
+        assert_eq!(harness.state().page_on_deck().as_deref(), Some("arm"));
+    }
+    // Kept while the keys show, the copy is a Deck tab.
+    tab_menu(&mut harness, "Show as Stream Deck");
+    click(&mut harness, "Keep a copy");
+    let app = harness.state();
+    assert!(app.layout.tabs[app.current_tab].deck_model().is_some());
+}
+
+#[test]
+fn a_key_on_a_pages_tab_can_open_one_of_the_layouts() {
+    let robot = Pages::start();
+    let page = arm_with_key(0.0).replace(
+        r#"{"kind":"momentary"}"#,
+        r#"{"kind":"switch_tab","tab":"Driver keys"}"#,
+    );
+    robot.arm.set(page);
+    let (mut harness, _fake) = deck_harness(&robot, 128);
+    pick_after_opening(&mut harness);
+    let spot = harness.state().grid.visible.min + egui::vec2(64.0, 80.0);
+    click_at(
+        &mut harness,
+        spot,
+        egui::PointerButton::Primary,
+        Modifiers::NONE,
+    );
+    wait_until(&mut harness, |h| !h.state().page_shown());
+    let app = harness.state();
+    assert_eq!(app.layout.tabs[app.current_tab].name, "Driver keys");
+    assert_eq!(app.page_on_deck(), None);
+}
+
+fn pick_after_opening(harness: &mut Harness) {
+    open_arm(harness);
+    pick(harness, "Arm (robot)");
 }
 
 #[test]
@@ -511,7 +567,7 @@ fn a_pages_keys_fit_a_layout_with_smaller_cells() {
     let robot = Pages::start();
     robot.arm.set(arm_with_key(4.0));
     let (mut harness, fake) = deck_harness(&robot, 64);
-    open_arm(&mut harness);
+    pick_after_opening(&mut harness);
     wait_until(&mut harness, |_| lit(&fake, false) == [4]);
 }
 
@@ -574,6 +630,25 @@ fn record_robot_page_pictures() {
     }
     let image = harness.render().expect("render");
     super::clips::save_png(&image, "book/src/images/window/robot-page.png");
+    // The same tab showing its keys.
+    harness
+        .get_by_label("Sample page (robot)")
+        .click_secondary();
+    settle(&mut harness);
+    click(&mut harness, "Show as Stream Deck");
+    pick(&mut harness, "Sample page (robot)");
+    let filled = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < filled {
+        settle(&mut harness);
+    }
+    let image = harness.render().expect("render");
+    super::clips::save_png(&image, "book/src/images/window/robot-page-keys.png");
+    harness.state_mut().take_deck_from_page();
+    harness
+        .get_by_label("⊞ Sample page (robot)")
+        .click_secondary();
+    settle(&mut harness);
+    click(&mut harness, "Show as page");
     let many = "Drive,Auto,Teleop,Field,Cameras,Elevator,Arm,Intake,Shooter,Climber,Swerve modules,\
                 Power,CAN bus,Alerts,Commands,Pit";
     harness.state_mut().layout.tabs = many.split(',').map(Tab::new).collect();
@@ -594,15 +669,4 @@ fn record_robot_page_pictures() {
     }
     let image = harness.render().expect("render");
     super::clips::save_png(&image, "book/src/images/window/short-bars.png");
-    // Its keys, with a deck plugged in only now: the bars are shorter without.
-    let app = harness.state_mut();
-    app.deck_out.splash_for = Duration::ZERO;
-    let fake = Fake::shared(true);
-    app.use_deck(Deck::start_with(FakeUsb::opener(&fake), FAST, || {}));
-    let drawn = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < drawn {
-        turn(&mut harness);
-    }
-    let keys = image::DynamicImage::ImageRgb8(deck_picture(&fake)).to_rgba8();
-    super::clips::save_png(&keys, "book/src/images/window/robot-page-keys.png");
 }
