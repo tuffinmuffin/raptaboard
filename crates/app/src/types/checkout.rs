@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use nt4::Value;
-use raptaboard_layout::{GROUP_CELL, GROUP_MAX_CELLS, WidgetContainer};
+use raptaboard_layout::{GROUP_CELL, GROUP_MAX_CELLS, Tab, WidgetContainer};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value as Json, json};
 
@@ -24,6 +24,8 @@ pub const FORMAT_TOPIC: &str = "/Checkout/Format";
 pub const STATE_TOPIC: &str = "/Checkout/State";
 /// Before each checklist's id, the robot's topics for the lists ([`List`]).
 pub const LISTS: &str = "/Checkout/Lists/";
+/// Before each page's id, the robot's topics for its pages ([`Page`]).
+pub const PAGES: &str = "/Checkout/Pages/";
 /// The dashboard's topic for the operator's answers.
 pub const REQUEST_TOPIC: &str = "/Checkout/Request";
 
@@ -49,6 +51,20 @@ pub struct List {
     pub steps: Vec<Step>,
     /// Reasons to offer when a step is skipped.
     pub skip_reasons: Vec<String>,
+}
+
+/// A page, as robot code publishes it: a tab to show while it's wanted.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Page {
+    /// Its short name, the last part of its topic.
+    pub id: String,
+    /// What people call it.
+    pub title: String,
+    /// The tab, as in a layout file.
+    pub tab: Tab,
+    /// How its motors are allowed to run (`hold` or `toggle`), if it has any.
+    #[serde(default)]
+    pub control: Option<String>,
 }
 
 /// When a checklist is for, to group the menu.
@@ -396,6 +412,8 @@ pub struct Checkout {
     pub format: Option<i64>,
     /// Every list, by id.
     pub lists: BTreeMap<String, List>,
+    /// Every page, by id.
+    pub pages: BTreeMap<String, Page>,
     /// The run.
     pub state: State,
     /// Topics whose JSON can't be read, for a message.
@@ -407,7 +425,10 @@ pub struct Checkout {
 impl Checkout {
     /// Whether `topic` is one of the robot's, to ask for its values.
     pub fn wants(topic: &str) -> bool {
-        topic == FORMAT_TOPIC || topic == STATE_TOPIC || topic.starts_with(LISTS)
+        topic == FORMAT_TOPIC
+            || topic == STATE_TOPIC
+            || topic.starts_with(LISTS)
+            || topic.starts_with(PAGES)
     }
 
     /// Take in the server's `values`. Cheap while nothing changes.
@@ -433,6 +454,8 @@ impl Checkout {
         }
         self.lists
             .retain(|id, _| ours.contains_key(format!("{LISTS}{id}").as_str()));
+        self.pages
+            .retain(|id, _| ours.contains_key(format!("{PAGES}{id}").as_str()));
         self.unreadable.retain(|t| ours.contains_key(t.as_str()));
         if !ours.contains_key(STATE_TOPIC) {
             self.state = State::default();
@@ -442,11 +465,18 @@ impl Checkout {
                 continue;
             }
             self.unreadable.retain(|t| t != topic);
-            let read = match topic.strip_prefix(LISTS) {
-                Some(id) => serde_json::from_str(text).map(|list| {
+            let read = if let Some(id) = topic.strip_prefix(LISTS) {
+                serde_json::from_str(text).map(|list| {
                     self.lists.insert(id.to_owned(), list);
-                }),
-                None => serde_json::from_str(text).map(|state| self.state = state),
+                })
+            } else if let Some(id) = topic.strip_prefix(PAGES) {
+                serde_json::from_str(text).map(|page: Page| {
+                    // Its topic is its name, whatever it says inside.
+                    let id = id.to_owned();
+                    self.pages.insert(id.clone(), Page { id, ..page });
+                })
+            } else {
+                serde_json::from_str(text).map(|state| self.state = state)
             };
             if read.is_err() {
                 self.unreadable.push((*topic).to_owned());

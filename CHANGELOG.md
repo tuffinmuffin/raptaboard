@@ -9,6 +9,12 @@ What changes in each raptaboard release. Newest first.
   skipped whole before it starts. A step can show widgets, such as a light for the sensor it's checking. Made for tapping, as the Driver Station
   uses Space and Enter. They open in a window of their own, beside
   the dashboard, or in the main window. The **Checklists** button is there only when the robot has some. The book has a new page on it.
+- **Pages from robot code:** robot code can build a tab, such as one for zeroing the swerve modules. The new
+  **Robot pages** checkbox shows them after your own tabs. They aren't part of your layout; **Keep a copy** adds one.
+- **Tabs and bars that don't fit** go on another row. Before, they ran off the side of the window.
+- **A shorter top bar:** ⚙ Settings can turn the connection's text into only a green dot while connected, and
+  hide the **Deck:** dropdown and the layout file's name.
+- The **Settings** window scrolls when raptaboard's window is short.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
 - **`raptaboard-cli widgets`** lists every widget and its settings (`--json` for programs that write layouts, such

@@ -84,11 +84,25 @@ the next one starts or robot code restarts.
 The robot runs the checklist, not raptaboard. Closing the window, closing raptaboard or changing laptops loses
 nothing: tap **Checklist 5/10** in the settings bar to carry on.
 
+## Pages from the robot
+
+Robot code can also build a whole tab, such as one for zeroing the swerve modules. When it has some, a
+**Robot pages** checkbox is in the settings bar. Tick it to show them all, and untick it to hide them. raptaboard
+remembers which.
+
+![A page from robot code: its tab after the layout's own, with a graph, a button and a slider](../images/window/robot-page.png)
+
+Each page is a tab after your own, marked **(robot)**. Nothing opens until you click one. Its widgets work as on any tab: buttons and sliders send
+their values. It's locked, and it isn't part of your layout, so nothing you save has it.
+
+- **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first.
+- If robot code changes the page while it's open, it changes here too.
+
 ## What it can't do yet
 
 - Run motors: a checklist only watches sensors and asks people.
 - Keep the results on the laptop, or carry on after robot code restarts.
-- Answer from the Stream Deck.
+- Answer from the Stream Deck, or show a page's keys on it.
 
 ## Writing checklists
 
@@ -108,6 +122,15 @@ after_match.sublist(feeder)
 
 `beam_break` and `pressed` bring their light, and `moved` and `within` a number, with no topic to publish. For anything
 else, give the step its own: `widgets=[graph("/Telemetry/Feeder/rollerTurns")]`.
+
+A page is made the same way, and published once from `robot.py`:
+
+```python
+page = Page("flywheel", "Flywheel")
+page.row(graph("/Telemetry/Flywheel/rpm", title="Speed", size=(6, 3)),
+         slider("/Tunables/Flywheel/setpoint", 0, 6000))
+page.publish()
+```
 
 Its `examples/dashboard-test` has a sample with sensors you set in the sim's window, to try this screen in the simulator. Robot
 code in another language can publish the same topics: the format is in

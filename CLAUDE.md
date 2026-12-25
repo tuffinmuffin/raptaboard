@@ -221,6 +221,11 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   list. The robot decides everything: never work out a result or move on here. The robot's side is robot-2027's
   `raptaboard_robot/`. A step's `widgets` are drawn by `group::show_scaled`, only to look at (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the deck's are). In `judging`, a step with no `ask` shows Next instead of Yes and No (`acknowledge`). `ui/tests/checkout.rs` has a scripted robot; `record_checklist_pictures` (ignored) goes through
   robot-2027's `examples/dashboard-test/sample_checklists.py` with the real library and takes the book's pictures.
+- Pages from the robot (`docs/checklists.md` "Pages"): `types/checkout.rs` reads them (`Page`, `/Checkout/Pages/<id>`), and
+  `ui/robot_page.rs` has the **Robot pages** checkbox (all of them or none, `robot_pages`), their tabs after the layout's, and **Keep a copy**. Pages aren't in the layout:
+  `with_page` adds the shown one as the last tab, open and locked, only around what draws it or counts its widgets (the grid, `record_traces`,
+  `tab_topics`, `plugins::frame_started`), and takes it out again. Anything new that needs the open tab's widgets goes inside it;
+  saving, undo, settings and pop-outs stay outside. `ui/tests/robot_page.rs`.
 - Tab plugins (plugin.toml `tab = "…"`): `plugins::tab_plugin(tab)` finds the plugin claiming an empty tab's name,
   `tab_widget` its stand-in widget (its worker kept while the tab exists); `ui/plugin_tab.rs` draws it in place of the
   grid and turns the dashboard's shortcuts off while it has focus (`plugin_has_keys`); `PluginType::show_tab` and
@@ -254,7 +259,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
 - `crates/app`: the eframe app. `ui/` holds the window (`DashboardApp` in `ui/mod.rs` with file open/save and the edit and tab
   actions; its state is grouped in `ui/state.rs`: `file` (`LayoutFile`), `address`, `tree` (`TreeView`), `grid`
   (`GridState`: drags, where the grid was), `alerts` (the history and its panel) and `sends` (failed sends),
-  beside `layout`, `current_tab`, `locked`, `selected` and `status`; `panels.rs` the settings and tab bars; `tree_panel.rs` the tree panel and adding topics;
+  beside `layout`, `current_tab`, `locked`, `selected` and `status`; `panels.rs` the settings and tab bars (`wrapped_row`: what doesn't fit goes on another row); `tree_panel.rs` the tree panel and adding topics;
   `grid_view.rs` the grid (a frame's input, drawing, outlines, then `apply`; inside a `ScrollArea` sized to the
   widgets, `GridView::area` the whole scrolled grid and `visible` the part on screen, with drags near an edge
   scrolling it, `edge_push`); `drag.rs` drag and drop (the drag
@@ -283,7 +288,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `credits.rs` licenses and credits (no egui: raptaboard's license, `MEDIA` for every built-in clip, image and
   field, and the crate list and license texts from `licenses/`, made by `scripts/crate_licenses.py`; rerun it after
   dependency changes, a test checks it against `Cargo.lock`; a new built-in clip or image needs a `MEDIA` entry,
-  a test checks that too), `ui/settings_window.rs` the ⚙ Settings window (connection, sound, robot state) and the About and
+  a test checks that too), `ui/settings_window.rs` the ⚙ Settings window (connection, sound, what the top bar shows (`settings::BarParts`), robot state) and the About and
   licenses window, `ui/robot_state_view.rs` the robot's state for the whole window (`RobotView`: a border colored by
   state (none while disabled or with no robot unless set), a red flash after a disable (its own option), and the
   e-stop pop-up; the state from the first Driver Station widget's table or the
@@ -369,7 +374,7 @@ are converted as they're drawn), `stats.rs` (min, max and average under a number
   widget is a new file in `builtin/` (listed in `builtin/mod.rs`) plus one line in `TYPES`, `layout_file.rs` opening and saving layout files (atomic
   writes, Ctrl+O/S/Shift+S; a file that's missing or isn't a layout, at startup or from Open, gets a dialog,
   `LayoutFile::load_problem`, offering Open, a new layout saved at that path (missing only), or Close), `grid.rs` the snap-grid rules
-  (snapping, overlap; `reflow` and `make_room` push what's in a drag's way to the nearest free spots, `DashboardApp::pushed_aside` draws them there mid-drag; `fill_space`, `pack` and `PINNED` for the right-click menus' Fill space, Pack widgets and Pin in place, done in `DashboardApp::arrange`; Alt-drags place over others, `fits_over`/`place_over`/`tidy_overlaps`, by `raptaboard_layout::overlap`'s rules (nothing hidden completely), drawn and clicked in `draw_order`) and `tabs.rs` tab actions (moving one by dragging it along the tab bar: `TabAction::Move`, `drop_place`) and their shortcuts, `edit.rs` undo/redo (`History`, which
+  (snapping, overlap; `reflow` and `make_room` push what's in a drag's way to the nearest free spots, `DashboardApp::pushed_aside` draws them there mid-drag; `fill_space`, `pack` and `PINNED` for the right-click menus' Fill space, Pack widgets and Pin in place, done in `DashboardApp::arrange`; Alt-drags place over others, `fits_over`/`place_over`/`tidy_overlaps`, by `raptaboard_layout::overlap`'s rules (nothing hidden completely), drawn and clicked in `draw_order`) and `tabs.rs` tab actions (moving one by dragging it along the tab bar: `TabAction::Move`, `drop_place`, by row and then across, as tabs that don't fit wrap to another row) and their shortcuts, `edit.rs` undo/redo (`History`, which
   notices any layout change once a frame) and the widget editing shortcuts; the drag handling is in
   `ui/drag.rs` and `ui/grid_view.rs`. A widget draws from `widgets::Live`: its value (`Live::newest` for its topic's newest, the part for a
   widget bound to part of a struct), the frame's shared

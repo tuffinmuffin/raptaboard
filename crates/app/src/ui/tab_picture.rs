@@ -60,6 +60,7 @@ impl DashboardApp {
             self.current_tab = tab;
             self.selected = None;
         }
+        self.hide_page();
         self.pictures.pending = Some(PendingPicture { path, wait: 2 });
     }
 

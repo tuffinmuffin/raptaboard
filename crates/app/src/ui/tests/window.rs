@@ -472,6 +472,194 @@ fn a_tab_drags_along_the_tab_bar_to_move_it() {
 }
 
 #[test]
+fn tabs_that_dont_fit_go_on_another_row() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    let all: Vec<String> = (1..=16).map(|n| format!("Subsystem {n}")).collect();
+    let app = harness.state_mut();
+    app.layout.tabs = all.iter().map(|n| Tab::new(&**n)).collect();
+    app.current_tab = 0;
+    app.locked = false;
+    // Too narrow for the settings bar, which mustn't widen the tabs' rows.
+    harness.set_size(egui::vec2(560.0, 600.0));
+    settle(&mut harness);
+    settle(&mut harness);
+    let tab_at = |h: &Harness, name: &str| h.get_by_label(name).rect();
+    let first = tab_at(&harness, &all[0]);
+    let last = tab_at(&harness, &all[15]);
+    assert!(last.top() > first.bottom(), "{last} is under {first}");
+    for name in &all {
+        let at = tab_at(&harness, name);
+        assert!(at.left() >= 0.0 && at.right() <= 560.0, "{name}: {at}");
+        assert_eq!(at.height(), first.height(), "{name} is on one line");
+    }
+    // The grid starts below them all.
+    assert!(harness.state().grid.visible.top() >= last.bottom());
+    // From the first row to the end of the last, and back to the front.
+    let mut drag = |name: &str, to: Pos2| {
+        let from = tab_at(&harness, name).center();
+        drag_from(&mut harness, from, to);
+        settle(&mut harness);
+        let tabs = &harness.state().layout.tabs;
+        tabs.iter().position(|t| t.name == name)
+    };
+    let end = egui::pos2(last.center().x + 4.0, last.center().y);
+    assert_eq!(drag(&all[1], end), Some(15));
+    let front = egui::pos2(first.center().x - 4.0, first.center().y);
+    assert_eq!(drag(&all[1], front), Some(0));
+}
+
+/// A window with a Deck tab, a saved layout file with a long name and a long
+/// message in the bar.
+fn full_bar(robot: &Robot) -> Harness {
+    let mut harness = harness_for(robot);
+    let app = harness.state_mut();
+    let deck = Tab::new_deck("On the deck", "mk2");
+    app.layout.tabs = vec![Tab::new("Drive"), deck];
+    app.current_tab = 0;
+    app.locked = false;
+    app.file.path = Some("/layouts/the_robot_at_the_first_event.json".into());
+    app.status = LONG_MESSAGE.into();
+    harness
+}
+
+const LONG_MESSAGE: &str = "Couldn't save the layout: the disk is full, or this folder can't be \
+                            written to; pick another with Save as, or free some space first";
+
+#[test]
+fn the_bars_go_on_another_row_in_a_narrow_window() {
+    let robot = Robot::start();
+    let mut harness = full_bar(&robot);
+    let named = |app: &DashboardApp| match app.nt.status() {
+        ConnectionStatus::Connected { host, port, topics } => {
+            format!("Connected to {host}:{port}, {topics} topics")
+        }
+        other => panic!("{other:?}"),
+    };
+    let mut rows = Vec::new();
+    for width in [1600.0, 700.0, 420.0] {
+        harness.set_size(egui::vec2(width, 600.0));
+        for _ in 0..4 {
+            settle(&mut harness);
+        }
+        let status = named(harness.state());
+        let parts = [
+            "◀ Tree",
+            "⚙",
+            &status,
+            "Deck:",
+            "Follow robot",
+            "Open…",
+            "Redo",
+            "the_robot_at_the_first_event.json",
+            LONG_MESSAGE,
+        ];
+        for part in parts {
+            let at = harness.get_by_label(part).rect();
+            assert!(
+                at.left() >= 0.0 && at.right() <= width && at.width() > 0.0,
+                "{part} at {width}: {at}"
+            );
+            assert!(harness.state().grid.visible.top() >= at.bottom(), "{part}");
+        }
+        // The dropdown's name and checkbox stay together.
+        let deck = harness.get_by_label("Deck:").rect();
+        let follow = harness.get_by_label("Follow robot").rect();
+        assert!((deck.center().y - follow.center().y).abs() < 4.0, "{width}");
+        rows.push(harness.state().grid.visible.top());
+    }
+    assert!(rows[0] < rows[1] && rows[1] < rows[2], "{rows:?}");
+    // A long message is cut to the row, so a short one leaves the grid there.
+    harness.set_size(egui::vec2(1000.0, 600.0));
+    settle(&mut harness);
+    settle(&mut harness);
+    let top = harness.state().grid.visible.top();
+    harness.state_mut().status = "Saved".into();
+    settle(&mut harness);
+    settle(&mut harness);
+    assert_eq!(harness.state().grid.visible.top(), top);
+}
+
+#[test]
+fn settings_hide_parts_of_the_top_bar() {
+    let robot = Robot::start();
+    let mut harness = full_bar(&robot);
+    settle(&mut harness);
+    let dot_width = |h: &Harness| h.get_by_label_contains("Connected to").rect().width();
+    assert!(dot_width(&harness) > 100.0);
+    harness.get_by_label("⚙").click();
+    settle(&mut harness);
+    for part in [
+        "Address and topics while connected",
+        "Stream Deck's tab",
+        "Layout file's name",
+    ] {
+        labelled_soon(&mut harness, part);
+        harness.get_by_label(part).click();
+        settle(&mut harness);
+    }
+    settle(&mut harness);
+    // Only the dot, still named in full for screen readers.
+    assert!(dot_width(&harness) < 20.0);
+    for hidden in ["Deck:", "Follow robot", "the_robot_at_the_first_event.json"] {
+        assert!(harness.query_by_label(hidden).is_none(), "{hidden}");
+    }
+    // The deck still has its tab, and what needs attention still shows.
+    let app = harness.state_mut();
+    assert_eq!(app.deck_tab(), Some(1));
+    assert!(app.unsaved());
+    app.deck_out.select.unknown = Some("Climb".into());
+    settle(&mut harness);
+    assert!(harness.query_by_label("⚠").is_some());
+    let kept = harness.state().current_settings(None);
+    assert_eq!(
+        (kept.bar_connection, kept.bar_deck, kept.bar_file_name),
+        (Some(false), Some(false), Some(false))
+    );
+    // Not connected, the bar says why.
+    harness.state_mut().address.mode = AddressMode::TeamNumber;
+    harness.state_mut().address.team = 0;
+    settle(&mut harness);
+    settle(&mut harness);
+    let status = harness.get_by_label("Set a team number").rect();
+    assert!(status.width() > 60.0, "{status}");
+}
+
+#[test]
+fn settings_scroll_in_a_short_window() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    harness.set_size(egui::vec2(1366.0, 480.0));
+    harness.state_mut().gear.settings = true;
+    for _ in 0..4 {
+        settle(&mut harness);
+    }
+    let window = |h: &Harness| {
+        let id = egui::Id::unique("settings_window");
+        h.ctx.memory(|m| m.area_rect(id)).expect("Settings is open")
+    };
+    let at = window(&harness);
+    // Its top may move up a little, but not over the ⚙.
+    assert!(at.top() >= 70.0 && at.bottom() <= 480.0, "{at}");
+    // The last button is under the edge until it's scrolled to.
+    let last = |h: &Harness| h.get_by_label("About and licenses…").rect();
+    assert!(last(&harness).top() > 480.0);
+    harness.event(Event::PointerMoved(at.center()));
+    harness.event(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -2000.0),
+        source: egui::MouseWheelSource::Unknown,
+        phase: egui::TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+    });
+    let done = Instant::now() + Duration::from_secs(5);
+    while last(&harness).bottom() > at.bottom() && Instant::now() < done {
+        settle(&mut harness);
+    }
+    assert!(last(&harness).bottom() <= at.bottom());
+}
+
+#[test]
 fn the_gear_opens_connection_settings_and_the_licenses() {
     let robot = Robot::start();
     let mut harness = harness_for(&robot);

@@ -15,6 +15,7 @@ mod panels;
 mod plugin_tab;
 pub mod pop_out;
 mod radio_wizard;
+mod robot_page;
 mod robot_requests;
 pub mod robot_state_view;
 mod sandbox_panel;
@@ -97,6 +98,8 @@ pub struct DashboardApp {
     /// The last thing that happened, shown in the settings bar.
     status: String,
     current_tab: usize,
+    /// Which parts the settings and file bars show.
+    bar: settings::BarParts,
     /// Where to find the robot.
     address: Address,
     nt: NtConnection,
@@ -194,6 +197,8 @@ pub struct DashboardApp {
     checklists: checkout_view::Checklists,
     /// The checklists' own window, from the main window.
     checklist_window: checkout_window::ChecklistWindow,
+    /// The robot's page that's open, beside the layout's tabs.
+    pages: robot_page::RobotPages,
 }
 
 impl DashboardApp {
@@ -206,6 +211,7 @@ impl DashboardApp {
             file: LayoutFile::default(),
             status: String::new(),
             current_tab: 0,
+            bar: options.bar,
             address: Address {
                 team: options.team,
                 mode: options.mode,
@@ -277,6 +283,7 @@ impl DashboardApp {
                 options.checklists_in_window,
                 options.checklist_window,
             ),
+            pages: robot_page::RobotPages::new(options.robot_pages),
         };
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -333,6 +340,10 @@ impl DashboardApp {
             deck_refresh_ms: Some(self.deck_out.refresh_ms),
             deck_brightness: Some(self.deck_out.brightness),
             checklists_in_window: Some(self.checklist_window.own),
+            bar_connection: Some(self.bar.connection),
+            bar_deck: Some(self.bar.deck),
+            bar_file_name: Some(self.bar.file_name),
+            robot_pages: Some(self.pages.on),
             checklist_window: self.checklist_window.place,
             tab: self
                 .layout
@@ -589,6 +600,7 @@ impl DashboardApp {
             return;
         }
         self.confirm_close = None;
+        self.hide_page();
         self.grid.drag = None;
         self.grid.child_drag = None;
         self.selected = None;
@@ -725,7 +737,9 @@ impl DashboardApp {
         // Plugin widgets: reload changed plugins, stop those of deleted widgets.
         self.sound.audio().set_enabled(self.alert_sound);
         let audio = self.sound.audio();
-        crate::plugins::frame_started(ui.ctx(), &self.layout, self.step_widgets(), &audio);
+        self.with_page(|app| {
+            crate::plugins::frame_started(ui.ctx(), &app.layout, app.step_widgets(), &audio);
+        });
         self.share_server(ui.ctx());
         // One copy of every topic per frame, shared by the tab marks, the tree
         // and the grid.
@@ -738,6 +752,7 @@ impl DashboardApp {
             .collect();
         self.follow_robot_code(Instant::now());
         self.follow_checkout(ui.ctx(), &values, Instant::now());
+        self.follow_pages();
         let clicked = egui::Panel::top("settings")
             .show(ui, |ui| {
                 self.settings_bar(ui);
@@ -769,6 +784,7 @@ impl DashboardApp {
         // The grid can't be edited while it's out of sight.
         if !dialog_open
             && !self.checklists.open
+            && !self.page_shown()
             && let Some(action) = edit::shortcut(&ctx)
         {
             self.run_edit_action(&ctx, action);
@@ -826,23 +842,22 @@ impl DashboardApp {
         let add = std::mem::take(&mut self.tree.selection.add);
         if !add.is_empty() && !self.locked {
             self.checklists.open = false;
+            self.hide_page();
             let (to, as_type) = (self.tree.selection.add_to, self.tree.selection.add_as);
             self.add_topics(&add, to, as_type);
         }
-        self.record_traces(&topics);
         let now = Instant::now();
-        match self.tab_plugin() {
-            _ if self.checklists.open => {
-                egui::CentralPanel::default()
-                    .show(ui, |ui| self.checkout_screen(ui, &topics, &values, now));
-            }
-            Some(ty) => {
-                egui::CentralPanel::default().show(ui, |ui| self.plugin_tab(ui, ty, &values));
-            }
-            None => {
-                egui::CentralPanel::default().show(ui, |ui| self.grid(ui, &values, now));
-            }
-        }
+        self.with_page(|app| {
+            app.record_traces(&topics);
+            egui::CentralPanel::default().show(ui, |ui| match app.tab_plugin() {
+                _ if app.checklists.open => app.checkout_screen(ui, &topics, &values, now),
+                Some(ty) => app.plugin_tab(ui, ty, &values),
+                None => {
+                    app.page_notice(ui);
+                    app.grid(ui, &values, now);
+                }
+            });
+        });
         // A picture of the tab, asked for from its menu.
         self.take_tab_picture(&ctx);
         // The tabs in windows of their own.
@@ -864,7 +879,7 @@ impl DashboardApp {
 
         self.nt.watch_values(tree_topics);
         // The history records every alert group, whatever the tab shows.
-        let mut wanted = self.tab_topics(&topics);
+        let mut wanted = self.with_page(|app| app.tab_topics(&topics));
         wanted.push((
             alert_history_panel::ALERT_HISTORY_PERIOD_S,
             self.alert_history_topics(&topics),

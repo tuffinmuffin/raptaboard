@@ -1,4 +1,4 @@
-//! The ⚙ Settings window (robot connection, sound, the robot state's
+//! The ⚙ Settings window (robot connection, sound, what the top bar shows, the robot state's
 //! border and e-stop pop-up, the Stream Deck's refresh and brightness,
 //! content packs) and the "About and
 //! licenses" window it opens: raptaboard's version and license, where the
@@ -47,6 +47,9 @@ pub(super) struct GearWindows {
 /// bar and the tab bar.
 const SETTINGS_TOP: f32 = 96.0;
 
+/// The Settings window's title and edges, in points, around its contents.
+const SETTINGS_FRAME: f32 = 56.0;
+
 /// The full license texts, a line at a time, for drawing only the lines shown.
 static TEXT_LINES: LazyLock<Vec<&'static str>> =
     LazyLock::new(|| credits::THIRD_PARTY_LICENSES.lines().collect());
@@ -76,7 +79,15 @@ impl DashboardApp {
             .open(&mut open)
             .resizable(false)
             .collapsible(false)
-            .show(ctx, |ui| self.settings_contents(ui));
+            .show(ctx, |ui| {
+                // Scrolls when the window is short, as above the Driver Station.
+                let room = ctx.content_rect().height() - SETTINGS_TOP - SETTINGS_FRAME;
+                egui::ScrollArea::vertical()
+                    // It would stop short of its contents otherwise.
+                    .min_scrolled_height(room.max(120.0))
+                    .max_height(room.max(120.0))
+                    .show(ui, |ui| self.settings_contents(ui));
+            });
         self.gear.settings &= open;
         let mut open = self.gear.about;
         egui::Window::new("About and licenses")
@@ -192,6 +203,23 @@ impl DashboardApp {
             .on_hover_text(
                 "A failed send's tone and the Alerts widget's sounds. The bell in the bar does the same.",
             );
+        ui.separator();
+        ui.strong("Top bar");
+        ui.checkbox(
+            &mut self.bar.connection,
+            "Address and topics while connected",
+        )
+        .on_hover_text(
+            "Off, only the green dot shows while connected: point at it for the rest. \
+                 Not connected, the bar still says why.",
+        );
+        ui.checkbox(&mut self.bar.deck, "Stream Deck's tab")
+            .on_hover_text(
+                "The Deck: dropdown and Follow robot. Off, the deck works the same, and its \
+                 keys and the robot can still switch its tab.",
+            );
+        ui.checkbox(&mut self.bar.file_name, "Layout file's name")
+            .on_hover_text("Off, the window's title still has it, and the orange dot still shows unsaved changes.");
         ui.separator();
         ui.strong("Robot state");
         // Kept in the layout file, so saved with it, but a setting, not an

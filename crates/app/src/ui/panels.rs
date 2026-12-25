@@ -19,17 +19,87 @@ use crate::widgets::shared::alert_sign;
 
 use super::DashboardApp;
 
+/// A row of a bar that goes on below when it's full, at the window's edge
+/// (another bar's row may be wider). Buttons and names stay whole.
+fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let edge = ui.ctx().content_rect().right() - ui.spacing().item_spacing.x;
+    let mut room = ui.available_rect_before_wrap();
+    room.max.x = room.max.x.min(edge);
+    let bar = egui::UiBuilder::new().max_rect(room);
+    ui.scope_builder(bar, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            add(ui)
+        })
+        .inner
+    })
+    .inner
+}
+
+/// Keeps what `add` draws on one row of a [`wrapped_row`]: all of it goes on
+/// the next row if it was too wide for this one last frame. `id` names it.
+pub(super) fn together(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let id = egui::Id::unique(("bar_together", id));
+    let width = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+    if ui.available_size_before_wrap().x < width {
+        ui.end_row();
+    }
+    let start = ui.cursor().min;
+    add(ui);
+    let end = ui.cursor().min;
+    // Split over two rows: it needs one to itself.
+    let width = if end.y > start.y {
+        f32::INFINITY
+    } else {
+        end.x - start.x - ui.spacing().item_spacing.x
+    };
+    ui.data_mut(|d| d.insert_temp(id, width));
+}
+
+/// The least room, in points, the bar's message is cut to; with less left
+/// on the row it goes on the next one.
+const MESSAGE_ROOM: f32 = 160.0;
+
+/// The last thing that happened, cut to what's left of the row (all of it on
+/// hover), so a long message doesn't move everything under the bar.
+fn message(ui: &mut egui::Ui, text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let color = ui.visuals().weak_text_color();
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    let whole = ui.painter().layout_job(job.clone()).size().x;
+    if ui.available_size_before_wrap().x < whole.min(MESSAGE_ROOM) {
+        ui.end_row();
+    }
+    // A point less, as a label rounded up past the edge would go below.
+    let room = ui.available_size_before_wrap().x - 1.0;
+    job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+    let galley = ui.painter().layout_job(job);
+    let cut = galley.elided;
+    let label = ui.add(egui::Label::new(galley));
+    label.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, text));
+    if cut {
+        label.on_hover_text(text);
+    }
+}
+
 /// Show the connection state as a colored dot and a line of text.
 /// `no_team` says the address is by team number but none is set.
 ///
 /// `systemcore` is the SystemCore alerts connection's state
 /// ([`crate::nt::NtConnection::systemcore_connected`]): "+ SystemCore
 /// alerts" is added while it's connected, and hovering says which it is.
+///
+/// Without `details`, only the dot shows while connected, the text on hover.
+/// Not connected, the text always shows: it says what to do.
 pub(super) fn status_label(
     ui: &mut egui::Ui,
     status: &ConnectionStatus,
     no_team: bool,
     systemcore: Option<bool>,
+    details: bool,
 ) {
     let (color, text) = match status {
         ConnectionStatus::NoTarget if no_team => (Color32::GRAY, "Set a team number".to_owned()),
@@ -61,8 +131,27 @@ pub(super) fn status_label(
         ),
         None => (text, String::new()),
     };
-    ui.label(egui::RichText::new("●").color(color));
-    let label = ui.label(text);
+    if connected && !details {
+        let label = ui.colored_label(color, "●");
+        label.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &text));
+        label.on_hover_text(format!("{text}\n{hover}").trim_end());
+        return;
+    }
+    // One label, so the dot stays with its text.
+    let mut job = egui::text::LayoutJob::default();
+    for part in [
+        egui::RichText::new("● ").color(color),
+        egui::RichText::new(&text),
+    ] {
+        part.append_to(
+            &mut job,
+            ui.style(),
+            egui::FontSelection::Default,
+            egui::Align::Center,
+        );
+    }
+    let label = ui.add(egui::Label::new(job).truncate());
+    label.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &text));
     if !hover.is_empty() {
         label.on_hover_text(hover);
     }
@@ -121,7 +210,7 @@ impl DashboardApp {
     }
 
     pub(super) fn settings_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        wrapped_row(ui, |ui| {
             ui.strong("raptaboard");
             let (label, hint) = if self.tree.shown {
                 ("◀ Tree", "Hide the NetworkTables tree")
@@ -168,7 +257,7 @@ impl DashboardApp {
             self.gear_button(ui);
             self.alert_history_button(ui);
             self.checkout_button(ui);
-            ui.separator();
+            self.pages_checkbox(ui);
             // The address is set in the Settings window; the connection
             // follows it every frame, whether that window is open or not.
             let host = if self.address.mode == AddressMode::DriverStation {
@@ -187,10 +276,11 @@ impl DashboardApp {
                 &self.nt.status(),
                 no_team,
                 self.nt.systemcore_connected(),
+                self.bar.connection,
             );
             self.deck_choice_bar(ui);
         });
-        ui.horizontal(|ui| {
+        wrapped_row(ui, |ui| {
             let ctx = ui.ctx().clone();
             for (label, action) in [
                 ("Open…", FileAction::Open),
@@ -225,15 +315,17 @@ impl DashboardApp {
             }
             ui.separator();
             let name = layout_file::display_name(self.file.path.as_deref());
-            let name = ui.strong(name);
-            if let Some(path) = &self.file.path {
-                name.on_hover_text(path.display().to_string());
+            if self.bar.file_name {
+                let text = egui::RichText::new(&name).strong();
+                let label = ui.add(egui::Label::new(text).truncate());
+                if let Some(path) = &self.file.path {
+                    label.on_hover_text(path.display().to_string());
+                }
             }
             if self.unsaved() {
                 ui.label(egui::RichText::new("●").color(Color32::from_rgb(230, 160, 40)))
-                    .on_hover_text("Unsaved changes");
+                    .on_hover_text(format!("Unsaved changes to {name}"));
             }
-            ui.weak(&self.status);
             if !self.file.fixes.is_empty() {
                 let n = self.file.fixes.len();
                 let list = self.file.fixes.join("\n");
@@ -261,6 +353,8 @@ impl DashboardApp {
                 });
             }
             self.content_notice(ui);
+            // Last, as it takes what's left of the row.
+            message(ui, &self.status);
         });
     }
 
@@ -313,7 +407,8 @@ impl DashboardApp {
         let mut pop: Option<(usize, bool)> = None;
         // A tab to save a picture of, from its menu.
         let mut picture: Option<usize> = None;
-        ui.horizontal(|ui| {
+        // Tabs that don't fit go on another row, so every one can be seen.
+        wrapped_row(ui, |ui| {
             // Each tab's place, and a tab being dragged along the bar (and
             // whether it was let go this frame), for moving it.
             let mut rects: Vec<egui::Rect> = Vec::with_capacity(count);
@@ -379,7 +474,7 @@ impl DashboardApp {
                     }
                 }
                 let tab = ui
-                    .selectable_label(self.current_tab == i, label)
+                    .selectable_label(self.current_tab == i && !self.page_shown(), label)
                     .on_hover_text(hint);
                 rects.push(tab.rect);
                 if let Some(level) = alert {
@@ -466,24 +561,34 @@ impl DashboardApp {
                 });
             }
             if let Some((from, released)) = dragging
-                && let Some(x) = ui.input(|i| i.pointer.latest_pos()).map(|p| p.x)
+                && let Some(at) = ui.input(|i| i.pointer.latest_pos())
             {
-                let centers: Vec<f32> = rects.iter().map(|r| r.center().x).collect();
-                let (to, gap) = tabs::drop_place(&centers, from, x);
+                let (rows, row) = tab_rows(&rects, at.y);
+                let centers: Vec<(usize, f32)> = rows
+                    .iter()
+                    .zip(&rects)
+                    .map(|(&row, r)| (row, r.center().x))
+                    .collect();
+                let (to, gap) = tabs::drop_place(&centers, from, (row, at.x));
                 if released {
                     if to != from {
                         action = Some(TabAction::Move { from, to });
                     }
                 } else {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                    // A marker in the gap it will land in.
+                    // A marker in the gap it will land in: after the tab
+                    // before it, or at the start of the pointer's row.
+                    let starts_row =
+                        rows.get(gap) == Some(&row) && (gap == 0 || rows[gap - 1] != row);
+                    let edge = if starts_row {
+                        rects.get(gap).map(|r| (r.left() - 2.0, r.y_range()))
+                    } else {
+                        let before = gap.checked_sub(1).and_then(|g| rects.get(g));
+                        before.map(|r| (r.right() + 2.0, r.y_range()))
+                    };
                     if to != from
-                        && let Some(edge) = match gap {
-                            0 => rects.first().map(|r| r.left() - 2.0),
-                            g => rects.get(g - 1).map(|r| r.right() + 2.0),
-                        }
+                        && let Some((edge, y)) = edge
                     {
-                        let y = rects[from].y_range();
                         ui.painter().vline(
                             edge,
                             y,
@@ -513,6 +618,7 @@ impl DashboardApp {
                     });
                 });
             }
+            self.page_tabs(ui);
         });
         if let Some(tab) = picture {
             self.ask_tab_picture(tab);
@@ -524,4 +630,24 @@ impl DashboardApp {
         }
         action
     }
+}
+
+/// Which row of the tab bar each tab is on, from 0, and the row nearest to
+/// `y`.
+fn tab_rows(rects: &[egui::Rect], y: f32) -> (Vec<usize>, usize) {
+    // Each row's middle, by its first tab.
+    let mut middles: Vec<f32> = Vec::new();
+    let rows = rects
+        .iter()
+        .map(|r| {
+            let same = |m: &f32| r.y_range().contains(*m);
+            if !middles.last().is_some_and(same) {
+                middles.push(r.center().y);
+            }
+            middles.len() - 1
+        })
+        .collect();
+    let away = |m: f32| (m - y).abs();
+    let near = (0..middles.len()).min_by(|&a, &b| away(middles[a]).total_cmp(&away(middles[b])));
+    (rows, near.unwrap_or(0))
 }
