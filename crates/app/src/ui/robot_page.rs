@@ -8,15 +8,20 @@
 //! it needs. Saving, undo and popped-out tabs run outside that, and never see
 //! it.
 //!
+//! A page can have Stream Deck keys of its own. The deck shows them from when
+//! the page is opened until another Deck tab is picked or the page is left.
+//!
 //! Written by Claude.
 
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{self, RichText};
 use raptaboard_layout::{ElasticLayout, Tab};
 
 use super::DashboardApp;
-use super::panels::together;
+use super::panels::{deck_tab_label, together};
+use crate::deck::model::{self, DeckModel};
 use crate::types::checkout::Page;
 use crate::widgets::shared::colors;
 
@@ -30,20 +35,45 @@ pub(super) struct RobotPages {
     open: BTreeMap<String, OpenPage>,
     /// The id of the one the window shows, instead of the layout's tab.
     shown: Option<String>,
+    /// The shown page has the Stream Deck, if it has keys for it: until
+    /// another Deck tab is picked.
+    has_deck: bool,
+    /// Where the page's Deck tab is in the layout's tabs, only inside
+    /// [`DashboardApp::with_page`].
+    deck_at: Option<usize>,
+    /// What the deck showed last frame, to forget its keys' state when that
+    /// changes: the page, and its version.
+    was_on_deck: Option<(String, u64)>,
 }
+
+/// How long a page has to be missing before its tab goes, so they don't come
+/// and go while robot code restarts.
+const GONE_AFTER: Duration = Duration::from_secs(3);
 
 struct OpenPage {
     /// As the robot published it, to notice a new version.
     source: Page,
     /// Its tab, ready to draw.
     tab: Tab,
+    /// Its Stream Deck keys, a Deck tab for each model, ready to draw.
+    decks: Vec<Tab>,
+    /// The layout's cell size the keys were placed for, pixels.
+    cell: f64,
+    /// Goes up each time the page changes.
+    version: u64,
+    /// Since when the robot, connected, hasn't had it.
+    missing: Option<Instant>,
 }
 
 impl OpenPage {
-    fn new(source: &Page) -> Self {
+    fn new(source: &Page, cell: f64, version: u64) -> Self {
         OpenPage {
             source: source.clone(),
             tab: ready(source),
+            decks: source.decks.iter().filter_map(|t| keys(t, cell)).collect(),
+            cell,
+            version,
+            missing: None,
         }
     }
 }
@@ -77,6 +107,33 @@ fn ready(page: &Page) -> Tab {
     layout.tabs.pop().unwrap_or_else(|| Tab::new(&*page.title))
 }
 
+/// A page's Deck tab with the same done to it, its keys `cell` pixels wide as
+/// the layout's Deck tabs' are. `None` if it doesn't say which model it's for.
+fn keys(from: &Tab, cell: f64) -> Option<Tab> {
+    let model = DeckModel::of_tab(from)?;
+    let mut tab = Tab::new_deck(&*from.name, model.id);
+    tab.grid_layout = from.grid_layout.clone();
+    // Pages are always made with the usual cell.
+    let scale = cell / f64::from(ElasticLayout::default().grid_size());
+    let grid = &mut tab.grid_layout;
+    let widgets = grid.containers.iter_mut().map(|w| &mut w.rect);
+    for r in widgets.chain(grid.layouts.iter_mut().map(|l| &mut l.rect)) {
+        for length in [&mut r.x, &mut r.y, &mut r.width, &mut r.height] {
+            *length *= scale;
+        }
+    }
+    let mut layout = ElasticLayout {
+        grid_size: Some(cell as u32),
+        tabs: vec![tab],
+        ..ElasticLayout::default()
+    };
+    crate::widgets::upgrade(&mut layout);
+    model::fit_layout_groups(&mut layout);
+    layout.sanitize();
+    model::tell_plugins_their_keys(&mut layout);
+    layout.tabs.pop()
+}
+
 impl DashboardApp {
     /// Whether a page is what the window shows.
     pub(super) fn page_shown(&self) -> bool {
@@ -88,20 +145,66 @@ impl DashboardApp {
         self.pages.shown = None;
     }
 
+    /// The Deck tab the shown page has for the deck plugged in, unless
+    /// another was picked since it was opened.
+    fn page_keys(&self) -> Option<&Tab> {
+        let keys = self.deck_out.keys?;
+        if !self.pages.has_deck || !self.page_shown() {
+            return None;
+        }
+        let fits = |t: &&Tab| DeckModel::of_tab(t).is_some_and(|m| m.grid() == keys);
+        self.pages.shown()?.decks.iter().find(fits)
+    }
+
+    /// The title of the page on the Stream Deck, if one is.
+    pub(super) fn page_on_deck(&self) -> Option<&str> {
+        self.page_keys()?;
+        Some(&self.pages.shown()?.source.title)
+    }
+
+    /// The deck goes back to the layout's Deck tab, though the page stays.
+    pub(super) fn take_deck_from_page(&mut self) {
+        self.pages.has_deck = false;
+    }
+
+    /// Where the page's keys are in the layout's tabs, while they're there.
+    pub(super) fn page_deck_tab(&self) -> Option<usize> {
+        self.pages.deck_at
+    }
+
+    /// Once a frame, before the deck's work: what a key was doing is
+    /// forgotten when the page behind the keys changes.
+    pub(super) fn follow_page_keys(&mut self) {
+        let now = self.page_keys().and_then(|_| {
+            let page = self.pages.shown()?;
+            Some((page.source.id.clone(), page.version))
+        });
+        if now == self.pages.was_on_deck {
+            return;
+        }
+        self.pages.was_on_deck = now;
+        // The page's Deck tab comes after the layout's own and the page.
+        self.deck_out.forget_tabs_from(self.layout.tabs.len());
+    }
+
     /// Runs `work` with the shown page as the open tab, locked, and then puts
-    /// everything back. With no page it only runs `work`.
+    /// everything back. Its Stream Deck keys are a Deck tab after it, if the
+    /// deck shows them. With no page it only runs `work`.
     pub(super) fn with_page<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
         if !self.page_shown() {
             return work(self);
         }
         // Put back by its id: `work` may show another tab.
         let id = self.pages.shown.clone().unwrap_or_default();
+        let keys = self.page_keys().cloned();
         let Some(open) = self.pages.open.get_mut(&id) else {
             return work(self);
         };
         let tab = std::mem::replace(&mut open.tab, Tab::new(""));
         self.layout.tabs.push(tab);
         let last = self.layout.tabs.len() - 1;
+        self.pages.deck_at = keys.as_ref().map(|_| last + 1);
+        self.layout.tabs.extend(keys);
         let was = std::mem::replace(&mut self.current_tab, last);
         let locked = std::mem::replace(&mut self.locked, true);
         let selected = self.selected.take();
@@ -109,6 +212,9 @@ impl DashboardApp {
         self.current_tab = was;
         self.locked = locked;
         self.selected = selected;
+        if self.pages.deck_at.take().is_some() {
+            self.layout.tabs.pop();
+        }
         if let Some(tab) = self.layout.tabs.pop()
             && let Some(open) = self.pages.open.get_mut(&id)
         {
@@ -121,6 +227,7 @@ impl DashboardApp {
     /// them now, or none with "Robot pages" off. While the robot is away, or
     /// has just restarted, the last ones stay.
     pub(super) fn follow_pages(&mut self) {
+        let connected = self.nt_connected();
         let pages = &mut self.pages;
         if !pages.on {
             pages.open.clear();
@@ -128,23 +235,36 @@ impl DashboardApp {
             return;
         }
         let robot = &self.checklists.robot.pages;
+        let cell = f64::from(self.layout.grid_size());
         for (id, page) in robot {
-            if pages.open.get(id).is_none_or(|p| p.source != *page) {
-                pages.open.insert(id.clone(), OpenPage::new(page));
+            let old = pages.open.get_mut(id);
+            let version = old.as_ref().map_or(0, |p| p.version + 1);
+            match old {
+                Some(p) if p.source == *page && p.cell == cell => p.missing = None,
+                _ => {
+                    let page = OpenPage::new(page, cell, version);
+                    pages.open.insert(id.clone(), page);
+                }
             }
         }
-        // One the robot no longer has goes, but not from under the user.
-        if !robot.is_empty() {
-            let shown = pages.shown.as_ref();
-            pages
-                .open
-                .retain(|id, _| robot.contains_key(id) || shown == Some(id));
-        }
+        // One the robot took back goes, but not from under the user.
+        let now = Instant::now();
+        let shown = pages.shown.as_ref();
+        pages.open.retain(|id, page| {
+            if robot.contains_key(id) || !connected {
+                page.missing = None;
+                return true;
+            }
+            let since = *page.missing.get_or_insert(now);
+            shown == Some(id) || now < since + GONE_AFTER
+        });
     }
 
     /// Shows the page `id`, which has a tab.
     fn show_page(&mut self, id: String) {
         self.checklists.open = false;
+        // Clicked again, it takes the deck back.
+        self.pages.has_deck = true;
         if self.pages.shown.as_ref() == Some(&id) {
             return;
         }
@@ -174,6 +294,7 @@ impl DashboardApp {
             .map(|(id, p)| (id.clone(), p.source.title.clone()))
             .collect();
         pages.sort_by_key(|(_, title)| title.to_lowercase());
+        let on_deck = self.page_on_deck().is_some();
         let mut show = None;
         let mut keep = false;
         for (i, (id, title)) in pages.into_iter().enumerate() {
@@ -183,9 +304,15 @@ impl DashboardApp {
                 if i == 0 {
                     ui.separator();
                 }
-                let tab = ui
-                    .selectable_label(is_shown, format!("{title} (robot)"))
-                    .on_hover_text("A page from robot code. It isn't part of your layout");
+                let name = format!("{title} (robot)");
+                let mut hint = "A page from robot code. It isn't part of your layout".to_owned();
+                let label: egui::WidgetText = if is_shown && on_deck {
+                    hint.push_str("\nIts keys are on the Stream Deck");
+                    deck_tab_label(ui.style(), &name, true).into()
+                } else {
+                    name.into()
+                };
+                let tab = ui.selectable_label(is_shown, label).on_hover_text(hint);
                 if tab.clicked() {
                     show = Some(id);
                 }

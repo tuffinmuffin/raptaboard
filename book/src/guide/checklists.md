@@ -96,13 +96,20 @@ Each page is a tab after your own, marked **(robot)**. Nothing opens until you c
 their values. It's locked, and it isn't part of your layout, so nothing you save has it.
 
 - **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first.
-- If robot code changes the page while it's open, it changes here too.
+- If robot code changes the page while it's open, it changes here too. If it takes the page back, the tab goes once
+  you leave it.
+
+**On the Stream Deck:** if the page has keys for your model, clicking its tab puts them on the deck, and its ⊞ is green.
+Another tab brings your own keys back. To keep the page on the screen with your own keys, pick a Deck tab in the
+**Deck:** dropdown; click the page's tab again for its keys.
+
+![The same page's keys on a Stream Deck: a toggle, three setpoints with the one chosen lit, and a graph](../images/window/robot-page-keys.png)
 
 ## What it can't do yet
 
 - Run motors: a checklist only watches sensors and asks people.
 - Keep the results on the laptop, or carry on after robot code restarts.
-- Answer from the Stream Deck, or show a page's keys on it.
+- Answer from the Stream Deck.
 
 ## Writing checklists
 

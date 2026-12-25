@@ -48,6 +48,8 @@ impl DashboardApp {
         };
         let mut choice = self.deck_choice();
         if choice.active(&self.layout) != Some(index) || choice.active_tab.is_none() {
+            // The latest choice has the deck, over a robot's page.
+            self.take_deck_from_page();
             choice.active_tab = Some(name);
             self.set_deck_choice(&choice);
             // A ping-pong key's direction belongs to the tab it was on.
@@ -62,7 +64,10 @@ impl DashboardApp {
             .into_iter()
             .find(|&i| self.layout.tabs[i].name == name);
         match found {
-            Some(i) => self.select_deck_tab(i),
+            Some(i) => {
+                self.take_deck_from_page();
+                self.select_deck_tab(i);
+            }
             None => self.status = format!("Stream Deck: there's no Deck tab named \"{name}\""),
         }
     }
@@ -173,8 +178,14 @@ impl DashboardApp {
     fn deck_choice_controls(&mut self, ui: &mut egui::Ui, decks: &[usize]) {
         ui.separator();
         let name = ui.label("Deck:").id;
-        let active = self.deck_tab();
-        let shown = active.map_or("no Deck tab", |i| self.layout.tabs[i].name.as_str());
+        // A robot's page can have the deck: then none of these does.
+        let page = self.page_on_deck().map(|title| format!("{title} (robot)"));
+        let active = self.deck_tab().filter(|_| page.is_none());
+        let shown = match (&page, active) {
+            (Some(title), _) => title.as_str(),
+            (None, Some(i)) => self.layout.tabs[i].name.as_str(),
+            (None, None) => "no Deck tab",
+        };
         let mut picked = active;
         ui.add_enabled_ui(!decks.is_empty(), |ui| {
             egui::ComboBox::from_id_salt("deck_active_tab")
@@ -194,6 +205,7 @@ impl DashboardApp {
         if let Some(i) = picked
             && picked != active
         {
+            self.take_deck_from_page();
             self.select_deck_tab(i);
         }
         let mut choice = self.deck_choice();

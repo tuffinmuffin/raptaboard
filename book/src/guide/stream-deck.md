@@ -95,7 +95,8 @@ The deck shows one of them:
   beside the dropdown is ticked. Untick it to keep the robot from changing the deck, during a
   match say.
 
-The latest choice wins, whichever made it. It's kept in the layout file, so the deck starts on it
+The latest choice wins, whichever made it. (Opening a [page from the robot](checklists.md#pages-from-the-robot) that has
+keys counts as a choice too, until you leave it.) It's kept in the layout file, so the deck starts on it
 next time, but changing it doesn't count as an unsaved change.
 
 ## What a key does when pressed

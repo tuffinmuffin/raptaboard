@@ -195,6 +195,15 @@ pub(super) struct DeckOut {
 }
 
 impl DeckOut {
+    /// Forgets what keys were doing on the Deck tabs from place `first` on:
+    /// other keys are there now. A momentary key still comes up.
+    pub(super) fn forget_tabs_from(&mut self, first: usize) {
+        self.holding.retain(|_, h| h.tab < first);
+        self.backwards.retain(|(tab, ..), _| *tab < first);
+        self.pending.retain(|w| w.tab < first);
+        self.missed.retain(|(tab, _), _| *tab < first);
+    }
+
     /// Nothing connected yet, looking at the deck's values at least every
     /// `ms` milliseconds once one is, at `brightness` percent.
     pub(super) fn with_settings(ms: u32, brightness: u8) -> DeckOut {
@@ -299,9 +308,11 @@ impl DashboardApp {
         self.deck_out.keys
     }
 
-    /// The Deck tab the deck shows: the layout's first.
+    /// The Deck tab the deck shows: the robot's page's, while its tabs are
+    /// in the layout ([`Self::with_page`]), else the one chosen or the first.
     pub(super) fn deck_tab(&self) -> Option<usize> {
-        self.deck_choice().active(&self.layout)
+        self.page_deck_tab()
+            .or_else(|| self.deck_choice().active(&self.layout))
     }
 
     /// The plugin that fills the Deck tab on the deck, if one does (G1: an
@@ -858,6 +869,12 @@ impl DashboardApp {
         if self.deck_out.deck.is_none() {
             return;
         }
+        self.follow_page_keys();
+        self.with_page(|app| app.deck_frame(ctx));
+    }
+
+    /// [`Self::deck_tick`], with the robot's page's keys among the Deck tabs.
+    fn deck_frame(&mut self, ctx: &egui::Context) {
         let topics = self.nt.topics();
         let hidden = ctx.input(|i| i.viewport().visible()) == Some(false);
         if hidden {

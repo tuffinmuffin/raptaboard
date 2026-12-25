@@ -3,8 +3,12 @@
 
 // Tests written by Claude.
 
+use super::deck_keys::{FAST, deck_picture, press, rgb};
 use super::*;
 use crate::types::checkout::{FORMAT_TOPIC, LISTS, PAGES, STATE_TOPIC};
+use crate::widgets::builtin::boolean_box::{DEFAULT_FALSE_COLOR, DEFAULT_TRUE_COLOR};
+use raptaboard_deck::fake::{Fake, FakeUsb, Shared};
+use raptaboard_deck::{Deck, Press};
 use serde_json::Value as Json;
 
 /// A robot that publishes a page, and what keeps its topics.
@@ -76,8 +80,15 @@ fn wait_until(harness: &mut Harness, done: impl Fn(&Harness) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !done(harness) {
         assert!(Instant::now() < deadline, "it never happened");
-        settle(harness);
+        turn(harness);
     }
+}
+
+/// A few frames, with the deck's work, which the app does before each.
+fn turn(harness: &mut Harness) {
+    let ctx = harness.ctx.clone();
+    harness.state_mut().deck_tick(&ctx);
+    settle(harness);
 }
 
 fn click(harness: &mut Harness, label: &str) {
@@ -336,9 +347,162 @@ fn a_pages_tab_and_button_stay_on_one_row() {
     assert!(rows.len() > 1, "it was on different rows");
 }
 
+/// The page "Arm" with a key for the MK.2: a light on `/Test/enabled`, true
+/// while the key at `column` is held.
+fn arm_with_key(column: f64) -> String {
+    let mut page: Json = serde_json::from_str(&arm(&[SWITCH, NUMBER])).unwrap();
+    page["decks"] = json!([
+        {"name": "Deck: Arm (mini)", "deck": {"model": "mini"},
+            "grid_layout": {"layouts": [], "containers": []}},
+        {"name": "Deck: Arm (mk2)", "deck": {"model": "mk2"},
+            "grid_layout": {"layouts": [], "containers": [
+                {"title": "Run", "type": "Boolean Box", "x": column * 128.0, "y": 0.0,
+                    "width": 128.0, "height": 128.0,
+                    "properties": {"topic": "/Test/enabled",
+                        "deck_action": {"kind": "momentary"}}}]}},
+    ]);
+    page.to_string()
+}
+
+/// [`page_harness`] with an MK.2 plugged in and a Deck tab, "Driver keys",
+/// whose light is on key 2, at `cell` pixels a grid cell.
+fn deck_harness(robot: &Pages, cell: u32) -> (Harness, Shared) {
+    let mut harness = page_harness(robot);
+    let app = harness.state_mut();
+    let size = f64::from(cell);
+    let rect = LayoutRect {
+        x: 2.0 * size,
+        y: 0.0,
+        width: size,
+        height: size,
+    };
+    let mut keys = Tab::new_deck("Driver keys", "mk2");
+    keys.grid_layout.containers = vec![widget("Boolean Box", "/Test/enabled", "boolean", rect)];
+    app.layout.grid_size = Some(cell);
+    app.layout.tabs.push(keys);
+    app.file.saved = app.layout.clone();
+    app.history = History::new(&app.layout);
+    app.deck_out.splash_for = Duration::ZERO;
+    let fake = Fake::shared(true);
+    app.use_deck(Deck::start_with(FakeUsb::opener(&fake), FAST, || {}));
+    wait_until(&mut harness, |_| lit(&fake, false) == [2]);
+    (harness, fake)
+}
+
+/// The keys of the top row with a light showing `on`.
+fn lit(fake: &Shared, on: bool) -> Vec<usize> {
+    let color = rgb(if on {
+        DEFAULT_TRUE_COLOR
+    } else {
+        DEFAULT_FALSE_COLOR
+    });
+    let fake = fake.lock().unwrap();
+    let keys = fake.shown.iter().take(5).enumerate();
+    // Near the bottom: a title is bigger beside a small cell.
+    keys.filter(|(_, key)| key.as_ref().is_some_and(|k| k.get_pixel(36, 60).0 == color))
+        .map(|(n, _)| n)
+        .collect()
+}
+
+#[test]
+fn an_open_pages_keys_are_on_the_deck_and_work() {
+    let robot = Pages::start();
+    robot.arm.set(arm_with_key(0.0));
+    let (mut harness, fake) = deck_harness(&robot, 128);
+    let before = harness.state().layout.clone();
+    click(&mut harness, "Robot pages");
+    for _ in 0..5 {
+        turn(&mut harness);
+    }
+    assert_eq!(lit(&fake, false), [2], "not until it's opened");
+    open_arm(&mut harness);
+    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
+    press(&fake, Press::Down(0));
+    wait_until(&mut harness, |_| {
+        robot.robot.seen_enabled.get() == Some(true) && lit(&fake, true) == [0]
+    });
+    // Changed by the robot with the key down: it still comes up.
+    robot.arm.set(arm_with_key(1.0));
+    wait_until(&mut harness, |_| lit(&fake, true) == [1]);
+    press(&fake, Press::Up(0));
+    wait_until(&mut harness, |_| {
+        robot.robot.seen_enabled.get() == Some(false)
+    });
+    // Another tab of the layout's: its own keys again.
+    click(&mut harness, "Pit");
+    wait_until(&mut harness, |_| lit(&fake, false) == [2]);
+    let app = harness.state();
+    assert_eq!(app.layout, before);
+    assert!(!app.unsaved() && !app.history.can_undo());
+}
+
+#[test]
+fn the_latest_choice_has_the_deck() {
+    let robot = Pages::start();
+    robot.arm.set(arm_with_key(0.0));
+    let (mut harness, fake) = deck_harness(&robot, 128);
+    open_arm(&mut harness);
+    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
+    // The dropdown says so, and gives the deck back to the layout's tab.
+    assert_eq!(harness.state().page_on_deck(), Some("Arm"));
+    harness.get_by_label("Deck:").click();
+    settle(&mut harness);
+    let names = harness.get_all_by_label("Driver keys");
+    names.last().unwrap().click();
+    settle(&mut harness);
+    wait_until(&mut harness, |_| lit(&fake, false) == [2]);
+    assert!(harness.state().page_shown(), "the page is still open");
+    // Clicked again, the page has it.
+    click(&mut harness, "Arm (robot)");
+    wait_until(&mut harness, |_| lit(&fake, false) == [0]);
+    // As a key that switches the Deck tab does.
+    harness.state_mut().select_deck_tab_named("Driver keys");
+    wait_until(&mut harness, |_| lit(&fake, false) == [2]);
+}
+
+#[test]
+fn a_pages_keys_fit_a_layout_with_smaller_cells() {
+    let robot = Pages::start();
+    robot.arm.set(arm_with_key(4.0));
+    let (mut harness, fake) = deck_harness(&robot, 64);
+    open_arm(&mut harness);
+    wait_until(&mut harness, |_| lit(&fake, false) == [4]);
+}
+
+#[test]
+fn a_page_with_no_keys_for_this_deck_leaves_it() {
+    let robot = Pages::start();
+    let (mut harness, fake) = deck_harness(&robot, 128);
+    open_arm(&mut harness);
+    for _ in 0..10 {
+        turn(&mut harness);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(lit(&fake, false), [2]);
+    assert_eq!(harness.state().page_on_deck(), None);
+}
+
+#[test]
+fn a_page_the_robot_takes_back_goes_though_its_the_only_one() {
+    let robot = Pages::start();
+    let mut harness = page_harness(&robot);
+    open_arm(&mut harness);
+    let Pages { robot, arm, _kept } = robot;
+    drop(arm);
+    wait_until(&mut harness, |h| {
+        !h.state().checklists.robot.pages.contains_key("arm")
+    });
+    settle(&mut harness);
+    assert!(harness.state().page_shown(), "not from under the user");
+    click(&mut harness, "Pit");
+    wait_until(&mut harness, |h| !shows(h, "Arm (robot)"));
+    assert!(!shows(&harness, "Robot pages"), "it has none now");
+    drop(robot);
+}
+
 /// Opens the sample page of robot-2027's `examples/dashboard-test`, built by
-/// the real Python library, and takes the book's picture of it, and one of a
-/// tab bar with more tabs than fit on a row.
+/// the real Python library, and takes the book's pictures of it and its
+/// Stream Deck keys, and one of a tab bar with more tabs than fit on a row.
 #[test]
 #[ignore = "makes the book's picture of a robot's page: needs a GPU and robot-2027's \
             examples/dashboard-test running on this computer (RAPTABOARD_SIM_PORT for its port); \
@@ -360,7 +524,7 @@ fn record_robot_page_pictures() {
     // Time for the graph to fill.
     let filled = Instant::now() + Duration::from_secs(6);
     while Instant::now() < filled {
-        settle(&mut harness);
+        turn(&mut harness);
     }
     let image = harness.render().expect("render");
     super::clips::save_png(&image, "book/src/images/window/robot-page.png");
@@ -384,4 +548,15 @@ fn record_robot_page_pictures() {
     }
     let image = harness.render().expect("render");
     super::clips::save_png(&image, "book/src/images/window/short-bars.png");
+    // Its keys, with a deck plugged in only now: the bars are shorter without.
+    let app = harness.state_mut();
+    app.deck_out.splash_for = Duration::ZERO;
+    let fake = Fake::shared(true);
+    app.use_deck(Deck::start_with(FakeUsb::opener(&fake), FAST, || {}));
+    let drawn = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < drawn {
+        turn(&mut harness);
+    }
+    let keys = image::DynamicImage::ImageRgb8(deck_picture(&fake)).to_rgba8();
+    super::clips::save_png(&keys, "book/src/images/window/robot-page-keys.png");
 }

@@ -62,6 +62,9 @@ pub struct Page {
     pub title: String,
     /// The tab, as in a layout file.
     pub tab: Tab,
+    /// Its Stream Deck keys: a Deck tab for each model it has keys for.
+    #[serde(default)]
+    pub decks: Vec<Tab>,
     /// How its motors are allowed to run (`hold` or `toggle`), if it has any.
     #[serde(default)]
     pub control: Option<String>,

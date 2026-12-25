@@ -12,7 +12,7 @@ use raptaboard_deck::{Deck, Press, Timing};
 use serde_json::json;
 
 /// Short times, so the pretend deck is found at once.
-const FAST: Timing = Timing {
+pub(super) const FAST: Timing = Timing {
     scan_every: Duration::from_millis(5),
     listed_every: Duration::from_millis(10),
     elgato_every: Duration::from_millis(5),
@@ -68,7 +68,7 @@ fn key_color(fake: &Shared) -> Option<[u8; 3]> {
     Some(key.get_pixel(36, 40).0)
 }
 
-fn rgb(c: egui::Color32) -> [u8; 3] {
+pub(super) fn rgb(c: egui::Color32) -> [u8; 3] {
     [c.r(), c.g(), c.b()]
 }
 
@@ -144,7 +144,7 @@ fn ready(ctx: &egui::Context, app: &mut DashboardApp, robot: &Robot, fake: &Shar
     });
 }
 
-fn press(fake: &Shared, press: Press) {
+pub(super) fn press(fake: &Shared, press: Press) {
     fake.lock().unwrap().presses.push_back(press);
 }
 
@@ -1279,6 +1279,13 @@ fn record_deck_picker_picture() {
     run_until(&ctx, &mut app, &robot, |_| {
         key_pixels(&fake, 1, PICKER_LIT) > 500 && key_pixels(&fake, 4, PICKER_LIT) > 500
     });
+    let to = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../book/src/images/plugins/deck-picker.png");
+    deck_picture(&fake).save(to).unwrap();
+}
+
+/// What an MK.2 shows, its keys apart as on the real one.
+pub(super) fn deck_picture(fake: &Shared) -> image::RgbImage {
     const GAP: u32 = 16;
     let step = 72 + GAP;
     let mut out = image::RgbImage::from_pixel(5 * step + GAP, 3 * step + GAP, image::Rgb([24; 3]));
@@ -1287,7 +1294,5 @@ fn record_deck_picker_picture() {
         let (x, y) = (k as u32 % 5 * step + GAP, k as u32 / 5 * step + GAP);
         image::imageops::replace(&mut out, key.as_ref().unwrap_or(&blank), x.into(), y.into());
     }
-    let to = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../book/src/images/plugins/deck-picker.png");
-    out.save(to).unwrap();
+    out
 }

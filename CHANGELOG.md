@@ -10,7 +10,8 @@ What changes in each raptaboard release. Newest first.
   uses Space and Enter. They open in a window of their own, beside
   the dashboard, or in the main window. The **Checklists** button is there only when the robot has some. The book has a new page on it.
 - **Pages from robot code:** robot code can build a tab, such as one for zeroing the swerve modules. The new
-  **Robot pages** checkbox shows them after your own tabs. They aren't part of your layout; **Keep a copy** adds one.
+  **Robot pages** checkbox shows them after your own tabs. They aren't part of your layout; **Keep a copy** adds one. A
+  page can have Stream Deck keys, which are on the deck while it's open.
 - **Tabs and bars that don't fit** go on another row. Before, they ran off the side of the window.
 - **A shorter top bar:** ⚙ Settings can turn the connection's text into only a green dot while connected, and
   hide the **Deck:** dropdown and the layout file's name.
