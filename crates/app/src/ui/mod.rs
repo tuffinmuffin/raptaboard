@@ -15,6 +15,7 @@ mod panels;
 mod plugin_tab;
 pub mod pop_out;
 mod radio_wizard;
+mod robot_bar;
 mod robot_page;
 mod robot_requests;
 pub mod robot_state_view;
@@ -100,6 +101,8 @@ pub struct DashboardApp {
     current_tab: usize,
     /// Which parts the settings and file bars show.
     bar: settings::BarParts,
+    /// Robot code's own row has been needed since the robot connected.
+    robot_row_used: bool,
     /// Where to find the robot.
     address: Address,
     nt: NtConnection,
@@ -212,6 +215,7 @@ impl DashboardApp {
             status: String::new(),
             current_tab: 0,
             bar: options.bar,
+            robot_row_used: false,
             address: Address {
                 team: options.team,
                 mode: options.mode,
@@ -343,6 +347,7 @@ impl DashboardApp {
             bar_connection: Some(self.bar.connection),
             bar_deck: Some(self.bar.deck),
             bar_file_name: Some(self.bar.file_name),
+            bar_robot: Some(self.bar.robot),
             robot_pages: Some(self.pages.on),
             checklist_window: self.checklist_window.place,
             tab: self
@@ -755,7 +760,7 @@ impl DashboardApp {
         self.follow_pages();
         let clicked = egui::Panel::top("settings")
             .show(ui, |ui| {
-                self.settings_bar(ui);
+                self.settings_bar(ui, &values);
                 self.tab_bar(ui, &values)
             })
             .inner;

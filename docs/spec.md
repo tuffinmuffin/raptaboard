@@ -382,6 +382,8 @@ place: picking a tab closes it, and a tab robot code asks for waits until then. 
 
 Robot code can also publish **pages**, tabs it builds itself. The settings bar's **Robot pages** checkbox (`robot_pages` in the settings
 file, off at first) shows them all beside the layout's tabs, locked, and never saved in the layout file (`docs/checklists.md` "Pages").
+And it can put a few **menus, checkboxes and labels** in the bars, in a third row unless it asks for one of the two
+(`docs/checklists.md` "In the bars"; `bar_robot` in the settings file hides them).
 
 ### Grid size
 
@@ -1185,7 +1187,8 @@ raptaboard is meant to rest in, apart from feature requests.
      and the message at the end of the file bar is cut to the row. **Top bar** in Settings hides parts (asked for
      2026-12-24), kept in the settings file, not the layout: `bar_connection` (while connected, only the green
      dot; not connected, the reason always shows), `bar_deck` (the `Deck:` dropdown; the ⚠ for a tab the robot
-     asked for and the layout doesn't have still shows) and `bar_file_name` (the unsaved dot still shows).
+     asked for and the layout doesn't have still shows), `bar_file_name` (the unsaved dot still shows) and
+     `bar_robot` (what robot code puts there).
    - About and licenses (**done**, asked for 2026-11-22): a button in the Settings window opens a
      window with pages for raptaboard (version, repository, MIT license), the built-in sounds,
      images and fields (each one's source, license and credit, from `credits.rs`; CC BY credits

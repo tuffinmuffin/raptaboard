@@ -35,6 +35,8 @@ What doesn't fit goes on another row. To make the bars shorter, untick what you 
   without them.
 - **Layout file's name**: the window's title still has it, and the orange dot still shows unsaved
   changes.
+- **Robot menus**: the [menus, checkboxes and labels](checklists.md#menus-and-labels-from-the-robot) robot
+  code puts there.
 
 They're kept on this computer, not in the layout.
 
@@ -57,7 +59,7 @@ Tabs that don't fit go on another row, so all of them stay in sight.
 
 ![A narrow window with its tabs on several rows, a page from the robot last](../images/window/tab-rows.png)
 
-The same window with all three parts of the top bar turned off:
+The same window with the first three parts of the top bar turned off:
 
 ![The same window with only a green dot for the connection, and no file name](../images/window/short-bars.png)
 

@@ -1,0 +1,8 @@
+{
+  "$schema": "../bar.schema.json",
+  "id": "auto",
+  "title": "Auto",
+  "kind": "choices",
+  "topic": "/Tunables/Auto mode",
+  "hint": "What autonomous runs"
+}

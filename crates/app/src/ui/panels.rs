@@ -21,7 +21,7 @@ use super::DashboardApp;
 
 /// A row of a bar that goes on below when it's full, at the window's edge
 /// (another bar's row may be wider). Buttons and names stay whole.
-fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+pub(super) fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let edge = ui.ctx().content_rect().right() - ui.spacing().item_spacing.x;
     let mut room = ui.available_rect_before_wrap();
     room.max.x = room.max.x.min(edge);
@@ -209,7 +209,9 @@ impl DashboardApp {
             .robot_ip()
     }
 
-    pub(super) fn settings_bar(&mut self, ui: &mut egui::Ui) {
+    /// The rows above the tabs: the app and the connection, the layout file,
+    /// and robot code's own row while it has one. `values` are the server's.
+    pub(super) fn settings_bar(&mut self, ui: &mut egui::Ui, values: &HashMap<&str, &nt4::Value>) {
         wrapped_row(ui, |ui| {
             ui.strong("raptaboard");
             let (label, hint) = if self.tree.shown {
@@ -258,6 +260,7 @@ impl DashboardApp {
             self.alert_history_button(ui);
             self.checkout_button(ui);
             self.pages_checkbox(ui);
+            self.robot_bar_items(ui, values, 1);
             // The address is set in the Settings window; the connection
             // follows it every frame, whether that window is open or not.
             let host = if self.address.mode == AddressMode::DriverStation {
@@ -352,10 +355,12 @@ impl DashboardApp {
                     }
                 });
             }
+            self.robot_bar_items(ui, values, 2);
             self.content_notice(ui);
             // Last, as it takes what's left of the row.
             message(ui, &self.status);
         });
+        self.robot_row(ui, values);
     }
 
     /// Each tab's mark from its widgets ([`WidgetType::tab_mark`]): the

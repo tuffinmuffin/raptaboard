@@ -11,7 +11,11 @@ What changes in each raptaboard release. Newest first.
   the dashboard, or in the main window. The **Checklists** button is there only when the robot has some. The book has a new page on it.
 - **Pages from robot code:** robot code can build a tab, such as one for zeroing the swerve modules. The new
   **Robot pages** checkbox shows them after your own tabs. They aren't part of your layout; **Keep a copy** adds one. A
-  page can have Stream Deck keys, in a tab beside it: pick them in the **Deck:** dropdown.
+  page can have Stream Deck keys, in a tab beside it: pick them in the **Deck:** dropdown. A page added
+  while you're connected has its name in blue until you open it.
+- **Menus from robot code:** robot code can put a few menus, checkboxes and labels at the top of the window, such as the
+  auto to run or which code the robot has, there whatever tab is open. They get a row of their own when there are any.
+  ⚙ Settings can hide them.
 - **Tabs and bars that don't fit** go on another row. Before, they ran off the side of the window.
 - **A shorter top bar:** ⚙ Settings can turn the connection's text into only a green dot while connected, and
   hide the **Deck:** dropdown and the layout file's name.

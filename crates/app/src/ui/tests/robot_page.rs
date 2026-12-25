@@ -72,11 +72,11 @@ fn page_harness(robot: &Pages) -> Harness {
     harness
 }
 
-fn shows(harness: &Harness, label: &str) -> bool {
+pub(super) fn shows(harness: &Harness, label: &str) -> bool {
     harness.query_all_by_label(label).next().is_some()
 }
 
-fn wait_until(harness: &mut Harness, done: impl Fn(&Harness) -> bool) {
+pub(super) fn wait_until(harness: &mut Harness, done: impl Fn(&Harness) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !done(harness) {
         assert!(Instant::now() < deadline, "it never happened");
@@ -85,13 +85,13 @@ fn wait_until(harness: &mut Harness, done: impl Fn(&Harness) -> bool) {
 }
 
 /// A few frames, with the deck's work, which the app does before each.
-fn turn(harness: &mut Harness) {
+pub(super) fn turn(harness: &mut Harness) {
     let ctx = harness.ctx.clone();
     harness.state_mut().deck_tick(&ctx);
     settle(harness);
 }
 
-fn click(harness: &mut Harness, label: &str) {
+pub(super) fn click(harness: &mut Harness, label: &str) {
     wait_until(harness, |h| shows(h, label));
     harness.query_all_by_label(label).next().unwrap().click();
     settle(harness);
@@ -112,6 +112,37 @@ fn open_arm(harness: &mut Harness) {
 fn titles(harness: &Harness) -> Vec<String> {
     let tabs = &harness.state().layout.tabs;
     tabs.iter().map(|t| t.name.clone()).collect()
+}
+
+#[test]
+fn a_page_added_later_is_marked_until_it_is_opened() {
+    let robot = Pages::start();
+    let mut harness = page_harness(&robot);
+    click(&mut harness, "Robot pages");
+    wait_until(&mut harness, |h| shows(h, "Arm"));
+    let new = |h: &Harness, id: &str| h.state().pages.open.get(id).map(|p| p.new);
+    assert_eq!(new(&harness, "arm"), Some(false), "there from the start");
+    let until = Instant::now() + super::super::robot_page::STARTS_WITHIN;
+    wait_until(&mut harness, |_| Instant::now() > until);
+    let page = |title: &str| {
+        json!({"id": "test", "title": title,
+            "tab": {"name": title, "grid_layout": {"layouts": [], "containers": []}}})
+        .to_string()
+    };
+    let test = robot
+        .robot
+        ._server
+        .publish::<String>(&format!("{PAGES}test"));
+    test.set(page("Wheel test"));
+    wait_until(&mut harness, |h| shows(h, "Wheel test"));
+    assert_eq!(new(&harness, "test"), Some(true));
+    assert!(!harness.state().page_shown(), "never opened by itself");
+    // A change to it isn't an opening.
+    test.set(page("Wheel test 2"));
+    wait_until(&mut harness, |h| shows(h, "Wheel test 2"));
+    assert_eq!(new(&harness, "test"), Some(true));
+    click(&mut harness, "Wheel test 2");
+    assert_eq!(new(&harness, "test"), Some(false));
 }
 
 #[test]
@@ -645,6 +676,7 @@ fn record_robot_page_pictures() {
         connection: false,
         deck: false,
         file_name: false,
+        robot: true,
     };
     for _ in 0..4 {
         settle(&mut harness);

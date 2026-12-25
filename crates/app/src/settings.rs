@@ -40,6 +40,7 @@
 //! bar_connection = true # the address and topic count while connected, or only the green dot
 //! bar_deck = true # the bar's `Deck:` dropdown
 //! bar_file_name = true # the layout file's name in the bar
+//! bar_robot = true # menus and labels robot code puts in the bars
 //! layout = "/Users/me/layouts/match.json"
 //! tab = "Teleoperated"
 //! tab_index = 0
@@ -148,6 +149,9 @@ pub struct Settings {
     /// Whether the top bar shows the layout file's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bar_file_name: Option<bool>,
+    /// Whether the bars show the menus, checkboxes and labels robot code puts there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bar_robot: Option<bool>,
     /// The layout file to open at start: the one last opened or saved.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
@@ -191,6 +195,8 @@ pub struct BarParts {
     pub deck: bool,
     /// The layout file's name ([`Settings::bar_file_name`]).
     pub file_name: bool,
+    /// What robot code puts there ([`Settings::bar_robot`]).
+    pub robot: bool,
 }
 
 /// The built-in defaults: no team number (raptaboard isn't tied to one;
@@ -219,6 +225,7 @@ pub fn defaults() -> Settings {
         bar_connection: Some(true),
         bar_deck: Some(true),
         bar_file_name: Some(true),
+        bar_robot: Some(true),
         layout: None,
         tab: None,
         tab_index: None,
@@ -284,6 +291,7 @@ impl Settings {
             bar_connection: self.bar_connection.or(lower.bar_connection),
             bar_deck: self.bar_deck.or(lower.bar_deck),
             bar_file_name: self.bar_file_name.or(lower.bar_file_name),
+            bar_robot: self.bar_robot.or(lower.bar_robot),
             layout: self.layout.or(lower.layout),
             tab: self.tab.or(lower.tab),
             tab_index: self.tab_index.or(lower.tab_index),
@@ -444,6 +452,7 @@ impl Tracker {
         note!(bar_connection);
         note!(bar_deck);
         note!(bar_file_name);
+        note!(bar_robot);
         note!(checklist_window);
         note!(layout);
         note!(tab);

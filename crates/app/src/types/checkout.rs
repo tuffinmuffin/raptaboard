@@ -26,6 +26,11 @@ pub const STATE_TOPIC: &str = "/Checkout/State";
 pub const LISTS: &str = "/Checkout/Lists/";
 /// Before each page's id, the robot's topics for its pages ([`Page`]).
 pub const PAGES: &str = "/Checkout/Pages/";
+/// Before each item's id, the robot's topics for what it puts in the bars
+/// ([`BarItem`]).
+pub const BAR: &str = "/Checkout/Bar/";
+/// The most items shown in the robot's own row, and in each of the others.
+pub const BAR_MOST: [usize; 2] = [6, 2];
 /// The dashboard's topic for the operator's answers.
 pub const REQUEST_TOPIC: &str = "/Checkout/Request";
 
@@ -68,6 +73,63 @@ pub struct Page {
     /// How its motors are allowed to run (`hold` or `toggle`), if it has any.
     #[serde(default)]
     pub control: Option<String>,
+}
+
+/// What an item in the bars is. Only things that are safe to click by
+/// accident: nothing here is for moving the robot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BarKind {
+    /// A chooser's options, to pick one.
+    Choices,
+    /// A boolean, to turn on or off.
+    Checkbox,
+    /// A value to read.
+    Info,
+    /// A kind this raptaboard doesn't know: it isn't shown.
+    #[serde(other)]
+    Other,
+}
+
+/// Something robot code puts in the bars at the top of the window.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct BarItem {
+    /// Its short name, the last part of its topic.
+    #[serde(default)]
+    pub id: String,
+    /// What people call it.
+    pub title: String,
+    /// What it is.
+    pub kind: BarKind,
+    /// The value's topic, or for `choices` the chooser's table.
+    pub topic: String,
+    /// More about it, on hover.
+    #[serde(default)]
+    pub hint: String,
+    /// Which bar it's in ([`BarItem::row`]).
+    #[serde(default)]
+    row: Option<i64>,
+    /// Its place among the others: the lowest first.
+    #[serde(default)]
+    pub order: i64,
+    /// Drawn in orange, as something to look at.
+    #[serde(default)]
+    pub warn: bool,
+}
+
+impl BarItem {
+    /// The row of the robot's own items, under the two that are raptaboard's.
+    pub const OWN_ROW: usize = 3;
+
+    /// Which row it's in: 1, 2 or, unless it asks for one of those,
+    /// [`BarItem::OWN_ROW`].
+    pub fn row(&self) -> usize {
+        match self.row {
+            Some(1) => 1,
+            Some(2) => 2,
+            _ => BarItem::OWN_ROW,
+        }
+    }
 }
 
 /// When a checklist is for, to group the menu.
@@ -417,6 +479,8 @@ pub struct Checkout {
     pub lists: BTreeMap<String, List>,
     /// Every page, by id.
     pub pages: BTreeMap<String, Page>,
+    /// Every item for the bars, by id.
+    pub bar: BTreeMap<String, BarItem>,
     /// The run.
     pub state: State,
     /// Topics whose JSON can't be read, for a message.
@@ -432,6 +496,7 @@ impl Checkout {
             || topic == STATE_TOPIC
             || topic.starts_with(LISTS)
             || topic.starts_with(PAGES)
+            || topic.starts_with(BAR)
     }
 
     /// Take in the server's `values`. Cheap while nothing changes.
@@ -459,6 +524,8 @@ impl Checkout {
             .retain(|id, _| ours.contains_key(format!("{LISTS}{id}").as_str()));
         self.pages
             .retain(|id, _| ours.contains_key(format!("{PAGES}{id}").as_str()));
+        self.bar
+            .retain(|id, _| ours.contains_key(format!("{BAR}{id}").as_str()));
         self.unreadable.retain(|t| ours.contains_key(t.as_str()));
         if !ours.contains_key(STATE_TOPIC) {
             self.state = State::default();
@@ -478,6 +545,11 @@ impl Checkout {
                     let id = id.to_owned();
                     self.pages.insert(id.clone(), Page { id, ..page });
                 })
+            } else if let Some(id) = topic.strip_prefix(BAR) {
+                serde_json::from_str(text).map(|item: BarItem| {
+                    let id = id.to_owned();
+                    self.bar.insert(id.clone(), BarItem { id, ..item });
+                })
             } else {
                 serde_json::from_str(text).map(|state| self.state = state)
             };
@@ -490,6 +562,18 @@ impl Checkout {
             .into_iter()
             .map(|(topic, text)| (topic.to_owned(), text.to_owned()))
             .collect();
+    }
+
+    /// The items in `row`, in order, and those there's no room for: too many
+    /// would push the tabs down.
+    pub fn bar_row(&self, row: usize) -> (Vec<&BarItem>, Vec<&BarItem>) {
+        let known = |i: &&BarItem| i.row() == row && i.kind != BarKind::Other;
+        let mut shown: Vec<&BarItem> = self.bar.values().filter(known).collect();
+        shown.sort_by_key(|i| (i.order, &i.id));
+        let [own, others] = BAR_MOST;
+        let most = if row == BarItem::OWN_ROW { own } else { others };
+        let rest = shown.split_off(most.min(shown.len()));
+        (shown, rest)
     }
 
     /// The lists for the menu, by title: those to start from, grouped by
@@ -600,6 +684,34 @@ mod tests {
                     {"id": "grip", "kind": "watch", "title": "Grip", "skip_reasons": ["No hand"]}]})),
             ),
         ]
+    }
+
+    #[test]
+    fn bar_items_are_in_order_and_unknown_kinds_are_left_out() {
+        let item = |kind: &str, row: i64, order: i64| {
+            let json =
+                json!({"title": "A", "kind": kind, "topic": "/a", "row": row, "order": order});
+            Value::String(json.to_string())
+        };
+        let sent = [
+            ("/Checkout/Bar/b", item("info", 3, 2)),
+            ("/Checkout/Bar/a", item("checkbox", 9, 1)),
+            ("/Checkout/Bar/button", item("button", 3, 0)),
+            ("/Checkout/Bar/c", item("choices", 1, 0)),
+            ("/Checkout/Bar/bad", Value::String("{}".into())),
+        ];
+        let values = sent.iter().map(|(t, v)| (*t, v)).collect();
+        let mut robot = Checkout::default();
+        robot.update(&values);
+        let ids = |row| -> Vec<String> {
+            let (shown, _) = robot.bar_row(row);
+            shown.iter().map(|i| i.id.clone()).collect()
+        };
+        assert_eq!(ids(3), ["a", "b"], "a row there isn't is the robot's own");
+        assert_eq!(ids(1), ["c"]);
+        assert_eq!(robot.unreadable, ["/Checkout/Bar/bad"]);
+        robot.update(&HashMap::new());
+        assert!(robot.bar.is_empty(), "taken back");
     }
 
     #[test]
@@ -770,7 +882,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../schemas/checkout/examples"
         );
-        let (mut lists, mut states) = (0, 0);
+        let (mut lists, mut states, mut bar) = (0, 0, 0);
         for file in std::fs::read_dir(folder).unwrap() {
             let path = file.unwrap().path();
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
@@ -785,8 +897,13 @@ mod tests {
             } else if name.ends_with(".state.json") {
                 serde_json::from_str::<State>(&text).expect(&name);
                 states += 1;
+            } else if name.ends_with(".bar.json") {
+                let item: BarItem = serde_json::from_str(&text).expect(&name);
+                assert_ne!(item.kind, BarKind::Other, "{name}");
+                bar += 1;
             }
         }
         assert!(lists >= 5 && states >= 2, "{lists} lists, {states} states");
+        assert!(bar >= 2, "{bar} for the bars");
     }
 }

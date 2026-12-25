@@ -1434,9 +1434,11 @@ impl DashboardApp {
     /// The top bar's button, there only if robot code has checklists. While a
     /// run is going on it says how far it is.
     pub(super) fn checkout_button(&mut self, ui: &mut egui::Ui) {
-        // A robot with only pages has no checklists to open.
+        // A robot with only pages or menus has no checklists to open.
         let robot = &self.checklists.robot;
-        if !self.has_checklists() || (robot.lists.is_empty() && !robot.pages.is_empty()) {
+        if !self.has_checklists()
+            || (robot.lists.is_empty() && !(robot.pages.is_empty() && robot.bar.is_empty()))
+        {
             return;
         }
         let screen = &self.checklists;
@@ -1473,6 +1475,7 @@ impl DashboardApp {
     pub(super) fn checkout_topics(&self, topics: &[Topic]) -> Vec<String> {
         let ours = topics.iter().filter(|t| Checkout::wants(&t.name));
         let mut wanted: Vec<String> = ours.map(|t| t.name.to_string()).collect();
+        wanted.extend(self.robot_bar_topics());
         if self.checklists.open
             && let Some((_, step)) = self.checklists.robot.now()
         {

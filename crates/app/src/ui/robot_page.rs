@@ -33,9 +33,12 @@ pub(super) struct RobotPages {
     /// ([`crate::settings::Settings::robot_pages`]).
     pub on: bool,
     /// The pages with a tab, by id. Empty while it's not ticked.
-    open: BTreeMap<String, OpenPage>,
+    pub(super) open: BTreeMap<String, OpenPage>,
     /// The one the window shows, instead of the layout's tab.
     shown: Option<Shown>,
+    /// Since when the robot is connected with the pages on, to tell a page it
+    /// adds later from those it starts with.
+    since: Option<Instant>,
     /// The page whose keys are on the Stream Deck, by id: until another Deck
     /// tab is picked.
     deck: Option<String>,
@@ -59,8 +62,11 @@ struct Shown {
 /// How long robot code has to publish a page again after a restart before its
 /// tab goes. One taken back while connected goes at once.
 const BACK_WITHIN: Duration = Duration::from_secs(10);
+/// A page added this long after the robot connected is new: its tab is marked
+/// until it's opened. The window never opens one by itself.
+pub(super) const STARTS_WITHIN: Duration = Duration::from_secs(3);
 
-struct OpenPage {
+pub(super) struct OpenPage {
     /// As the robot published it, to notice a new version.
     source: Page,
     /// Its tab, ready to draw.
@@ -73,6 +79,8 @@ struct OpenPage {
     version: u64,
     /// The robot has had it since it last connected.
     seen: bool,
+    /// Added while the robot was running, and not opened yet.
+    pub(super) new: bool,
     /// Since when the robot, connected, hasn't had it.
     missing: Option<Instant>,
 }
@@ -86,6 +94,7 @@ impl OpenPage {
             cell,
             version,
             seen: true,
+            new: false,
             missing: None,
         }
     }
@@ -309,10 +318,17 @@ impl DashboardApp {
         let pages = &mut self.pages;
         if !pages.on {
             pages.open.clear();
+            pages.since = None;
             pages.shown = None;
             pages.deck = None;
             return;
         }
+        let now = Instant::now();
+        if !connected {
+            pages.since = None;
+        }
+        let running =
+            connected && now.duration_since(*pages.since.get_or_insert(now)) > STARTS_WITHIN;
         let robot = &self.checklists.robot.pages;
         let cell = f64::from(self.layout.grid_size());
         for (id, page) in robot {
@@ -324,14 +340,17 @@ impl DashboardApp {
                     p.seen = true;
                 }
                 _ => {
-                    let page = OpenPage::new(page, cell, version);
+                    let new = old.map_or(running, |p| p.new);
+                    let page = OpenPage {
+                        new,
+                        ..OpenPage::new(page, cell, version)
+                    };
                     pages.open.insert(id.clone(), page);
                 }
             }
         }
         // One the robot took back goes at once, open or not. After a restart it
         // gets time to publish them again.
-        let now = Instant::now();
         pages.open.retain(|id, page| {
             if !connected {
                 page.seen = false;
@@ -352,6 +371,9 @@ impl DashboardApp {
     /// Shows one of the pages' tabs.
     fn show_page(&mut self, tab: Shown) {
         self.checklists.open = false;
+        if let Some(page) = self.pages.open.get_mut(&tab.id) {
+            page.new = false;
+        }
         if self.pages.shown.as_ref() == Some(&tab) {
             return;
         }
@@ -377,6 +399,11 @@ impl DashboardApp {
         let shown = self.pages.shown.clone().filter(|_| self.page_shown());
         let mut pages: Vec<(&String, &OpenPage)> = self.pages.open.iter().collect();
         pages.sort_by_key(|(_, p)| p.name().to_lowercase());
+        let new: Vec<String> = pages
+            .iter()
+            .filter(|(_, p)| p.new)
+            .map(|(id, _)| (*id).clone())
+            .collect();
         let tabs: Vec<(Shown, String)> = pages
             .into_iter()
             .flat_map(|(id, p)| {
@@ -417,7 +444,12 @@ impl DashboardApp {
                     (deck_tab_label(ui.style(), &name, on_deck).into(), hint)
                 } else {
                     let hint = "A page from robot code. It isn't part of your layout";
-                    (name.into(), hint)
+                    if new.contains(&tab.id) {
+                        let name = RichText::new(name).color(colors::BLUE).strong();
+                        (name.into(), "Robot code just added this page")
+                    } else {
+                        (name.into(), hint)
+                    }
                 };
                 if ui
                     .selectable_label(is_shown, label)

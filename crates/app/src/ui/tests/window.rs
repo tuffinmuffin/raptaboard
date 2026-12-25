@@ -593,6 +593,7 @@ fn settings_hide_parts_of_the_top_bar() {
         "Address and topics while connected",
         "Stream Deck's tab",
         "Layout file's name",
+        "Robot menus",
     ] {
         labelled_soon(&mut harness, part);
         harness.get_by_label(part).click();
@@ -616,6 +617,7 @@ fn settings_hide_parts_of_the_top_bar() {
         (kept.bar_connection, kept.bar_deck, kept.bar_file_name),
         (Some(false), Some(false), Some(false))
     );
+    assert_eq!(kept.bar_robot, Some(false));
     // Not connected, the bar says why.
     harness.state_mut().address.mode = AddressMode::TeamNumber;
     harness.state_mut().address.team = 0;
