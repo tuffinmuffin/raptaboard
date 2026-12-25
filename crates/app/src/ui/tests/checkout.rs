@@ -695,7 +695,10 @@ fn record_checklist_pictures() {
     wait_for(&mut harness, "Yes");
     picture(&mut harness, "checklist-question");
     tap(&mut harness, "Yes");
-    wait_for(&mut harness, "Did you press it once?");
+    wait_for(
+        &mut harness,
+        "Did HoodSwitch say pressed here only while you pressed it?",
+    );
     tap(&mut harness, "Skip…");
     picture(&mut harness, "checklist-skip");
     tap(&mut harness, "Not enough time");
@@ -707,7 +710,7 @@ fn record_checklist_pictures() {
     tap(&mut harness, "The rest of \"Intake\"");
     tap(&mut harness, "Waiting for a repair");
     // It sees it's disabled too.
-    wait_for(&mut harness, "Step 11 of 12");
+    wait_for(&mut harness, "Step 12 of 13");
     tap(&mut harness, "Skip…");
     tap(&mut harness, "Nothing to add");
     wait_for(&mut harness, "From 1 to 99");
