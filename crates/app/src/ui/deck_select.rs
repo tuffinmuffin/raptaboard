@@ -202,9 +202,17 @@ impl DashboardApp {
                             tab = Some(i);
                         }
                     }
+                    // As in the tab bar: a line, then the robot's.
+                    if !decks.is_empty() && !pages.is_empty() {
+                        ui.separator();
+                    }
                     for (id, name) in &pages {
                         let on = page.as_ref() == Some(id);
-                        if ui.selectable_label(on, name).clicked() {
+                        if ui
+                            .selectable_label(on, name)
+                            .on_hover_text("A page's Stream Deck keys, from robot code")
+                            .clicked()
+                        {
                             keys = Some(id.clone());
                         }
                     }

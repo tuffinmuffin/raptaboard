@@ -90,9 +90,10 @@ impl OpenPage {
         }
     }
 
-    /// Its tab's name in the window.
+    /// Its tab's name in the window: only the title, as the line before the
+    /// robot's tabs and their hover text say whose they are.
     fn name(&self) -> String {
-        format!("{} (robot)", self.source.title)
+        self.source.title.clone()
     }
 
     /// Its Deck tab for a deck with these keys.

@@ -92,8 +92,8 @@ remembers which.
 
 ![A page from robot code: its tab after the layout's own, with a graph, a button and a slider](../images/window/robot-page.png)
 
-Each page is a tab after your own, marked **(robot)**. Nothing opens until you click one. Its widgets work as on any tab: buttons and sliders send
-their values. It's locked, and it isn't part of your layout, so nothing you save has it.
+Each page is a tab after your own, past a line. Nothing opens until you click one. Its widgets work as on any
+tab: buttons and sliders send their values. It's locked, and it isn't part of your layout, so nothing you save has it.
 
 - **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first.
 - If robot code changes the page while it's open, it changes here too. If it takes the page back, as when
