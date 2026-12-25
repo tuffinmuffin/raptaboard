@@ -21,6 +21,7 @@ From the top:
 | **⚙** | Settings: the robot connection, sound, the robot's state on the window's border, what robot code may do, content packs, and About and licenses. |
 | **Alerts** | Shows or hides the alert history: every alert the robot raised since connecting. With alerts active, it shows how many and the worst one's sign. |
 | **Checklists** | The robot's [checkout checklists](checklists.md). There only if the robot has some. During one it says how far it is, such as **Checklist 5/10**. |
+| **Utility** | [Pages from robot code](checklists.md#pages-from-the-robot), and its checklists. There only if the robot has a page. |
 
 Then the connection's status: see [Connecting to the robot](connecting.md).
 

@@ -221,6 +221,11 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   list. The robot decides everything: never work out a result or move on here. The robot's side is robot-2027's
   `raptaboard_robot/`. A step's `widgets` are drawn by `group::show_scaled`, only to look at (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the deck's are). In `judging`, a step with no `ask` shows Next instead of Yes and No (`acknowledge`). `ui/tests/checkout.rs` has a scripted robot; `record_checklist_pictures` (ignored) goes through
   robot-2027's `examples/dashboard-test/sample_checklists.py` with the real library and takes the book's pictures.
+- Pages from the robot (`docs/checklists.md` "Pages"): `types/checkout.rs` reads them (`Page`, `/Checkout/Pages/<id>`), and
+  `ui/robot_page.rs` has the **Utility** menu, the open page's tab after the layout's, and **Keep a copy**. The page isn't in the layout:
+  `with_page` adds it as the last tab, open and locked, only around what draws it or counts its widgets (the grid, `record_traces`,
+  `tab_topics`, `plugins::frame_started`), and takes it out again. Anything new that needs the open tab's widgets goes inside it;
+  saving, undo, settings and pop-outs stay outside. `ui/tests/robot_page.rs`.
 - Tab plugins (plugin.toml `tab = "…"`): `plugins::tab_plugin(tab)` finds the plugin claiming an empty tab's name,
   `tab_widget` its stand-in widget (its worker kept while the tab exists); `ui/plugin_tab.rs` draws it in place of the
   grid and turns the dashboard's shortcuts off while it has focus (`plugin_has_keys`); `PluginType::show_tab` and

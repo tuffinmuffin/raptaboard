@@ -94,7 +94,9 @@ impl DashboardApp {
         }
         if let Some(asked) = self.robot_requests.waiting.take() {
             match requested_tab(&asked, &self.layout) {
-                Ok(tab) if tab != self.current_tab => self.run_tab_action(TabAction::Select(tab)),
+                Ok(tab) if tab != self.current_tab || self.page_shown() => {
+                    self.run_tab_action(TabAction::Select(tab));
+                }
                 Ok(_) => {}
                 Err(asked) => {
                     self.status = format!(

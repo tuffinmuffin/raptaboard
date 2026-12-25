@@ -309,13 +309,13 @@ A page is `{"id", "title", "tab", "decks", "control", "limit_s"}`. `tab` and eac
 file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/streamdeck.md` A5).
 
 - raptaboard opens a page as a temporary tab, marked as the robot's and locked. It never goes in the layout
-  file. **Keep a copy** makes an ordinary tab of it.
+  file. **Keep a copy** makes an ordinary tab of it. *Built.* One page is open at a time, and it stays open while the robot is away.
 - The deck shows the one for its model while the page is open, then goes back to the tab it had. With no
   Deck tab for the connected model, the page is on the screen only.
 - A page with a `control` gets a bar with the hold button or toggle, and robot code allows its motors only
   while that's on. Setpoints and steps on the page then change what the motor does, not whether it runs.
-- Publishing a page again updates it in place.
-- The **Utility** menu in the top bar lists every list and page the robot has.
+- Publishing a page again updates it in place. *Built.*
+- The **Utility** menu in the top bar lists every list and page the robot has. *Built;* it's there once the robot has a page.
 
 Nearly every widget is there already (graphs, PIDController, Radio and step keys, toggles). New: a Text Display
 option to copy its text, for the offsets to paste into the config, and text of several lines shown as lines (today it's
@@ -417,7 +417,7 @@ timer) don't import WPILib, so they're tested alone.
 3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
    - *Then (built):* the checklist in its own window, and the sample list's inputs from the sim.
-5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the Utility menu, then Deck tabs, and Copy as page. *Swerve zeroing is
+5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs and the Utility menu (built), then Deck tabs, Copy as page, and pages opened by a step or an offer. *Swerve zeroing is
    guided from here.*
 6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.

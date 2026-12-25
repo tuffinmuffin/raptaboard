@@ -524,7 +524,7 @@ fn a_run_starts_only_while_disabled_and_is_only_offered() {
 }
 
 /// Where `text` was last painted on the screen, if it was.
-fn painted(harness: &Harness, text: &str) -> Option<egui::Rect> {
+pub(super) fn painted(harness: &Harness, text: &str) -> Option<egui::Rect> {
     fn find(shape: &egui::Shape, text: &str) -> Option<egui::Rect> {
         match shape {
             egui::Shape::Text(t) if t.galley.text() == text => Some(t.visual_bounding_rect()),

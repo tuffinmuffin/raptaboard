@@ -168,6 +168,7 @@ impl DashboardApp {
             self.gear_button(ui);
             self.alert_history_button(ui);
             self.checkout_button(ui);
+            self.utility_menu(ui);
             ui.separator();
             // The address is set in the Settings window; the connection
             // follows it every frame, whether that window is open or not.
@@ -379,7 +380,7 @@ impl DashboardApp {
                     }
                 }
                 let tab = ui
-                    .selectable_label(self.current_tab == i, label)
+                    .selectable_label(self.current_tab == i && !self.page_shown(), label)
                     .on_hover_text(hint);
                 rects.push(tab.rect);
                 if let Some(level) = alert {
@@ -513,6 +514,7 @@ impl DashboardApp {
                     });
                 });
             }
+            self.page_tab(ui);
         });
         if let Some(tab) = picture {
             self.ask_tab_picture(tab);

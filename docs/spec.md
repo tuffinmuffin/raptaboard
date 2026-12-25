@@ -380,6 +380,9 @@ popped-out tab's is (milestone 7). With `checklists_in_window = false`, or if th
 place: picking a tab closes it, and a tab robot code asks for waits until then. The setting and the window's size and place
 (`checklist_window`) are in the settings file, as checklists belong to the robot and not to a layout. No results are kept on the laptop yet.
 
+Robot code can also publish **pages**, tabs it builds itself. The **Utility** menu in the settings bar opens one beside the layout's
+tabs, locked, and never saved in the layout file (`docs/checklists.md` "Pages").
+
 ### Grid size
 
 `grid_size` is the cell size in pixels (Elastic's default 128); widget positions and sizes are
