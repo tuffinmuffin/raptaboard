@@ -272,13 +272,37 @@ fn robot_code_can_switch_from_a_page_to_a_tab() {
     assert!(shows(&harness, "Arm (robot)"), "still there to go back to");
 }
 
+#[test]
+fn a_pages_tab_and_buttons_stay_on_one_row() {
+    let robot = Pages::start();
+    let mut harness = page_harness(&robot);
+    let tabs = (1..=9).map(|n| Tab::new(format!("Subsystem {n}")));
+    harness.state_mut().layout.tabs = tabs.collect();
+    open_arm(&mut harness);
+    let mut rows = std::collections::BTreeSet::new();
+    for width in (500..1100).step_by(50) {
+        harness.set_size(egui::vec2(width as f32, 600.0));
+        for _ in 0..3 {
+            settle(&mut harness);
+        }
+        let middle = |label: &str| harness.get_by_label(label).rect().center().y;
+        let tab = middle("Arm (robot)");
+        for button in ["Keep a copy", "×"] {
+            assert!((middle(button) - tab).abs() < 5.0, "{button} at {width}");
+        }
+        rows.insert(tab as i32);
+    }
+    assert!(rows.len() > 1, "it was on different rows");
+}
+
 /// Opens the sample page of robot-2027's `examples/dashboard-test`, built by
-/// the real Python library, and takes the book's picture of it.
+/// the real Python library, and takes the book's picture of it, and one of a
+/// tab bar with more tabs than fit on a row.
 #[test]
 #[ignore = "makes the book's picture of a robot's page: needs a GPU and robot-2027's \
             examples/dashboard-test running on this computer (RAPTABOARD_SIM_PORT for its port); \
             run with --ignored"]
-fn record_robot_page_picture() {
+fn record_robot_page_pictures() {
     let size = egui::vec2(1240.0, 620.0);
     let mut app = DashboardApp::new(StartupOptions {
         mode: AddressMode::Localhost,
@@ -299,4 +323,13 @@ fn record_robot_page_picture() {
     }
     let image = harness.render().expect("render");
     super::clips::save_png(&image, "book/src/images/window/robot-page.png");
+    let many = "Drive,Auto,Teleop,Field,Cameras,Elevator,Arm,Intake,Shooter,Climber,Swerve modules,\
+                Power,CAN bus,Alerts,Commands,Pit";
+    harness.state_mut().layout.tabs = many.split(',').map(Tab::new).collect();
+    harness.set_size(egui::vec2(720.0, 560.0));
+    for _ in 0..10 {
+        settle(&mut harness);
+    }
+    let image = harness.render().expect("render");
+    super::clips::save_png(&image, "book/src/images/window/tab-rows.png");
 }

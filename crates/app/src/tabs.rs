@@ -146,32 +146,29 @@ pub fn apply(layout: &mut ElasticLayout, current: usize, action: TabAction) -> u
     }
 }
 
-/// Where a tab dragged from `from` lands, given the tab bar's tabs'
-/// horizontal centers (`centers`, in order) and the pointer's `x`: before
-/// the first tab whose center is right of the pointer, not counting the
-/// dragged one. Returns `(to, slot)`: `to` for [`TabAction::Move`] (the
-/// tab's index once moved), and `slot`, the gap it lands in (0 is before
-/// the first tab), for the marker.
+/// Where a tab dragged from `from` lands, given where the tab bar's tabs are
+/// (`centers`, in order: each one's row, from 0, and its horizontal center)
+/// and the row and `x` the pointer is at: before the first tab whose center
+/// is past the pointer. Rows read like lines of text. Returns the tab's new
+/// index, and the gap it lands in (0 before the first tab).
 ///
 /// ```
 /// use raptaboard::tabs::drop_place;
-/// let centers = [10.0, 30.0, 50.0, 70.0];
-/// // Tab 0 dragged to just right of tab 2's center: after tab 2.
-/// assert_eq!(drop_place(&centers, 0, 55.0), (2, 3));
-/// // Tab 3 dragged to the far left: first.
-/// assert_eq!(drop_place(&centers, 3, 0.0), (0, 0));
-/// // Not past a neighbour's center: where it was.
-/// assert_eq!(drop_place(&centers, 1, 35.0), (1, 2));
+/// // Three tabs, and a fourth on a second row.
+/// let centers = [(0, 10.0), (0, 30.0), (0, 50.0), (1, 10.0)];
+/// // The first tab, dragged past the third's center.
+/// assert_eq!(drop_place(&centers, 0, (0, 55.0)), (2, 3));
+/// // The last one, dragged up to the front.
+/// assert_eq!(drop_place(&centers, 3, (0, 0.0)), (0, 0));
+/// // The first, dragged down past the last.
+/// assert_eq!(drop_place(&centers, 0, (1, 40.0)), (3, 4));
+/// // Not far enough to pass a neighbour: it stays.
+/// assert_eq!(drop_place(&centers, 1, (0, 35.0)), (1, 2));
 /// ```
-pub fn drop_place(centers: &[f32], from: usize, x: f32) -> (usize, usize) {
-    let slot = centers
-        .iter()
-        .enumerate()
-        .filter(|&(i, c)| i != from && *c < x)
-        .count();
-    // The slot counts the gap after the dragged tab's own place too.
-    let gap = if slot >= from { slot + 1 } else { slot };
-    (slot, gap)
+pub fn drop_place(centers: &[(usize, f32)], from: usize, at: (usize, f32)) -> (usize, usize) {
+    let gap = centers.iter().filter(|&&c| c < at).count();
+    let to = if gap > from { gap - 1 } else { gap };
+    (to, gap)
 }
 
 /// The number keys for [`shortcut`]: Ctrl+1 shows the first tab.

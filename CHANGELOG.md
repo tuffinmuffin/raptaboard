@@ -11,6 +11,7 @@ What changes in each raptaboard release. Newest first.
   the dashboard, or in the main window. The **Checklists** button is there only when the robot has some. The book has a new page on it.
 - **Pages from robot code:** robot code can build a tab, such as one for zeroing the swerve modules, and the new
   **Utility** menu opens it. It isn't part of your layout; **Keep a copy** adds it.
+- **Tabs that don't fit** go on another row. Before, they ran off the side of the window.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
 - **`raptaboard-cli widgets`** lists every widget and its settings (`--json` for programs that write layouts, such

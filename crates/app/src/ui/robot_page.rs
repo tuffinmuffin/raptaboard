@@ -20,6 +20,8 @@ use crate::widgets::shared::colors;
 #[derive(Default)]
 pub(super) struct RobotPage {
     open: Option<OpenPage>,
+    /// How wide its tab and buttons were last frame (points).
+    width: f32,
 }
 
 struct OpenPage {
@@ -170,7 +172,12 @@ impl DashboardApp {
         let Some(open) = &mut self.page.open else {
             return;
         };
-        ui.separator();
+        // Its tab and buttons stay together on a row.
+        if ui.available_size_before_wrap().x < self.page.width {
+            ui.end_row();
+        } else {
+            ui.separator();
+        }
         let tab = ui
             .selectable_label(shown, format!("{} (robot)", open.source.title))
             .on_hover_text("A page from robot code. It isn't part of your layout");
@@ -178,17 +185,21 @@ impl DashboardApp {
             open.shown = true;
             self.checklists.open = false;
         }
-        let keep = shown
-            && ui
-                .add_enabled(!self.locked, egui::Button::new("Keep a copy").small())
+        let keep = shown.then(|| {
+            ui.add_enabled(!self.locked, egui::Button::new("Keep a copy").small())
                 .on_hover_text("Add it to your layout as an ordinary tab")
                 .on_disabled_hover_text("Unlock to add it to your layout as an ordinary tab")
-                .clicked();
+        });
         let close = ui
             .small_button("×")
-            .on_hover_text("Close the page. It stays in the Utility menu")
-            .clicked();
-        if keep {
+            .on_hover_text("Close the page. It stays in the Utility menu");
+        let space = ui.spacing().item_spacing.x;
+        let parts = [Some(&tab), keep.as_ref(), Some(&close)];
+        let widths = parts.iter().flatten().map(|r| r.rect.width() + space);
+        // And the separator before them.
+        self.page.width = widths.sum::<f32>() + 6.0 + space;
+        let close = close.clicked();
+        if keep.is_some_and(|k| k.clicked()) {
             self.keep_page();
         } else if close {
             self.page.open = None;

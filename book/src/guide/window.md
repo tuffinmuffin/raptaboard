@@ -39,6 +39,10 @@ Click a tab to show it, or use Ctrl+1 to Ctrl+9. A tab with a widget that has so
 such as an Alerts widget with an error, shows its sign beside the name, so you see it from the
 other tabs.
 
+Tabs that don't fit go on another row, so all of them stay in sight.
+
+![A narrow window with its tabs on several rows, a page from the robot last](../images/window/tab-rows.png)
+
 Unlocked, a tab can be changed:
 
 - **Rename** it by double-clicking, or right-click → Rename.

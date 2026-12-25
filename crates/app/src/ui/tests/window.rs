@@ -472,6 +472,44 @@ fn a_tab_drags_along_the_tab_bar_to_move_it() {
 }
 
 #[test]
+fn tabs_that_dont_fit_go_on_another_row() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    let all: Vec<String> = (1..=16).map(|n| format!("Subsystem {n}")).collect();
+    let app = harness.state_mut();
+    app.layout.tabs = all.iter().map(|n| Tab::new(&**n)).collect();
+    app.current_tab = 0;
+    app.locked = false;
+    // Too narrow for the settings bar, which mustn't widen the tabs' rows.
+    harness.set_size(egui::vec2(560.0, 600.0));
+    settle(&mut harness);
+    settle(&mut harness);
+    let tab_at = |h: &Harness, name: &str| h.get_by_label(name).rect();
+    let first = tab_at(&harness, &all[0]);
+    let last = tab_at(&harness, &all[15]);
+    assert!(last.top() > first.bottom(), "{last} is under {first}");
+    for name in &all {
+        let at = tab_at(&harness, name);
+        assert!(at.left() >= 0.0 && at.right() <= 560.0, "{name}: {at}");
+        assert_eq!(at.height(), first.height(), "{name} is on one line");
+    }
+    // The grid starts below them all.
+    assert!(harness.state().grid.visible.top() >= last.bottom());
+    // From the first row to the end of the last, and back to the front.
+    let mut drag = |name: &str, to: Pos2| {
+        let from = tab_at(&harness, name).center();
+        drag_from(&mut harness, from, to);
+        settle(&mut harness);
+        let tabs = &harness.state().layout.tabs;
+        tabs.iter().position(|t| t.name == name)
+    };
+    let end = egui::pos2(last.center().x + 4.0, last.center().y);
+    assert_eq!(drag(&all[1], end), Some(15));
+    let front = egui::pos2(first.center().x - 4.0, first.center().y);
+    assert_eq!(drag(&all[1], front), Some(0));
+}
+
+#[test]
 fn the_gear_opens_connection_settings_and_the_licenses() {
     let robot = Robot::start();
     let mut harness = harness_for(&robot);

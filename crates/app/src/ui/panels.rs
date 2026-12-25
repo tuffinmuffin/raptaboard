@@ -314,207 +314,230 @@ impl DashboardApp {
         let mut pop: Option<(usize, bool)> = None;
         // A tab to save a picture of, from its menu.
         let mut picture: Option<usize> = None;
-        ui.horizontal(|ui| {
-            // Each tab's place, and a tab being dragged along the bar (and
-            // whether it was let go this frame), for moving it.
-            let mut rects: Vec<egui::Rect> = Vec::with_capacity(count);
-            let mut dragging: Option<(usize, bool)> = None;
-            for (i, name) in names.iter().enumerate() {
-                if let Some((renaming, text, focused)) = &mut self.renaming
-                    && *renaming == i
-                {
-                    let edit = ui.add(egui::TextEdit::singleline(text).desired_width(120.0));
-                    // Focus the box once, when renaming starts. Asking every
-                    // frame would keep it from ever losing focus, so Enter
-                    // and clicking away would do nothing.
-                    if !*focused {
-                        edit.request_focus();
-                        *focused = true;
-                    }
-                    rects.push(edit.rect);
-                    if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-                        self.renaming = None;
-                    } else if edit.lost_focus() {
-                        action = Some(TabAction::Rename(i, text.clone()));
-                        self.renaming = None;
-                    }
-                    continue;
-                }
-                let marked = has_picked[i] && self.current_tab != i;
-                let alert = alert_marks[i];
-                let deck = self.layout.tabs.get(i).and_then(DeckModel::of_tab);
-                let popped = self.popped_out(i);
-                let mut text = if marked {
-                    format!("{name} ●")
-                } else {
-                    name.clone()
-                };
-                // In a window of its own: room for its mark.
-                if popped {
-                    text = format!("{}{text}", super::pop_out::MARK_ROOM);
-                }
-                // Room after the name for the alert's sign.
-                if alert.is_some() {
-                    text.push_str("     ");
-                }
-                // A Deck tab's mark, green on the one the deck shows (B7).
-                let on_deck = deck.is_some() && self.deck_tab() == Some(i);
-                let label: egui::WidgetText = match deck {
-                    Some(_) => deck_tab_label(ui.style(), &text, on_deck).into(),
-                    None => text.into(),
-                };
-                let mut hint = tabs::tab_hint(ui.ctx(), i, self.locked);
-                if marked {
-                    hint = format!("{hint}\nHas widgets for the topics picked in the tree");
-                }
-                if let Some(level) = alert {
-                    hint = format!("{hint}\nHas an active {}", level.name(1));
-                }
-                if popped {
-                    hint = format!("{hint}\nAlso in a window of its own");
-                }
-                if let Some(deck) = deck {
-                    hint = format!("{hint}\nDeck tab: {}", deck.name);
-                    if on_deck {
-                        hint.push_str("\nOn the Stream Deck");
-                    }
-                }
-                let tab = ui
-                    .selectable_label(self.current_tab == i && !self.page_shown(), label)
-                    .on_hover_text(hint);
-                rects.push(tab.rect);
-                if let Some(level) = alert {
-                    alert_sign::draw_badge(ui.painter(), level, tab.rect, 4.0);
-                }
-                if popped {
-                    let color = ui.style().interact(&tab).text_color();
-                    super::pop_out::draw_mark(ui.painter(), tab.rect, color);
-                }
-                if tab.clicked() {
-                    action = Some(TabAction::Select(i));
-                }
-                if self.locked {
-                    continue;
-                }
-                // Unlocked, a tab drags along the bar to move it.
-                let tab = tab.interact(egui::Sense::drag());
-                if tab.dragged() || tab.drag_stopped() {
-                    dragging = Some((i, tab.drag_stopped()));
-                }
-                if tab.double_clicked() {
-                    self.renaming = Some((i, name.clone(), false));
-                }
-                tab.context_menu(|ui| {
-                    if ui.button("Rename").clicked() {
-                        self.renaming = Some((i, name.clone(), false));
-                    }
-                    if ui
-                        .add_enabled(i > 0, egui::Button::new("Move left"))
-                        .clicked()
+        // Tabs that don't fit go on another row, so every one can be seen.
+        // At the window's edge: the settings bar above can be wider than that.
+        let edge = ui.ctx().content_rect().right() - ui.spacing().item_spacing.x;
+        let mut room = ui.available_rect_before_wrap();
+        room.max.x = room.max.x.min(edge);
+        let bar = egui::UiBuilder::new().max_rect(room);
+        ui.scope_builder(bar, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                // A whole tab goes to the next row, not part of its name.
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                // Each tab's place, and a tab being dragged along the bar (and
+                // whether it was let go this frame), for moving it.
+                let mut rects: Vec<egui::Rect> = Vec::with_capacity(count);
+                let mut dragging: Option<(usize, bool)> = None;
+                for (i, name) in names.iter().enumerate() {
+                    if let Some((renaming, text, focused)) = &mut self.renaming
+                        && *renaming == i
                     {
-                        // Moves act on the open tab, so open this one first.
-                        self.current_tab = i;
-                        action = Some(TabAction::MoveLeft);
+                        let edit = ui.add(egui::TextEdit::singleline(text).desired_width(120.0));
+                        // Focus the box once, when renaming starts. Asking every
+                        // frame would keep it from ever losing focus, so Enter
+                        // and clicking away would do nothing.
+                        if !*focused {
+                            edit.request_focus();
+                            *focused = true;
+                        }
+                        rects.push(edit.rect);
+                        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                            self.renaming = None;
+                        } else if edit.lost_focus() {
+                            action = Some(TabAction::Rename(i, text.clone()));
+                            self.renaming = None;
+                        }
+                        continue;
                     }
-                    if ui
-                        .add_enabled(i + 1 < count, egui::Button::new("Move right"))
-                        .clicked()
-                    {
-                        self.current_tab = i;
-                        action = Some(TabAction::MoveRight);
+                    let marked = has_picked[i] && self.current_tab != i;
+                    let alert = alert_marks[i];
+                    let deck = self.layout.tabs.get(i).and_then(DeckModel::of_tab);
+                    let popped = self.popped_out(i);
+                    let mut text = if marked {
+                        format!("{name} ●")
+                    } else {
+                        name.clone()
+                    };
+                    // In a window of its own: room for its mark.
+                    if popped {
+                        text = format!("{}{text}", super::pop_out::MARK_ROOM);
                     }
-                    if ui
-                        .button("Save picture…")
-                        .on_hover_text("Save this tab's grid as a PNG picture")
-                        .clicked()
-                    {
-                        picture = Some(i);
+                    // Room after the name for the alert's sign.
+                    if alert.is_some() {
+                        text.push_str("     ");
+                    }
+                    // A Deck tab's mark, green on the one the deck shows (B7).
+                    let on_deck = deck.is_some() && self.deck_tab() == Some(i);
+                    let label: egui::WidgetText = match deck {
+                        Some(_) => deck_tab_label(ui.style(), &text, on_deck).into(),
+                        None => text.into(),
+                    };
+                    let mut hint = tabs::tab_hint(ui.ctx(), i, self.locked);
+                    if marked {
+                        hint = format!("{hint}\nHas widgets for the topics picked in the tree");
+                    }
+                    if let Some(level) = alert {
+                        hint = format!("{hint}\nHas an active {}", level.name(1));
                     }
                     if popped {
-                        if ui.button("Show its window").clicked() {
-                            self.focus_pop_out(i);
-                        }
-                        if ui
-                            .button("Close its window")
-                            .on_hover_text("The tab shows in the main window again")
-                            .clicked()
-                        {
-                            pop = Some((i, false));
-                        }
-                    } else if ui
-                        .button("Pop out")
-                        .on_hover_text("Show this tab in a window of its own, for another screen")
-                        .clicked()
-                    {
-                        pop = Some((i, true));
+                        hint = format!("{hint}\nAlso in a window of its own");
                     }
                     if let Some(deck) = deck {
-                        ui.menu_button("Deck model", |ui| {
+                        hint = format!("{hint}\nDeck tab: {}", deck.name);
+                        if on_deck {
+                            hint.push_str("\nOn the Stream Deck");
+                        }
+                    }
+                    let tab = ui
+                        .selectable_label(self.current_tab == i && !self.page_shown(), label)
+                        .on_hover_text(hint);
+                    rects.push(tab.rect);
+                    if let Some(level) = alert {
+                        alert_sign::draw_badge(ui.painter(), level, tab.rect, 4.0);
+                    }
+                    if popped {
+                        let color = ui.style().interact(&tab).text_color();
+                        super::pop_out::draw_mark(ui.painter(), tab.rect, color);
+                    }
+                    if tab.clicked() {
+                        action = Some(TabAction::Select(i));
+                    }
+                    if self.locked {
+                        continue;
+                    }
+                    // Unlocked, a tab drags along the bar to move it.
+                    let tab = tab.interact(egui::Sense::drag());
+                    if tab.dragged() || tab.drag_stopped() {
+                        dragging = Some((i, tab.drag_stopped()));
+                    }
+                    if tab.double_clicked() {
+                        self.renaming = Some((i, name.clone(), false));
+                    }
+                    tab.context_menu(|ui| {
+                        if ui.button("Rename").clicked() {
+                            self.renaming = Some((i, name.clone(), false));
+                        }
+                        if ui
+                            .add_enabled(i > 0, egui::Button::new("Move left"))
+                            .clicked()
+                        {
+                            // Moves act on the open tab, so open this one first.
+                            self.current_tab = i;
+                            action = Some(TabAction::MoveLeft);
+                        }
+                        if ui
+                            .add_enabled(i + 1 < count, egui::Button::new("Move right"))
+                            .clicked()
+                        {
+                            self.current_tab = i;
+                            action = Some(TabAction::MoveRight);
+                        }
+                        if ui
+                            .button("Save picture…")
+                            .on_hover_text("Save this tab's grid as a PNG picture")
+                            .clicked()
+                        {
+                            picture = Some(i);
+                        }
+                        if popped {
+                            if ui.button("Show its window").clicked() {
+                                self.focus_pop_out(i);
+                            }
+                            if ui
+                                .button("Close its window")
+                                .on_hover_text("The tab shows in the main window again")
+                                .clicked()
+                            {
+                                pop = Some((i, false));
+                            }
+                        } else if ui
+                            .button("Pop out")
+                            .on_hover_text(
+                                "Show this tab in a window of its own, for another screen",
+                            )
+                            .clicked()
+                        {
+                            pop = Some((i, true));
+                        }
+                        if let Some(deck) = deck {
+                            ui.menu_button("Deck model", |ui| {
+                                for model in MODELS {
+                                    if ui.radio(deck.id == model.id, model.name).clicked() {
+                                        action =
+                                            Some(TabAction::SetDeckModel(i, model.id.to_owned()));
+                                        ui.close();
+                                    }
+                                }
+                            });
+                        }
+                        if ui
+                            .add_enabled(count > 1, egui::Button::new("Close"))
+                            .clicked()
+                        {
+                            action = Some(TabAction::Close(i));
+                        }
+                    });
+                }
+                if let Some((from, released)) = dragging
+                    && let Some(at) = ui.input(|i| i.pointer.latest_pos())
+                {
+                    let (rows, row) = tab_rows(&rects, at.y);
+                    let centers: Vec<(usize, f32)> = rows
+                        .iter()
+                        .zip(&rects)
+                        .map(|(&row, r)| (row, r.center().x))
+                        .collect();
+                    let (to, gap) = tabs::drop_place(&centers, from, (row, at.x));
+                    if released {
+                        if to != from {
+                            action = Some(TabAction::Move { from, to });
+                        }
+                    } else {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                        // A marker in the gap it will land in: after the tab
+                        // before it, or at the start of the pointer's row.
+                        let starts_row =
+                            rows.get(gap) == Some(&row) && (gap == 0 || rows[gap - 1] != row);
+                        let edge = if starts_row {
+                            rects.get(gap).map(|r| (r.left() - 2.0, r.y_range()))
+                        } else {
+                            let before = gap.checked_sub(1).and_then(|g| rects.get(g));
+                            before.map(|r| (r.right() + 2.0, r.y_range()))
+                        };
+                        if to != from
+                            && let Some((edge, y)) = edge
+                        {
+                            ui.painter().vline(
+                                edge,
+                                y,
+                                egui::Stroke::new(3.0, ui.visuals().selection.stroke.color),
+                            );
+                        }
+                    }
+                }
+                if !self.locked {
+                    let plus = ui
+                        .small_button("+")
+                        .on_hover_text("New tab (right-click for a Deck tab)");
+                    if plus.clicked() {
+                        action = Some(TabAction::New);
+                    }
+                    plus.context_menu(|ui| {
+                        if ui.button("New tab").clicked() {
+                            action = Some(TabAction::New);
+                        }
+                        ui.menu_button("New Deck tab", |ui| {
                             for model in MODELS {
-                                if ui.radio(deck.id == model.id, model.name).clicked() {
-                                    action = Some(TabAction::SetDeckModel(i, model.id.to_owned()));
+                                if ui.button(model.name).clicked() {
+                                    action = Some(TabAction::NewDeck(model.id.to_owned()));
                                     ui.close();
                                 }
                             }
                         });
-                    }
-                    if ui
-                        .add_enabled(count > 1, egui::Button::new("Close"))
-                        .clicked()
-                    {
-                        action = Some(TabAction::Close(i));
-                    }
-                });
-            }
-            if let Some((from, released)) = dragging
-                && let Some(x) = ui.input(|i| i.pointer.latest_pos()).map(|p| p.x)
-            {
-                let centers: Vec<f32> = rects.iter().map(|r| r.center().x).collect();
-                let (to, gap) = tabs::drop_place(&centers, from, x);
-                if released {
-                    if to != from {
-                        action = Some(TabAction::Move { from, to });
-                    }
-                } else {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                    // A marker in the gap it will land in.
-                    if to != from
-                        && let Some(edge) = match gap {
-                            0 => rects.first().map(|r| r.left() - 2.0),
-                            g => rects.get(g - 1).map(|r| r.right() + 2.0),
-                        }
-                    {
-                        let y = rects[from].y_range();
-                        ui.painter().vline(
-                            edge,
-                            y,
-                            egui::Stroke::new(3.0, ui.visuals().selection.stroke.color),
-                        );
-                    }
-                }
-            }
-            if !self.locked {
-                let plus = ui
-                    .small_button("+")
-                    .on_hover_text("New tab (right-click for a Deck tab)");
-                if plus.clicked() {
-                    action = Some(TabAction::New);
-                }
-                plus.context_menu(|ui| {
-                    if ui.button("New tab").clicked() {
-                        action = Some(TabAction::New);
-                    }
-                    ui.menu_button("New Deck tab", |ui| {
-                        for model in MODELS {
-                            if ui.button(model.name).clicked() {
-                                action = Some(TabAction::NewDeck(model.id.to_owned()));
-                                ui.close();
-                            }
-                        }
                     });
-                });
-            }
-            self.page_tab(ui);
+                }
+                self.page_tab(ui);
+            })
         });
         if let Some(tab) = picture {
             self.ask_tab_picture(tab);
@@ -526,4 +549,24 @@ impl DashboardApp {
         }
         action
     }
+}
+
+/// Which row of the tab bar each tab is on, from 0, and the row nearest to
+/// `y`.
+fn tab_rows(rects: &[egui::Rect], y: f32) -> (Vec<usize>, usize) {
+    // Each row's middle, by its first tab.
+    let mut middles: Vec<f32> = Vec::new();
+    let rows = rects
+        .iter()
+        .map(|r| {
+            let same = |m: &f32| r.y_range().contains(*m);
+            if !middles.last().is_some_and(same) {
+                middles.push(r.center().y);
+            }
+            middles.len() - 1
+        })
+        .collect();
+    let away = |m: f32| (m - y).abs();
+    let near = (0..middles.len()).min_by(|&a, &b| away(middles[a]).total_cmp(&away(middles[b])));
+    (rows, near.unwrap_or(0))
 }
