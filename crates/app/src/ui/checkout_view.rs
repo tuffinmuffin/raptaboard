@@ -1086,6 +1086,8 @@ fn result_text(r: &checkout::StepResult, unit: &str) -> String {
     if let Some(value) = &r.value {
         let value = match value {
             Json::String(text) => text.clone(),
+            // Battery 7, not 7.0.
+            Json::Number(n) => crate::types::format_number(n.as_f64().unwrap_or(f64::NAN)),
             other => other.to_string(),
         };
         parts.push(format!("{value} {unit}").trim_end().to_owned());

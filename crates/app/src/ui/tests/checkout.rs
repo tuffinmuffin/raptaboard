@@ -249,6 +249,8 @@ fn a_run_from_the_menu_to_its_results() {
     let done = |path: Json, step: &str, result: &str, reason: &str| json!({"path": path, "step": step, "try": 1, "result": result, "reason": reason});
     let mut volts = done(json!(["after"]), "volts", "pass", "");
     volts["value"] = json!(12.6);
+    let mut who = done(json!(["after"]), "who", "pass", "");
+    who["value"] = json!(7.0);
     robot.at(
         &["after"],
         "who",
@@ -259,7 +261,7 @@ fn a_run_from_the_menu_to_its_results() {
             done(json!(feeder), "beam", "fail", "The operator said no"),
             done(json!(feeder), "belt", "skip", "Checked by hand"),
             done(json!(["after"]), "feeder", "fail", ""),
-            done(json!(["after"]), "who", "pass", "")]}),
+            who]}),
     );
     wait_for(&mut harness, "After match: Failed");
     for shown in [
@@ -267,6 +269,7 @@ fn a_run_from_the_menu_to_its_results() {
         "Failed: The operator said no",
         "Skipped: Checked by hand",
         "12.6 V",
+        "7",
     ] {
         assert!(shows(&harness, shown), "{shown}");
     }
