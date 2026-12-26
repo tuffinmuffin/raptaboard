@@ -5,7 +5,7 @@
 
 use super::pop_out::{PipeLaunch, pump, window_harness};
 use super::*;
-use crate::types::checkout::{FORMAT_TOPIC, LISTS, REQUEST_TOPIC, STATE_TOPIC};
+use crate::types::checkout::{FORMAT_TOPIC, LISTS, PAGES, REQUEST_TOPIC, STATE_TOPIC};
 use serde_json::Value as Json;
 
 /// A robot with two checklists that says what the test tells it to.
@@ -779,6 +779,82 @@ fn without_a_window_the_checklists_show_in_the_main_one() {
     assert!(app.status.contains("didn't open"), "{}", app.status);
     tap(&mut harness, "Checklists");
     assert!(!harness.state().checklists.open);
+}
+
+/// The robot's page `id`, called `title`, with a number on it.
+fn publish_page(robot: &Checkouts, id: &str, title: &str) -> Publisher<String> {
+    let number = json!({"title": "Speed", "type": "Text Display", "x": 0.0, "y": 0.0,
+        "width": 256.0, "height": 128.0, "properties": {"topic": "/Test/number"}});
+    let p = robot
+        .robot
+        ._server
+        .publish::<String>(&format!("{PAGES}{id}"));
+    p.set(
+        json!({"id": id, "title": title,
+            "tab": {"name": title, "grid_layout": {"layouts": [], "containers": [number]}}})
+        .to_string(),
+    );
+    p
+}
+
+/// A list "arm" whose page is "arm", with a step that has its own, "motor".
+fn publish_arm(robot: &Checkouts) -> Publisher<String> {
+    let p = robot
+        .robot
+        ._server
+        .publish::<String>(&format!("{LISTS}arm"));
+    p.set(
+        json!({"id": "arm", "title": "Arm", "page": "arm", "steps": [
+            {"id": "turn", "kind": "confirm", "title": "Turn it"},
+            {"id": "spin", "kind": "confirm", "title": "Spin it", "page": "motor"}]})
+        .to_string(),
+    );
+    p
+}
+
+#[test]
+fn a_steps_page_opens_when_its_button_is_tapped() {
+    let robot = Checkouts::start();
+    let _arm = publish_arm(&robot);
+    let _arm_page = publish_page(&robot, "arm", "Arm angles");
+    let mut harness = screen_harness(&robot);
+    harness.state_mut().checklist_window.own = false;
+    tap(&mut harness, "Checklists");
+    robot.at(&["arm"], "turn", "waiting", json!({}));
+    // The list's page, as the step has none.
+    wait_for(&mut harness, "Open page: Arm angles");
+    assert!(!harness.state().page_shown(), "never by itself");
+    // The next step's page isn't there until the robot has it.
+    robot.at(&["arm"], "spin", "waiting", json!({}));
+    wait_for(&mut harness, "Spin it");
+    settle(&mut harness);
+    assert!(!shows(&harness, "Open page: Arm angles"));
+    let _motor = publish_page(&robot, "motor", "Arm motor");
+    tap(&mut harness, "Open page: Arm motor");
+    settle(&mut harness);
+    let app = harness.state();
+    assert!(app.page_shown() && !app.checklists.open);
+    assert!(app.pages.on, "its tab is one of the Robot pages");
+    wait_painted(&mut harness, "Speed");
+    // The checklist is a tap away, where it was.
+    tap(&mut harness, "Checklist 2/2");
+    wait_for(&mut harness, "Open page: Arm motor");
+}
+
+#[test]
+fn a_steps_page_opens_in_the_main_window_from_the_checklists_own() {
+    let robot = Checkouts::start();
+    let _arm = publish_arm(&robot);
+    let _page = publish_page(&robot, "arm", "Arm angles");
+    let (mut main, launch) = main_harness(&robot);
+    tap(&mut main, "Checklists");
+    let (mut window, _) = window_harness(&launch);
+    robot.at(&["arm"], "turn", "waiting", json!({}));
+    tap(&mut window, "Open page: Arm angles");
+    pump(&mut main, &mut window, |m, _| m.state().page_shown());
+    assert!(window.state().checklists.open, "the checklist stays");
+    assert!(main.state().checklist_window.is_open());
+    wait_painted(&mut main, "Speed");
 }
 
 #[test]

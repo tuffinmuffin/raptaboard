@@ -134,10 +134,14 @@ impl DashboardApp {
         if let Some(home) = self.checklists.move_to.take() {
             self.move_checklists(ctx, home);
         }
+        if let Some(page) = self.checklists.open_page.take() {
+            self.open_page(&page);
+        }
         let start = self.checklist_window.start();
         let Some(window) = &mut self.checklist_window.link else {
             return;
         };
+        let mut page_wanted = None;
         let mut gone = window.keep_in_step(
             &self.layout,
             NAME,
@@ -163,12 +167,18 @@ impl DashboardApp {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                     return;
                 }
+                FromWindow::OpenPage { page } => page_wanted = Some(page),
                 // It has no tab to edit, and nothing to undo or save.
                 FromWindow::Tab(_) | FromWindow::Undo | FromWindow::Redo | FromWindow::Save => {}
             }
         }
         if gone {
             self.checklist_window.link = None;
+        }
+        if let Some(page) = page_wanted {
+            self.open_page(&page);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
     }
 }
@@ -206,6 +216,9 @@ impl DashboardApp {
         let next_value = self.sampler.finish_frame(now);
         if self.checklists.move_to.take().is_some() {
             self.tell_main(&FromWindow::Dock);
+        }
+        if let Some(page) = self.checklists.open_page.take() {
+            self.tell_main(&FromWindow::OpenPage { page });
         }
         // Its ×, or the window's own close button.
         let close = !self.checklists.open;

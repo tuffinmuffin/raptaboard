@@ -227,6 +227,66 @@ fn a_page_too_big_for_the_window_is_drawn_smaller_and_still_works() {
 }
 
 #[test]
+fn a_page_robot_code_suggests_is_asked_about_once() {
+    let robot = Pages::start();
+    let ty = robot.robot._server.publish::<String>("/FMSInfo/.type");
+    ty.set("FMSInfo".into());
+    let control = robot
+        .robot
+        ._server
+        .publish::<i64>("/FMSInfo/FMSControlData");
+    let (disabled, teleop) = (0x20, 0x21);
+    control.set(teleop);
+    let mut harness = page_harness(&robot);
+    let offer = |number: Option<i64>| {
+        let mut page: Json = serde_json::from_str(&arm(&[SWITCH, NUMBER])).unwrap();
+        if let Some(number) = number {
+            page["offer"] = json!(number);
+        }
+        robot.arm.set(page.to_string());
+    };
+    let asks = |h: &Harness| shows(h, "Page: Arm?");
+    wait_until(&mut harness, |h| h.state().robot.enabled());
+    offer(Some(1));
+    for _ in 0..10 {
+        turn(&mut harness);
+    }
+    assert!(!asks(&harness), "not while enabled");
+    control.set(disabled);
+    wait_until(&mut harness, asks);
+    assert!(!harness.state().page_shown(), "never by itself");
+    click(&mut harness, "Not now");
+    assert!(!asks(&harness));
+    // Changed, it isn't asked about again. Suggested again, it is.
+    robot.arm.set(arm(&[SWITCH]));
+    turn(&mut harness);
+    offer(Some(1));
+    for _ in 0..10 {
+        turn(&mut harness);
+    }
+    assert!(!asks(&harness));
+    offer(Some(2));
+    wait_until(&mut harness, asks);
+    // "Robot pages" isn't ticked: opening one ticks it.
+    assert!(!harness.state().pages.on);
+    click(&mut harness, "Open it");
+    wait_until(&mut harness, |h| h.state().page_shown());
+    assert!(harness.state().pages.on && !asks(&harness));
+    // Already open, there's nothing to ask, now or later.
+    offer(Some(3));
+    for _ in 0..10 {
+        turn(&mut harness);
+    }
+    click(&mut harness, "Pit");
+    assert!(!asks(&harness) && !harness.state().page_shown());
+    // One the robot takes back has no notice.
+    offer(Some(4));
+    wait_until(&mut harness, asks);
+    offer(None);
+    wait_until(&mut harness, |h| !asks(h));
+}
+
+#[test]
 fn a_page_published_again_changes_while_its_open() {
     let robot = Pages::start();
     let mut harness = page_harness(&robot);
@@ -676,6 +736,18 @@ fn record_robot_page_pictures() {
     .expect("the app starts");
     app.sound = crate::sound::Sound::silent();
     let mut harness = super::clips::drawn_harness(app, size, 1.0);
+    // The robot suggests its page, as the sim does when asked to.
+    let ask = "/DashTest/OfferPage";
+    wait_until(&mut harness, |h| {
+        let topics = h.state().nt.topics();
+        topics.iter().any(|t| *t.name == *ask)
+    });
+    let nt = &mut harness.state_mut().nt;
+    nt.write(ask, nt4::Value::Boolean(true)).expect("sent");
+    wait_until(&mut harness, |h| shows(h, "Page: Sample page?"));
+    let image = harness.render().expect("render");
+    super::clips::save_png(&image, "book/src/images/window/page-offer.png");
+    click(&mut harness, "Not now");
     click(&mut harness, "Robot pages");
     click(&mut harness, "Sample page");
     // Time for the graph to fill.

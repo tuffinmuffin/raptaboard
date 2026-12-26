@@ -114,6 +114,12 @@ pub enum FromWindow {
     Close,
     /// The checklists' window: show them in the main window instead.
     Dock,
+    /// The checklists' window: open the robot's page `page`, for the step
+    /// it's at, in the main window.
+    OpenPage {
+        /// The page's id.
+        page: String,
+    },
 }
 
 /// Sends messages of type `T` as lines of JSON.

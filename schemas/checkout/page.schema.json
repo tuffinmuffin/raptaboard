@@ -102,6 +102,10 @@
       "exclusiveMinimum": 0,
       "maximum": 600,
       "description": "The most seconds it may take."
+    },
+    "offer": {
+      "type": "integer",
+      "description": "Robot code suggests opening the page: a number that's different each time it does. The dashboard asks the operator once for each."
     }
   },
   "dependentRequired": {

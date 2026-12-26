@@ -61,17 +61,13 @@
     },
     "offer": {
       "type": "object",
-      "description": "A list or a page the robot suggests opening.",
-      "minProperties": 1,
-      "maxProperties": 1,
+      "description": "A list the robot suggests starting. A page is suggested in the page itself.",
+      "required": [
+        "list"
+      ],
       "additionalProperties": false,
       "properties": {
         "list": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9-]*$",
-          "maxLength": 64
-        },
-        "page": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]*$",
           "maxLength": 64

@@ -21,6 +21,7 @@ use eframe::egui::{self, RichText};
 use raptaboard_layout::{ElasticLayout, SCALE_KEY, Tab, TabScale};
 
 use super::DashboardApp;
+use super::checkout_view::offer_notice;
 use super::panels::{deck_tab_label, together};
 use crate::deck::model::{self, DeckModel};
 use crate::types::checkout::Page;
@@ -48,6 +49,8 @@ pub(super) struct RobotPages {
     /// The page on the deck last frame and the one in the window, each with its
     /// version and whether it's the keys, to forget their keys' state when that changes.
     keys_were: [Option<(String, u64, bool)>; 2],
+    /// Each page's last suggestion ([`Page::offer`]) that was answered.
+    answered: BTreeMap<String, i64>,
 }
 
 /// One of a page's two tabs.
@@ -390,6 +393,50 @@ impl DashboardApp {
         self.grid.child_drag = None;
         // It starts at its top, not where another page was scrolled to.
         self.grid.scroll.remove(&self.layout.tabs.len());
+    }
+
+    /// Opens page `id`, as a checklist's step or a notice asked and the
+    /// operator said yes. Ticks "Robot pages", as its tab is one of those.
+    pub(super) fn open_page(&mut self, id: &str) {
+        let Some(page) = self.checklists.robot.pages.get(id) else {
+            self.status = format!("The robot took back its page \"{id}\"");
+            return;
+        };
+        if let Some(offer) = page.offer {
+            self.pages.answered.insert(id.to_owned(), offer);
+        }
+        self.pages.on = true;
+        self.show_page(Shown {
+            id: id.to_owned(),
+            keys: false,
+        });
+    }
+
+    /// The notice for the page robot code suggested last, until it's answered
+    /// or opened.
+    pub(super) fn page_offer(&mut self, ctx: &egui::Context) {
+        let shown = self.pages.shown.as_ref().filter(|_| self.page_shown());
+        let offered = self.checklists.robot.pages.values().filter_map(|page| {
+            let offer = page.offer?;
+            Some((offer, page.id.clone(), page.title.clone()))
+        });
+        let Some((offer, id, title)) = offered.max() else {
+            return;
+        };
+        if self.pages.answered.get(&id) == Some(&offer) {
+            return;
+        }
+        if shown.is_some_and(|s| s.id == id) {
+            self.pages.answered.insert(id, offer);
+            return;
+        }
+        match offer_notice(ctx, &format!("Page: {title}?")) {
+            Some(true) => self.open_page(&id),
+            Some(false) => {
+                self.pages.answered.insert(id, offer);
+            }
+            None => {}
+        }
     }
 
     /// The top bar's "Robot pages" checkbox, there once the robot has a page.

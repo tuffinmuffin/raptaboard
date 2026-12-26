@@ -159,8 +159,9 @@ carries the name as `by`, and so does every request after a change; the robot co
 
 With the robot enabled, the start screen says to disable it first, and **Start** waits. A sub-list doesn't ask again.
 
-Robot code can **offer** a list or a page (`State.offer`), after a match for example. raptaboard shows a notice with
-**Start** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
+Robot code can **offer** a list (`State.offer`), after a match for example. raptaboard shows a notice with
+**Open it** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself. A page can be offered
+too ("Pages").
 
 ## Its own window
 
@@ -306,7 +307,7 @@ A software hold isn't an emergency stop. The Driver Station's disable stays with
 
 ## Pages
 
-A page is `{"id", "title", "tab", "decks", "control", "limit_s"}`. `tab` and each of `decks` are a tab as in a layout
+A page is `{"id", "title", "tab", "decks", "control", "limit_s", "offer"}`. `tab` and each of `decks` are a tab as in a layout
 file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/streamdeck.md` A5).
 
 - raptaboard opens a page as a temporary tab, marked as the robot's and locked. It never goes in the layout
@@ -318,6 +319,12 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   (2026-12-24): they hold different widgets, so they're two pages. One tab with two views was tried first.
 - **A page too big for the window is drawn smaller**, so all of it shows: it's locked, so it can't be scrolled. `"scale"` in its
   `tab` sets another scale (`docs/spec.md` "Tab scale"). *Built.*
+- **A step's page:** a step or its whole list can name a `page`. The step then has an **Open page: …** button, there while the robot
+  has the page. It opens in the main window, and a checklist in its own window stays open beside it. *Built.*
+- **Offering a page:** its `offer` is a number that's different each time robot code suggests it. raptaboard asks once for each,
+  **Open it** or **Not now**, only while the robot is disabled. It's in the page rather than in `State`, so robot code with no
+  checklists can offer one too. *Built.*
+- Opening a page either way ticks **Robot pages**, as its tab is one of those. Nothing else changes tabs.
 - **Pages come and go.** One the robot takes back (`page.withdraw()`) goes at once, on the screen and the deck. After robot
   code restarts, it has 10 s to publish them again. *Built.* In Utility mode a test or a subsystem publishes its page, with its
   readings and controls, when it starts, and takes it back when it ends (the user, 2026-12-24). Swerve calibration comes first,
@@ -455,7 +462,7 @@ timer) don't import WPILib, so they're tested alone.
 3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
    - *Then (built):* the checklist in its own window, and the sample list's inputs from the sim.
-5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), then Copy as page, and pages opened by a step or an offer. *Swerve zeroing is
+5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), pages opened by a step or an offer (built), then Copy as page. *Swerve zeroing is
    guided from here.*
 6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.

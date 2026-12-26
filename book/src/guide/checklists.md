@@ -95,6 +95,15 @@ remembers which.
 Each page is a tab after your own, past a line. Nothing opens until you click one. Its widgets work as on any
 tab: buttons and sliders send their values. It's locked, and it isn't part of your layout, so nothing you save has it.
 
+Robot code can suggest a page, such as when you pick its test. While the robot is disabled, a notice asks:
+
+![A notice at the bottom of the window: "Page: Sample page?", with Open it and Not now](../images/window/page-offer.png)
+
+**Open it** ticks **Robot pages** and shows it. **Not now** puts the notice away until robot code suggests a page again.
+
+A checklist's step can have a page too, such as a large graph or a control. Tap **Open page: …** on the step: the page opens in
+the main window, and the checklist stays where it was.
+
 - **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first.
 - If robot code changes the page while it's open, it changes here too. If it takes the page back, as when
   a test ends, its tabs go, and you're back on your own tab.
@@ -160,6 +169,9 @@ page.row(graph("/Telemetry/Flywheel/rpm", title="Speed", size=(6, 3)),
          slider("/Tunables/Flywheel/setpoint", 0, 6000))
 page.publish()
 ```
+
+`page.offer()` suggests opening it, with the notice above. To put it on a step's **Open page** button, give the step
+`page=page`; the checklist publishes it. `Checklist(…, page=page)` does that for all of a list's steps.
 
 Its `examples/dashboard-test` has a sample with sensors you set in the sim's window, to try this screen in the simulator. Robot
 code in another language can publish the same topics: the format is in
