@@ -15,7 +15,7 @@ From the top:
 
 | Button | What it does |
 | --- | --- |
-| **raptaboard ▾** | A menu: **Open…**, **Save** and **Save as…** for [layout files](layouts.md) (Elastic's JSON layouts open too), **NetworkTables tree** to show or hide the tree, **About and licenses…** and **Exit**. |
+| **raptaboard ▾** | A menu: **Open…**, **Save** and **Save as…** for [layout files](layouts.md) (Elastic's JSON layouts open too), **NetworkTables tree** to show or hide the tree, **Settings…** (the same as ⚙), **About and licenses…** and **Exit**. |
 | **⚙** | Settings: the robot connection, sound, the robot's state on the window's border, what robot code may do, content packs, and About and licenses. |
 | **Undo** / **Redo** | For changes to the layout, while it's unlocked. |
 | **Alerts** | Shows or hides the alert history: every alert the robot raised since connecting. With alerts active, it shows how many and the worst one's sign. |

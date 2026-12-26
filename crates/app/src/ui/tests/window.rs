@@ -1055,6 +1055,20 @@ fn the_tree_opens_and_closes_from_its_arrow_and_the_menu() {
     assert!(harness.state().tree.shown);
 }
 
+/// The menu's Settings… opens the window that ⚙ does, and leaves it open.
+#[test]
+fn settings_is_in_the_apps_menu() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    for _ in 0..2 {
+        harness.get_by_label(super::super::panels::APP_MENU).click();
+        settle(&mut harness);
+        harness.get_by_label("Settings…").click();
+        settle(&mut harness);
+        assert!(harness.state().gear.settings);
+    }
+}
+
 /// Exit asks the window to close, as its own button does.
 #[test]
 fn exit_is_in_the_apps_menu() {

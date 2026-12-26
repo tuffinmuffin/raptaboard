@@ -260,6 +260,10 @@ impl DashboardApp {
             ui.checkbox(&mut self.tree.shown, "NetworkTables tree")
                 .on_hover_text("The arrow at the left edge of the grid does this too");
             ui.separator();
+            // The ⚙ beside the menu does this too.
+            if ui.button("Settings…").clicked() {
+                self.gear.settings = true;
+            }
             if ui.button("About and licenses…").clicked() {
                 self.gear.about = true;
             }

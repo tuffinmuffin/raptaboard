@@ -1183,7 +1183,7 @@ raptaboard is meant to rest in, apart from feature requests.
    - Connection settings behind a gear (**done**, `ui/settings_window.rs`; asked for by the user
      2026-11-22): a ⚙ button in the settings bar opens a Settings window with the team number,
      address mode, custom address and port, and sound on or off (later: volume). Two rows since 2026-12-25 (the user, for focus): on top the
-     raptaboard menu (Open…, Save, Save as…, the tree, About, Exit: what's seldom used), ⚙, undo and redo, the alert history,
+     raptaboard menu (Open…, Save, Save as…, the tree, Settings, About, Exit: what's seldom used), ⚙, undo and redo, the alert history,
      Checklists, Robot pages and the connection, with how much
      is in the layout and its file on hover (the file's name and the • for unsaved changes are only in the window's title); below, Lock,
      the bell, the `Deck:` dropdown and what just happened. The tree also opens and closes with an arrow in a narrow strip at the
