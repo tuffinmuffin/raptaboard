@@ -107,6 +107,10 @@ pub fn show(
     done
 }
 
+/// The width the editable dot takes at the right of its corner, points, for
+/// what goes beside it.
+pub const DOT_ROOM: f32 = 2.0 * DOT_INSET;
+
 /// Draw the dot in the top right corner of `rect` that says the widget's
 /// value can be typed in.
 pub fn draw_editable_dot(painter: &egui::Painter, rect: Rect) {

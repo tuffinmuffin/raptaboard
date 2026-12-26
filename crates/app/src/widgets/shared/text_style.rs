@@ -347,7 +347,50 @@ impl TextStyle {
         painter.galley(rect.min, galley, color);
         rect
     }
+
+    /// Draw text of several lines as a block in the middle of `rect`, its
+    /// lines starting at the same place, in `default`'s family if the style
+    /// has none. `size` is the text's size, points, made smaller if the
+    /// block doesn't fit, or `None` for as large as fits. Text too long for
+    /// the smallest size shows from its start.
+    pub fn block(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        text: &str,
+        default: Family,
+        size: Option<f32>,
+        color: Color32,
+    ) {
+        // Measure at a known size, then scale to fit both ways.
+        const MEASURE: f32 = 100.0;
+        let lay_out = |size: f32| {
+            let format = egui::TextFormat {
+                font_id: self.font(painter.ctx(), default, size),
+                color,
+                italics: self.italic,
+                ..Default::default()
+            };
+            let job = egui::text::LayoutJob::single_section(text.to_owned(), format);
+            painter.layout_job(job)
+        };
+        let measured = lay_out(MEASURE).size();
+        if measured.x <= 0.0 || measured.y <= 0.0 {
+            return;
+        }
+        let fits = MEASURE * (rect.width() / measured.x).min(rect.height() / measured.y);
+        let size = size.map_or(fits, |size| size.min(fits));
+        let galley = lay_out(size.clamp(SMALLEST_LINES, 400.0));
+        let mut at = egui::Align2::CENTER_CENTER.anchor_size(rect.center(), galley.size());
+        // Too long: its start is what to see.
+        at.min = at.min.max(rect.min);
+        painter.galley(at.min, galley, color);
+    }
 }
+
+/// The smallest text of several lines is drawn at, points: smaller can't be
+/// read.
+const SMALLEST_LINES: f32 = 8.0;
 
 /// The title's size, `title_font_size` kept between 8 points and
 /// [`MAX_TITLE_SIZE`]; [`DEFAULT_TITLE_SIZE`] if not set.

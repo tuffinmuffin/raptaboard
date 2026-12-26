@@ -183,6 +183,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `min_value`, `max_value` (Elastic) | `builtin/number_bar.rs`, `radial_gauge.rs` | Number Bar, Voltage View, Radial Gauge, Number Slider | range | -1 to 1; Voltage 4 to 13; Gauge 0 to 100 |
 | `divisions` (Elastic) | `builtin/number_bar.rs` | Number Bar, Voltage View, Number Slider | labels along the bar, ends included | 5 |
 | `editable` | `shared/props.rs` | Text Display; Dropdown and Split Button Chooser; Enum Dropdown and Toggle | the value can be changed from the widget; off, it only shows it (choosers then show the robot's `active`). Text Display: typed in, with a blue dot; not for arrays or struct fields | Text Display false; the others true |
+| `copy_button` | `builtin/text_display.rs` | Text Display | a Copy button in the corner puts the whole text on the clipboard | false |
 | `all_groups` | `builtin/alerts.rs` | Alerts | every alert group on the server, not just the widget's `topic` | false |
 | `show_text` | `builtin/alerts.rs` | Alerts | list the alerts' text by the circle | true |
 | `text_position` | `builtin/alerts.rs` | Alerts | `auto` (beside a wide widget, below a tall one), `right`, `below` | `auto` |
