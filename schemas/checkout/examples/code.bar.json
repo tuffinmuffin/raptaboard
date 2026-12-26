@@ -1,0 +1,10 @@
+{
+  "$schema": "../bar.schema.json",
+  "id": "code",
+  "title": "Code",
+  "kind": "info",
+  "topic": "/Telemetry/Code/version",
+  "hint": "The commit the robot's code was deployed from",
+  "row": 1,
+  "warn": true
+}

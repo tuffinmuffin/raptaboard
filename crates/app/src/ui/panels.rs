@@ -4,13 +4,15 @@
 
 use crate::deck::model::{DeckModel, MODELS};
 use std::collections::HashMap;
+use std::path::Path;
 
 use eframe::egui::{self, Color32, Sense};
+use raptaboard_layout::ElasticLayout;
 
 use crate::connection::{AddressMode, resolve};
 use crate::driver_station::DsLookup;
 use crate::edit::EditAction;
-use crate::layout_file::{self, FileAction};
+use crate::layout_file::FileAction;
 use crate::nt::ConnectionStatus;
 use crate::tabs::{self, TabAction};
 use crate::types::alerts::Level;
@@ -18,10 +20,11 @@ use crate::widgets;
 use crate::widgets::shared::alert_sign;
 
 use super::DashboardApp;
+use super::robot_state_view::BORDER_WIDTH;
 
 /// A row of a bar that goes on below when it's full, at the window's edge
 /// (another bar's row may be wider). Buttons and names stay whole.
-fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+pub(super) fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let edge = ui.ctx().content_rect().right() - ui.spacing().item_spacing.x;
     let mut room = ui.available_rect_before_wrap();
     room.max.x = room.max.x.min(edge);
@@ -60,6 +63,19 @@ pub(super) fn together(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::
 /// on the row it goes on the next one.
 const MESSAGE_ROOM: f32 = 160.0;
 
+/// The app's name in the settings bar, which opens its menu.
+pub(super) const APP_MENU: &str = "raptaboard";
+
+/// How much is in the layout: "18 tabs, 169 widgets".
+/// The file it's in goes below, if it has one.
+fn layout_size(layout: &ElasticLayout, file: Option<&Path>) -> String {
+    let count = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
+    let tabs = count(layout.tabs.len(), "tab");
+    let widgets = count(layout.widgets().count(), "widget");
+    let file = file.map_or_else(String::new, |f| format!("\n{}", f.display()));
+    format!("{tabs}, {widgets}{file}")
+}
+
 /// The last thing that happened, cut to what's left of the row (all of it on
 /// hover), so a long message doesn't move everything under the bar.
 fn message(ui: &mut egui::Ui, text: &str) {
@@ -85,12 +101,24 @@ fn message(ui: &mut egui::Ui, text: &str) {
     }
 }
 
+/// The room for the connection's dot before its text, in points.
+const STATUS_DOT_ROOM: f32 = 14.0;
+
+/// The connection's dot, at the left of `rect`. Drawn, as a symbol's size
+/// depends on which of the computer's fonts it comes from.
+fn status_dot(ui: &egui::Ui, rect: egui::Rect, color: Color32) {
+    let center = rect.left_center() + egui::vec2(5.0, 0.0);
+    ui.painter().circle_filled(center, 4.5, color);
+}
+
 /// Show the connection state as a colored dot and a line of text.
 /// `no_team` says the address is by team number but none is set.
 ///
 /// `systemcore` is the SystemCore alerts connection's state
 /// ([`crate::nt::NtConnection::systemcore_connected`]): "+ SystemCore
 /// alerts" is added while it's connected, and hovering says which it is.
+///
+/// `layout` is how much is in the layout, on hover too.
 ///
 /// Without `details`, only the dot shows while connected, the text on hover.
 /// Not connected, the text always shows: it says what to do.
@@ -99,6 +127,7 @@ pub(super) fn status_label(
     status: &ConnectionStatus,
     no_team: bool,
     systemcore: Option<bool>,
+    layout: &str,
     details: bool,
 ) {
     let (color, text) = match status {
@@ -131,30 +160,29 @@ pub(super) fn status_label(
         ),
         None => (text, String::new()),
     };
+    let hover = format!("{hover}\nLayout: {layout}");
+    let hover = hover.trim_start();
     if connected && !details {
-        let label = ui.colored_label(color, "●");
+        let size = egui::vec2(STATUS_DOT_ROOM, ui.spacing().interact_size.y);
+        let (rect, label) = ui.allocate_exact_size(size, Sense::hover());
+        status_dot(ui, rect, color);
         label.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &text));
-        label.on_hover_text(format!("{text}\n{hover}").trim_end());
+        label.on_hover_text(format!("{text}\n{hover}"));
         return;
     }
-    // One label, so the dot stays with its text.
+    // One label, with room for the dot, so it stays with its text.
     let mut job = egui::text::LayoutJob::default();
-    for part in [
-        egui::RichText::new("● ").color(color),
-        egui::RichText::new(&text),
-    ] {
-        part.append_to(
-            &mut job,
-            ui.style(),
-            egui::FontSelection::Default,
-            egui::Align::Center,
-        );
-    }
+    egui::RichText::new(&text).append_to(
+        &mut job,
+        ui.style(),
+        egui::FontSelection::Default,
+        egui::Align::Center,
+    );
+    job.sections[0].leading_space = STATUS_DOT_ROOM;
     let label = ui.add(egui::Label::new(job).truncate());
+    status_dot(ui, label.rect, color);
     label.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &text));
-    if !hover.is_empty() {
-        label.on_hover_text(hover);
-    }
+    label.on_hover_text(hover);
 }
 
 /// Before a Deck tab's name in the tab bar.
@@ -195,6 +223,20 @@ pub(super) fn on_deck_color(visuals: &egui::Visuals) -> egui::Color32 {
     }
 }
 
+/// A button whose text changes but whose width doesn't, so what's after it
+/// stays put: as wide as the widest of `labels`, all it can say.
+fn steady_button(ui: &mut egui::Ui, label: &str, labels: &[&str]) -> egui::Response {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let widest = labels.iter().fold(0.0_f32, |widest, text| {
+        let text =
+            ui.painter()
+                .layout_no_wrap((*text).to_owned(), font.clone(), egui::Color32::WHITE);
+        widest.max(text.size().x)
+    });
+    let width = widest + 2.0 * ui.spacing().button_padding.x;
+    ui.add(egui::Button::new(label).min_size(egui::vec2(width, 0.0)))
+}
+
 impl DashboardApp {
     /// The robot's address from the Driver Station on this computer, once
     /// it has given one, listening to it from the first call (stopped when
@@ -209,93 +251,109 @@ impl DashboardApp {
             .robot_ip()
     }
 
-    pub(super) fn settings_bar(&mut self, ui: &mut egui::Ui) {
-        wrapped_row(ui, |ui| {
-            ui.strong("raptaboard");
-            let (label, hint) = if self.tree.shown {
-                ("◀ Tree", "Hide the NetworkTables tree")
-            } else {
-                ("▶ Tree", "Show the NetworkTables tree")
-            };
-            if ui.button(label).on_hover_text(hint).clicked() {
-                self.tree.shown = !self.tree.shown;
-            }
-            let (label, hint) = if self.locked {
-                (
-                    "🔒 Locked",
-                    "Unlock to move, resize and edit widgets and tabs",
-                )
-            } else {
-                (
-                    "🔓 Unlocked",
-                    "Lock the layout so nothing moves by accident",
-                )
-            };
-            if ui.button(label).on_hover_text(hint).clicked() {
-                self.locked = !self.locked;
-                self.grid.drag = None;
-                self.grid.child_drag = None;
-                self.renaming = None;
-                self.selected = None;
-            }
-            let (label, hint) = if self.alert_sound {
-                (
-                    "🔔",
-                    "A tone plays when a value can't be sent. Click to turn it off.",
-                )
-            } else {
-                (
-                    "🔕",
-                    "No tone when a value can't be sent. Click to turn it on.",
-                )
-            };
-            if ui.button(label).on_hover_text(hint).clicked() {
-                self.alert_sound = !self.alert_sound;
-            }
-            // The gear before the alert history button, whose width changes
-            // as alerts come and go, so the gear stays put.
-            self.gear_button(ui);
-            self.alert_history_button(ui);
-            self.checkout_button(ui);
-            self.pages_checkbox(ui);
-            // The address is set in the Settings window; the connection
-            // follows it every frame, whether that window is open or not.
-            let host = if self.address.mode == AddressMode::DriverStation {
-                self.driver_station_ip()
-            } else {
-                self.ds = None;
-                resolve(self.address.mode, self.address.team, &self.address.custom)
-            };
-            self.nt.set_target(host.as_deref(), self.address.port);
-            self.nt.set_systemcore_port(self.address.alerts());
-            self.server_host = host;
-            ui.separator();
-            let no_team = self.address.mode == AddressMode::TeamNumber && self.address.team == 0;
-            status_label(
-                ui,
-                &self.nt.status(),
-                no_team,
-                self.nt.systemcore_connected(),
-                self.bar.connection,
-            );
-            self.deck_choice_bar(ui);
-        });
-        wrapped_row(ui, |ui| {
-            let ctx = ui.ctx().clone();
+    /// The menu under the app's name: the layout's file, and what's seldom
+    /// wanted, so the bars have room for the rest.
+    fn app_menu(&mut self, ui: &mut egui::Ui) {
+        // Room after the name for the arrow, drawn: raptaboard's fonts have none.
+        let name = egui::RichText::new(format!("{APP_MENU}    ")).strong();
+        let menu = ui.menu_button(name, |ui| {
             for (label, action) in [
                 ("Open…", FileAction::Open),
                 ("Save", FileAction::Save),
                 ("Save as…", FileAction::SaveAs),
             ] {
+                let keys = ui.ctx().format_shortcut(&action.shortcut());
                 if ui
-                    .button(label)
-                    .on_hover_text(ctx.format_shortcut(&action.shortcut()))
+                    .add(egui::Button::new(label).shortcut_text(keys))
                     .clicked()
                 {
                     self.run_file_action(action);
                 }
             }
             ui.separator();
+            ui.checkbox(&mut self.tree.shown, "NetworkTables tree")
+                .on_hover_text("The arrow at the left edge of the grid does this too");
+            ui.separator();
+            // The ⚙ beside the menu does this too.
+            if ui.button("Settings…").clicked() {
+                self.gear.settings = true;
+            }
+            if ui.button("About and licenses…").clicked() {
+                self.gear.about = true;
+            }
+            ui.separator();
+            // As the window's own button: unsaved changes are asked about.
+            if ui.button("Exit").clicked() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+        let button = menu.response;
+        button.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, APP_MENU)
+        });
+        let at = button.rect.right_center() - egui::vec2(11.0, 0.0);
+        let color = ui.style().interact(&button).text_color();
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![
+                at + egui::vec2(-4.0, -2.5),
+                at + egui::vec2(4.0, -2.5),
+                at + egui::vec2(0.0, 3.0),
+            ],
+            color,
+            egui::Stroke::NONE,
+        ));
+    }
+
+    /// The strip between the tree and the grid, with an arrow to hide the
+    /// tree or show it. With the tree hidden the strip is at the window's
+    /// edge, so the arrow keeps clear of the robot state's border.
+    pub(super) fn tree_arrow(&mut self, ui: &mut egui::Ui) {
+        let size = egui::vec2(18.0, 80.0);
+        let clear = match self.tree.shown {
+            true => 0.0,
+            false => BORDER_WIDTH,
+        };
+        let strip = egui::Panel::left("tree_arrow")
+            .resizable(false)
+            .exact_size(size.x + clear)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill))
+            .show(ui, |ui| ui.max_rect())
+            .inner;
+        let corner = egui::pos2(strip.right() - size.x, strip.center().y - size.y / 2.0);
+        let rect = egui::Rect::from_min_size(corner, size);
+        let hint = match self.tree.shown {
+            true => "Hide the NetworkTables tree",
+            false => "Show the NetworkTables tree",
+        };
+        let arrow = ui.interact(rect, egui::Id::unique("tree_arrow"), Sense::click());
+        arrow.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, hint));
+        let look = *ui.style().interact(&arrow);
+        ui.painter()
+            .rect_filled(rect.shrink2(egui::vec2(1.0, 0.0)), 4.0, look.weak_bg_fill);
+        // Points at the tree to hide it, and away from the edge to show it.
+        let way = if self.tree.shown { -1.0 } else { 1.0 };
+        let point = |x: f32, y: f32| rect.center() + egui::vec2(x * way, y);
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![point(-3.5, -7.0), point(4.5, 0.0), point(-3.5, 7.0)],
+            look.text_color(),
+            egui::Stroke::NONE,
+        ));
+        if arrow.on_hover_text(hint).clicked() {
+            self.tree.shown = !self.tree.shown;
+        }
+    }
+
+    /// The rows above the tabs: the app, the layout file and the connection;
+    /// the switches and messages; and robot code's own row while it has one.
+    /// `values` are the server's.
+    pub(super) fn settings_bar(&mut self, ui: &mut egui::Ui, values: &HashMap<&str, &nt4::Value>) {
+        wrapped_row(ui, |ui| {
+            self.app_menu(ui);
+            // First, so it stays put as what follows changes width.
+            self.gear_button(ui);
+            ui.separator();
+            let ctx = ui.ctx().clone();
             for (label, action, can) in [
                 ("Undo", EditAction::Undo, self.history.can_undo()),
                 ("Redo", EditAction::Redo, self.history.can_redo()),
@@ -314,19 +372,13 @@ impl DashboardApp {
                 }
             }
             ui.separator();
-            let name = layout_file::display_name(self.file.path.as_deref());
-            if self.bar.file_name {
-                let text = egui::RichText::new(&name).strong();
-                let label = ui.add(egui::Label::new(text).truncate());
-                if let Some(path) = &self.file.path {
-                    label.on_hover_text(path.display().to_string());
-                }
-            }
-            if self.unsaved() {
-                ui.label(egui::RichText::new("●").color(Color32::from_rgb(230, 160, 40)))
-                    .on_hover_text(format!("Unsaved changes to {name}"));
-            }
+            self.alert_history_button(ui);
+            self.checkout_button(ui);
+            self.pages_checkbox(ui);
+            // The file's name and its mark for unsaved changes are in the
+            // window's title only.
             if !self.file.fixes.is_empty() {
+                ui.separator();
                 let n = self.file.fixes.len();
                 let list = self.file.fixes.join("\n");
                 let badge = ui
@@ -352,10 +404,71 @@ impl DashboardApp {
                     }
                 });
             }
+            self.robot_bar_items(ui, values, 1);
+            // The address is set in the Settings window; the connection
+            // follows it every frame, whether that window is open or not.
+            let host = if self.address.mode == AddressMode::DriverStation {
+                self.driver_station_ip()
+            } else {
+                self.ds = None;
+                resolve(self.address.mode, self.address.team, &self.address.custom)
+            };
+            self.nt.set_target(host.as_deref(), self.address.port);
+            self.nt.set_systemcore_port(self.address.alerts());
+            self.server_host = host;
+            ui.separator();
+            let no_team = self.address.mode == AddressMode::TeamNumber && self.address.team == 0;
+            status_label(
+                ui,
+                &self.nt.status(),
+                no_team,
+                self.nt.systemcore_connected(),
+                &layout_size(&self.layout, self.file.path.as_deref()),
+                self.bar.connection,
+            );
+        });
+        wrapped_row(ui, |ui| {
+            const LOCK: [&str; 2] = ["🔒 Locked", "🔓 Unlocked"];
+            let (label, hint) = if self.locked {
+                (LOCK[0], "Unlock to move, resize and edit widgets and tabs")
+            } else {
+                (LOCK[1], "Lock the layout so nothing moves by accident")
+            };
+            if steady_button(ui, label, &LOCK)
+                .on_hover_text(hint)
+                .clicked()
+            {
+                self.locked = !self.locked;
+                self.grid.drag = None;
+                self.grid.child_drag = None;
+                self.renaming = None;
+                self.selected = None;
+            }
+            const BELL: [&str; 2] = ["🔔", "🔕"];
+            let (label, hint) = if self.alert_sound {
+                (
+                    BELL[0],
+                    "A tone plays when a value can't be sent. Click to turn it off.",
+                )
+            } else {
+                (
+                    BELL[1],
+                    "No tone when a value can't be sent. Click to turn it on.",
+                )
+            };
+            if steady_button(ui, label, &BELL)
+                .on_hover_text(hint)
+                .clicked()
+            {
+                self.alert_sound = !self.alert_sound;
+            }
+            self.deck_choice_bar(ui);
+            self.robot_bar_items(ui, values, 2);
             self.content_notice(ui);
             // Last, as it takes what's left of the row.
             message(ui, &self.status);
         });
+        self.robot_row(ui, values);
     }
 
     /// Each tab's mark from its widgets ([`WidgetType::tab_mark`]): the

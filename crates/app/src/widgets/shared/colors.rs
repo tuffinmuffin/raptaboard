@@ -20,6 +20,9 @@ pub const YELLOW: Color32 = Color32::from_rgb(0xFF, 0xEB, 0x3B);
 pub const AMBER: Color32 = Color32::from_rgb(0xFF, 0xC1, 0x07);
 /// Material orange 500: waiting, requested values, past the scale.
 pub const ORANGE: Color32 = Color32::from_rgb(0xFF, 0x98, 0x00);
+/// Material deep orange 900: orange text on a light background, where
+/// [`ORANGE`] is hard to read.
+pub const DARK_ORANGE: Color32 = Color32::from_rgb(0xBF, 0x36, 0x0C);
 /// Material cyan 500: graph lines, parts on the field.
 pub const CYAN: Color32 = Color32::from_rgb(0x00, 0xBC, 0xD4);
 /// Material purple 500.

@@ -15,6 +15,7 @@ mod panels;
 mod plugin_tab;
 pub mod pop_out;
 mod radio_wizard;
+mod robot_bar;
 mod robot_page;
 mod robot_requests;
 pub mod robot_state_view;
@@ -100,6 +101,8 @@ pub struct DashboardApp {
     current_tab: usize,
     /// Which parts the settings and file bars show.
     bar: settings::BarParts,
+    /// Robot code's own row has been needed since the robot connected.
+    robot_row_used: bool,
     /// Where to find the robot.
     address: Address,
     nt: NtConnection,
@@ -212,6 +215,7 @@ impl DashboardApp {
             status: String::new(),
             current_tab: 0,
             bar: options.bar,
+            robot_row_used: false,
             address: Address {
                 team: options.team,
                 mode: options.mode,
@@ -342,7 +346,7 @@ impl DashboardApp {
             checklists_in_window: Some(self.checklist_window.own),
             bar_connection: Some(self.bar.connection),
             bar_deck: Some(self.bar.deck),
-            bar_file_name: Some(self.bar.file_name),
+            bar_robot: Some(self.bar.robot),
             robot_pages: Some(self.pages.on),
             checklist_window: self.checklist_window.place,
             tab: self
@@ -383,12 +387,8 @@ impl DashboardApp {
     /// Values raptaboard can't show are fixed first; the fixes count as
     /// unsaved changes, so saving writes them to the file.
     fn show_layout(&mut self, layout: ElasticLayout, path: PathBuf) {
-        let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
-        self.status = format!(
-            "Opened {}, {}",
-            plural(layout.tabs.len(), "tab"),
-            plural(layout.widgets().count(), "widget")
-        );
+        // Its name in the bar says it's open; an old message isn't about it.
+        self.status.clear();
         // Old widget types become today's as the file is read, so they
         // aren't shown as fixes or unsaved changes; the next save writes them.
         let mut layout = layout;
@@ -755,7 +755,7 @@ impl DashboardApp {
         self.follow_pages();
         let clicked = egui::Panel::top("settings")
             .show(ui, |ui| {
-                self.settings_bar(ui);
+                self.settings_bar(ui, &values);
                 self.tab_bar(ui, &values)
             })
             .inner;
@@ -827,6 +827,7 @@ impl DashboardApp {
         } else {
             Vec::new()
         };
+        self.tree_arrow(ui);
         if self.alerts.panel_shown {
             egui::Panel::right("alert_history")
                 .resizable(true)
@@ -848,8 +849,12 @@ impl DashboardApp {
         }
         let now = Instant::now();
         self.with_page_keys(|app| app.record_traces(&topics));
+        // The arrow's strip is the grid's left margin.
+        let mut frame = egui::Frame::central_panel(ui.style());
+        frame.inner_margin.left = 2;
+        let pane = egui::CentralPanel::default().frame(frame);
         self.with_page(|app| {
-            egui::CentralPanel::default().show(ui, |ui| match app.tab_plugin() {
+            pane.show(ui, |ui| match app.tab_plugin() {
                 _ if app.checklists.open => app.checkout_screen(ui, &topics, &values, now),
                 Some(ty) => app.plugin_tab(ui, ty, &values),
                 None => {

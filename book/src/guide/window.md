@@ -4,27 +4,43 @@
 
 From the top:
 
-1. **The settings bar**: the tree and lock buttons, the bell, ⚙ Settings, the alert history and
-   the connection's status.
-2. **The file bar**: open and save layouts, undo and redo, and the layout's name.
+1. **The top row**: the raptaboard menu, ⚙ Settings, undo and redo, the alert history and the
+   connection's status.
+2. **The second row**: the lock, the bell, and what just happened.
 3. **The tab bar**: one tab per page of widgets.
 4. **The NetworkTables tree**, on the left, when it's shown.
 5. **The grid**, where the widgets are.
 
-## The settings bar
+## The top row
 
 | Button | What it does |
 | --- | --- |
-| **◀ Tree** / **▶ Tree** | Hides or shows the NetworkTables tree. |
-| **🔓 Unlocked** / **🔒 Locked** | Locked, nothing on the grid or the tab bar moves or changes by accident: lock it for driving. Unlocked, widgets and tabs can be added, moved, resized and edited. Widgets that send values (toggles, sliders, choosers) work either way. |
-| **🔔** / **🔕** | Sounds on or off: the tone when a value can't be sent, the Alerts widget's and Driver Station's sounds, and plugins' sound. |
+| **raptaboard ▾** | A menu: **Open…**, **Save** and **Save as…** for [layout files](layouts.md) (Elastic's JSON layouts open too), **NetworkTables tree** to show or hide the tree, **Settings…** (the same as ⚙), **About and licenses…** and **Exit**. |
 | **⚙** | Settings: the robot connection, sound, the robot's state on the window's border, what robot code may do, content packs, and About and licenses. |
+| **Undo** / **Redo** | For changes to the layout, while it's unlocked. |
 | **Alerts** | Shows or hides the alert history: every alert the robot raised since connecting. With alerts active, it shows how many and the worst one's sign. |
 | **Checklists** | The robot's [checkout checklists](checklists.md). There only if the robot has some. During one it says how far it is, such as **Checklist 5/10**. |
 | **Robot pages** | Ticked, shows the [tabs robot code made](checklists.md#pages-from-the-robot) after your own. There only if the robot has some. |
 
-Then the connection's status: see [Connecting to the robot](connecting.md). With a Deck tab or a
-Stream Deck, the [**Deck:** dropdown](stream-deck.md#which-tab-is-on-the-deck) comes last.
+The window's title has the layout file's name, with a **•** while it has unsaved changes. If an opened file
+had values raptaboard couldn't show, a **⚠ fixed N problems** note lists what it changed: hover to read it,
+right-click to copy it.
+
+Last is the connection's status: see [Connecting to the robot](connecting.md). Point at it to see how
+many tabs and widgets the layout has, and where its file is.
+
+## The second row
+
+| Button | What it does |
+| --- | --- |
+| **🔓 Unlocked** / **🔒 Locked** | Locked, nothing on the grid or the tab bar moves or changes by accident: lock it for driving. Unlocked, widgets and tabs can be added, moved, resized and edited. Widgets that send values (toggles, sliders, choosers) work either way. |
+| **🔔** / **🔕** | Sounds on or off: the tone when a value can't be sent, the Alerts widget's and Driver Station's sounds, and plugins' sound. |
+
+With a Deck tab or a Stream Deck, the [**Deck:** dropdown](stream-deck.md#which-tab-is-on-the-deck) comes
+next. Last is what just happened ("Saved", "Packed: moved 2 widgets"). A long message is cut to fit:
+hover to read all of it.
+
+## Making them shorter
 
 What doesn't fit goes on another row. To make the bars shorter, untick what you don't need in
 ⚙ Settings, under **Top bar**:
@@ -33,19 +49,15 @@ What doesn't fit goes on another row. To make the bars shorter, untick what you 
   it for the rest. When it isn't connected, the bar still says why.
 - **Stream Deck's tab**: the **Deck:** dropdown and **Follow robot**. The deck works the same
   without them.
-- **Layout file's name**: the window's title still has it, and the orange dot still shows unsaved
-  changes.
+- **Robot menus**: the [menus, checkboxes and labels](checklists.md#menus-and-labels-from-the-robot) robot
+  code puts there.
 
 They're kept on this computer, not in the layout.
 
-## The file bar
+## The NetworkTables tree
 
-**Open…**, **Save** and **Save as…** open and save layout files (Elastic's JSON layouts open
-too). Next come **Undo** and **Redo** for changes to the layout, then the layout file's name, with
-an orange dot when it has unsaved changes. If an opened file had values raptaboard couldn't show, a
-**⚠ fixed N problems** note lists what it changed: hover to read it, right-click to copy it. Last is
-what just happened ("Saved", "Opened 7 tabs, 75 widgets"). A long message is cut to fit: hover to
-read all of it.
+The arrow at the left edge of the grid closes the tree, and opens it again. So does the tick in the
+**raptaboard ▾** menu.
 
 ## Tabs
 
@@ -57,9 +69,9 @@ Tabs that don't fit go on another row, so all of them stay in sight.
 
 ![A narrow window with its tabs on several rows, a page from the robot last](../images/window/tab-rows.png)
 
-The same window with all three parts of the top bar turned off:
+The same window with the connection's text and the **Deck:** dropdown turned off:
 
-![The same window with only a green dot for the connection, and no file name](../images/window/short-bars.png)
+![The same window with only a green dot for the connection, and no Deck dropdown](../images/window/short-bars.png)
 
 Unlocked, a tab can be changed:
 
@@ -175,7 +187,7 @@ Call them once, when something happens (the climb starts, the battery gets low),
 - **Tabs** are picked by name, or by number: counted from 0, left to right, without the
   [Deck tabs](stream-deck.md). If you're in the middle of something (a settings dialog, a drag,
   renaming a tab), raptaboard switches when you're done. A tab the layout doesn't have changes
-  nothing, and the file bar says which one was asked for. Tabs in windows of their own stay as
+  nothing, and the second row says which one was asked for. Tabs in windows of their own stay as
   they are. The Stream Deck's tab has [a topic of its own](stream-deck.md#choosing-the-decks-tab).
 - **Notifications** show for 3 s unless robot code sets another time; with a time of 0 they stay
   until closed. Click one to close it. The same message sent again while it's showing counts up

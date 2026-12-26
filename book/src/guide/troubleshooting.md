@@ -46,7 +46,7 @@ the saved setting.
 topic's name in the tree: the widget shows its topic under **Shows** in its settings. Robot code may
 publish it only in some modes, or under another name.
 
-**Values stopped changing.** Check the connection status in the settings bar: while it's
+**Values stopped changing.** Check the connection status in the top row: while it's
 disconnected, widgets keep the last values they had (the Alerts widget greys its list). raptaboard
 reconnects by itself when the robot is back.
 
@@ -55,7 +55,7 @@ example a string on a Number Bar. Change the widget's **Widget** in its settings
 that type, or check robot code publishes the type you expect.
 
 **Nothing moves when I drag a widget, and there's no + for tabs.** The layout is locked. Click
-**🔒 Locked** in the settings bar to unlock it.
+**🔒 Locked** in the second row to unlock it.
 
 **A toggle or slider doesn't change the robot.** Values can only be sent while connected; a short
 tone says one couldn't be sent. Check that robot code reads the same topic, and doesn't overwrite it
@@ -89,7 +89,7 @@ show as cards with their type and topic, and keep their settings.
 
 ## Sound
 
-**No sounds.** Check the 🔔 button in the settings bar (🔕 is muted), the computer's volume, and
+**No sounds.** Check the 🔔 button in the second row (🔕 is muted), the computer's volume, and
 that the widget's sound is set: Driver Station and Alerts each have their own sound settings. A sound from
 a pack that isn't installed shows as "not installed" and plays the built-in sound of its name, or
 nothing.

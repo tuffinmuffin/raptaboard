@@ -10,7 +10,7 @@ cargo test --workspace
 To connect to robot code running in simulation on this computer, add `--address sim`
 (`layouts/robot2027_sim.json` is a layout made for the robot-2027 sim). Use `--team N` for another
 team's robot, `--port N` for a server on another port, `--hide-tree` to start with the NT tree
-hidden (the "◀ Tree" button in the settings bar toggles it), and `--help` for every option.
+hidden (the arrow at the left edge of the grid toggles it), and `--help` for every option.
 
 On Linux you also need the windowing libraries:
 

@@ -45,7 +45,7 @@ pub(super) struct GearWindows {
 
 /// How far down the Settings window opens, in points: below the settings
 /// bar and the tab bar.
-const SETTINGS_TOP: f32 = 96.0;
+pub(super) const SETTINGS_TOP: f32 = 96.0;
 
 /// The Settings window's title and edges, in points, around its contents.
 const SETTINGS_FRAME: f32 = 56.0;
@@ -218,8 +218,8 @@ impl DashboardApp {
                 "The Deck: dropdown and Follow robot. Off, the deck works the same, and its \
                  keys and the robot can still switch its tab.",
             );
-        ui.checkbox(&mut self.bar.file_name, "Layout file's name")
-            .on_hover_text("Off, the window's title still has it, and the orange dot still shows unsaved changes.");
+        ui.checkbox(&mut self.bar.robot, "Robot menus")
+            .on_hover_text("Menus, checkboxes and labels robot code puts in the bars.");
         ui.separator();
         ui.strong("Robot state");
         // Kept in the layout file, so saved with it, but a setting, not an

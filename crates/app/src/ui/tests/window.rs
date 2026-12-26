@@ -537,21 +537,20 @@ fn the_bars_go_on_another_row_in_a_narrow_window() {
         other => panic!("{other:?}"),
     };
     let mut rows = Vec::new();
-    for width in [1600.0, 700.0, 420.0] {
+    for width in [1600.0, 560.0, 380.0] {
         harness.set_size(egui::vec2(width, 600.0));
         for _ in 0..4 {
             settle(&mut harness);
         }
         let status = named(harness.state());
         let parts = [
-            "◀ Tree",
+            "🔓 Unlocked",
             "⚙",
             &status,
             "Deck:",
             "Follow robot",
-            "Open…",
+            super::super::panels::APP_MENU,
             "Redo",
-            "the_robot_at_the_first_event.json",
             LONG_MESSAGE,
         ];
         for part in parts {
@@ -592,7 +591,7 @@ fn settings_hide_parts_of_the_top_bar() {
     for part in [
         "Address and topics while connected",
         "Stream Deck's tab",
-        "Layout file's name",
+        "Robot menus",
     ] {
         labelled_soon(&mut harness, part);
         harness.get_by_label(part).click();
@@ -601,7 +600,7 @@ fn settings_hide_parts_of_the_top_bar() {
     settle(&mut harness);
     // Only the dot, still named in full for screen readers.
     assert!(dot_width(&harness) < 20.0);
-    for hidden in ["Deck:", "Follow robot", "the_robot_at_the_first_event.json"] {
+    for hidden in ["Deck:", "Follow robot"] {
         assert!(harness.query_by_label(hidden).is_none(), "{hidden}");
     }
     // The deck still has its tab, and what needs attention still shows.
@@ -613,9 +612,10 @@ fn settings_hide_parts_of_the_top_bar() {
     assert!(harness.query_by_label("⚠").is_some());
     let kept = harness.state().current_settings(None);
     assert_eq!(
-        (kept.bar_connection, kept.bar_deck, kept.bar_file_name),
-        (Some(false), Some(false), Some(false))
+        (kept.bar_connection, kept.bar_deck),
+        (Some(false), Some(false))
     );
+    assert_eq!(kept.bar_robot, Some(false));
     // Not connected, the bar says why.
     harness.state_mut().address.mode = AddressMode::TeamNumber;
     harness.state_mut().address.team = 0;
@@ -977,4 +977,132 @@ fn every_stream_deck_setting_fits_in_the_settings_window() {
         .get_by_role_and_label(egui::accesskit::Role::TextInput, "Deck tab topic")
         .rect();
     assert!(topic.width() >= 200.0, "{topic:?}");
+}
+
+/// The file actions are in the menu under the app's name, and what's in the
+/// layout is in the connection's hover, not a message that stays.
+#[test]
+fn the_apps_menu_saves_and_the_connection_says_what_is_in_the_layout() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    let folder = std::env::temp_dir().join(format!("raptaboard-menu-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let path = folder.join("match.json");
+    let app = harness.state_mut();
+    app.status = "Couldn't save".into();
+    let mut layout = app.layout.clone();
+    layout.tabs = vec![Tab::new("Drive"), Tab::new("Pit")];
+    app.show_layout(layout, path.clone());
+    assert_eq!(app.status, "", "the old message is about something else");
+    settle(&mut harness);
+    // A menu item's name ends with its shortcut.
+    fn find<'a>(h: &'a Harness, item: &'a str) -> Option<egui_kittest::Node<'a>> {
+        h.query_all_by_label_contains(item).next()
+    }
+    assert!(find(&harness, "Save as…").is_none());
+    let menu = super::super::panels::APP_MENU;
+    harness.get_by_label(menu).click();
+    settle(&mut harness);
+    for item in ["Open…", "Save as…", "About and licenses…"] {
+        assert!(find(&harness, item).is_some(), "{item}");
+    }
+    find(&harness, "Save").expect("Save").click();
+    settle(&mut harness);
+    assert!(path.exists(), "saved to its file");
+    std::fs::remove_dir_all(&folder).expect("clean up");
+    settle(&mut harness);
+    assert!(find(&harness, "Save as…").is_none(), "closed");
+    harness.get_by_label_contains("Connected to").hover();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while harness
+        .query_by_label_contains("Layout: 2 tabs, 0 widgets")
+        .is_none()
+    {
+        assert!(Instant::now() < deadline, "no hover");
+        settle(&mut harness);
+    }
+}
+
+/// The arrow at the grid's edge hides the tree and shows it, as the tick in
+/// the app's menu does. Neither the grid nor the robot state's border covers
+/// it.
+#[test]
+fn the_tree_opens_and_closes_from_its_arrow_and_the_menu() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    harness.state_mut().tree.shown = true;
+    settle(&mut harness);
+    settle(&mut harness);
+    let open = harness.state().grid.visible.left();
+    let arrow = harness.get_by_label("Hide the NetworkTables tree");
+    assert!(arrow.rect().right() <= open + 2.0, "beside the widgets");
+    arrow.click();
+    settle(&mut harness);
+    settle(&mut harness);
+    assert!(!harness.state().tree.shown);
+    assert!(harness.query_by_label("NetworkTables").is_none());
+    let closed = harness.state().grid.visible.left();
+    assert!(closed < open - 100.0);
+    let arrow = harness.get_by_label("Show the NetworkTables tree");
+    let place = arrow.rect();
+    assert!(place.right() <= closed + 2.0);
+    let border = crate::ui::robot_state_view::BORDER_WIDTH;
+    assert!(place.left() >= border && place.width() >= 16.0, "{place}");
+    harness.get_by_label(super::super::panels::APP_MENU).click();
+    settle(&mut harness);
+    harness.get_by_label("NetworkTables tree").click();
+    settle(&mut harness);
+    assert!(harness.state().tree.shown);
+}
+
+/// The menu's Settings… opens the window that ⚙ does, and leaves it open.
+#[test]
+fn settings_is_in_the_apps_menu() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    for _ in 0..2 {
+        harness.get_by_label(super::super::panels::APP_MENU).click();
+        settle(&mut harness);
+        harness.get_by_label("Settings…").click();
+        settle(&mut harness);
+        assert!(harness.state().gear.settings);
+    }
+}
+
+/// The lock and the bell keep their size, so the row after them stays put.
+#[test]
+fn the_lock_and_bell_keep_their_size() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    let rect = |h: &Harness, label: &str| h.get_by_label(label).rect();
+    harness.state_mut().locked = false;
+    harness.state_mut().alert_sound = true;
+    settle(&mut harness);
+    let (lock, bell) = (rect(&harness, "🔓 Unlocked"), rect(&harness, "🔔"));
+    harness.get_by_label("🔓 Unlocked").click();
+    harness.get_by_label("🔔").click();
+    settle(&mut harness);
+    assert_eq!(rect(&harness, "🔒 Locked"), lock);
+    assert_eq!(rect(&harness, "🔕"), bell);
+}
+
+/// Exit asks the window to close, as its own button does.
+#[test]
+fn exit_is_in_the_apps_menu() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    harness.get_by_label(super::super::panels::APP_MENU).click();
+    settle(&mut harness);
+    harness.get_by_label("Exit").click();
+    let closes = |h: &Harness| {
+        let windows = h.output().viewport_output.values();
+        let mut asked = windows.flat_map(|w| &w.commands);
+        asked.any(|c| matches!(c, egui::ViewportCommand::Close))
+    };
+    let mut closed = false;
+    for _ in 0..5 {
+        harness.step();
+        closed |= closes(&harness);
+    }
+    assert!(closed);
 }

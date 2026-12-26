@@ -273,7 +273,7 @@ impl From<Loaded> for StartupOptions {
             bar: settings::BarParts {
                 connection: s.bar_connection.unwrap_or(true),
                 deck: s.bar_deck.unwrap_or(true),
-                file_name: s.bar_file_name.unwrap_or(true),
+                robot: s.bar_robot.unwrap_or(true),
             },
             checklist_window: s.checklist_window,
             // main.rs sets it: the settings files don't say where.

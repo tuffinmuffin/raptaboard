@@ -30,7 +30,7 @@ unless you're helping test one.
 
 raptaboard checks for new and updated packs in the background, every hour unless you change it
 (**Check for updates every**, under Content packs in ⚙ Settings; 0 never checks). It only checks while the robot
-isn't enabled. When it finds something, the file bar shows **📦 Content: 1 update**: **Review**
+isn't enabled. When it finds something, the second row shows **📦 Content: 1 update**: **Review**
 opens the window, and **×** hides it until something newer comes.
 
 ## What a plugin may do

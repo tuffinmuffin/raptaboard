@@ -11,10 +11,19 @@ What changes in each raptaboard release. Newest first.
   the dashboard, or in the main window. The **Checklists** button is there only when the robot has some. The book has a new page on it.
 - **Pages from robot code:** robot code can build a tab, such as one for zeroing the swerve modules. The new
   **Robot pages** checkbox shows them after your own tabs. They aren't part of your layout; **Keep a copy** adds one. A
-  page can have Stream Deck keys, in a tab beside it: pick them in the **Deck:** dropdown.
+  page can have Stream Deck keys, in a tab beside it: pick them in the **Deck:** dropdown. A page added
+  while you're connected has its name in blue until you open it.
+- **Menus from robot code:** robot code can put a few menus, checkboxes and labels at the top of the window, such as the
+  auto to run or which code the robot has, there whatever tab is open. They get a row of their own when there are any.
+  ⚙ Settings can hide them.
 - **Tabs and bars that don't fit** go on another row. Before, they ran off the side of the window.
 - **A shorter top bar:** ⚙ Settings can turn the connection's text into only a green dot while connected, and
-  hide the **Deck:** dropdown and the layout file's name.
+  hide the **Deck:** dropdown.
+- **A tidier top bar:** **Open…**, **Save** and **Save as…** are in a menu under the raptaboard name, with **Settings…** and **Exit**. Undo and redo are
+  on the top row, and the lock and the bell on the second, where the lock no longer changes size. The layout file's name is only in
+  the window's title, with a • for unsaved changes. An arrow at the left edge of the grid opens and closes the
+  NetworkTables tree. Point at the connection to see how many tabs and widgets the layout has; opening one no
+  longer leaves a message about it.
 - The **Settings** window scrolls when raptaboard's window is short.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.

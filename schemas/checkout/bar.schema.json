@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Something of the robot's in the bars",
+  "description": "What robot code publishes on /Checkout/Bar/<id>. See docs/checklists.md, \"In the bars\".",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "kind",
+    "topic"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "title": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 24,
+      "description": "What people call it."
+    },
+    "kind": {
+      "enum": [
+        "choices",
+        "checkbox",
+        "info"
+      ],
+      "description": "A chooser to pick from, a boolean to turn on or off, or a value to read. Nothing here may move the robot."
+    },
+    "topic": {
+      "type": "string",
+      "pattern": "^/.*[^/]$",
+      "description": "The value's topic, or for choices the chooser's table."
+    },
+    "hint": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "More about it, shown on hover."
+    },
+    "row": {
+      "enum": [
+        1,
+        2,
+        3
+      ],
+      "default": 3,
+      "description": "1 is raptaboard's top row, before the connection, 2 its second row, and 3 the robot's own row, there only once it's used."
+    },
+    "order": {
+      "type": "integer",
+      "default": 0,
+      "description": "Its place among the robot's others in the row, lowest first, then by id."
+    },
+    "warn": {
+      "type": "boolean",
+      "default": false,
+      "description": "Drawn in orange, as something to look at."
+    }
+  }
+}

@@ -38,6 +38,7 @@ Everything is under `/Checkout/`. Values are JSON in string topics, described by
 | `Format` (int) | robot | this format's version, 1 |
 | `Lists/<id>` | robot | one checklist: its title and steps |
 | `Pages/<id>` | robot | one page: a tab, and Deck tabs for the decks it supports |
+| `Bar/<id>` | robot | one menu, checkbox or label in the bars at the top of the window |
 | `State` | robot | the run now: the step, what it's waiting for, and every result so far |
 | `LastRun` | robot | the last finished run, for a laptop that missed the end |
 | `Readings/<list>/<step>` (boolean or double) | robot | what the check of the step it's at reads now, for the widget the check brings |
@@ -334,6 +335,32 @@ one line, with boxes for the line breaks).
 **Later, a Table widget** (the user's idea, 2026-12-23): CSV text, its first line the column names, or a struct array, shown as a
 table, for results such as every module's offsets.
 
+## In the bars
+
+*Built (the user, 2026-12-25).* A few things are wanted whatever tab is open: the auto to run, the test to run in Utility
+mode, which code the robot has. Robot code puts them in the bars at the top of the window, and takes them out again.
+An item is `{"id", "title", "kind", "topic", "hint", "row", "order", "warn"}`:
+
+| `kind` | What it is | `topic` |
+| --- | --- | --- |
+| `choices` | a menu | a chooser's table: WPILib's `Selectable`, or an older `SendableChooser` |
+| `checkbox` | on or off | a boolean |
+| `info` | text to read, such as the commit | any value |
+
+- **Picking or ticking one never moves anything.** So there's no button and no number to set: those go on a page. Robot code
+  has to keep this rule, as raptaboard can't tell what a value does.
+- **The robot decides.** The item only names an ordinary topic. A pick the robot hasn't confirmed is orange, and a checkbox
+  shows the robot's value, so one it refuses goes back.
+- **Three rows.** The robot's own, under raptaboard's two, is where they go unless `row` is 1 (the top row, before
+  the connection) or 2 (after the lock, the bell and the `Deck:` dropdown). It's there only once something is in it, and then stays until the robot disconnects:
+  items come and go as the robot is enabled, and the tabs mustn't move under a click.
+- **Few and short:** six in the robot's row and two in each of the others, with `+2` for the rest. Titles are cut at 24
+  characters, choices at 32 and text at 48, with all of it on hover.
+- They show without **Robot pages** ticked, as they're not tabs. **Robot menus** in ⚙ Settings, Top bar hides them.
+- A kind raptaboard doesn't know isn't shown, so a newer robot library works with an older raptaboard.
+- A page added more than 3 s after connecting has its tab's name in blue until it's opened, so
+  picking a test with a page of its own shows where to look. Nothing opens by itself.
+
 ## The page builder
 
 The Python half of pages: robot code describes a tab and its Stream Deck keys, and the builder makes the JSON. It knows
@@ -427,7 +454,7 @@ timer) don't import WPILib, so they're tested alone.
 3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
    - *Then (built):* the checklist in its own window, and the sample list's inputs from the sim.
-5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), then Copy as page, and pages opened by a step or an offer. *Swerve zeroing is
+5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), then Copy as page, and pages opened by a step or an offer. *Swerve zeroing is
    guided from here.*
 6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.

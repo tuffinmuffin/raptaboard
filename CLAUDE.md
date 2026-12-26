@@ -227,6 +227,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `tab_topics`, `plugins::frame_started`), and takes it out again. Anything new that needs the open tab's widgets goes inside it;
   the page's Stream Deck keys are a Deck tab after that one while they have the deck (`with_page_keys`, for the deck's drawing, topics and traces; not the grid);
   saving, undo, settings and pop-outs stay outside. `ui/tests/robot_page.rs`.
+- The robot's menus, checkboxes and labels in the bars (`docs/checklists.md` "In the bars"): `BarItem` in `types/checkout.rs`
+  (`/Checkout/Bar/<id>`; `bar_row` has the limits) and `ui/robot_bar.rs`, called from `panels::settings_bar`. Only kinds that are safe to click by
+  accident: never a button. The robot's own row stays until it disconnects once used (`robot_row_used`), so tabs don't move. `ui/tests/robot_bar.rs`.
 - Tab plugins (plugin.toml `tab = "…"`): `plugins::tab_plugin(tab)` finds the plugin claiming an empty tab's name,
   `tab_widget` its stand-in widget (its worker kept while the tab exists); `ui/plugin_tab.rs` draws it in place of the
   grid and turns the dashboard's shortcuts off while it has focus (`plugin_has_keys`); `PluginType::show_tab` and
@@ -260,7 +263,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
 - `crates/app`: the eframe app. `ui/` holds the window (`DashboardApp` in `ui/mod.rs` with file open/save and the edit and tab
   actions; its state is grouped in `ui/state.rs`: `file` (`LayoutFile`), `address`, `tree` (`TreeView`), `grid`
   (`GridState`: drags, where the grid was), `alerts` (the history and its panel) and `sends` (failed sends),
-  beside `layout`, `current_tab`, `locked`, `selected` and `status`; `panels.rs` the settings and tab bars (`wrapped_row`: what doesn't fit goes on another row); `tree_panel.rs` the tree panel and adding topics;
+  beside `layout`, `current_tab`, `locked`, `selected` and `status`; `panels.rs` the two rows above the tabs (`settings_bar`, `app_menu`), the tab bar (`wrapped_row`: what doesn't fit goes on another row) and the tree's arrow (`tree_arrow`); `tree_panel.rs` the tree panel and adding topics;
   `grid_view.rs` the grid (a frame's input, drawing, outlines, then `apply`; inside a `ScrollArea` sized to the
   widgets, `GridView::area` the whole scrolled grid and `visible` the part on screen, with drags near an edge
   scrolling it, `edge_push`); `drag.rs` drag and drop (the drag

@@ -7,8 +7,9 @@ file you can keep, copy and share.
 
 ## Layout files
 
-**Open…** (Ctrl+O), **Save** (Ctrl+S) and **Save as…** (Ctrl+Shift+S) are in the file bar. The
-layout's name there gets a dot while it has unsaved changes, and raptaboard asks whether to save
+**Open…** (Ctrl+O), **Save** (Ctrl+S) and **Save as…** (Ctrl+Shift+S) are in the
+**raptaboard** menu, at the top left.
+The window's title has a **•** while the layout has unsaved changes, and raptaboard asks whether to save
 them before opening another layout or quitting.
 
 raptaboard reopens the layout you last opened or saved, on the tab you were on. The very first
@@ -39,7 +40,7 @@ card with its type and topic, and keeps its settings.
 The grid's size comes from the file: Elastic's 128 pixels a cell unless it set another.
 
 If a file has places or sizes raptaboard can't use, such as a widget of zero size or two on top of
-each other, raptaboard fixes them as it opens the file and the file bar says **⚠ fixed N
+each other, raptaboard fixes them as it opens the file and the top row says **⚠ fixed N
 problems**; see [Troubleshooting](troubleshooting.md#layouts).
 
 ## Tabs
@@ -50,7 +51,7 @@ describes. A tab whose name is a tab plugin's, with nothing on it, shows that pl
 
 ## Arranging widgets
 
-Unlock the layout first (**🔒 Locked** in the settings bar).
+Unlock the layout first (**🔒 Locked** in the second row).
 
 - **Move** a widget by dragging it; it snaps to the grid. Widgets in the way slide aside to the
   nearest free spots, shown as you drag; move on and they slide back. The outline is red only when
