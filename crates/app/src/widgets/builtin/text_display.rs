@@ -6,8 +6,11 @@
 //! own, WPILib 2027's `unit` property),
 //! `font_size` or `fit_text` (as large as fits the card; Elastic's Large
 //! Text Display opens as a Text Display with this on), color by value, a
-//! number's min, max and average under it ([`stats`]), and `editable`
-//! (raptaboard's, off unless set). An editable
+//! number's min, max and average under it ([`stats`]), `copy_button`
+//! (raptaboard's, off unless set: a Copy button in the corner puts the whole
+//! text on the clipboard), and `editable`
+//! (raptaboard's, off unless set). Text with line breaks shows as lines,
+//! smaller than `font_size` if they don't fit. An editable
 //! Text Display has a blue dot in its corner; a click on it (locked, the
 //! whole card; unlocked, the body, since the title bar moves it) opens a
 //! box with the value selected, and Enter sends what's typed, in the
@@ -30,6 +33,14 @@ pub const EDITABLE: &str = props::EDITABLE;
 /// The text as large as fits the card, instead of `font_size`
 /// (raptaboard's; off unless set, on for an opened Large Text Display).
 pub const FIT_TEXT: &str = "fit_text";
+
+/// A button that copies the text (raptaboard's; off unless set).
+pub const COPY_BUTTON: &str = "copy_button";
+/// How long the Copy button says "Copied", seconds.
+const COPIED_S: f64 = 1.5;
+/// The Copy button's size, points: room for either of its words, so it
+/// stays the same.
+const COPY_SIZE: egui::Vec2 = egui::vec2(52.0, 18.0);
 
 /// Elastic's widget for text as large as fits. raptaboard opens one as a
 /// Text Display with [`FIT_TEXT`] on ([`crate::widgets::upgrade`]).
@@ -59,7 +70,14 @@ fn draw_text(
                 value_colors::paint_background(painter, rect, p, value)
                     .unwrap_or(visuals.text_color()),
             );
-            if fits(p) {
+            let lines = text.trim_end();
+            if lines.contains('\n') {
+                let (family, size) = match fits(p) {
+                    true => (Family::Sans, None),
+                    false => (Family::Mono, Some(props::font_size(p))),
+                };
+                style.block(painter, rect, lines, family, size, ink);
+            } else if fits(p) {
                 card::draw_fitted_styled(painter, rect, &text, ink, &style, Family::Sans);
             } else {
                 let font = style.font(painter.ctx(), Family::Mono, props::font_size(p));
@@ -101,6 +119,14 @@ fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
         value_colors::rows(ui, p);
         stats::rows(ui, p);
     }
+    props::flag_row(
+        ui,
+        p,
+        "Copy button",
+        "A button in the corner that copies the text",
+        COPY_BUTTON,
+        false,
+    );
     props::editable_row(
         ui,
         p,
@@ -112,8 +138,9 @@ fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
 }
 
 /// A Text Display's setting keys.
-pub const KEYS: [&str; 22] = [
+pub const KEYS: [&str; 23] = [
     EDITABLE,
+    COPY_BUTTON,
     scale::UNIT,
     scale::SHOW_UNIT,
     crate::widgets::shared::convert::CONVERT,
@@ -227,6 +254,53 @@ pub fn accepts_text(text: &str, value: Option<&Value>) -> bool {
     }
 }
 
+/// The Copy button at the right end of `corner`, if `widget` has one and
+/// `value` has text: copies all of it, whatever fits the card, and
+/// says "Copied" for a moment.
+fn copy_button(
+    ui: &mut egui::Ui,
+    corner: Rect,
+    widget: &WidgetContainer,
+    editable: bool,
+    value: Option<&Value>,
+) {
+    let p = &widget.properties;
+    if !props::flag(p, COPY_BUTTON, false) {
+        return;
+    }
+    let Ok(text) = text(p, value) else { return };
+    let dot = if editable { entry::DOT_ROOM } else { 4.0 };
+    let min = corner.right_top() + egui::vec2(-dot - COPY_SIZE.x, 3.0);
+    let rect = Rect::from_min_size(min, COPY_SIZE);
+    let id = ui.scope_id().with("copy_button");
+    let now = ui.input(|i| i.time);
+    let copied: Option<f64> = ui.data(|d| d.get_temp(id));
+    let left = copied.map_or(0.0, |at| COPIED_S - (now - at));
+    let word = if left > 0.0 { "Copied" } else { "Copy" };
+    if left > 0.0 {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(left));
+    }
+    let button = ui.interact(rect, id, Sense::click());
+    let name = format!("{word} {}", widget.title);
+    button.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &name));
+    let look = *ui.style().interact(&button);
+    let painter = ui.painter();
+    painter.rect_filled(rect, look.corner_radius, look.weak_bg_fill);
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        word,
+        egui::FontId::proportional(card::MESSAGE_FONT_SIZE),
+        look.text_color(),
+    );
+    if button.clicked() {
+        ui.ctx().copy_text(text);
+        ui.data_mut(|d| d.insert_temp(id, now));
+        ui.ctx().request_repaint();
+    }
+}
+
 /// A Text Display with a [`Ui`](egui::Ui): `area` takes the click that
 /// opens the typing box, `body` is where the value is, `dot_in` the corner
 /// the editable dot goes in. The value to send, if one was typed.
@@ -256,10 +330,13 @@ fn show_text(
         }
     }
     if !editable {
+        copy_button(ui, dot_in, widget, false, live.value);
         return None;
     }
     entry::draw_editable_dot(ui.painter(), dot_in);
     let response = ui.interact(area, id, Sense::click());
+    // After the card's own click, so a click on the button is only its.
+    copy_button(ui, dot_in, widget, true, live.value);
     if response.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::Text);
     }
@@ -428,6 +505,43 @@ mod tests {
             drawn(json!({}), Value::String("Blue 1".into()), &rpm),
             "Blue 1",
         );
+    }
+
+    #[test]
+    fn text_of_several_lines_shows_as_lines_that_fit() {
+        // What's drawn of `text` in a 200 by 100 body: lines and size.
+        let drawn = |text: &str, props: serde_json::Value| {
+            let ctx = egui::Context::default();
+            let rect = Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(200.0, 100.0));
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let value = Value::String(text.into());
+                let p = props.as_object().unwrap();
+                draw_text(ui.painter(), ui.visuals(), rect, p, Some(&value));
+            });
+            out.textures_delta.clear();
+            let found = out.shapes.into_iter().find_map(|s| match s.shape {
+                egui::epaint::Shape::Text(t) => {
+                    Some((t.galley.rows.len(), t.visual_bounding_rect()))
+                }
+                _ => None,
+            });
+            let (lines, at) = found.expect("text");
+            (lines, at, rect)
+        };
+        let (lines, at, rect) = drawn("one\ntwo\nthree\n", json!({}));
+        assert_eq!(lines, 3, "the last line break makes no empty line");
+        assert!(rect.contains_rect(at));
+        assert!((at.center().x - rect.center().x).abs() < 2.0);
+        // Smaller when it doesn't fit, and as large as fits.
+        let (_, big, _) = drawn("one\ntwo\nthree", json!({"font_size": 60.0}));
+        assert!(rect.contains_rect(big), "{big:?}");
+        let (_, fitted, _) = drawn("one\ntwo\nthree", json!({"fit_text": true}));
+        assert!(rect.contains_rect(fitted) && fitted.height() > at.height());
+        // Too long for any size that can be read: it starts at the top.
+        let (_, long, _) = drawn(&"line\n".repeat(50), json!({}));
+        assert!(long.top() >= rect.top() && long.bottom() > rect.bottom());
+        // One line, with a line break after it, is drawn as one.
+        assert_eq!(drawn("one\n", json!({})).0, 1);
     }
 
     #[test]
