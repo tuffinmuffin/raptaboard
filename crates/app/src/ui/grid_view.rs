@@ -11,9 +11,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
+use eframe::egui::emath::TSTransform;
 use eframe::egui::{self, CursorIcon, Pos2, Rect, Sense, Stroke, Vec2};
 use nt4::Value;
-use raptaboard_layout::{GridLayout, Rect as LayoutRect, Tab, WidgetContainer};
+use raptaboard_layout::{GridLayout, Rect as LayoutRect, Tab, TabScale, WidgetContainer};
 
 use crate::binding::{self, WidgetValues, WriteTarget};
 use crate::deck::keys;
@@ -22,7 +23,7 @@ use crate::edit::EditAction;
 use crate::grid::{self, Item};
 use crate::traces::SeriesKey;
 use crate::tree::DraggedTopics;
-use crate::widgets::shared::{card, convert};
+use crate::widgets::shared::{card, convert, pointer, sharp_text};
 use crate::widgets::{self, group, list_layout};
 
 use super::DashboardApp;
@@ -265,10 +266,135 @@ impl DashboardApp {
         self.locked || (preview && self.editing.is_some())
     }
 
+    /// How big the open tab is drawn, 1 for the usual size, with `shown` of
+    /// the window for its grid. A Deck tab is always the usual size.
+    fn tab_scale(&self, shown: Vec2) -> f32 {
+        let Some(tab) = self.tab().filter(|t| t.deck_model().is_none()) else {
+            return 1.0;
+        };
+        let fit = || {
+            let all = extent(&tab.grid_layout);
+            if all.x <= 0.0 || all.y <= 0.0 {
+                return 1.0;
+            }
+            // A hair less, so rounding never brings scroll bars.
+            (shown.x / all.x).min(shown.y / all.y) * 0.999
+        };
+        let (low, high) = raptaboard_layout::SCALE_RANGE;
+        match tab.scale() {
+            TabScale::Percent(n) => n as f32 / 100.0,
+            TabScale::Fit => fit().clamp(low as f32 / 100.0, high as f32 / 100.0),
+            TabScale::Shrink => fit().clamp(low as f32 / 100.0, 1.0),
+        }
+    }
+
+    /// Ctrl and the mouse wheel (or a pinch) over the unlocked grid change
+    /// its tab's scale, 10 percent at a time, from the `scale` it has now.
+    fn zoom_tab(&mut self, ui: &egui::Ui, whole: Rect, scale: f32) {
+        let turned = ui.input(|i| i.zoom_delta());
+        let idle = self.grid.drag.is_none() && self.grid.child_drag.is_none();
+        if turned == 1.0 || self.locked || !idle || pointer::zoom_used(ui.ctx()) {
+            return;
+        }
+        let over = ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| {
+            // Not in a dialog or menu over the grid.
+            whole.contains(p)
+                && (ui.ctx().layer_id_at(p)).is_none_or(|l| l.order == ui.layer_id().order)
+        });
+        let deck = self.deck_model().is_some();
+        let Some(tab) = self.layout.tabs.get_mut(self.current_tab) else {
+            return;
+        };
+        if !over || deck {
+            return;
+        }
+        self.grid.zoomed *= turned;
+        let tens = (scale * 10.0).round();
+        let next = if self.grid.zoomed >= ZOOM_STEP {
+            tens + 1.0
+        } else if self.grid.zoomed <= 1.0 / ZOOM_STEP {
+            tens - 1.0
+        } else {
+            return;
+        };
+        self.grid.zoomed = 1.0;
+        let percent = (next * 10.0).clamp(ZOOM_RANGE.0, ZOOM_RANGE.1) as u32;
+        tab.set_scale(TabScale::Percent(percent));
+        self.status = format!("Scale {percent}%");
+        ui.ctx().request_repaint();
+    }
+
+    /// The open tab's grid, drawn at its tab's scale: at any but the usual
+    /// size, on a layer of its own that egui draws larger or smaller, and
+    /// turns clicks and drags on back into the grid's points. So everything
+    /// in [`Self::grid_scrolled`] works as at 100 percent; only positions
+    /// read straight from the pointer are the screen's
+    /// ([`super::state::GridState::in_grid`]).
+    pub(super) fn grid(&mut self, ui: &mut egui::Ui, values: &HashMap<&str, &Value>, now: Instant) {
+        let whole = ui.available_rect_before_wrap();
+        let scale = self.tab_scale(whole.size());
+        self.scaled_grid(ui, whole, scale, values, now);
+        // After the widgets, as one may take the zoom for itself.
+        self.zoom_tab(ui, whole, scale);
+    }
+
+    /// [`Self::grid`] at `scale`, filling `whole`.
+    fn scaled_grid(
+        &mut self,
+        ui: &mut egui::Ui,
+        whole: Rect,
+        scale: f32,
+        values: &HashMap<&str, &Value>,
+        now: Instant,
+    ) {
+        let base = ui.layer_id();
+        self.grid.base = Some(base);
+        // The grid's top left stays where it is.
+        let to_screen = match scale {
+            1.0 => TSTransform::IDENTITY,
+            s => TSTransform::new(whole.min.to_vec2() * (1.0 - s), s),
+        };
+        if self.grid.to_screen != to_screen {
+            self.grid.to_screen = to_screen;
+            // What showed last frame was measured in other points.
+            self.grid.visible = Rect::NOTHING;
+        }
+        self.grid.above.take();
+        if scale == 1.0 {
+            self.grid_scrolled(ui, values, now);
+            return;
+        }
+        ui.allocate_rect(whole, Sense::hover());
+        let ctx = ui.ctx().clone();
+        let clip = to_screen.inverse() * ui.clip_rect().intersect(whole);
+        let local = to_screen.inverse() * whole;
+        let id = egui::Id::unique("scaled_grid");
+        let layer = egui::LayerId::new(base.order, id);
+        ctx.set_transform_layer(layer, to_screen);
+        ctx.set_sublayer(base, layer);
+        egui::Area::new(id)
+            .order(base.order)
+            .fixed_pos(local.min)
+            .default_size(local.size())
+            .constrain(false)
+            .fade_in(false)
+            .show(&ctx, |ui| {
+                ui.set_clip_rect(clip);
+                let mut grid = ui.new_child(egui::UiBuilder::new().max_rect(local));
+                self.grid_scrolled(&mut grid, values, now);
+                ui.allocate_rect(local, Sense::hover());
+            });
+        // Groups' widgets are done already ([`group::show`]).
+        let above = self.grid.above.take();
+        for layer in above.into_iter().chain([layer, preview_layer()]) {
+            sharp_text::sharpen(&ctx, layer, scale);
+        }
+    }
+
     /// The open tab's grid: lines, widgets, and (when unlocked) dragging to
     /// move widgets and their bottom-right corner to resize them. Drops snap
     /// to the grid and are refused if they would cover another widget.
-    pub(super) fn grid(&mut self, ui: &mut egui::Ui, values: &HashMap<&str, &Value>, now: Instant) {
+    fn grid_scrolled(&mut self, ui: &mut egui::Ui, values: &HashMap<&str, &Value>, now: Instant) {
         self.cancel_drag_on_escape(ui.ctx());
         // Unlocked, cards keep their title bar to drag widgets by.
         card::set_editing(ui.ctx(), !self.looks_locked());
@@ -282,7 +408,8 @@ impl DashboardApp {
                 || self.grid.child_drag.is_some()
                 || egui::DragAndDrop::has_any_payload(ui.ctx()));
         let push = if dragging {
-            edge_push(self.grid.visible, ui.ctx().pointer_hover_pos())
+            let pointer = ui.ctx().pointer_hover_pos();
+            edge_push(self.grid.visible, pointer.map(|p| self.grid.in_grid(p)))
         } else {
             Vec2::ZERO
         };
@@ -432,6 +559,8 @@ impl DashboardApp {
             ),
         };
         self.grid.area = area;
+        ui.ctx()
+            .set_transform_layer(preview_layer(), self.grid.to_screen);
         let mut requests = Requests::default();
         self.empty_grid_input(&response, view, &mut requests);
         match deck {
@@ -474,10 +603,7 @@ impl DashboardApp {
                 self.mark_deck_keys(&top, view, deck, values);
             }
             // Over everything on the grid, groups' layers too.
-            let top = painter.clone().with_layer_id(egui::LayerId::new(
-                egui::Order::Foreground,
-                egui::Id::unique("grid_drag_preview"),
-            ));
+            let top = painter.clone().with_layer_id(preview_layer());
             self.drag_preview(&top, ui.visuals(), view, &value_of, values);
             self.child_drag_preview(ui, &top, view, &value_of, values, &mut requests);
         }
@@ -490,10 +616,7 @@ impl DashboardApp {
         {
             self.screen_key_input(ui, &painter, view, deck, values);
         }
-        let top = painter.clone().with_layer_id(egui::LayerId::new(
-            egui::Order::Foreground,
-            egui::Id::unique("grid_drag_preview"),
-        ));
+        let top = painter.clone().with_layer_id(preview_layer());
         self.tree_drop(ui, &top, view, &mut requests);
         // Unlocked, any click on a widget finds it in the tree, whatever the
         // widget does with the click (a toggle, a chooser's button). Locked
@@ -507,14 +630,14 @@ impl DashboardApp {
                 .then(|| {
                     // Where it was let go: after a touchscreen tap the
                     // pointer is already back where the mouse was.
-                    crate::widgets::shared::pointer::released_at(ui)
+                    crate::widgets::shared::pointer::released_in(ui.ctx())
                         .or(ui.input(|i| i.pointer.interact_pos()))
                 })
                 .flatten()
-            && visible.contains(pos)
+            && visible.contains(self.grid.in_grid(pos))
             && ui.ctx().layer_id_at(pos) == Some(ui.layer_id())
         {
-            requests.find_quietly = self.widget_under(view, pos);
+            requests.find_quietly = self.widget_under(view, self.grid.in_grid(pos));
         }
 
         self.apply(ui, view, requests);
@@ -1076,7 +1199,11 @@ impl DashboardApp {
         let dragging = self.grid.drag.map(|d| d.item);
         // What the drag pushes aside shows where it would go.
         let pushed: HashMap<Item, LayoutRect> = self
-            .pushed_aside(ui.ctx(), view, ui.ctx().pointer_latest_pos())
+            .pushed_aside(
+                ui.ctx(),
+                view,
+                ui.ctx().pointer_latest_pos().map(|p| self.grid.in_grid(p)),
+            )
             .into_iter()
             .collect();
         let frame = widgets::Frame {
@@ -1095,7 +1222,8 @@ impl DashboardApp {
             locked: self.locked,
             ..Default::default()
         };
-        let base = ui.layer_id();
+        // egui keeps layers above a layer that isn't above another itself.
+        let base = self.grid.base.unwrap_or(ui.layer_id());
         let clip = painter.clip_rect();
         let tab_id = self.current_tab;
         // The layers above the grid's, bottom to top, named by their place
@@ -1187,6 +1315,9 @@ impl DashboardApp {
             if new_group {
                 // What comes next goes in front of the group's widgets.
                 let id = next_layer(ui.ctx());
+                let layer = egui::LayerId::new(base.order, id);
+                ui.ctx().set_transform_layer(layer, self.grid.to_screen);
+                self.grid.above.borrow_mut().push(layer);
                 let mut layer_ui = ui.new_child(
                     egui::UiBuilder::new()
                         .layer_id(egui::LayerId::new(base.order, id))
@@ -1622,6 +1753,19 @@ fn edge_push(visible: Rect, pointer: Option<Pos2>) -> Vec2 {
         toward(p.y - visible.min.y, visible.max.y - p.y),
     )
 }
+
+/// The layer over everything on the grid, for what's being dragged.
+fn preview_layer() -> egui::LayerId {
+    egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("grid_drag_preview"),
+    )
+}
+
+/// How far Ctrl and the wheel turn (as a factor) for a step of scale.
+const ZOOM_STEP: f32 = 1.1;
+/// The scales they reach, percent.
+const ZOOM_RANGE: (f32, f32) = (50.0, 200.0);
 
 /// How far right and down `grid`'s widgets and lists reach, in points.
 fn extent(grid: &raptaboard_layout::GridLayout) -> Vec2 {

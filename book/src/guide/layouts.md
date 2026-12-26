@@ -37,7 +37,8 @@ Chassis Speeds, 3D Pose, Struct, X/Y Graph, Polar Graph), Groups, and raptaboard
 which Elastic ignores. The other way round, an Elastic widget raptaboard doesn't have shows as a
 card with its type and topic, and keeps its settings.
 
-The grid's size comes from the file: Elastic's 128 pixels a cell unless it set another.
+The grid's size comes from the file: Elastic's 128 pixels a cell unless it set another. To fit more on a tab, change
+its [scale](window.md#fitting-more-or-making-it-larger).
 
 If a file has places or sizes raptaboard can't use, such as a widget of zero size or two on top of
 each other, raptaboard fixes them as it opens the file and the top row says **⚠ fixed N

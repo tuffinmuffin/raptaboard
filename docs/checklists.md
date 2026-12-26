@@ -316,6 +316,8 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   layout's own. Opening a page leaves the deck alone.
 - A page and its keys are two tabs, side by side, the keys' marked ⊞ and drawn as a Deck tab's are. *Built.* The user's choice
   (2026-12-24): they hold different widgets, so they're two pages. One tab with two views was tried first.
+- **A page too big for the window is drawn smaller**, so all of it shows: it's locked, so it can't be scrolled. `"scale"` in its
+  `tab` sets another scale (`docs/spec.md` "Tab scale"). *Built.*
 - **Pages come and go.** One the robot takes back (`page.withdraw()`) goes at once, on the screen and the deck. After robot
   code restarts, it has 10 s to publish them again. *Built.* In Utility mode a test or a subsystem publishes its page, with its
   readings and controls, when it starts, and takes it back when it ends (the user, 2026-12-24). Swerve calibration comes first,

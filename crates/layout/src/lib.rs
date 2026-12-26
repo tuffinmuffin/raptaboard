@@ -218,6 +218,71 @@ impl Tab {
 /// The tab property that makes a tab a Deck tab (see [`Tab::new_deck`]).
 pub const DECK_KEY: &str = "deck";
 
+/// The tab property for how big a tab is drawn (see [`Tab::scale`]).
+pub const SCALE_KEY: &str = "scale";
+/// The smallest and largest scale a tab can have, in percent.
+pub const SCALE_RANGE: (u32, u32) = (25, 400);
+
+/// How big a tab is drawn: its widgets, their text and its grid together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabScale {
+    /// This many percent of the usual size: 50 fits twice as many cells
+    /// each way, 200 half as many.
+    Percent(u32),
+    /// As large as shows every widget in the window.
+    Fit,
+    /// The usual size, or smaller if that's what it takes to show every
+    /// widget in the window.
+    Shrink,
+}
+
+impl Tab {
+    /// How big this tab is drawn, 100 percent unless set. Saved as
+    /// `"scale": 75`, `"scale": "fit"` or `"scale": "shrink"` beside the
+    /// tab's grid; Elastic ignores it.
+    ///
+    /// ```
+    /// use raptaboard_layout::{Tab, TabScale};
+    /// let mut tab = Tab::new("Pit");
+    /// assert_eq!(tab.scale(), TabScale::Percent(100));
+    /// tab.set_scale(TabScale::Fit);
+    /// assert_eq!(tab.scale(), TabScale::Fit);
+    /// tab.set_scale(TabScale::Percent(9000)); // as large as it goes
+    /// assert_eq!(tab.scale(), TabScale::Percent(400));
+    /// ```
+    pub fn scale(&self) -> TabScale {
+        let usual = TabScale::Percent(100);
+        let Some(value) = self.extra.get(SCALE_KEY) else {
+            return usual;
+        };
+        let (low, high) = SCALE_RANGE;
+        match value.as_str() {
+            Some("fit") => TabScale::Fit,
+            Some("shrink") => TabScale::Shrink,
+            Some(_) => usual,
+            None => value.as_f64().map_or(usual, |n| {
+                TabScale::Percent(n.round().clamp(f64::from(low), f64::from(high)) as u32)
+            }),
+        }
+    }
+
+    /// Set how big this tab is drawn. 100 percent is the usual size, and
+    /// isn't written to the file.
+    pub fn set_scale(&mut self, scale: TabScale) {
+        let (low, high) = SCALE_RANGE;
+        let value = match scale {
+            TabScale::Percent(100) => {
+                self.extra.remove(SCALE_KEY);
+                return;
+            }
+            TabScale::Percent(n) => Value::from(n.clamp(low, high)),
+            TabScale::Fit => "fit".into(),
+            TabScale::Shrink => "shrink".into(),
+        };
+        self.extra.insert(SCALE_KEY.into(), value);
+    }
+}
+
 /// The tab property for a tab shown in a window of its own (see
 /// [`Tab::window`]).
 pub const WINDOW_KEY: &str = "window";

@@ -200,6 +200,33 @@ fn a_page_works_as_a_tab_and_never_gets_into_the_layout() {
 }
 
 #[test]
+fn a_page_too_big_for_the_window_is_drawn_smaller_and_still_works() {
+    let robot = Pages::start();
+    let mut harness = page_harness(&robot);
+    open_arm(&mut harness);
+    let scale = |h: &Harness| h.state().grid.to_screen.scaling;
+    assert_eq!(scale(&harness), 1.0, "it fits");
+    // The graph ends at 32 cells across: 4096 points.
+    let far = ("Speed", "Graph", "/Test/number", 30.0);
+    robot.arm.set(arm(&[SWITCH, far]));
+    wait_until(&mut harness, |h| scale(h) < 1.0);
+    let shown = harness.state().grid.on_screen();
+    assert!(4096.0 * scale(&harness) <= shown.width() + 1.0);
+    let button = shown.min + egui::vec2(128.0, 80.0) * scale(&harness);
+    let primary = egui::PointerButton::Primary;
+    dashboard_has(&mut harness, "/Test/enabled", nt4::Value::Boolean(false));
+    click_at(&mut harness, button, primary, Modifiers::NONE);
+    wait_until(&mut harness, |_| {
+        robot.robot.seen_enabled.get() == Some(true)
+    });
+    // Robot code can choose the scale itself.
+    let mut page: Json = serde_json::from_str(&arm(&[SWITCH, far])).unwrap();
+    page["tab"]["scale"] = json!(150);
+    robot.arm.set(page.to_string());
+    wait_until(&mut harness, |h| scale(h) == 1.5);
+}
+
+#[test]
 fn a_page_published_again_changes_while_its_open() {
     let robot = Pages::start();
     let mut harness = page_harness(&robot);

@@ -347,7 +347,7 @@ impl DashboardApp {
                 .unwrap_or_default();
             ui.strong(&name);
             ui.separator();
-            let shown = self.grid.visible.size();
+            let shown = self.grid.on_screen().size();
             ui.menu_button("Size", |ui| {
                 for (w, h) in SIZES {
                     if ui

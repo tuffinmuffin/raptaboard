@@ -54,6 +54,7 @@ use crate::widgets::shared::border;
 use crate::widgets::shared::card;
 use crate::widgets::shared::convert::{self, CONVERT, ShowAs};
 use crate::widgets::shared::format::number_of;
+use crate::widgets::shared::pointer;
 use crate::widgets::shared::props::{self, DATA_TYPE, set_property};
 use crate::widgets::shared::scale::{self, SHOW_UNIT, UNIT};
 use crate::widgets::{Live, Server, ValueInfo, WidgetType, source_title};
@@ -914,6 +915,9 @@ impl WidgetType for Graph {
                 // it's drawn.)
                 ui.ctx()
                     .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+            }
+            if zoom.is_some() {
+                pointer::use_zoom(ui.ctx());
             }
         }
         // The hovered values, bottom right, each in its line's color.

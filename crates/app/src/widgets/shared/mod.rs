@@ -20,6 +20,7 @@ pub mod props;
 pub mod robot_view;
 pub mod scale;
 pub mod settings;
+pub mod sharp_text;
 pub mod sound_pick;
 pub mod stats;
 pub mod text_style;

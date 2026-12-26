@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, RichText};
-use raptaboard_layout::{ElasticLayout, Tab};
+use raptaboard_layout::{ElasticLayout, SCALE_KEY, Tab, TabScale};
 
 use super::DashboardApp;
 use super::panels::{deck_tab_label, together};
@@ -136,11 +136,14 @@ impl RobotPages {
 }
 
 /// A page's tab with everything done to it that's done to a layout file's:
-/// old names, and values raptaboard can't show. Only its widgets are taken,
-/// not a window or a Stream Deck of its own.
+/// old names, and values raptaboard can't show. Only its widgets and scale are
+/// taken, not a window or a Stream Deck of its own.
 fn ready(page: &Page) -> Tab {
     let mut tab = Tab::new(&*page.title);
     tab.grid_layout = page.tab.grid_layout.clone();
+    if page.tab.extra.contains_key(SCALE_KEY) {
+        tab.set_scale(page.tab.scale());
+    }
     let mut layout = ElasticLayout {
         tabs: vec![tab],
         ..ElasticLayout::default()
@@ -267,9 +270,14 @@ impl DashboardApp {
             return work(self);
         }
         // Locked, so nothing changes in it that has to be kept.
-        let Some(tab) = self.shown_tab().cloned() else {
+        let Some(mut tab) = self.shown_tab().cloned() else {
             return work(self);
         };
+        // Locked, it can't be scrolled or arranged for a small window, so
+        // one too big for it is drawn smaller.
+        if !tab.extra.contains_key(SCALE_KEY) {
+            tab.set_scale(TabScale::Shrink);
+        }
         self.layout.tabs.push(tab);
         let last = self.layout.tabs.len() - 1;
         let was = std::mem::replace(&mut self.current_tab, last);

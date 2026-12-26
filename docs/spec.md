@@ -392,12 +392,25 @@ And it can put a few **menus, checkboxes and labels** in the bars, in a third ro
 saved in pixels at that size. The grid rules (`crates/app/src/grid.rs`, `sanitize`) all take the
 cell size, and their tests run at 16, 64, 128 and 256. Drawing sizes (card title 24 pt, gaps,
 outlines, corner radii; named constants in `ui/style.rs` and `widgets/shared/card.rs`) are screen
-points and don't change with the grid size. There's no setting to change the grid size yet. When
-there is one, it must:
-- Rescale every widget's position and size (pixels at the old size become pixels at the new),
-  or the layout scrambles.
-- Shrink the title strip and gaps on small grids: at 16 px a 24 pt title is taller than a cell.
-  Likely the title and gaps scale down below some cell size (around 64 px), or the title hides.
+points and don't change with the grid size. There's no setting for the grid size: a tab's scale does that job.
+
+### Tab scale
+
+**Scale** in a tab's right-click menu draws the whole tab larger or smaller, its grid, widgets and text together
+(0.8.0). It's the only setting, with none for the grid size, as both do the same thing: a smaller scale fits more cells, and a
+larger one makes a few values easy to read (the user's choice, 2026-12-25).
+
+- **In the layout:** a tab's `"scale"` is a percent (25 to 400), `"fit"` (as large as shows every widget) or `"shrink"` (the
+  usual size, or smaller to show every widget). At 100% it's left out, so older layouts are unchanged. Elastic ignores it.
+- **The menu** has 50 to 200% and **Fit to window**. Ctrl (⌘) and the wheel, or a pinch, over the unlocked grid go 10% at a time
+  from 50 to 200%, each step one undo. Locked, nothing changes it. A paused Graph under the pointer zooms instead.
+- **Pop-out windows** use their tab's scale. **Deck tabs** have none, as their cells are the deck's keys.
+- **Pages from the robot** with no `scale` of their own use `"shrink"`, as a locked page can't be scrolled.
+- **How it's drawn:** `DashboardApp::grid` (`ui/grid_view.rs`) puts the grid on an egui layer with a transform. Everything on it
+  works in the grid's own points, and egui turns clicks and drags back into them. Positions read straight from the pointer
+  are the screen's: `GridState::in_grid` and `shared/pointer.rs` `in_layer` convert them. At 100% there's no such layer.
+- **Sharp text:** egui stretches the text on such a layer, which blurs it. `shared/sharp_text.rs` lays it out again at the size it
+  has on the screen, for Groups too.
 
 ### Widget code
 

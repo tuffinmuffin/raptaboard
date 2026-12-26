@@ -431,3 +431,59 @@ fn a_touchscreen_tap_on_a_slider_in_a_list_sets_it_there() {
         settle(&mut harness);
     }
 }
+
+/// Where the pointer is on the screen isn't where it is in a Group, or on a
+/// tab drawn at another scale.
+#[test]
+fn a_slider_in_a_group_sends_where_the_pointer_is_at_any_scale() {
+    use crate::widgets::group;
+    let robot = Robot::start();
+    let mut harness = slider_harness(&robot);
+    let mut slider = slider_layout().tabs[0].grid_layout.containers[1].clone();
+    slider.rect = LayoutRect {
+        x: 0.0,
+        y: 0.0,
+        width: 2.0 * group::INNER_CELL,
+        height: group::INNER_CELL,
+    };
+    let at = LayoutRect {
+        x: 512.0,
+        y: 256.0,
+        width: 512.0,
+        height: 256.0,
+    };
+    let mut holder = group::new_group(at);
+    holder.children.push(slider.clone());
+    let tab = &mut harness.state_mut().layout.tabs[0];
+    tab.grid_layout.layouts.push(holder.clone());
+    harness.state_mut().locked = true;
+    for percent in [100, 60, 80] {
+        let scale = raptaboard_layout::TabScale::Percent(percent);
+        harness.state_mut().layout.tabs[0].set_scale(scale);
+        settle(&mut harness);
+        settle(&mut harness);
+        let grid = &harness.state().grid;
+        let gap = crate::ui::style::CELL_GAP;
+        let min = grid.area.min + egui::vec2(at.x as f32, at.y as f32);
+        let size = egui::vec2(at.width as f32, at.height as f32);
+        let card = Rect::from_min_size(min, size).shrink(gap);
+        let to_screen = grid.to_screen * group::Mapping::of(card, &holder).transform();
+        let size = egui::vec2(slider.rect.width as f32, slider.rect.height as f32);
+        let inside = Rect::from_min_size(Pos2::ZERO, size).shrink(gap);
+        let props = &slider.properties;
+        let track = to_screen * widgets::builtin::number_slider::track_on_card(inside, props);
+        // A click, a touchscreen's tap and a drag.
+        let primary = egui::PointerButton::Primary;
+        click_at(&mut harness, along(track, 0.3), primary, Modifiers::NONE);
+        server_has_setpoint(&mut harness, &robot, 3.0);
+        let mouse = harness.state().grid.on_screen().min;
+        tap_burst(&mut harness, along(track, 0.8), mouse);
+        server_has_setpoint(&mut harness, &robot, 8.0);
+        std::thread::sleep(Duration::from_millis(200));
+        settle(&mut harness);
+        let path = [along(track, 0.5), along(track, 0.6)];
+        press_and_move(&mut harness, along(track, 0.2), &path);
+        harness.drop_at(path[1]);
+        server_has_setpoint(&mut harness, &robot, 6.0);
+    }
+}

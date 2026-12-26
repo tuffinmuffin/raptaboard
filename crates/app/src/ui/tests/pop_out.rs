@@ -390,3 +390,23 @@ fn has_gpu() -> bool {
     })
     .is_ok()
 }
+
+#[test]
+fn a_window_draws_its_tab_at_the_tabs_scale() {
+    use raptaboard_layout::TabScale;
+    let robot = Robot::start();
+    let (mut main, launch) = main_harness(&robot);
+    main.state_mut().layout.tabs[1].set_scale(TabScale::Percent(75));
+    settle(&mut main);
+    tab_menu(&mut main, "Pit", "Pop out");
+    let (mut window, _) = window_harness(&launch);
+    let drawn = |h: &Harness| h.state().grid.to_screen.scaling;
+    assert_eq!((drawn(&main), drawn(&window)), (1.0, 0.75));
+    // Changed in either, it changes in both.
+    main.state_mut().layout.tabs[1].set_scale(TabScale::Percent(150));
+    pump(&mut main, &mut window, |_, w| drawn(w) == 1.5);
+    window.state_mut().layout.tabs[1].set_scale(TabScale::Percent(50));
+    pump(&mut main, &mut window, |m, _| {
+        m.state().layout.tabs[1].scale() == TabScale::Percent(50)
+    });
+}

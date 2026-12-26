@@ -266,7 +266,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   beside `layout`, `current_tab`, `locked`, `selected` and `status`; `panels.rs` the two rows above the tabs (`settings_bar`, `app_menu`), the tab bar (`wrapped_row`: what doesn't fit goes on another row) and the tree's arrow (`tree_arrow`); `tree_panel.rs` the tree panel and adding topics;
   `grid_view.rs` the grid (a frame's input, drawing, outlines, then `apply`; inside a `ScrollArea` sized to the
   widgets, `GridView::area` the whole scrolled grid and `visible` the part on screen, with drags near an edge
-  scrolling it, `edge_push`); `drag.rs` drag and drop (the drag
+  scrolling it, `edge_push`; `grid` draws `grid_scrolled` at the tab's scale (`docs/spec.md` "Tab scale") on a layer with a transform, so inside it
+  everything is in the grid's own points: turn anything read straight from the pointer into them with `GridState::in_grid`, or `pointer::in_layer` in a
+  widget, and test it at another scale, `ui/tests/scale.rs`); `drag.rs` drag and drop (the drag
   types, drop targets, previews and drops); `dialogs.rs` the settings dialogs (`show_settings`: resizable,
   never larger than the window, its `Part::Body` scrolling between the pinned `Top` and `Bottom`; a
   widget's on pages, `Page`: General, Colors (the rule sections, `widget_settings::colors`) and, on Deck
@@ -361,7 +363,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   positions come from the release event; `ui/taps.rs` `TapHold`, run from `raw_input_hook`, holds the
   move back to the mouse for the next frame so egui gives the tap to the widget tapped; tests replay it
   with `tap_burst`, mouse on another widget; a Windows touchscreen laptop worked without issues, tested by the
-  user 2026-11-22), `format.rs` (number and
+  user 2026-11-22), `sharp_text.rs` (text on a scaled layer laid out again at its size on the screen, so it isn't blurry), `format.rs` (number and
   enum text, `EnumDisplay`), `alert_sign.rs` (alert level colors and signs, for the widget, tab marks
   and history), `image_pick.rs` (an image drawn in a rectangle, the Import… button and the picture picker, a grid of
   pictures, `picker`/`image_row`: the Boolean Box's pictures and the Label's `icon`), `props.rs` (period, font size, colors; topic pickers: `topic_list`, the "Filter topics" box and

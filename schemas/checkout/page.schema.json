@@ -34,6 +34,22 @@
         },
         "grid_layout": {
           "type": "object"
+        },
+        "scale": {
+          "description": "How big it's drawn: percent of the usual size, \"fit\" (as large as shows every widget) or \"shrink\" (the usual size, or smaller to fit). Left out, \"shrink\".",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 25,
+              "maximum": 400
+            },
+            {
+              "enum": [
+                "fit",
+                "shrink"
+              ]
+            }
+          ]
         }
       },
       "description": "A tab as in a raptaboard layout file."
