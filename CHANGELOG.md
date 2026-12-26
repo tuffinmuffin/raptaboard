@@ -16,6 +16,10 @@ What changes in each raptaboard release. Newest first.
 - **Menus from robot code:** robot code can put a few menus, checkboxes and labels at the top of the window, such as the
   auto to run or which code the robot has, there whatever tab is open. They get a row of their own when there are any.
   ⚙ Settings can hide them.
+- **Tab scale:** right-click a tab → **Scale** to draw it smaller, to fit more, or larger, to read it from further
+  away. **Fit to window** shows every widget. Ctrl and the mouse wheel over the unlocked grid change it too.
+- **Groups:** text in a Group is sharp at any size. A slider in a Group, or a Field's target, goes where you tap or let go; before, it could land
+  somewhere else.
 - **Tabs and bars that don't fit** go on another row. Before, they ran off the side of the window.
 - **A shorter top bar:** ⚙ Settings can turn the connection's text into only a green dot while connected, and
   hide the **Deck:** dropdown.

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use eframe::egui::{self, Color32, Sense};
-use raptaboard_layout::ElasticLayout;
+use raptaboard_layout::{ElasticLayout, TabScale};
 
 use crate::connection::{AddressMode, resolve};
 use crate::driver_station::DsLookup;
@@ -666,6 +666,16 @@ impl DashboardApp {
                             }
                         });
                     }
+                    // A Deck tab's size is its keys'.
+                    if deck.is_none() {
+                        let now = self.layout.tabs[i].scale();
+                        ui.menu_button("Scale", |ui| {
+                            if let Some(scale) = scale_choices(ui, now) {
+                                action = Some(TabAction::SetScale(i, scale));
+                                ui.close();
+                            }
+                        });
+                    }
                     if ui
                         .add_enabled(count > 1, egui::Button::new("Close"))
                         .clicked()
@@ -744,6 +754,43 @@ impl DashboardApp {
         }
         action
     }
+}
+
+/// The scales a tab's menu offers, in percent.
+const SCALES: [u32; 6] = [50, 75, 100, 125, 150, 200];
+
+/// The choices in a tab's Scale menu, with `now` marked; the one clicked.
+fn scale_choices(ui: &mut egui::Ui, now: TabScale) -> Option<TabScale> {
+    let mut picked = None;
+    let mut offer = |ui: &mut egui::Ui, scale: TabScale, name: String, hint: &str| {
+        if ui.radio(now == scale, name).on_hover_text(hint).clicked() {
+            picked = Some(scale);
+        }
+    };
+    offer(
+        ui,
+        TabScale::Fit,
+        "Fit to window".into(),
+        "As large as shows every widget, whatever the window's size",
+    );
+    let mut percents = SCALES.to_vec();
+    // One set with the wheel.
+    if let TabScale::Percent(n) = now
+        && !percents.contains(&n)
+    {
+        percents.push(n);
+        percents.sort_unstable();
+    }
+    for n in percents {
+        let hint = match n {
+            100 => "The usual size",
+            n if n < 100 => "Smaller, so more fits",
+            _ => "Larger, to read from further away",
+        };
+        offer(ui, TabScale::Percent(n), format!("{n}%"), hint);
+    }
+    ui.weak("Or Ctrl and the mouse wheel over the grid");
+    picked
 }
 
 /// Which row of the tab bar each tab is on, from 0, and the row nearest to

@@ -15,7 +15,7 @@ use serde_json::{Map, Value as Json};
 use super::FieldView;
 use crate::input_log;
 use crate::types::field::{self, FieldPose, Origin};
-use crate::widgets::shared::pointer::released_at;
+use crate::widgets::shared::pointer::{in_layer, released_at};
 use crate::widgets::shared::props;
 use crate::widgets::{Effect, Live};
 
@@ -153,6 +153,7 @@ pub fn input(
     if response.drag_started()
         && let Some(at) = ui
             .input(|i| i.pointer.press_origin())
+            .map(|p| in_layer(ui, p))
             .or(response.interact_pointer_pos())
     {
         let field_at = view.to_field(at);

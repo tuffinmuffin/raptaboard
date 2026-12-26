@@ -81,7 +81,7 @@ impl DashboardApp {
         let Some(PendingPicture { path, .. }) = self.pictures.pending.take() else {
             return;
         };
-        let grid = self.grid.visible;
+        let grid = self.grid.on_screen();
         let pixels_per_point = ctx.pixels_per_point();
         let done = self.pictures.done.clone();
         let repaint = ctx.clone();

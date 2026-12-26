@@ -33,6 +33,7 @@ mod robot_page;
 mod robot_requests;
 mod robot_state_view;
 mod sandbox;
+mod scale;
 mod sliders;
 mod stats;
 mod struct_view;

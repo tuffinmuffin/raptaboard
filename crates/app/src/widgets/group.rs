@@ -21,7 +21,7 @@ use raptaboard_layout::{GridLayout, LayoutContainer, Rect as LayoutRect, WidgetC
 use serde_json::{Map, Value as Json};
 use std::borrow::Cow;
 
-use crate::widgets::shared::{card, props, text_style};
+use crate::widgets::shared::{card, props, sharp_text, text_style};
 
 /// A group's `type` in a layout file.
 pub const TYPE_NAME: &str = raptaboard_layout::GROUP_TYPE;
@@ -673,7 +673,11 @@ pub fn show_scaled<'a>(
             }
         });
     let layer = area.response.layer_id;
-    ui.ctx().set_transform_layer(layer, m.transform());
+    // On a tab drawn at another scale, that too.
+    let under = ui.ctx().layer_transform_to_global(ui.layer_id());
+    let transform = under.unwrap_or_default() * m.transform();
+    ui.ctx().set_transform_layer(layer, transform);
+    sharp_text::sharpen(ui.ctx(), layer, transform.scaling);
     ui.ctx().set_sublayer(base, layer);
     writes
 }

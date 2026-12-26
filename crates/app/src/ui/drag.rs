@@ -252,7 +252,8 @@ impl DashboardApp {
         if overlapping(ctx) {
             return None;
         }
-        match (drag.item, drag.mode, ctx.pointer_latest_pos()) {
+        let pointer = ctx.pointer_latest_pos().map(|p| self.grid.in_grid(p));
+        match (drag.item, drag.mode, pointer) {
             (Item::Widget(_), DragMode::Move, Some(p)) => self
                 .list_drop(view, p)
                 .or_else(|| self.group_drop(view, p, drag.start, None)),
@@ -425,6 +426,7 @@ impl DashboardApp {
         let Some(p) = ui.ctx().pointer_latest_pos() else {
             return;
         };
+        let p = self.grid.in_grid(p);
         let Some(tab) = self.tab() else { return };
         let Some(child) = tab
             .grid_layout
@@ -520,6 +522,7 @@ impl DashboardApp {
         let Some(p) = ui
             .ctx()
             .pointer_hover_pos()
+            .map(|p| self.grid.in_grid(p))
             .filter(|p| view.visible.contains(*p))
         else {
             return;

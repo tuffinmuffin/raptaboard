@@ -7,7 +7,7 @@
 //! instead. Ctrl is Cmd on macOS.
 
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
-use raptaboard_layout::{ElasticLayout, Tab};
+use raptaboard_layout::{ElasticLayout, Tab, TabScale};
 
 /// Name for tabs added with [`TabAction::New`] (made unique with a number).
 pub const NEW_TAB_NAME: &str = "New Tab";
@@ -45,6 +45,8 @@ pub enum TabAction {
     /// Make tab `i` a Deck tab for this model, or change its model. Widgets
     /// that no longer fit stay where they are, shown as off the deck.
     SetDeckModel(usize, String),
+    /// Draw tab `i` at this scale.
+    SetScale(usize, TabScale),
     /// Close tab `i`. The last tab can't be closed.
     Close(usize),
     /// Rename tab `i`. Blank names are ignored.
@@ -119,6 +121,12 @@ pub fn apply(layout: &mut ElasticLayout, current: usize, action: TabAction) -> u
         TabAction::SetDeckModel(i, model) => {
             if let Some(tab) = layout.tabs.get_mut(i) {
                 tab.set_deck_model(&model);
+            }
+            current
+        }
+        TabAction::SetScale(i, scale) => {
+            if let Some(tab) = layout.tabs.get_mut(i) {
+                tab.set_scale(scale);
             }
             current
         }

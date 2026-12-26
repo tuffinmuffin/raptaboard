@@ -79,12 +79,27 @@ Unlocked, a tab can be changed:
 - **Move** it by dragging it along the bar, or right-click → Move left, Move right.
 - **Close** it with right-click → Close.
 - **Add** one with the **+** after the last tab.
+- **Scale** it with right-click → Scale (see below).
 - **Pop out** it into a window of its own with right-click → Pop out (see below).
 - **Save a picture** of it with right-click → Save picture…: the grid (not the bars) as a PNG. On a
   high-resolution screen the picture has more pixels than the window's size in points (twice as
   many each way on a Retina Mac).
 
 What goes on a tab, and how to arrange it, is in [Layouts](layouts.md).
+
+### Fitting more, or making it larger
+
+A tab's **Scale** draws everything on it larger or smaller: the grid, the widgets and their text. Go below 100% to fit more
+on the tab, or above it to read a few values from across the pit.
+
+![A tab at 75%, with the Scale menu open](../images/window/tab-scale.png)
+
+- Unlocked, right-click the tab → **Scale**, and pick 50% to 200%.
+- **Fit to window** makes it as large as shows every widget, whatever size the window is.
+- Or hold Ctrl (⌘ on a Mac) and turn the mouse wheel over the grid.
+
+Each tab has its own, saved with the layout. A tab in its own window uses it there too. Deck tabs have none, as their squares
+are the Stream Deck's keys.
 
 ### A tab in its own window
 
@@ -225,4 +240,5 @@ Ctrl is Cmd on macOS.
 | Enter | Edit the selected widget's settings (unlocked) |
 | Ctrl+D | Duplicate the selected widget (unlocked) |
 | Delete | Delete the selected widget (unlocked) |
+| Ctrl+mouse wheel | Draw the tab larger or smaller (unlocked) |
 | Escape | Deselect |

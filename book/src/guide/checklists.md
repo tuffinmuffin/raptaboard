@@ -98,6 +98,7 @@ tab: buttons and sliders send their values. It's locked, and it isn't part of yo
 - **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first.
 - If robot code changes the page while it's open, it changes here too. If it takes the page back, as when
   a test ends, its tabs go, and you're back on your own tab.
+- A page too big for the window is drawn smaller, so all of it shows.
 - A page added while you're connected has its name in blue until you open it.
 
 ### A page's Stream Deck keys

@@ -94,11 +94,22 @@ pub(super) struct GridState {
     /// The visible grid's width and height last frame, in pixels, for
     /// finding room for a duplicate.
     pub room: (f64, f64),
-    /// Where the grid was drawn last frame, in screen points: the whole
+    /// How the open tab's grid is drawn on the screen: its own points (as at
+    /// 100 percent) to the screen's. No change at 100 percent.
+    pub to_screen: egui::emath::TSTransform,
+    /// The window's layer under the grid's, last frame.
+    pub base: Option<egui::LayerId>,
+    /// The layers above Groups' this frame, for what's in front of them.
+    pub above: std::cell::RefCell<Vec<egui::LayerId>>,
+    /// How far Ctrl and the wheel have turned since the last change of
+    /// scale, as a factor.
+    pub zoomed: f32,
+    /// Where the grid was drawn last frame, in the grid's points: the whole
     /// grid, scrolled (its top left is the grid's origin), not only what
     /// shows.
     pub area: egui::Rect,
-    /// The part of the grid on screen last frame, in screen points.
+    /// The part of the grid on screen last frame, in the grid's points
+    /// ([`GridState::on_screen`] for the screen's).
     pub visible: egui::Rect,
     /// How far each tab's grid is scrolled (by tab index), in points.
     pub scroll: std::collections::HashMap<usize, egui::Vec2>,
@@ -111,10 +122,26 @@ impl Default for GridState {
             child_drag: None,
             menu_at: (0.0, 0.0),
             room: (0.0, 0.0),
+            to_screen: egui::emath::TSTransform::IDENTITY,
+            base: None,
+            above: Default::default(),
+            zoomed: 1.0,
             area: egui::Rect::NOTHING,
             visible: egui::Rect::NOTHING,
             scroll: std::collections::HashMap::new(),
         }
+    }
+}
+
+impl GridState {
+    /// Where the grid shows on the window, in screen points.
+    pub fn on_screen(&self) -> egui::Rect {
+        self.to_screen * self.visible
+    }
+
+    /// A point on the screen, in the grid's points.
+    pub fn in_grid(&self, p: egui::Pos2) -> egui::Pos2 {
+        self.to_screen.inverse() * p
     }
 }
 

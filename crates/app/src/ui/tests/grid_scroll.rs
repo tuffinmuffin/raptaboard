@@ -191,6 +191,22 @@ fn the_wheel_over_a_paused_graph_moves_the_graph_not_the_grid() {
     let graph = on_screen(&harness, 0).center() + egui::vec2(0.0, 10.0);
     wheel(&mut harness, graph, egui::vec2(0.0, -500.0));
     assert_eq!(scrolled(&harness), egui::Vec2::ZERO, "the grid stayed");
+    // With Ctrl it zooms the graph, not the tab.
+    harness.state_mut().locked = false;
+    let zoom = |h: &mut Harness, at: Pos2| {
+        h.hover_at(at);
+        h.step();
+        h.event(Event::Zoom(1.3));
+        settle(h);
+        h.state().layout.tabs[0].scale()
+    };
+    let usual = raptaboard_layout::TabScale::Percent(100);
+    assert_eq!(zoom(&mut harness, graph), usual);
+    let off = harness.state().grid.visible.center() + egui::vec2(100.0, 100.0);
+    assert_ne!(zoom(&mut harness, off), usual);
+    harness.state_mut().layout.tabs[0].set_scale(usual);
+    harness.state_mut().locked = true;
+    settle(&mut harness);
     // Off the graph, the same wheel scrolls the grid.
     let empty = harness.state().grid.visible.center() + egui::vec2(100.0, 100.0);
     wheel(&mut harness, empty, egui::vec2(0.0, -500.0));

@@ -276,7 +276,7 @@ impl DashboardApp {
         if tab >= self.layout.tabs.len() || self.popped_out(tab) {
             return;
         }
-        let seen = self.grid.visible.size();
+        let seen = self.grid.on_screen().size();
         let size = if seen.x >= 100.0 && seen.y >= 100.0 {
             seen
         } else {
