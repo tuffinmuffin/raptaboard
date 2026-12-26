@@ -20,7 +20,7 @@ What changes in each raptaboard release. Newest first.
 - **A shorter top bar:** ⚙ Settings can turn the connection's text into only a green dot while connected, and
   hide the **Deck:** dropdown.
 - **A tidier top bar:** **Open…**, **Save** and **Save as…** are in a menu under the raptaboard name, with **Settings…** and **Exit**. Undo and redo are
-  on the top row, and the lock and the bell on the second. The layout file's name is only in
+  on the top row, and the lock and the bell on the second, where the lock no longer changes size. The layout file's name is only in
   the window's title, with a • for unsaved changes. An arrow at the left edge of the grid opens and closes the
   NetworkTables tree. Point at the connection to see how many tabs and widgets the layout has; opening one no
   longer leaves a message about it.

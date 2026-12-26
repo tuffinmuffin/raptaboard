@@ -223,6 +223,20 @@ pub(super) fn on_deck_color(visuals: &egui::Visuals) -> egui::Color32 {
     }
 }
 
+/// A button whose text changes but whose width doesn't, so what's after it
+/// stays put: as wide as the widest of `labels`, all it can say.
+fn steady_button(ui: &mut egui::Ui, label: &str, labels: &[&str]) -> egui::Response {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let widest = labels.iter().fold(0.0_f32, |widest, text| {
+        let text =
+            ui.painter()
+                .layout_no_wrap((*text).to_owned(), font.clone(), egui::Color32::WHITE);
+        widest.max(text.size().x)
+    });
+    let width = widest + 2.0 * ui.spacing().button_padding.x;
+    ui.add(egui::Button::new(label).min_size(egui::vec2(width, 0.0)))
+}
+
 impl DashboardApp {
     /// The robot's address from the Driver Station on this computer, once
     /// it has given one, listening to it from the first call (stopped when
@@ -414,36 +428,38 @@ impl DashboardApp {
             );
         });
         wrapped_row(ui, |ui| {
+            const LOCK: [&str; 2] = ["🔒 Locked", "🔓 Unlocked"];
             let (label, hint) = if self.locked {
-                (
-                    "🔒 Locked",
-                    "Unlock to move, resize and edit widgets and tabs",
-                )
+                (LOCK[0], "Unlock to move, resize and edit widgets and tabs")
             } else {
-                (
-                    "🔓 Unlocked",
-                    "Lock the layout so nothing moves by accident",
-                )
+                (LOCK[1], "Lock the layout so nothing moves by accident")
             };
-            if ui.button(label).on_hover_text(hint).clicked() {
+            if steady_button(ui, label, &LOCK)
+                .on_hover_text(hint)
+                .clicked()
+            {
                 self.locked = !self.locked;
                 self.grid.drag = None;
                 self.grid.child_drag = None;
                 self.renaming = None;
                 self.selected = None;
             }
+            const BELL: [&str; 2] = ["🔔", "🔕"];
             let (label, hint) = if self.alert_sound {
                 (
-                    "🔔",
+                    BELL[0],
                     "A tone plays when a value can't be sent. Click to turn it off.",
                 )
             } else {
                 (
-                    "🔕",
+                    BELL[1],
                     "No tone when a value can't be sent. Click to turn it on.",
                 )
             };
-            if ui.button(label).on_hover_text(hint).clicked() {
+            if steady_button(ui, label, &BELL)
+                .on_hover_text(hint)
+                .clicked()
+            {
                 self.alert_sound = !self.alert_sound;
             }
             self.deck_choice_bar(ui);

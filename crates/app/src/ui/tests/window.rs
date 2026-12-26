@@ -1069,6 +1069,23 @@ fn settings_is_in_the_apps_menu() {
     }
 }
 
+/// The lock and the bell keep their size, so the row after them stays put.
+#[test]
+fn the_lock_and_bell_keep_their_size() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    let rect = |h: &Harness, label: &str| h.get_by_label(label).rect();
+    harness.state_mut().locked = false;
+    harness.state_mut().alert_sound = true;
+    settle(&mut harness);
+    let (lock, bell) = (rect(&harness, "🔓 Unlocked"), rect(&harness, "🔔"));
+    harness.get_by_label("🔓 Unlocked").click();
+    harness.get_by_label("🔔").click();
+    settle(&mut harness);
+    assert_eq!(rect(&harness, "🔒 Locked"), lock);
+    assert_eq!(rect(&harness, "🔕"), bell);
+}
+
 /// Exit asks the window to close, as its own button does.
 #[test]
 fn exit_is_in_the_apps_menu() {
