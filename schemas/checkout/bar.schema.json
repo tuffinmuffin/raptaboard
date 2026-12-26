@@ -50,7 +50,7 @@
         3
       ],
       "default": 3,
-      "description": "1 is raptaboard's settings bar, 2 its file bar, and 3 the robot's own row, there only once it's used."
+      "description": "1 is raptaboard's top row, before the connection, 2 its second row, and 3 the robot's own row, there only once it's used."
     },
     "order": {
       "type": "integer",

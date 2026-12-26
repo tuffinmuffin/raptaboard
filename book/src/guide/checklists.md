@@ -4,7 +4,7 @@ Robot code can run checkout checklists: "after a match", "after a repair". rapta
 to the pit crew one step at a time. The robot checks what it can with its own sensors, asks about
 the rest, and keeps every result.
 
-The **Checklists** button is in the settings bar only while the robot has some. How to write
+The **Checklists** button is in the top row only while the robot has some. How to write
 them is at the [end of this page](#writing-checklists).
 
 ![The Checklists screen: one list for after a match, and its two parts alone](../images/window/checklists.png)
@@ -82,12 +82,12 @@ What failed or was skipped comes first. **See the results** on the Checklists sc
 the next one starts or robot code restarts.
 
 The robot runs the checklist, not raptaboard. Closing the window, closing raptaboard or changing laptops loses
-nothing: tap **Checklist 5/10** in the settings bar to carry on.
+nothing: tap **Checklist 5/10** in the top row to carry on.
 
 ## Pages from the robot
 
 Robot code can also build a whole tab, such as one for zeroing the swerve modules. When it has some, a
-**Robot pages** checkbox is in the settings bar. Tick it to show them all, and untick it to hide them. raptaboard
+**Robot pages** checkbox is in the top row. Tick it to show them all, and untick it to hide them. raptaboard
 remembers which.
 
 ![A page from robot code: its tab after the layout's own, with a graph, a button and a slider](../images/window/robot-page.png)
@@ -120,7 +120,7 @@ Robot code can put a few things at the top of the window, where they stay whatev
 - **A label**, such as which code the robot has. An orange one is worth a look. Point at a long one to
   read all of it.
 
-![The robot's own row under the two bars, with a menu, a checkbox and a label, and an orange label after the file's name](../images/window/robot-menus.png)
+![The robot's own row under the two bars, with a menu, a checkbox and a label, and an orange label on the top row](../images/window/robot-menus.png)
 
 They have a row of their own, under the other two, or go at the end of one of those. The robot can add
 and remove them as it goes, such as a menu of tests in Utility mode. To hide them all, untick **Robot menus** in

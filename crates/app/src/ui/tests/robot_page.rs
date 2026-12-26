@@ -436,12 +436,19 @@ fn lit(fake: &Shared, on: bool) -> Vec<usize> {
 
 /// Picks `name` in the `Deck:` dropdown.
 fn pick(harness: &mut Harness, name: &str) {
+    // The tab bar has the name too: the dropdown's is the one that's new.
+    let rects = |h: &Harness| -> Vec<egui::Rect> {
+        let names = h.query_all_by_label_contains(name);
+        names.map(|n| n.rect()).collect()
+    };
+    let before = rects(harness);
     harness.get_by_label("Deck:").click();
     settle(harness);
-    // The tab bar has the name too, well to the left.
-    let left = |n: &egui_kittest::Node<'_>| n.rect().left() as i32;
-    let names = harness.get_all_by_label_contains(name);
-    names.max_by_key(left).unwrap().click();
+    {
+        let mut names = harness.query_all_by_label_contains(name);
+        let new = names.find(|n| !before.contains(&n.rect()));
+        new.expect("in the dropdown").click();
+    }
     settle(harness);
 }
 
@@ -675,7 +682,6 @@ fn record_robot_page_pictures() {
     harness.state_mut().bar = crate::settings::BarParts {
         connection: false,
         deck: false,
-        file_name: false,
         robot: true,
     };
     for _ in 0..4 {

@@ -22,7 +22,7 @@ FMS leaving.
 Each one is off, a built-in tone, a sound from a content pack, or an MP3 or WAV file
 (**File…**), with **Play it** to hear it; **Volume** sets how loud. Only the first Driver Station in the
 layout plays them, from any tab, and only when the state really changes (not for the state found
-on connecting). The 🔔 button in the settings bar mutes them.
+on connecting). The 🔔 button in the second row mutes them.
 
 ## Alerts
 
@@ -50,5 +50,5 @@ bar says "+ SystemCore alerts" while that connection is up. A 2026 robot's alert
 | **Sound** | Play a tone when a new error arrives; **Tone** picks which. The 🔔 button mutes it. |
 
 While the robot is disconnected the widget keeps showing the last alerts it saw, greyed, so what
-was wrong just before isn't lost. The **Alerts** button in the settings bar shows every alert since
+was wrong just before isn't lost. The **Alerts** button in the top row shows every alert since
 connecting.

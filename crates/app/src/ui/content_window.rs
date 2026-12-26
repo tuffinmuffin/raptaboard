@@ -389,6 +389,8 @@ impl DashboardApp {
         egui::Window::new("Content packs")
             .id(egui::Id::unique("content_window"))
             .open(&mut open)
+            // Below the bars, so it doesn't cover the notice that opened it.
+            .default_pos([16.0, super::settings_window::SETTINGS_TOP])
             .default_size([560.0, 420.0])
             .collapsible(false)
             .show(ctx, |ui| {

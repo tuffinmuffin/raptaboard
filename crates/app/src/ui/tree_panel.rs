@@ -19,18 +19,7 @@ impl DashboardApp {
     ///
     /// Returns the topics drawn, whose values the tree needs.
     pub(super) fn tree_panel(&mut self, ui: &mut egui::Ui, topics: &[Topic]) -> Vec<String> {
-        ui.horizontal(|ui| {
-            ui.heading("NetworkTables");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .small_button("◀")
-                    .on_hover_text("Hide the tree")
-                    .clicked()
-                {
-                    self.tree.shown = false;
-                }
-            });
-        });
+        ui.heading("NetworkTables");
         // A plain row: a right-to-left layout here would fill the rest of the
         // panel's height and push the tree out of view.
         ui.horizontal(|ui| {

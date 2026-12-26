@@ -134,7 +134,7 @@ shows a topic's unit after its value and every property in its hover text.
   publishes with `keepDuplicates`: the same request twice counts twice, told apart by server time.
 - A tab is found by its exact name, then in any capitals, then by number from 0, not counting Deck
   tabs. Main window only. It waits while a dialog, a drag or a tab's renaming is open. An unknown tab
-  changes nothing and is named in the file bar.
+  changes nothing and is named in the second row's message.
 - Notifications show bottom right, five at most, the newest at the bottom; a repeat while one shows
   counts up and starts its time over. `displayTime` of 0 or less stays until closed.
 - On by default, turned off in ⚙ Settings, "Robot code". Kept in the layout file as a raptaboard-only
@@ -374,13 +374,13 @@ brightness and exposure stay with robot code.
 ### Checkout checklists
 
 Robot code runs them and raptaboard shows them (0.8.0); the format, the rules and what's left to build are in
-[`docs/checklists.md`](checklists.md). The **Checklists** button in the settings bar, there only
+[`docs/checklists.md`](checklists.md). The **Checklists** button in the top row, there only
 when the robot publishes `/Checkout/`, opens them in a window of their own (the user, 2026-12-24), a program of its own as a
 popped-out tab's is (milestone 7). With `checklists_in_window = false`, or if the window can't open, the screen takes the grid's
 place: picking a tab closes it, and a tab robot code asks for waits until then. The setting and the window's size and place
 (`checklist_window`) are in the settings file, as checklists belong to the robot and not to a layout. No results are kept on the laptop yet.
 
-Robot code can also publish **pages**, tabs it builds itself. The settings bar's **Robot pages** checkbox (`robot_pages` in the settings
+Robot code can also publish **pages**, tabs it builds itself. The top row's **Robot pages** checkbox (`robot_pages` in the settings
 file, off at first) shows them all beside the layout's tabs, locked, and never saved in the layout file (`docs/checklists.md` "Pages").
 And it can put a few **menus, checkboxes and labels** in the bars, in a third row unless it asks for one of the two
 (`docs/checklists.md` "In the bars"; `bar_robot` in the settings file hides them).
@@ -871,8 +871,9 @@ raptaboard is meant to rest in, apart from feature requests.
    the rest may run off the right or bottom of the window, up to the 100-cell limit, so a big
    widget can show just its first row or column), and the layout lock. With no layout
    file the app starts with Elastic's empty "Teleoperated" and "Autonomous" tabs. Layout open and
-   save: Open…, Save, Save as… (Ctrl+O, Ctrl+S, Ctrl+Shift+S) with native file dialogs, an
-   unsaved-changes dot and window title, and a "save changes?" question before opening another
+   save: Open…, Save, Save as… (Ctrl+O, Ctrl+S, Ctrl+Shift+S; in the menu under the raptaboard name, with About, since
+   2026-12-25: they're seldom used) with native file dialogs, an
+   unsaved-changes mark (•) in the window title, and a "save changes?" question before opening another
    layout or quitting. Saves write a temporary file and rename it, so a failed save keeps the old
    file. Opened layouts are checked: a grid size outside 16 to 1024, no tabs, sizes of zero or less,
    negative positions, widgets past 100 cells and overlapping widgets (moved to the nearest free spot) are fixed and listed ("fixed N problems"), and
@@ -885,7 +886,7 @@ raptaboard is meant to rest in, apart from feature requests.
    since milestone 3 (a Struct widget, or the widget for the table's type). Editing widgets
    (unlocked): click to select (outlined), right-click for Duplicate and Delete; Delete or
    Backspace deletes, Ctrl+D duplicates into the nearest free spot, Esc deselects. Undo and redo
-   (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, and buttons in the settings bar) cover every layout edit,
+   (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y, and buttons in the top row) cover every layout edit,
    tabs included, up to 100 steps, so deleting needs no confirmation; opening a file starts a new
    history. Widget settings (Edit… in the widget menu, double-click, or Enter): title (rename, or
    reset to the name from the source, which is shown), update period, Boolean Box true and false
@@ -1181,14 +1182,16 @@ raptaboard is meant to rest in, apart from feature requests.
        with no Driver Station widget at all.
    - Connection settings behind a gear (**done**, `ui/settings_window.rs`; asked for by the user
      2026-11-22): a ⚙ button in the settings bar opens a Settings window with the team number,
-     address mode, custom address and port, and sound on or off (later: volume). The bar keeps the
-     raptaboard name, the connection status, Tree, Lock, the bell, the alert history, undo and redo,
-     so it stays short on a DS laptop. Its two rows go on below when they don't fit the window (as the tabs do),
-     and the message at the end of the file bar is cut to the row. **Top bar** in Settings hides parts (asked for
+     address mode, custom address and port, and sound on or off (later: volume). Two rows since 2026-12-25 (the user, for focus): on top the
+     raptaboard menu (Open…, Save, Save as…, the tree, About, Exit: what's seldom used), ⚙, undo and redo, the alert history,
+     Checklists, Robot pages and the connection, with how much
+     is in the layout and its file on hover (the file's name and the • for unsaved changes are only in the window's title); below, Lock,
+     the bell, the `Deck:` dropdown and what just happened. The tree also opens and closes with an arrow in a narrow strip at the
+     grid's left edge (`panels::tree_arrow`), clear of the robot state's border. Its two rows go on below when they don't fit the window (as the tabs do),
+     and the message at the end of the second row is cut to it. **Top bar** in Settings hides parts (asked for
      2026-12-24), kept in the settings file, not the layout: `bar_connection` (while connected, only the green
      dot; not connected, the reason always shows), `bar_deck` (the `Deck:` dropdown; the ⚠ for a tab the robot
-     asked for and the layout doesn't have still shows), `bar_file_name` (the unsaved dot still shows) and
-     `bar_robot` (what robot code puts there).
+     asked for and the layout doesn't have still shows) and `bar_robot` (what robot code puts there).
    - About and licenses (**done**, asked for 2026-11-22): a button in the Settings window opens a
      window with pages for raptaboard (version, repository, MIT license), the built-in sounds,
      images and fields (each one's source, license and credit, from `credits.rs`; CC BY credits

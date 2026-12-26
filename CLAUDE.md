@@ -263,7 +263,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
 - `crates/app`: the eframe app. `ui/` holds the window (`DashboardApp` in `ui/mod.rs` with file open/save and the edit and tab
   actions; its state is grouped in `ui/state.rs`: `file` (`LayoutFile`), `address`, `tree` (`TreeView`), `grid`
   (`GridState`: drags, where the grid was), `alerts` (the history and its panel) and `sends` (failed sends),
-  beside `layout`, `current_tab`, `locked`, `selected` and `status`; `panels.rs` the settings and tab bars (`wrapped_row`: what doesn't fit goes on another row); `tree_panel.rs` the tree panel and adding topics;
+  beside `layout`, `current_tab`, `locked`, `selected` and `status`; `panels.rs` the two rows above the tabs (`settings_bar`, `app_menu`), the tab bar (`wrapped_row`: what doesn't fit goes on another row) and the tree's arrow (`tree_arrow`); `tree_panel.rs` the tree panel and adding topics;
   `grid_view.rs` the grid (a frame's input, drawing, outlines, then `apply`; inside a `ScrollArea` sized to the
   widgets, `GridView::area` the whole scrolled grid and `visible` the part on screen, with drags near an edge
   scrolling it, `edge_push`); `drag.rs` drag and drop (the drag

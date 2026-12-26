@@ -351,8 +351,8 @@ An item is `{"id", "title", "kind", "topic", "hint", "row", "order", "warn"}`:
   has to keep this rule, as raptaboard can't tell what a value does.
 - **The robot decides.** The item only names an ordinary topic. A pick the robot hasn't confirmed is orange, and a checkbox
   shows the robot's value, so one it refuses goes back.
-- **Three rows.** The robot's own, under raptaboard's two, is where they go unless `row` is 1 (after **Robot pages**) or 2 (after
-  the layout file's name). It's there only once something is in it, and then stays until the robot disconnects:
+- **Three rows.** The robot's own, under raptaboard's two, is where they go unless `row` is 1 (the top row, before
+  the connection) or 2 (after the lock, the bell and the `Deck:` dropdown). It's there only once something is in it, and then stays until the robot disconnects:
   items come and go as the robot is enabled, and the tabs mustn't move under a click.
 - **Few and short:** six in the robot's row and two in each of the others, with `+2` for the rest. Titles are cut at 24
   characters, choices at 32 and text at 48, with all of it on hover.

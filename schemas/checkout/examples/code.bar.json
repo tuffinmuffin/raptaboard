@@ -5,6 +5,6 @@
   "kind": "info",
   "topic": "/Telemetry/Code/version",
   "hint": "The commit the robot's code was deployed from",
-  "row": 2,
+  "row": 1,
   "warn": true
 }

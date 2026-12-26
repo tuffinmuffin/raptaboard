@@ -132,14 +132,14 @@ fn each_item_is_in_the_row_it_asks_for() {
     turn(&mut harness);
     let near = |a: f32, b: f32| (a - b).abs() < 6.0;
     let h = &harness;
-    assert!(near(height(h, CODE), height(h, "Save as")), "row 2");
+    assert!(near(height(h, CODE), height(h, "Unlocked")), "row 2");
     assert!(near(height(h, "Auto:"), height(h, "Log extra")), "its own");
-    assert!(height(h, "Auto:") > height(h, "Save as") + 10.0);
+    assert!(height(h, "Auto:") > height(h, "Unlocked") + 10.0);
     // Moved to the first row, by publishing it again.
     let item = json!({"title": "Auto", "kind": "choices", "topic": "/Tunables/Auto", "row": 1});
     items.0.set(item.to_string());
     wait_until(&mut harness, |h| {
-        near(height(h, "Auto:"), height(h, "Tree"))
+        near(height(h, "Auto:"), height(h, "Undo"))
     });
 }
 
@@ -202,7 +202,7 @@ fn too_many_are_counted_not_drawn() {
 #[ignore = "makes the book's picture of the robot's menus: needs a GPU; run with --ignored"]
 fn record_robot_menus_picture() {
     let robot = Bars::start();
-    let _items = (robot.auto(), robot.log_extra(), robot.code(2));
+    let _items = (robot.auto(), robot.log_extra(), robot.code(1));
     let battery = json!({"title": "Battery", "kind": "info", "topic": "/Test/number", "order": 2});
     let _battery = robot.add("battery", battery);
     robot.robot.number.set(12.6);

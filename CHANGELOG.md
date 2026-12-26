@@ -18,7 +18,12 @@ What changes in each raptaboard release. Newest first.
   ⚙ Settings can hide them.
 - **Tabs and bars that don't fit** go on another row. Before, they ran off the side of the window.
 - **A shorter top bar:** ⚙ Settings can turn the connection's text into only a green dot while connected, and
-  hide the **Deck:** dropdown and the layout file's name.
+  hide the **Deck:** dropdown.
+- **A tidier top bar:** **Open…**, **Save** and **Save as…** are in a menu under the raptaboard name, with **Exit**. Undo and redo are
+  on the top row, and the lock and the bell on the second. The layout file's name is only in
+  the window's title, with a • for unsaved changes. An arrow at the left edge of the grid opens and closes the
+  NetworkTables tree. Point at the connection to see how many tabs and widgets the layout has; opening one no
+  longer leaves a message about it.
 - The **Settings** window scrolls when raptaboard's window is short.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.

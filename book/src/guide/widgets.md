@@ -21,7 +21,7 @@ of its own: Battery, Chassis Speeds, 3D Pose, Struct, X/Y Graph and Polar Graph.
 
 ## Adding a widget
 
-Unlock the layout first (**🔒 Locked** in the settings bar). Then, from the NetworkTables tree:
+Unlock the layout first (**🔒 Locked** in the second row). Then, from the NetworkTables tree:
 
 - **Drag a topic onto the grid.** It becomes the usual widget for its type: a Boolean Box for a
   boolean, a Text Display for a number or text, a Struct for a struct. Drag a table, such as a

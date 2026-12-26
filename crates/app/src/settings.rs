@@ -39,7 +39,6 @@
 //! robot_pages = false # tabs from robot code beside the layout's
 //! bar_connection = true # the address and topic count while connected, or only the green dot
 //! bar_deck = true # the bar's `Deck:` dropdown
-//! bar_file_name = true # the layout file's name in the bar
 //! bar_robot = true # menus and labels robot code puts in the bars
 //! layout = "/Users/me/layouts/match.json"
 //! tab = "Teleoperated"
@@ -146,9 +145,6 @@ pub struct Settings {
     /// Whether the top bar has the Stream Deck's `Deck:` dropdown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bar_deck: Option<bool>,
-    /// Whether the top bar shows the layout file's name.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bar_file_name: Option<bool>,
     /// Whether the bars show the menus, checkboxes and labels robot code puts there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bar_robot: Option<bool>,
@@ -193,8 +189,6 @@ pub struct BarParts {
     pub connection: bool,
     /// The `Deck:` dropdown ([`Settings::bar_deck`]).
     pub deck: bool,
-    /// The layout file's name ([`Settings::bar_file_name`]).
-    pub file_name: bool,
     /// What robot code puts there ([`Settings::bar_robot`]).
     pub robot: bool,
 }
@@ -224,7 +218,6 @@ pub fn defaults() -> Settings {
         robot_pages: Some(false),
         bar_connection: Some(true),
         bar_deck: Some(true),
-        bar_file_name: Some(true),
         bar_robot: Some(true),
         layout: None,
         tab: None,
@@ -290,7 +283,6 @@ impl Settings {
             robot_pages: self.robot_pages.or(lower.robot_pages),
             bar_connection: self.bar_connection.or(lower.bar_connection),
             bar_deck: self.bar_deck.or(lower.bar_deck),
-            bar_file_name: self.bar_file_name.or(lower.bar_file_name),
             bar_robot: self.bar_robot.or(lower.bar_robot),
             layout: self.layout.or(lower.layout),
             tab: self.tab.or(lower.tab),
@@ -451,7 +443,6 @@ impl Tracker {
         note!(robot_pages);
         note!(bar_connection);
         note!(bar_deck);
-        note!(bar_file_name);
         note!(bar_robot);
         note!(checklist_window);
         note!(layout);
