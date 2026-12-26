@@ -523,3 +523,93 @@ fn a_toggle_in_front_of_a_group_still_toggles_when_locked() {
     );
     server_sees(&mut harness, &robot, true);
 }
+
+/// The offsets as robot code's calibration writes them.
+const OFFSETS: &str = "offsets_rot=(\n    -90.0 / 360.0,  # frontLeft\n    36.0 / 360.0,  # frontRight\n    0.0 / 360.0,  # backLeft\n    -144.0 / 360.0,  # backRight\n),";
+
+/// A layout with [`OFFSETS`] in two Text Displays with a Copy button, the
+/// second one editable too.
+fn offsets_layout() -> ElasticLayout {
+    let widget = |title: &str, x: f64, editable: bool| {
+        serde_json::json!({"title": title, "type": "Text Display", "x": x, "y": 0.0,
+            "width": 384.0, "height": 256.0, "properties": {
+                "topic": "/Test/offsets", "copy_button": true, "editable": editable}})
+    };
+    let mut tab = Tab::new("Zeroing");
+    tab.grid_layout.containers = [
+        widget("Offsets", 0.0, false),
+        widget("Typed offsets", 384.0, true),
+    ]
+    .map(|w| serde_json::from_value(w).unwrap())
+    .into();
+    ElasticLayout {
+        tabs: vec![tab],
+        ..ElasticLayout::default()
+    }
+}
+
+#[test]
+fn a_text_displays_copy_button_copies_all_of_its_text() {
+    let robot = Robot::start();
+    let offsets = robot._server.publish::<String>("/Test/offsets");
+    offsets.set(OFFSETS.to_owned());
+    let mut harness = harness_for(&robot);
+    harness.state_mut().layout = offsets_layout();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while harness.query_by_label("Copy Offsets").is_none() {
+        assert!(Instant::now() < deadline, "no Copy button");
+        settle(&mut harness);
+    }
+    let place = harness.state().layout.clone();
+    for (locked, title) in [
+        (true, "Offsets"),
+        (false, "Offsets"),
+        (true, "Typed offsets"),
+        (false, "Typed offsets"),
+    ] {
+        harness.state_mut().locked = locked;
+        settle(&mut harness);
+        let copy = format!("Copy {title}");
+        let button = harness.get_by_label(&copy);
+        let size = button.rect();
+        button.click();
+        let mut copied = None;
+        for _ in 0..5 {
+            harness.step();
+            let commands = &harness.output().platform_output.commands;
+            copied = copied.or(commands.iter().find_map(|c| match c {
+                egui::OutputCommand::CopyText(text) => Some(text.clone()),
+                _ => None,
+            }));
+        }
+        assert_eq!(copied.as_deref(), Some(OFFSETS), "{title}, {locked}");
+        // It says so, at the same size, then goes back.
+        let says = harness.get_by_label(&format!("Copied {title}")).rect();
+        assert_eq!(says, size);
+        for _ in 0..100 {
+            harness.step();
+        }
+        assert!(harness.query_by_label(&copy).is_some());
+        // Only the button's click: no typing box.
+        assert!(!harness.ctx.egui_wants_keyboard_input());
+    }
+    assert_eq!(harness.state().layout, place, "nothing moved");
+}
+
+/// Draws the two for looking at, into the folder RAPTABOARD_LOOK.
+#[test]
+#[ignore = "needs a GPU; only to look at"]
+fn look_at_the_copy_button() {
+    let folder = std::env::var("RAPTABOARD_LOOK").expect("RAPTABOARD_LOOK");
+    let robot = Robot::start();
+    let offsets = robot._server.publish::<String>("/Test/offsets");
+    offsets.set(OFFSETS.to_owned());
+    let mut app = app_for(&robot);
+    app.layout = offsets_layout();
+    let mut harness = super::clips::drawn_harness(app, egui::vec2(840.0, 420.0), 1.0);
+    for _ in 0..60 {
+        settle(&mut harness);
+    }
+    let image = harness.render().expect("render");
+    super::clips::save_png(&image, &format!("{folder}/copy.png"));
+}

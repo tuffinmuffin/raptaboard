@@ -328,9 +328,8 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   page, and off until ticked. (It was a Utility menu of pages and checklists; the user found that confusing beside the
   **Checklists** button, 2026-12-24.)
 
-Nearly every widget is there already (graphs, PIDController, Radio and step keys, toggles). New: a Text Display
-option to copy its text, for the offsets to paste into the config, and text of several lines shown as lines (today it's
-one line, with boxes for the line breaks).
+Nearly every widget is there already (graphs, PIDController, Radio and step keys, toggles). Added for the offsets to paste
+into the config: a Text Display's **Copy button** (`copy_button`), and text of several lines shown as lines. *Built.*
 
 **Later, a Table widget** (the user's idea, 2026-12-23): CSV text, its first line the column names, or a struct array, shown as a
 table, for results such as every module's offsets.

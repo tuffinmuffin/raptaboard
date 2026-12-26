@@ -24,6 +24,8 @@ What changes in each raptaboard release. Newest first.
   the window's title, with a • for unsaved changes. An arrow at the left edge of the grid opens and closes the
   NetworkTables tree. Point at the connection to see how many tabs and widgets the layout has; opening one no
   longer leaves a message about it.
+- **Text Display** shows text of several lines as lines, and can have a **Copy button**, such as for offsets to paste into
+  robot code.
 - The **Settings** window scrolls when raptaboard's window is short.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.

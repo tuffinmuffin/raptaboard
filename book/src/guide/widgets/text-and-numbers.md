@@ -19,7 +19,13 @@ Display open as Text Displays.
 | **Text** | The text's size (when not fitted) and its [style](../widgets.md#text-style): font (Mono unless set), color, bold, italic. |
 | **Color by value** | Colors the card by the number: thresholds (red below one value, yellow between, green above, or your own colors) or a gradient between them. |
 | **Min / max** | Writes the lowest, highest and average values under the number, over the last few seconds or since the last reset (right-click → **Reset min/max**). Every value received counts, not just the ones shown, so short peaks show. |
+| **Copy button** | A button in the corner that copies the whole text, such as offsets from a calibration to paste into robot code. |
 | **Editable** | Lets you type a value to send to the robot. |
+
+**Several lines.** Text with line breaks shows as lines, made smaller than the size you set if they
+don't fit.
+
+![Six lines of robot code in a Text Display, with a Copy button in its top right corner](../../images/widgets/text-display-copy.png)
 
 **Typing a value.** An editable Text Display has a blue dot in its corner. Click it (locked, the
 whole card; unlocked, below the title bar) to open a box with the value selected, type, and press
