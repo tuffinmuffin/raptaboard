@@ -24,14 +24,26 @@ const LONGEST: usize = 600;
 const MARGIN: f32 = 12.0;
 
 /// What the app keeps for robot code's requests.
-#[derive(Default)]
 pub(super) struct RobotRequests {
     requests: Requests,
     /// A tab asked for that hasn't been shown yet: it waits while something
     /// would be interrupted, and since when.
     waiting: Option<(String, Instant)>,
+    /// [`COMES_WITHIN`]; tests on slow computers wait longer.
+    pub(super) comes_within: Duration,
     /// The notifications showing, oldest first.
     pub(super) shown: Vec<Shown>,
+}
+
+impl Default for RobotRequests {
+    fn default() -> Self {
+        RobotRequests {
+            requests: Requests::default(),
+            waiting: None,
+            comes_within: COMES_WITHIN,
+            shown: Vec::new(),
+        }
+    }
 }
 
 /// A notification showing.
@@ -107,7 +119,7 @@ impl DashboardApp {
             }
         } else if let Some(page) = self.page_called(&asked) {
             self.show_page_for_robot(&page);
-        } else if now.duration_since(since) < COMES_WITHIN {
+        } else if now.duration_since(since) < self.robot_requests.comes_within {
             self.robot_requests.waiting = Some((asked, since));
         } else if !asked.starts_with(PAGES) {
             // A page asked for by its topic is one the robot took back since.

@@ -76,6 +76,7 @@ pub(super) fn shows(harness: &Harness, label: &str) -> bool {
     harness.query_all_by_label(label).next().is_some()
 }
 
+#[track_caller]
 pub(super) fn wait_until(harness: &mut Harness, done: impl Fn(&Harness) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !done(harness) {
@@ -247,7 +248,9 @@ fn robot_code_opens_a_page_as_it_does_a_tab() {
     assert_eq!(on(&harness), None);
     click(&mut harness, "Arm");
     assert!(arm_page(&harness));
-    // Another page over it, asked for by its topic a moment before it's there.
+    // Another page over it, asked for by its topic a moment before it's there
+    // (longer than the app waits, on a slow computer).
+    harness.state_mut().robot_requests.comes_within = Duration::from_secs(60);
     ask.set(format!("{PAGES}wheel"));
     for _ in 0..3 {
         turn(&mut harness);
