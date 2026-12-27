@@ -102,16 +102,18 @@ differ. For a longer second look, such as studying a graph, use a `confirm` step
 
 `message` tells the operator what to do at each point ("Block the beam", "Now take your hand out").
 
-**Going on, or waiting for Next** (the user, 2026-12-24). Both are useful for a step with no question:
+**Going on, or waiting for Next** (the user, 2026-12-24 and 2026-12-27):
 
 - **By itself:** the step passes as soon as the robot sees what it waits for, such as the Driver Station connecting or the
   robot being disabled. There's nothing more to look at.
-- **`acknowledge`:** the robot's check passes, and the step waits in `judging` until the operator taps **Next**, so they can look at the
-  voltage or finish turning the wheel. Its widgets stay live. **It doesn't work** fails it all the same, and **Start over** tries
+- **`acknowledge`:** the step has passed, and waits in `judging` with `passed` in the state until the operator taps **Next**, so they see that it
+  did, and can look at the voltage or take their hand out of the beam. Its widgets stay live. **It doesn't work** fails it all the same, and **Start over** tries
   again. The time limit stops once the check passes, and the log has what the check found and what it read at the end.
 
-In the library, `moved` and `within` wait unless told otherwise, as they measure a number, and the others go on.
-`acknowledge=True` or `False` on a step changes that. A dashboard knows the step by its missing `ask`.
+In the library, every check waits unless told otherwise but `seen`: a beam's step used to go on as the hand came out, and it wasn't
+clear that it had passed. `acknowledge=True` or `False` on a step changes that. A step with a question waits too when there was more
+to do after the answer, as with a beam; when the "yes" was the last thing it needed, there's no second tap. A dashboard shows **Next**
+in place of the question when the state says `passed`, or when the step has no `ask`.
 
 A list asks for the robot to be enabled only right before its first `run`
 step (the user, 2026-12-24), and to be disabled again before anyone goes near it.
@@ -127,7 +129,7 @@ check in the robot's library. raptaboard shows the step the same way.
 `step`, its `phase`, a `message` from robot code, and the `results`.
 
 - **Phases:** `waiting` (for the operator, or for a `watch`), `ready` (a `run` step that can start),
-  `running`, `judging` (the operator is asked the step's `ask`, or, without one, taps **Next**), `failed` (the operator picks `retry` or `next`), `blocked`
+  `running`, `judging` (the operator is asked the step's `ask`, or, without one or with `passed`, taps **Next**), `failed` (the operator picks `retry` or `next`), `blocked`
   with the reason in `message` ("Enable in Utility mode"), and `finished`, with the whole list's `result`.
 - **Results:** `pass`, `fail`, `skip` or `stopped` (interrupted, with why in `reason`), with `reason`, `measured`, `value` and a `note`. A step with two checks
   also has what each said, `robot` and `operator`. A failed step can
@@ -202,7 +204,7 @@ feeder.watch("roller", "Turn the roller by hand", moved(feed.roller_turns, at_le
 ## Inputs from the sim
 
 The sample list reads real WPILib inputs, so the code that reads a sensor is tried too. In the sim they're set by hand in its
-window (the user, 2026-12-24), or by a script while `/DashTest/PretendHands` is on: blocked 2 s after the step starts, then clear.
+window (the user, 2026-12-24), or by a script while the tunable `/Tunables/DashTest/PretendHands` is on: blocked 2 s after the step starts, then clear.
 
 - It works without the sim's window (a `DIOSim` tried from a plain script, 2026-12-24), so automatic tests can use it.
 - The script runs only in the sim, never on a robot.

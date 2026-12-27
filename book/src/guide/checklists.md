@@ -38,7 +38,7 @@ The steps are at the left with how each went, and the one to do now is large.
 | The step | What to do |
 | --- | --- |
 | Something to look at | **Pass** or **Fail** |
-| Something the robot sees, such as a beam being blocked | Do what it says in the blue box. The step passes by itself, asks a question first (**Yes** or **No**), or waits for **Next** |
+| Something the robot sees, such as a beam being blocked | Do what it says in the blue box. It may ask a question (**Yes** or **No**). Once it says **Passed**, tap **Next** |
 | A value | Tap in the number, or pick one |
 
 A step can show widgets too. One that checks a sensor has a light that says what the robot reads, such as
@@ -47,8 +47,8 @@ nothing.
 
 ![A step that has passed: the wheel's position as a graph and a number, and a green Next button](../images/window/checklist-next.png)
 
-A step that measures something, such as a voltage or how far a wheel turned, says **Passed** and waits. Take your
-time, then tap **Next**. If the robot is happy but you aren't, tap **It doesn't work**.
+Once the robot has seen what it needs, such as a beam blocked and then clear, or a wheel turned far enough, the step says
+**Passed** and waits. Take your time, then tap **Next**. A few go on by themselves, such as waiting for the Driver Station to connect. If the robot is happy but you aren't, tap **It doesn't work**.
 
 A longer list has parts, such as the feeder. Each part first says what it's for and what's in it: **Start** it, or
 **Skip all of it…**.

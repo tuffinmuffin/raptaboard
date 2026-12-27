@@ -56,6 +56,11 @@
       ],
       "description": "How the whole list went, once finished."
     },
+    "passed": {
+      "type": "boolean",
+      "default": false,
+      "description": "Only while judging: the step has passed, its question (if any) is answered, and it waits for the operator to go on."
+    },
     "message": {
       "type": "string"
     },

@@ -272,7 +272,7 @@
         "acknowledge": {
           "type": "boolean",
           "default": false,
-          "description": "Once the robot's check passes, wait for the operator to go on. Without it the step passes by itself. Only for the robot's verdict, as an answer to ask already ends a step."
+          "description": "Once the step has passed, wait for the operator to go on (passed in the state). Without it the step passes by itself. When the answer to ask is the last thing the step needed, that ends it."
         },
         "limit_s": {
           "type": "number",
@@ -310,12 +310,7 @@
           "then": {
             "required": [
               "ask"
-            ],
-            "properties": {
-              "acknowledge": {
-                "const": false
-              }
-            }
+            ]
           },
           "else": {
             "properties": {
@@ -395,7 +390,7 @@
         "acknowledge": {
           "type": "boolean",
           "default": false,
-          "description": "Once the robot's check passes, wait for the operator to go on. Without it the step passes by itself. Only for the robot's verdict, as an answer to ask already ends a step."
+          "description": "Once the step has passed, wait for the operator to go on (passed in the state). Without it the step passes by itself. When the answer to ask is the last thing the step needed, that ends it."
         },
         "limit_s": {
           "type": "number",
@@ -433,12 +428,7 @@
           "then": {
             "required": [
               "ask"
-            ],
-            "properties": {
-              "acknowledge": {
-                "const": false
-              }
-            }
+            ]
           },
           "else": {
             "properties": {

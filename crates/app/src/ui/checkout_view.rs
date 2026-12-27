@@ -652,7 +652,7 @@ impl Checklists {
                 notice(ui, colors::RED, &why);
             }
             // It passed, and waits for the operator to have looked.
-            (Phase::Judging, _) if step.ask.is_empty() => {
+            (Phase::Judging, _) if self.passed(&step) => {
                 let what = if message.is_empty() {
                     "Passed".to_owned()
                 } else {
@@ -727,15 +727,22 @@ impl Checklists {
         Some(area.bottom())
     }
 
+    /// Whether what's being judged only waits for Next: it never had a
+    /// question, or that's answered.
+    fn passed(&self, step: &Step) -> bool {
+        step.ask.is_empty() || self.robot.state.passed
+    }
+
     /// The step's main buttons.
     fn answers(&mut self, ui: &mut egui::Ui, phase: Phase, step: &Step) {
+        let passed = self.passed(step);
         let mut button = |ui: &mut egui::Ui, text: &str, color: Color32, action: &str| {
             if ui.add(colored(text, color)).clicked() {
                 self.act(action);
             }
         };
         match (phase, step.kind) {
-            (Phase::Judging, _) if step.ask.is_empty() => {
+            (Phase::Judging, _) if passed => {
                 button(ui, "Next", colors::GREEN, "pass");
                 button(ui, "It doesn't work", colors::RED, "fail");
                 button(ui, "Start over", colors::GREY, "retry");

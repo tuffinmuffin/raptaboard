@@ -219,7 +219,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `show`'s menu, start, run and results pages and the pop-ups; `take_keys` keeps Space and Enter from pressing buttons
   and feeds the on-screen keys' boxes; `ready` is when a tap counts), its top-bar button and the notice for an offered
   list. The robot decides everything: never work out a result or move on here. The robot's side is robot-2027's
-  `raptaboard_robot/`. A step's `widgets` are drawn by `group::show_scaled`, only to look at (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the deck's are). In `judging`, a step with no `ask` shows Next instead of Yes and No (`acknowledge`). `ui/tests/checkout.rs` has a scripted robot; `record_checklist_pictures` (ignored) goes through
+  `raptaboard_robot/`. A step's `widgets` are drawn by `group::show_scaled`, only to look at (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the deck's are). In `judging`, a step with no `ask`, or with `passed` in the state, shows Next instead of Yes and No (`acknowledge`). `ui/tests/checkout.rs` has a scripted robot; `record_checklist_pictures` (ignored) goes through
   robot-2027's `examples/dashboard-test/sample_checklists.py` with the real library and takes the book's pictures.
 - Pages from the robot (`docs/checklists.md` "Pages"): `types/checkout.rs` reads them (`Page`, `/Checkout/Pages/<id>`), and
   `ui/robot_page.rs` has the **Robot pages** checkbox (all of them or none, `robot_pages`), their tabs after the layout's, and **Keep a copy**. Pages aren't in the layout:

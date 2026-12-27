@@ -349,6 +349,9 @@ pub struct State {
     pub tries: u64,
     /// What it's waiting for.
     pub phase: Phase,
+    /// While judging: the step has passed, with nothing left to ask, and only
+    /// waits for the operator to go on.
+    pub passed: bool,
     /// What the robot tells the operator.
     pub message: String,
     /// How the whole run ended, once it has.

@@ -389,14 +389,16 @@ fn a_step_that_passed_waits_for_next() {
         .publish::<String>(&format!("{LISTS}turn"));
     turn.set(
         json!({"id": "turn", "title": "Turning", "when": "repair", "steps": [
-            {"id": "wheel", "kind": "watch", "title": "Turn the wheel", "acknowledge": true}]})
+            {"id": "wheel", "kind": "watch", "title": "Turn the wheel", "acknowledge": true},
+            {"id": "beam", "kind": "watch", "title": "Block the beam", "acknowledge": true,
+                "verdict": "both", "ask": "Does it show broken?"}]})
         .to_string(),
     );
     let mut harness = screen_harness(&robot);
     let last = &mut String::new();
     robot.at(&["turn"], "wheel", "waiting", json!({"message": "Move it"}));
-    wait_for(&mut harness, "Checklist 1/1");
-    tap(&mut harness, "Checklist 1/1");
+    wait_for(&mut harness, "Checklist 1/2");
+    tap(&mut harness, "Checklist 1/2");
     wait_for(&mut harness, "Move it");
     assert!(!shows(&harness, "Next"), "nothing to look at yet");
     for (button, action) in [
@@ -415,6 +417,27 @@ fn a_step_that_passed_waits_for_next() {
         tap(&mut harness, button);
         assert_eq!(robot.request(&mut harness, last)["action"], action);
     }
+    // With a question: first that, and Next once it's answered and passed.
+    robot.at(
+        &["turn"],
+        "beam",
+        "judging",
+        json!({"message": "Keep the beam blocked", "answered": {"id": last}}),
+    );
+    wait_for(&mut harness, "Does it show broken?");
+    assert!(!shows(&harness, "Next"));
+    tap(&mut harness, "Yes");
+    assert_eq!(robot.request(&mut harness, last)["action"], "pass");
+    robot.at(
+        &["turn"],
+        "beam",
+        "judging",
+        json!({"message": "broken for 1.0 s, then clear", "passed": true, "answered": {"id": last}}),
+    );
+    wait_for(&mut harness, "Passed: broken for 1.0 s, then clear");
+    assert!(!shows(&harness, "Yes") && !shows(&harness, "Does it show broken?"));
+    tap(&mut harness, "Next");
+    assert_eq!(robot.request(&mut harness, last)["action"], "pass");
 }
 
 #[test]
@@ -929,11 +952,14 @@ fn record_checklist_pictures() {
     picture(&mut harness, "checklist-list");
     tap(&mut harness, "Start");
     tap(&mut harness, "Yes");
+    // Once the hand is out of the beam.
+    tap(&mut harness, "Next");
     // The loose wire, then again with a good one.
     tap(&mut harness, "Try again");
     wait_for(&mut harness, "Yes");
     picture(&mut harness, "checklist-question");
     tap(&mut harness, "Yes");
+    tap(&mut harness, "Next");
     wait_for(
         &mut harness,
         "Did the light say pressed only while you pressed it?",
