@@ -75,10 +75,6 @@ pub struct Page {
     /// How its motors are allowed to run (`hold` or `toggle`), if it has any.
     #[serde(default)]
     pub control: Option<String>,
-    /// Set when robot code suggests opening it: a number that's different
-    /// each time it does.
-    #[serde(default)]
-    pub offer: Option<i64>,
 }
 
 /// What an item in the bars is. Only things that are safe to click by

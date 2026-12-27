@@ -14,17 +14,16 @@
 //!
 //! Written by Claude.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, RichText};
 use raptaboard_layout::{ElasticLayout, SCALE_KEY, Tab, TabScale};
 
 use super::DashboardApp;
-use super::checkout_view::offer_notice;
 use super::panels::{deck_tab_label, together};
 use crate::deck::model::{self, DeckModel};
-use crate::types::checkout::Page;
+use crate::types::checkout::{PAGES, Page};
 use crate::widgets::shared::colors;
 
 /// The robot's pages in the tab bar.
@@ -33,7 +32,8 @@ pub(super) struct RobotPages {
     /// "Robot pages" is ticked: every page has a tab
     /// ([`crate::settings::Settings::robot_pages`]).
     pub on: bool,
-    /// The pages with a tab, by id. Empty while it's not ticked.
+    /// The pages with a tab, by id. While it's not ticked, only those
+    /// `asked` for.
     pub(super) open: BTreeMap<String, OpenPage>,
     /// The one the window shows, instead of the layout's tab.
     shown: Option<Shown>,
@@ -49,8 +49,13 @@ pub(super) struct RobotPages {
     /// The page on the deck last frame and the one in the window, each with its
     /// version and whether it's the keys, to forget their keys' state when that changes.
     keys_were: [Option<(String, u64, bool)>; 2],
-    /// Each page's last suggestion ([`Page::offer`]) that was answered.
-    answered: BTreeMap<String, i64>,
+    /// The pages a checklist's step or robot code opened, which have a tab
+    /// also with "Robot pages" off, until it's unticked or the robot takes
+    /// them back.
+    asked: BTreeSet<String>,
+    /// The pages the window showed before robot code opened the shown one,
+    /// the newest last, to go back to. Empty once the operator picks a tab.
+    before: Vec<Shown>,
 }
 
 /// One of a page's two tabs.
@@ -132,6 +137,12 @@ impl RobotPages {
         }
     }
 
+    /// The id of the page picked to show, for tests.
+    #[cfg(test)]
+    pub(super) fn shown_id(&self) -> Option<&str> {
+        self.shown.as_ref().map(|s| s.id.as_str())
+    }
+
     /// The page the window shows, if it's one.
     fn shown(&self) -> Option<&OpenPage> {
         self.open.get(&self.shown.as_ref()?.id)
@@ -202,6 +213,7 @@ impl DashboardApp {
     /// Back to the layout's own tab. The pages stay in the tab bar.
     pub(super) fn hide_page(&mut self) {
         self.pages.shown = None;
+        self.pages.before.clear();
     }
 
     /// Whether `page` has keys for the deck plugged in, or for any with none.
@@ -322,27 +334,23 @@ impl DashboardApp {
     }
 
     /// Once a frame: a tab for each of the robot's pages, as the robot has
-    /// them now, or none with "Robot pages" off. While the robot is away, or
+    /// them now, or only for those asked for with "Robot pages" off. While the robot is away, or
     /// has just restarted, the last ones stay.
     pub(super) fn follow_pages(&mut self) {
         let connected = self.nt_connected();
         let pages = &mut self.pages;
-        if !pages.on {
-            pages.open.clear();
-            pages.since = None;
-            pages.shown = None;
-            pages.deck = None;
-            return;
-        }
         let now = Instant::now();
-        if !connected {
+        if !connected || !pages.on {
             pages.since = None;
         }
-        let running =
-            connected && now.duration_since(*pages.since.get_or_insert(now)) > STARTS_WITHIN;
+        let running = connected
+            && pages.on
+            && now.duration_since(*pages.since.get_or_insert(now)) > STARTS_WITHIN;
         let robot = &self.checklists.robot.pages;
         let cell = f64::from(self.layout.grid_size());
-        for (id, page) in robot {
+        let (on, asked) = (pages.on, &pages.asked);
+        let wanted = |id: &String| on || asked.contains(id);
+        for (id, page) in robot.iter().filter(|(id, _)| wanted(id)) {
             let old = pages.open.get_mut(id);
             let version = old.as_ref().map_or(0, |p| p.version + 1);
             match old {
@@ -363,6 +371,9 @@ impl DashboardApp {
         // One the robot took back goes at once, open or not. After a restart it
         // gets time to publish them again.
         pages.open.retain(|id, page| {
+            if !wanted(id) {
+                return false;
+            }
             if !connected {
                 page.seen = false;
                 page.missing = None;
@@ -372,16 +383,23 @@ impl DashboardApp {
                 || !page.seen && now < *page.missing.get_or_insert(now) + BACK_WITHIN
         });
         let open = &pages.open;
-        pages.shown.take_if(|s| match open.get(&s.id) {
+        pages.asked.retain(|id| open.contains_key(id));
+        let gone = |s: &Shown| match open.get(&s.id) {
             Some(page) => s.keys && page.decks.is_empty(),
             None => true,
-        });
+        };
+        pages.before.retain(|s| !gone(s));
+        if pages.shown.take_if(|s| gone(s)).is_some() {
+            // Robot code opened it over another page: back to that.
+            pages.shown = pages.before.pop();
+        }
         pages.deck.take_if(|id| !open.contains_key(id));
     }
 
     /// Shows one of the pages' tabs.
     fn show_page(&mut self, tab: Shown) {
         self.checklists.open = false;
+        self.pages.before.clear();
         if let Some(page) = self.pages.open.get_mut(&tab.id) {
             page.new = false;
         }
@@ -395,48 +413,43 @@ impl DashboardApp {
         self.grid.scroll.remove(&self.layout.tabs.len());
     }
 
-    /// Opens page `id`, as a checklist's step or a notice asked and the
-    /// operator said yes. Ticks "Robot pages", as its tab is one of those.
+    /// Opens page `id`, as the operator asked on a checklist's step.
     pub(super) fn open_page(&mut self, id: &str) {
-        let Some(page) = self.checklists.robot.pages.get(id) else {
+        if !self.checklists.robot.pages.contains_key(id) {
             self.status = format!("The robot took back its page \"{id}\"");
             return;
-        };
-        if let Some(offer) = page.offer {
-            self.pages.answered.insert(id.to_owned(), offer);
         }
-        self.pages.on = true;
+        // With "Robot pages" off it has the only page's tab.
+        self.pages.asked.insert(id.to_owned());
         self.show_page(Shown {
             id: id.to_owned(),
             keys: false,
         });
     }
 
-    /// The notice for the page robot code suggested last, until it's answered
-    /// or opened.
-    pub(super) fn page_offer(&mut self, ctx: &egui::Context) {
-        let shown = self.pages.shown.as_ref().filter(|_| self.page_shown());
-        let offered = self.checklists.robot.pages.values().filter_map(|page| {
-            let offer = page.offer?;
-            Some((offer, page.id.clone(), page.title.clone()))
-        });
-        let Some((offer, id, title)) = offered.max() else {
-            return;
-        };
-        if self.pages.answered.get(&id) == Some(&offer) {
-            return;
-        }
-        if shown.is_some_and(|s| s.id == id) {
-            self.pages.answered.insert(id, offer);
-            return;
-        }
-        match offer_notice(ctx, &format!("Page: {title}?")) {
-            Some(true) => self.open_page(&id),
-            Some(false) => {
-                self.pages.answered.insert(id, offer);
-            }
-            None => {}
-        }
+    /// Opens page `id`, as robot code asked. Once the robot takes it back, the
+    /// window shows the page it showed before, if it was one, else the
+    /// layout's tab.
+    pub(super) fn show_page_for_robot(&mut self, id: &str) {
+        let shown = self.pages.shown.clone().filter(|_| self.page_shown());
+        let mut before = std::mem::take(&mut self.pages.before);
+        before.retain(|s| s.id != id && Some(s) != shown.as_ref());
+        before.extend(shown.filter(|s| s.id != id));
+        self.open_page(id);
+        self.pages.before = before;
+    }
+
+    /// The id of the page robot code means by `asked`: its topic, its title
+    /// (in any mix of capitals if none matches exactly) or its id.
+    pub(super) fn page_called(&self, asked: &str) -> Option<String> {
+        let pages = &self.checklists.robot.pages;
+        let asked = asked.trim();
+        let id = asked.strip_prefix(PAGES).unwrap_or(asked);
+        let titled = |same: &dyn Fn(&str) -> bool| pages.values().find(|p| same(p.title.trim()));
+        titled(&|t| t == asked)
+            .or_else(|| titled(&|t| t.eq_ignore_ascii_case(asked)))
+            .or_else(|| pages.get(id))
+            .map(|p| p.id.clone())
     }
 
     /// The top bar's "Robot pages" checkbox, there once the robot has a page.
@@ -444,8 +457,11 @@ impl DashboardApp {
         if self.checklists.robot.pages.is_empty() && self.pages.open.is_empty() {
             return;
         }
-        ui.checkbox(&mut self.pages.on, "Robot pages")
-            .on_hover_text("Shows the tabs robot code made, after your own");
+        let hint = "Shows the tabs robot code made, after your own";
+        let ticked = ui.checkbox(&mut self.pages.on, "Robot pages");
+        if ticked.on_hover_text(hint).changed() && !self.pages.on {
+            self.pages.asked.clear();
+        }
     }
 
     /// The robot's pages' tabs, after the layout's: each page, then its Stream

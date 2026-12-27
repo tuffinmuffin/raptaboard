@@ -227,63 +227,66 @@ fn a_page_too_big_for_the_window_is_drawn_smaller_and_still_works() {
 }
 
 #[test]
-fn a_page_robot_code_suggests_is_asked_about_once() {
+fn robot_code_opens_a_page_as_it_does_a_tab() {
     let robot = Pages::start();
-    let ty = robot.robot._server.publish::<String>("/FMSInfo/.type");
-    ty.set("FMSInfo".into());
-    let control = robot
-        .robot
-        ._server
-        .publish::<i64>("/FMSInfo/FMSControlData");
-    let (disabled, teleop) = (0x20, 0x21);
-    control.set(teleop);
     let mut harness = page_harness(&robot);
-    let offer = |number: Option<i64>| {
-        let mut page: Json = serde_json::from_str(&arm(&[SWITCH, NUMBER])).unwrap();
-        if let Some(number) = number {
-            page["offer"] = json!(number);
-        }
-        robot.arm.set(page.to_string());
+    let server = &robot.robot._server;
+    let ask = server.publish::<String>(crate::robot_requests::SELECTED_TAB);
+    let on = |h: &Harness| {
+        let page = h.state().pages.shown_id().map(str::to_owned);
+        page.filter(|_| h.state().page_shown())
     };
-    let asks = |h: &Harness| shows(h, "Page: Arm?");
-    wait_until(&mut harness, |h| h.state().robot.enabled());
-    offer(Some(1));
-    for _ in 0..10 {
-        turn(&mut harness);
-    }
-    assert!(!asks(&harness), "not while enabled");
-    control.set(disabled);
-    wait_until(&mut harness, asks);
-    assert!(!harness.state().page_shown(), "never by itself");
-    click(&mut harness, "Not now");
-    assert!(!asks(&harness));
-    // Changed, it isn't asked about again. Suggested again, it is.
-    robot.arm.set(arm(&[SWITCH]));
-    turn(&mut harness);
-    offer(Some(1));
-    for _ in 0..10 {
-        turn(&mut harness);
-    }
-    assert!(!asks(&harness));
-    offer(Some(2));
-    wait_until(&mut harness, asks);
-    // "Robot pages" isn't ticked: opening one ticks it.
-    assert!(!harness.state().pages.on);
-    click(&mut harness, "Open it");
-    wait_until(&mut harness, |h| h.state().page_shown());
-    assert!(harness.state().pages.on && !asks(&harness));
-    // Already open, there's nothing to ask, now or later.
-    offer(Some(3));
-    for _ in 0..10 {
-        turn(&mut harness);
-    }
+    let arm_page = |h: &Harness| on(h).as_deref() == Some("arm");
     click(&mut harness, "Pit");
-    assert!(!asks(&harness) && !harness.state().page_shown());
-    // One the robot takes back has no notice.
-    offer(Some(4));
-    wait_until(&mut harness, asks);
-    offer(None);
-    wait_until(&mut harness, |h| !asks(h));
+    // By its title, though "Robot pages" isn't ticked: only it gets a tab.
+    ask.set("arm".into());
+    wait_until(&mut harness, arm_page);
+    assert!(!harness.state().pages.on && shows(&harness, "Arm"));
+    // Another tab, and back to it by hand.
+    click(&mut harness, "Teleop");
+    assert_eq!(on(&harness), None);
+    click(&mut harness, "Arm");
+    assert!(arm_page(&harness));
+    // Another page over it, asked for by its topic a moment before it's there.
+    ask.set(format!("{PAGES}wheel"));
+    for _ in 0..3 {
+        turn(&mut harness);
+    }
+    let page = |id: &str| arm(&[NUMBER]).replace("arm", id).replace("Arm", id);
+    let wheel = server.publish::<String>(&format!("{PAGES}wheel"));
+    wheel.set(page("wheel"));
+    wait_until(&mut harness, |h| on(h).as_deref() == Some("wheel"));
+    // The next test's page in place of that one, and then none: back to the
+    // page from before, and with that gone too, to the layout's tab.
+    let steer = server.publish::<String>(&format!("{PAGES}steer"));
+    steer.set(page("steer"));
+    ask.set(format!("{PAGES}steer"));
+    wait_until(&mut harness, |h| on(h).as_deref() == Some("steer"));
+    drop(wheel);
+    drop(steer);
+    wait_until(&mut harness, arm_page);
+    // Unticking "Robot pages" hides those opened this way too.
+    click(&mut harness, "Robot pages");
+    click(&mut harness, "Robot pages");
+    assert!(!shows(&harness, "Arm") && on(&harness).is_none());
+    assert_eq!(harness.state().current_tab, 0);
+    // One of the layout's tabs with a page's name comes first.
+    harness.state_mut().layout.tabs[1].name = "Arm".into();
+    ask.set("Arm".into());
+    wait_until(&mut harness, |h| h.state().current_tab == 1);
+    assert_eq!(on(&harness), None);
+    // Turned off in the settings, nothing opens.
+    let app = harness.state_mut();
+    let off = crate::robot_requests::Allowed {
+        tabs: Some(false),
+        ..Default::default()
+    };
+    off.write_to(&mut app.layout);
+    ask.set(format!("{PAGES}arm"));
+    for _ in 0..10 {
+        turn(&mut harness);
+    }
+    assert_eq!(on(&harness), None);
 }
 
 #[test]
@@ -736,20 +739,16 @@ fn record_robot_page_pictures() {
     .expect("the app starts");
     app.sound = crate::sound::Sound::silent();
     let mut harness = super::clips::drawn_harness(app, size, 1.0);
-    // The robot suggests its page, as the sim does when asked to.
-    let ask = "/DashTest/OfferPage";
+    // The sim's robot code opens it when asked to.
+    let ask = "/DashTest/ShowPage";
     wait_until(&mut harness, |h| {
         let topics = h.state().nt.topics();
         topics.iter().any(|t| *t.name == *ask)
     });
     let nt = &mut harness.state_mut().nt;
     nt.write(ask, nt4::Value::Boolean(true)).expect("sent");
-    wait_until(&mut harness, |h| shows(h, "Page: Sample page?"));
-    let image = harness.render().expect("render");
-    super::clips::save_png(&image, "book/src/images/window/page-offer.png");
-    click(&mut harness, "Not now");
+    wait_until(&mut harness, |h| h.state().page_shown());
     click(&mut harness, "Robot pages");
-    click(&mut harness, "Sample page");
     // Time for the graph to fill.
     let filled = Instant::now() + Duration::from_secs(6);
     while Instant::now() < filled {

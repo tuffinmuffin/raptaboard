@@ -92,14 +92,12 @@ remembers which.
 
 ![A page from robot code: its tab after the layout's own, with a graph, a button and a slider](../images/window/robot-page.png)
 
-Each page is a tab after your own, past a line. Nothing opens until you click one. Its widgets work as on any
+Each page is a tab after your own, past a line. Click one to open it. Its widgets work as on any
 tab: buttons and sliders send their values. It's locked, and it isn't part of your layout, so nothing you save has it.
 
-Robot code can suggest a page, such as when you pick its test. While the robot is disabled, a notice asks:
-
-![A notice at the bottom of the window: "Page: Sample page?", with Open it and Not now](../images/window/page-offer.png)
-
-**Open it** ticks **Robot pages** and shows it. **Not now** puts the notice away until robot code suggests a page again.
+Robot code can open one of its pages, such as a test's when you pick that test. The page then has a tab even with **Robot
+pages** unticked. When robot code takes it back, you're back where you were. To stop robot code from changing tabs, untick **Robot code can switch
+tabs** in ⚙ Settings, under **Robot code**.
 
 A checklist's step can have a page too, such as a large graph or a control. Tap **Open page: …** on the step: the page opens in
 the main window, and the checklist stays where it was.
@@ -170,7 +168,7 @@ page.row(graph("/Telemetry/Flywheel/rpm", title="Speed", size=(6, 3)),
 page.publish()
 ```
 
-`page.offer()` suggests opening it, with the notice above. To put it on a step's **Open page** button, give the step
+`page.show()` opens it in raptaboard. ElasticLib's `selectTab("Flywheel")` does too, with the page's title. To put it on a step's **Open page** button, give the step
 `page=page`; the checklist publishes it. `Checklist(…, page=page)` does that for all of a list's steps.
 
 Its `examples/dashboard-test` has a sample with sensors you set in the sim's window, to try this screen in the simulator. Robot

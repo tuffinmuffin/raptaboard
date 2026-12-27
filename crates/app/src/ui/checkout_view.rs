@@ -1627,59 +1627,43 @@ impl DashboardApp {
         }
     }
 
-    /// The notice for a list or a page robot code suggests: only while the
-    /// robot is disabled, and gone once it's answered. It never opens either
-    /// by itself.
+    /// The notice for a list robot code suggests: only while the robot is
+    /// disabled, and gone once it's answered. It never opens the list alone.
     pub(super) fn checkout_offer(&mut self, ctx: &egui::Context) {
         if self.checklists.open || self.robot.enabled() || !self.nt_connected() {
             return;
         }
         let next = self.checklists.robot.state.next_run;
-        let list = self.checklists.offered();
-        let list = list.map(|l| (l.id.clone(), l.title.clone()));
-        let answered = &self.checklists.declined;
-        let new = |(id, _): &(String, _)| *answered != Some((id.clone(), next));
-        let Some((id, title)) = list.filter(new) else {
-            self.page_offer(ctx);
+        let Some(list) = self.checklists.offered() else {
             return;
         };
-        let Some(open) = offer_notice(ctx, &format!("Checklist: {title}?")) else {
+        let (id, title) = (list.id.clone(), list.title.clone());
+        if self.checklists.declined == Some((id.clone(), next)) {
             return;
-        };
-        // Answered. Opened in the main window, it's hidden by the list itself,
-        // and there again if that's closed without starting.
-        if !open || self.checklist_window.own {
-            self.checklists.declined = Some((id.clone(), next));
         }
-        if open {
-            self.open_checklists(ctx, Some(id));
-        }
-    }
-}
-
-/// The notice at the bottom of the window that asks `question`. Whether to
-/// open it, once that's answered.
-pub(super) fn offer_notice(ctx: &egui::Context, question: &str) -> Option<bool> {
-    let mut answer = None;
-    egui::Area::new(egui::Id::unique("checkout_offer"))
-        .order(egui::Order::Foreground)
-        .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -16.0])
-        .show(ctx, |ui| {
-            egui::Frame::popup(ui.style())
-                .stroke(egui::Stroke::new(2.0, colors::BLUE))
-                .show(ui, |ui| {
-                    ui.label(RichText::new(question).size(20.0));
-                    ui.horizontal(|ui| {
-                        if ui.add(big("Open it")).clicked() {
-                            answer = Some(true);
-                        }
-                        if ui.add(big("Not now")).clicked() {
-                            answer = Some(false);
-                        }
+        egui::Area::new(egui::Id::unique("checkout_offer"))
+            .order(egui::Order::Foreground)
+            .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -16.0])
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style())
+                    .stroke(egui::Stroke::new(2.0, colors::BLUE))
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(format!("Checklist: {title}?")).size(20.0));
+                        ui.horizontal(|ui| {
+                            if ui.add(big("Open it")).clicked() {
+                                // Answered: its window has it now.
+                                if self.checklist_window.own {
+                                    self.checklists.declined = Some((id.clone(), next));
+                                }
+                                self.open_checklists(ctx, Some(id.clone()));
+                            }
+                            if ui.add(big("Not now")).clicked() {
+                                self.checklists.declined = Some((id.clone(), next));
+                            }
+                        });
                     });
-                });
-        });
-    answer
+            });
+    }
 }
 
 /// A topic's last two parts, enough to tell what it is.

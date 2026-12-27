@@ -834,7 +834,7 @@ fn a_steps_page_opens_when_its_button_is_tapped() {
     settle(&mut harness);
     let app = harness.state();
     assert!(app.page_shown() && !app.checklists.open);
-    assert!(app.pages.on, "its tab is one of the Robot pages");
+    assert!(!app.pages.on, "only this page has a tab");
     wait_painted(&mut harness, "Speed");
     // The checklist is a tap away, where it was.
     tap(&mut harness, "Checklist 2/2");

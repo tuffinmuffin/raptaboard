@@ -61,7 +61,7 @@
     },
     "offer": {
       "type": "object",
-      "description": "A list the robot suggests starting. A page is suggested in the page itself.",
+      "description": "A list the robot suggests starting. Robot code opens a page with /Elastic/SelectedTab.",
       "required": [
         "list"
       ],

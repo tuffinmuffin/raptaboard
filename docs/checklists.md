@@ -160,8 +160,7 @@ carries the name as `by`, and so does every request after a change; the robot co
 With the robot enabled, the start screen says to disable it first, and **Start** waits. A sub-list doesn't ask again.
 
 Robot code can **offer** a list (`State.offer`), after a match for example. raptaboard shows a notice with
-**Open it** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself. A page can be offered
-too ("Pages").
+**Open it** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
 
 ## Its own window
 
@@ -307,7 +306,7 @@ A software hold isn't an emergency stop. The Driver Station's disable stays with
 
 ## Pages
 
-A page is `{"id", "title", "tab", "decks", "control", "limit_s", "offer"}`. `tab` and each of `decks` are a tab as in a layout
+A page is `{"id", "title", "tab", "decks", "control", "limit_s"}`. `tab` and each of `decks` are a tab as in a layout
 file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/streamdeck.md` A5).
 
 - raptaboard opens a page as a temporary tab, marked as the robot's and locked. It never goes in the layout
@@ -321,10 +320,13 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   `tab` sets another scale (`docs/spec.md` "Tab scale"). *Built.*
 - **A step's page:** a step or its whole list can name a `page`. The step then has an **Open page: …** button, there while the robot
   has the page. It opens in the main window, and a checklist in its own window stays open beside it. *Built.*
-- **Offering a page:** its `offer` is a number that's different each time robot code suggests it. raptaboard asks once for each,
-  **Open it** or **Not now**, only while the robot is disabled. It's in the page rather than in `State`, so robot code with no
-  checklists can offer one too. *Built.*
-- Opening a page either way ticks **Robot pages**, as its tab is one of those. Nothing else changes tabs.
+- **Robot code can open a page** as it opens one of the layout's tabs: `/Elastic/SelectedTab` with the page's title, id or topic
+  (`/Checkout/Pages/<id>`, which `page.show()` sends, as no tab has that name). *Built.* The user's choice (2026-12-26), in place of
+  a notice that asked first: picking a test already says its page is wanted. One of the layout's tabs with that name comes first.
+  As for tabs, it waits while the operator is in the middle of something, and **Robot code can switch tabs** turns it off. The
+  Stream Deck stays as it was. When the robot takes the page back, the window goes back to the page or tab it showed before.
+- A page opened by a step or by robot code has a tab with **Robot pages** off too, without the others. It stays until the robot
+  takes it back or **Robot pages** is ticked and unticked.
 - **Pages come and go.** One the robot takes back (`page.withdraw()`) goes at once, on the screen and the deck. After robot
   code restarts, it has 10 s to publish them again. *Built.* In Utility mode a test or a subsystem publishes its page, with its
   readings and controls, when it starts, and takes it back when it ends (the user, 2026-12-24). Swerve calibration comes first,
@@ -367,7 +369,7 @@ An item is `{"id", "title", "kind", "topic", "hint", "row", "order", "warn"}`:
 - They show without **Robot pages** ticked, as they're not tabs. **Robot menus** in ⚙ Settings, Top bar hides them.
 - A kind raptaboard doesn't know isn't shown, so a newer robot library works with an older raptaboard.
 - A page added more than 3 s after connecting has its tab's name in blue until it's opened, so
-  picking a test with a page of its own shows where to look. Nothing opens by itself.
+  it's easy to find. Robot code that wants it seen at once opens it.
 
 ## The page builder
 
@@ -402,8 +404,7 @@ page.publish()
 - **Stream Deck:** `deck` takes keys in order of importance and arranges them for every model. `optional` keys are left
   off a deck that's too small; a needed one that doesn't fit is an error. `page.deck_for("xl", …)` lays out one model by hand.
 - **Changing a page:** build it again and `publish()`. raptaboard updates it in place, within a second of the last change.
-- **Opening a page:** its tab, a checklist step, or robot code offering it (`page.offer()`), which shows a notice as
-  for a list. Robot code can't push a page in front of the driver by itself.
+- **Opening a page:** its tab, a checklist step, or robot code (`page.show()`). See "Pages".
 
 **Without code:** arrange a tab in raptaboard, right-click it → **Copy as page**, save it in the robot project, and load it
 with `Page.from_file("pages/flywheel.json")`. Code can still add to it.
@@ -462,7 +463,7 @@ timer) don't import WPILib, so they're tested alone.
 3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
    - *Then (built):* the checklist in its own window, and the sample list's inputs from the sim.
-5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), pages opened by a step or an offer (built), then Copy as page. *Swerve zeroing is
+5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), pages opened by a step or by robot code (built), then Copy as page. *Swerve zeroing is
    guided from here.*
 6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.

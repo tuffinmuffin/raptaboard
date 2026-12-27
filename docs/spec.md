@@ -126,7 +126,7 @@ shows a topic's unit after its value and every property in its hover text.
 
 - `/Elastic/RobotNotifications`: JSON string with `title`, `description`, `level` (INFO, WARNING,
   ERROR), `displayTime` ms (default 3000), `width` (350), `height`. Skip one older than 3 s on connect.
-- `/Elastic/SelectedTab`: tab name or index.
+- `/Elastic/SelectedTab`: tab name or index. raptaboard also takes a robot page's title, id or topic (`docs/checklists.md` "Pages").
 
 **Done** 2026-12-23 (`robot_requests.rs` the rules, `ui/robot_requests.rs` the window's side):
 

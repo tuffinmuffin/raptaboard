@@ -226,9 +226,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   `with_page` adds the shown one as the last tab, open and locked, only around what draws it or counts its widgets (the grid, `record_traces`,
   `tab_topics`, `plugins::frame_started`), and takes it out again. Anything new that needs the open tab's widgets goes inside it;
   the page's Stream Deck keys are a Deck tab after that one while they have the deck (`with_page_keys`, for the deck's drawing, topics and traces; not the grid);
-  saving, undo, settings and pop-outs stay outside. A page opens only when the operator says so: its tab, a checklist step's
-  **Open page** button (`Checkout::page_now`; from the checklists' window, `FromWindow::OpenPage`) or the notice for one robot code
-  suggests (`Page::offer`, `page_offer`), all through `open_page`. `ui/tests/robot_page.rs`.
+  saving, undo, settings and pop-outs stay outside. A page opens from its tab, a checklist step's
+  **Open page** button (`Checkout::page_now`; from the checklists' window, `FromWindow::OpenPage`), or when robot code asks as it does for a tab
+  (`/Elastic/SelectedTab` with its title, id or topic: `ui/robot_requests.rs`, `show_page_for_robot`). Those opened by the last two have a tab with **Robot pages** off too (`asked`). `ui/tests/robot_page.rs`.
 - The robot's menus, checkboxes and labels in the bars (`docs/checklists.md` "In the bars"): `BarItem` in `types/checkout.rs`
   (`/Checkout/Bar/<id>`; `bar_row` has the limits) and `ui/robot_bar.rs`, called from `panels::settings_bar`. Only kinds that are safe to click by
   accident: never a button. The robot's own row stays until it disconnects once used (`robot_row_used`), so tabs don't move. `ui/tests/robot_bar.rs`.
@@ -434,7 +434,7 @@ are converted as they're drawn), `stats.rs` (min, max and average under a number
   `/DashTest/ManualChooser`, one made by hand from plain topics (`.type` and all) to show a chooser is
   found by its `.type` at any path. "Robot code: show Cameras" (`/DashTest/ShowCameras`: the sim asks for the Cameras tab, then
   Writing after 5 s) and "Robot code: notify" (`/DashTest/SendNotification`: an info, a warning, then an error) try
-  ElasticLib's requests, and "Robot code: offer a page" (`/DashTest/OfferPage`) the notice for a robot's page; the sim never sends them unasked.
+  ElasticLib's requests, and "Robot code: show a page" (`/DashTest/ShowPage`) a page of the robot's; the sim never sends them unasked.
   Its Enums tab has enum widgets on robot-2027's `/DashTest/IntakeMode` (two-way: the robot steps
   it every 5 s, names in `IntakeModeOptions`) and `/DashTest/ArmLevel` (int, names listed), an
   Enum Toggle on the Test chooser, and watch-only (not editable) widgets. Its Widgets tab has a Boolean Box on `IntakeDeployed` showing the built-in `motor-on.svg` / `motor-off.svg`, a Struct on `/DashTest/CyclingMode` (an enum that
