@@ -10,3 +10,5 @@ raptaboard includes sounds, images and fields from others (credits in `media/aud
 them all under ⚙ Settings, "About and licenses", and release packages include the crates' license
 texts (`THIRD-PARTY-LICENSES.txt`). After changing dependencies, run
 `python3 scripts/crate_licenses.py`.
+
+![The About window: raptaboard's icon, version and links, and its license](images/window/about.png)

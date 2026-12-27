@@ -682,6 +682,28 @@ fn the_gear_opens_connection_settings_and_the_licenses() {
     harness.get_by_label("About and licenses…").click();
     settle(&mut harness);
     labelled_soon(&mut harness, "Sounds, images, fields");
+    // The first has the icon and the links.
+    for (link, to) in [
+        ("raptacon.org", "https://raptacon.org"),
+        ("Raptacon on GitHub", "https://github.com/Raptacon"),
+        (
+            "raptaboard on GitHub",
+            "https://github.com/tuffinmuffin/raptaboard",
+        ),
+    ] {
+        harness.get_by_label(link).click();
+        harness.step();
+        let opened = harness.output().platform_output.commands.iter();
+        let opened: Vec<_> = opened
+            .filter_map(|c| match c {
+                egui::OutputCommand::OpenUrl(open) => Some(&*open.url),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(opened, [to], "{link}");
+    }
+    let icon = harness.get_by_label("raptaboard's icon").rect();
+    assert_eq!(icon.size(), egui::Vec2::splat(96.0));
     for (page, shows) in [
         ("Sounds, images, fields", "Sarah-Christin Freytag"),
         ("Privacy", "We collect no data"),
@@ -696,6 +718,22 @@ fn the_gear_opens_connection_settings_and_the_licenses() {
         );
     }
     assert!(harness.state().gear.about && harness.state().gear.settings);
+}
+
+/// The book's picture of the About window.
+#[test]
+#[ignore = "makes the book's picture of the About window: needs a GPU; run with --ignored"]
+fn record_about_picture() {
+    let robot = Robot::start();
+    let mut app = app_for(&robot);
+    app.tree.shown = false;
+    app.gear.about = true;
+    let mut harness = super::clips::drawn_harness(app, egui::vec2(652.0, 508.0), 1.0);
+    for _ in 0..30 {
+        settle(&mut harness);
+    }
+    let image = harness.render().expect("render");
+    super::clips::save_png(&image, "book/src/images/window/about.png");
 }
 
 #[test]
