@@ -688,8 +688,13 @@ impl Checklists {
                     _ => colors::BLUE,
                 };
                 notice(ui, color, &message);
-                if let Some(button) = &step.controller {
-                    button_picture(ui, button, phase == Phase::Running);
+                // Once it runs, the step's widgets are what to look at, and
+                // they get the picture's room.
+                let running = phase == Phase::Running;
+                if let Some(button) = &step.controller
+                    && !(running && !step.widgets.is_empty())
+                {
+                    button_picture(ui, button, running);
                 }
             }
             (_, Kind::Other | Kind::Run) | (Phase::Other, _) => notice(
@@ -1574,7 +1579,8 @@ impl DashboardApp {
         let connected = self.nt_connected();
         self.checklists.own_window = self.is_checklist_window();
         // The step's widgets are drawn as the grid's are, but only to look
-        // at: they take no input, and what they'd send or play is dropped.
+        // at: what they'd send or play is dropped, and only those whose input
+        // changes nothing but the view (a graph's pause) take any.
         let sampler = RefCell::new(std::mem::take(&mut self.sampler));
         let shown = WidgetValues::new(&sampler, values, self.nt.structs(), self.nt.units(), now);
         let effects = RefCell::new(Vec::new());
@@ -1588,7 +1594,9 @@ impl DashboardApp {
             units: self.nt.units(),
         };
         let state = &self.checklists.robot.state;
-        let key = egui::Id::unique(("checkout_widgets", &state.path, &state.step));
+        // A graph paused on one try is live again on the next.
+        let try_ = (state.run, state.tries);
+        let key = egui::Id::unique(("checkout_widgets", &state.path, &state.step, try_));
         let draw = |ui: &egui::Ui, area: Rect, scale: f32, step: &[WidgetContainer]| {
             let mapping = Mapping {
                 origin: area.min,
@@ -1598,20 +1606,26 @@ impl DashboardApp {
                 locked: true,
                 ..Default::default()
             };
-            group::show_scaled(
-                ui,
-                area.intersect(ui.clip_rect()),
-                &mapping,
-                step.iter().map(Cow::Borrowed),
-                egui::Id::unique("checkout_widget_layer"),
-                ui.layer_id(),
-                key,
-                false,
-                false,
-                &|w| shown.of(w),
-                &frame,
-                place,
-            );
+            let takes_input = |w: &WidgetContainer| {
+                widgets::find(&w.widget_type).is_some_and(|t| t.input_only_changes_view())
+            };
+            for interactive in [false, true] {
+                let these = step.iter().filter(|w| takes_input(w) == interactive);
+                group::show_scaled(
+                    ui,
+                    area.intersect(ui.clip_rect()),
+                    &mapping,
+                    these.map(Cow::Borrowed),
+                    egui::Id::unique(("checkout_widget_layer", interactive)),
+                    ui.layer_id(),
+                    key.with(interactive),
+                    interactive,
+                    false,
+                    &|w| shown.of(w),
+                    &frame,
+                    place,
+                );
+            }
         };
         let around = Surroundings {
             connected,

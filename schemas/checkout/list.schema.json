@@ -191,7 +191,7 @@
           "items": {
             "$ref": "#/$defs/widget"
           },
-          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+          "description": "Widgets shown with the step, for looking at: they send nothing, and only a graph's or view's own buttons and drags work. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
         },
         "page": {
           "$ref": "#/$defs/id",
@@ -249,7 +249,7 @@
           "items": {
             "$ref": "#/$defs/widget"
           },
-          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+          "description": "Widgets shown with the step, for looking at: they send nothing, and only a graph's or view's own buttons and drags work. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
         },
         "page": {
           "$ref": "#/$defs/id",
@@ -361,7 +361,7 @@
           "items": {
             "$ref": "#/$defs/widget"
           },
-          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+          "description": "Widgets shown with the step, for looking at: they send nothing, and only a graph's or view's own buttons and drags work. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
         },
         "page": {
           "$ref": "#/$defs/id",
@@ -483,7 +483,7 @@
           "items": {
             "$ref": "#/$defs/widget"
           },
-          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+          "description": "Widgets shown with the step, for looking at: they send nothing, and only a graph's or view's own buttons and drags work. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
         },
         "page": {
           "$ref": "#/$defs/id",

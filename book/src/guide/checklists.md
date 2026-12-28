@@ -63,9 +63,16 @@ A longer list has parts, such as the feeder. Each part first says what it's for 
 You hold a button on a controller, not in raptaboard, so you can watch the robot. The step says which button and
 controller, and rings it on the picture.
 
-1. If the box is orange, do what it says first: plug in the controller, pick Utility mode, or enable the robot.
+1. A list starts with the robot disabled, and asks you to enable it right before its first motor. If the box is orange, do
+   what it says first, one line at a time, such as plugging in the controller or clicking Enable in the Driver Station.
 2. Keep clear, and hold the button. The motor stops as soon as you let go. For some steps one press starts it and the next stops it.
-3. Once the robot has seen enough it stops the motor, and may ask a question.
+3. If the step has a question, it shows once the robot has seen enough. Keep holding while you look, then let go to
+   stop the motor and answer. With no question, the motor stops by itself.
+
+![The same step with the motor running: the question to look at, and the graph of its speed](../images/window/checklist-motor-look.png)
+
+To go over a graph, click its **⏸**. The picture freezes, and you can drag it or use the mouse wheel to look back. Click it twice to
+measure between two times, and **▶** to go back to live.
 
 The motor also stops when the robot is disabled or the step's time is up. To start it again, let go of the button and
 press it again. It never runs with the FMS connected. **Your way to stop everything is still the Driver Station's
@@ -180,11 +187,13 @@ after_match.sublist(feeder)
 
 `beam_break` and `pressed` bring their light, and `moved` and `within` a number, with no topic to publish. For anything
 else, give the step its own: `widgets=[graph("/Telemetry/Feeder/rollerTurns")]`.
+A graph on a step shows at least as long as the step's `limit_s`, so all of it can be gone over at the end.
 
 A step can run one of your commands while a controller button is held:
 
 ```python
 flywheel = Checklist("flywheel", "Flywheel", when="repair")
+flywheel.watch("enable", "Enable the robot in Utility mode", seen(RobotState.is_utility_enabled))
 flywheel.run("spin", "Spin to 2000 rpm", shooter.spin_at(2000),
              button=controller_button(0, "face_down"),  # A on an Xbox controller
              check=within(shooter.rpm, 2000, tolerance=50, for_s=1.0, unit="rpm"), limit_s=10,

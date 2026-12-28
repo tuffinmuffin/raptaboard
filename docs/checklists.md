@@ -92,7 +92,11 @@ contain itself, directly or through another.
 
 With `both`, the robot goes first. If its check fails, the step fails and nobody is asked. If it passes, the
 operator is asked, and the step passes only if they agree. The result keeps both answers, so the log shows when they
-differ. For a longer second look, such as studying a graph, use a `confirm` step after it instead.
+differ.
+
+A `run` step's motors run on once the check has passed, for as long as the button is held, with the question on the screen to look at:
+stopping at once left no time to see the speed settle (the user, 2026-12-27). Letting go stops them and brings **Yes** and **No**; so do
+the time limit and a disable.
 
 - **PID reaches its target:** the robot checks the speed held within 50 rpm for a second, then asks "Did the graph settle
   at 2000 rpm without swinging?".
@@ -118,7 +122,9 @@ to do after the answer, as with a beam; when the "yes" was the last thing it nee
 in place of the question when the state says `passed`, or when the step has no `ask`.
 
 A list asks for the robot to be enabled only right before its first `run`
-step (the user, 2026-12-24), and to be disabled again before anyone goes near it.
+step (the user, 2026-12-24), and to be disabled again before anyone goes near it. What to do first is a numbered list of
+actions, each saying where: "Pick Utility mode in the Driver Station", "Check that everyone is clear of the robot", "Click Enable in the
+Driver Station" (the user, 2026-12-27).
 
 **Two people or one:** a step may expect one person at the robot and one at the Driver Station, as the beam break above does. For one
 person, the check can be **sticky**: once the robot has seen the change it stays seen. The beam break then waits for the
@@ -196,8 +202,12 @@ feeder.watch("roller", "Turn the roller by hand", moved(feed.roller_turns, at_le
   leaves out one it can't read and shows the rest. No Groups or List Layouts yet, as pages have none.
 - **It fits the window:** the area shrinks to keep the buttons on the screen, down to 40% of its size. In a window too small
   even for that, the step scrolls.
-- **For looking at:** its widgets take no input, send nothing and play no sounds. Controls belong on a page, where the hold
-  rules apply.
+- **For looking at:** its widgets send nothing and play no sounds. Only those whose input changes nothing but the view take any
+  (`WidgetType::input_only_changes_view`): a graph can be paused, looked back through and measured, and a 3D pose turned (the user,
+  2026-12-27). A new try starts live again. Controls belong on a page, where the hold rules apply.
+- **Graphs show the whole step:** in the library a step's graph shows 30 s, or 15 s more than the step's limit if that's longer, and keeps
+  5 minutes to look back through. The usual 5 s was too short to review (the user, 2026-12-27). `time_displayed` and `history_kept`
+  on the graph change that, but it never shows less than the step's limit.
 - **A default:** the library publishes what a check reads (`Readings/<list>/<step>`, only for the step it's at), so
   `beam_break` and `pressed` bring a light that says "broken" or "clear", and `moved` and `within` a number, without the team
   publishing a topic. A question such as "does the light say broken?" then always has something to look at (the user

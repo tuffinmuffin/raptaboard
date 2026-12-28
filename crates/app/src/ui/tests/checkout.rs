@@ -465,6 +465,10 @@ fn a_motor_step_says_which_button_to_hold() {
         ("blocked", "Enable it"),
         ("ready", "Hold Cross on controller 1 to start"),
         ("running", "Keep holding Cross on controller 1"),
+        (
+            "running",
+            "Keep holding Cross on controller 1 and look:\nDid it settle?\nLet go to answer",
+        ),
     ] {
         robot.at(&["spin"], "low", phase, json!({"message": message}));
         wait_for(&mut harness, message);
@@ -619,6 +623,21 @@ fn wait_painted(harness: &mut Harness, text: &str) -> egui::Rect {
     }
 }
 
+/// Click where something on a step was painted: its label's place doesn't
+/// count the step's scale.
+fn click_at(harness: &mut Harness, pos: egui::Pos2) {
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerMoved(pos));
+        harness.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        });
+        settle(harness);
+    }
+}
+
 #[test]
 fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
     let robot = Checkouts::start();
@@ -640,16 +659,7 @@ fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
     // A tap on the switch changes nothing on the robot.
     let switch = wait_painted(&mut harness, "Enabled").center() + egui::vec2(0.0, 50.0);
     let before = robot.robot.seen_enabled.get();
-    for pressed in [true, false] {
-        harness.event(egui::Event::PointerMoved(switch));
-        harness.event(egui::Event::PointerButton {
-            pos: switch,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Default::default(),
-        });
-        settle(&mut harness);
-    }
+    click_at(&mut harness, switch);
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(robot.robot.seen_enabled.get(), before);
     // In a small window they shrink, and the buttons stay on it.
@@ -669,6 +679,28 @@ fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
     assert!(painted(&harness, "broken").is_none());
     assert_eq!(recorded(&harness), 0);
     assert!(!harness.state().unsaved(), "nothing goes in the layout");
+}
+
+#[test]
+fn a_steps_graph_can_be_paused_to_review_it() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    tap(&mut harness, "Checklists");
+    robot.at(&["after", "feeder"], "belt", "running", json!({"try": 1}));
+    wait_for(&mut harness, "⏸");
+    let pause = wait_painted(&mut harness, "⏸").center();
+    click_at(&mut harness, pause);
+    wait_for(&mut harness, "▶");
+    // It stays as it was for the question.
+    robot.at(&["after", "feeder"], "belt", "judging", json!({"try": 1}));
+    for _ in 0..4 {
+        settle(&mut harness);
+    }
+    assert!(shows(&harness, "▶"));
+    // The next try starts live.
+    robot.at(&["after", "feeder"], "belt", "waiting", json!({"try": 2}));
+    wait_for(&mut harness, "⏸");
+    assert!(!shows(&harness, "▶"));
 }
 
 #[test]
@@ -1038,6 +1070,24 @@ fn record_checklist_pictures() {
     tap(&mut harness, "Start");
     wait_for(&mut harness, "Hold A on controller 0 to start");
     picture(&mut harness, "checklist-motor");
+    // The robot is content, and it runs on to be looked at.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !harness
+        .state()
+        .checklists
+        .robot
+        .state
+        .message
+        .contains("Let go to answer")
+    {
+        assert!(Instant::now() < deadline, "the flywheel never got there");
+        settle(&mut harness);
+    }
+    let looked = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < looked {
+        settle(&mut harness);
+    }
+    picture(&mut harness, "checklist-motor-look");
     wait_for(
         &mut harness,
         "Did the graph settle at 2000 rpm without swinging?",
