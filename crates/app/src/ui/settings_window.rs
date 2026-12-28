@@ -11,8 +11,20 @@ use eframe::egui;
 
 use crate::connection::AddressMode;
 use crate::credits;
+use crate::images;
 
 use super::DashboardApp;
+
+/// raptaboard's icon, at the top of the About window.
+const ICON: images::Source = images::Source::BuiltIn("raptaboard.svg", crate::app_icon::SVG);
+/// How wide and high it is there.
+const ABOUT_ICON: f32 = 96.0;
+/// The links beside it: their names and where they go.
+const ABOUT_LINKS: [(&str, &str); 3] = [
+    ("raptacon.org", "https://raptacon.org"),
+    ("Raptacon on GitHub", "https://github.com/Raptacon"),
+    ("raptaboard on GitHub", env!("CARGO_PKG_REPOSITORY")),
+];
 
 /// Which part of the About window shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -340,9 +352,24 @@ impl DashboardApp {
 }
 
 fn about_raptaboard(ui: &mut egui::Ui) {
-    ui.heading(format!("raptaboard {}", env!("CARGO_PKG_VERSION")));
-    ui.label("An FRC driver dashboard by Team 3200, Raptacon.");
-    ui.hyperlink(env!("CARGO_PKG_REPOSITORY"));
+    ui.horizontal(|ui| {
+        let (area, icon) =
+            ui.allocate_exact_size(egui::Vec2::splat(ABOUT_ICON), egui::Sense::hover());
+        icon.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Image, true, "raptaboard's icon")
+        });
+        if let Some(texture) = images::texture(ui.ctx(), &ICON) {
+            egui::Image::new(&texture).paint_at(ui, area);
+        }
+        ui.add_space(8.0);
+        ui.vertical(|ui| {
+            ui.heading(format!("raptaboard {}", env!("CARGO_PKG_VERSION")));
+            ui.label("An FRC driver dashboard by Team 3200, Raptacon.");
+            for (name, link) in ABOUT_LINKS {
+                ui.hyperlink_to(name, link).on_hover_text(link);
+            }
+        });
+    });
     ui.add_space(6.0);
     ui.label(
         "raptaboard is under the MIT license below. It includes sounds, images and fields \

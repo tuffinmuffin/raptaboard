@@ -1207,7 +1207,8 @@ raptaboard is meant to rest in, apart from feature requests.
      dot; not connected, the reason always shows), `bar_deck` (the `Deck:` dropdown; the ⚠ for a tab the robot
      asked for and the layout doesn't have still shows) and `bar_robot` (what robot code puts there).
    - About and licenses (**done**, asked for 2026-11-22): a button in the Settings window opens a
-     window with pages for raptaboard (version, repository, MIT license), the built-in sounds,
+     window with pages for raptaboard (its icon, version, links to raptacon.org, Raptacon's GitHub and the
+     repository, MIT license), the built-in sounds,
      images and fields (each one's source, license and credit, from `credits.rs`; CC BY credits
      here meet the license's attribution), the Rust crates (all of them from `Cargo.lock` with their
      licenses and a filter, from `licenses/rust-crates.tsv`) and their full license texts
