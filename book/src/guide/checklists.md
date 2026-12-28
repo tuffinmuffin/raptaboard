@@ -38,7 +38,7 @@ The steps are at the left with how each went, and the one to do now is large.
 | The step | What to do |
 | --- | --- |
 | Something to look at | **Pass** or **Fail** |
-| Something the robot sees, such as a beam being blocked | Do what it says in the blue box. The step passes by itself, asks a question first (**Yes** or **No**), or waits for **Next** |
+| Something the robot sees, such as a beam being blocked | Do what it says in the blue box. It may ask a question (**Yes** or **No**). Once it says **Passed**, tap **Next** |
 | A value | Tap in the number, or pick one |
 
 A step can show widgets too. One that checks a sensor has a light that says what the robot reads, such as
@@ -47,8 +47,8 @@ nothing.
 
 ![A step that has passed: the wheel's position as a graph and a number, and a green Next button](../images/window/checklist-next.png)
 
-A step that measures something, such as a voltage or how far a wheel turned, says **Passed** and waits. Take your
-time, then tap **Next**. If the robot is happy but you aren't, tap **It doesn't work**.
+Once the robot has seen what it needs, such as a beam blocked and then clear, or a wheel turned far enough, the step says
+**Passed** and waits. Take your time, then tap **Next**. A few go on by themselves, such as waiting for the Driver Station to connect. If the robot is happy but you aren't, tap **It doesn't work**.
 
 A longer list has parts, such as the feeder. Each part first says what it's for and what's in it: **Start** it, or
 **Skip all of it…**.
@@ -92,8 +92,15 @@ remembers which.
 
 ![A page from robot code: its tab after the layout's own, with a graph, a button and a slider](../images/window/robot-page.png)
 
-Each page is a tab after your own, past a line. Nothing opens until you click one. Its widgets work as on any
+Each page is a tab after your own, past a line. Click one to open it. Its widgets work as on any
 tab: buttons and sliders send their values. It's locked, and it isn't part of your layout, so nothing you save has it.
+
+Robot code can open one of its pages, such as a test's when you pick that test. The page then has a tab even with **Robot
+pages** unticked. When robot code takes it back, you're back where you were. To stop robot code from changing tabs, untick **Robot code can switch
+tabs** in ⚙ Settings, under **Robot code**.
+
+A checklist's step can have a page too, such as a large graph or a control. Tap **Open page: …** on the step: the page opens in
+the main window, and the checklist stays where it was.
 
 - **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first.
 - If robot code changes the page while it's open, it changes here too. If it takes the page back, as when
@@ -160,6 +167,9 @@ page.row(graph("/Telemetry/Flywheel/rpm", title="Speed", size=(6, 3)),
          slider("/Tunables/Flywheel/setpoint", 0, 6000))
 page.publish()
 ```
+
+`page.show()` opens it in raptaboard. ElasticLib's `selectTab("Flywheel")` does too, with the page's title. To put it on a step's **Open page** button, give the step
+`page=page`; the checklist publishes it. `Checklist(…, page=page)` does that for all of a list's steps.
 
 Its `examples/dashboard-test` has a sample with sensors you set in the sim's window, to try this screen in the simulator. Robot
 code in another language can publish the same topics: the format is in

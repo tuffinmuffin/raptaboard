@@ -102,16 +102,18 @@ differ. For a longer second look, such as studying a graph, use a `confirm` step
 
 `message` tells the operator what to do at each point ("Block the beam", "Now take your hand out").
 
-**Going on, or waiting for Next** (the user, 2026-12-24). Both are useful for a step with no question:
+**Going on, or waiting for Next** (the user, 2026-12-24 and 2026-12-27):
 
 - **By itself:** the step passes as soon as the robot sees what it waits for, such as the Driver Station connecting or the
   robot being disabled. There's nothing more to look at.
-- **`acknowledge`:** the robot's check passes, and the step waits in `judging` until the operator taps **Next**, so they can look at the
-  voltage or finish turning the wheel. Its widgets stay live. **It doesn't work** fails it all the same, and **Start over** tries
+- **`acknowledge`:** the step has passed, and waits in `judging` with `passed` in the state until the operator taps **Next**, so they see that it
+  did, and can look at the voltage or take their hand out of the beam. Its widgets stay live. **It doesn't work** fails it all the same, and **Start over** tries
   again. The time limit stops once the check passes, and the log has what the check found and what it read at the end.
 
-In the library, `moved` and `within` wait unless told otherwise, as they measure a number, and the others go on.
-`acknowledge=True` or `False` on a step changes that. A dashboard knows the step by its missing `ask`.
+In the library, every check waits unless told otherwise but `seen`: a beam's step used to go on as the hand came out, and it wasn't
+clear that it had passed. `acknowledge=True` or `False` on a step changes that. A step with a question waits too when there was more
+to do after the answer, as with a beam; when the "yes" was the last thing it needed, there's no second tap. A dashboard shows **Next**
+in place of the question when the state says `passed`, or when the step has no `ask`.
 
 A list asks for the robot to be enabled only right before its first `run`
 step (the user, 2026-12-24), and to be disabled again before anyone goes near it.
@@ -127,7 +129,7 @@ check in the robot's library. raptaboard shows the step the same way.
 `step`, its `phase`, a `message` from robot code, and the `results`.
 
 - **Phases:** `waiting` (for the operator, or for a `watch`), `ready` (a `run` step that can start),
-  `running`, `judging` (the operator is asked the step's `ask`, or, without one, taps **Next**), `failed` (the operator picks `retry` or `next`), `blocked`
+  `running`, `judging` (the operator is asked the step's `ask`, or, without one or with `passed`, taps **Next**), `failed` (the operator picks `retry` or `next`), `blocked`
   with the reason in `message` ("Enable in Utility mode"), and `finished`, with the whole list's `result`.
 - **Results:** `pass`, `fail`, `skip` or `stopped` (interrupted, with why in `reason`), with `reason`, `measured`, `value` and a `note`. A step with two checks
   also has what each said, `robot` and `operator`. A failed step can
@@ -159,8 +161,8 @@ carries the name as `by`, and so does every request after a change; the robot co
 
 With the robot enabled, the start screen says to disable it first, and **Start** waits. A sub-list doesn't ask again.
 
-Robot code can **offer** a list or a page (`State.offer`), after a match for example. raptaboard shows a notice with
-**Start** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
+Robot code can **offer** a list (`State.offer`), after a match for example. raptaboard shows a notice with
+**Open it** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
 
 ## Its own window
 
@@ -202,7 +204,7 @@ feeder.watch("roller", "Turn the roller by hand", moved(feed.roller_turns, at_le
 ## Inputs from the sim
 
 The sample list reads real WPILib inputs, so the code that reads a sensor is tried too. In the sim they're set by hand in its
-window (the user, 2026-12-24), or by a script while `/DashTest/PretendHands` is on: blocked 2 s after the step starts, then clear.
+window (the user, 2026-12-24), or by a script while the tunable `/Tunables/DashTest/PretendHands` is on: blocked 2 s after the step starts, then clear.
 
 - It works without the sim's window (a `DIOSim` tried from a plain script, 2026-12-24), so automatic tests can use it.
 - The script runs only in the sim, never on a robot.
@@ -318,6 +320,15 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   (2026-12-24): they hold different widgets, so they're two pages. One tab with two views was tried first.
 - **A page too big for the window is drawn smaller**, so all of it shows: it's locked, so it can't be scrolled. `"scale"` in its
   `tab` sets another scale (`docs/spec.md` "Tab scale"). *Built.*
+- **A step's page:** a step or its whole list can name a `page`. The step then has an **Open page: …** button, there while the robot
+  has the page. It opens in the main window, and a checklist in its own window stays open beside it. *Built.*
+- **Robot code can open a page** as it opens one of the layout's tabs: `/Elastic/SelectedTab` with the page's title, id or topic
+  (`/Checkout/Pages/<id>`, which `page.show()` sends, as no tab has that name). *Built.* The user's choice (2026-12-26), in place of
+  a notice that asked first: picking a test already says its page is wanted. One of the layout's tabs with that name comes first.
+  As for tabs, it waits while the operator is in the middle of something, and **Robot code can switch tabs** turns it off. The
+  Stream Deck stays as it was. When the robot takes the page back, the window goes back to the page or tab it showed before.
+- A page opened by a step or by robot code has a tab with **Robot pages** off too, without the others. It stays until the robot
+  takes it back or **Robot pages** is ticked and unticked.
 - **Pages come and go.** One the robot takes back (`page.withdraw()`) goes at once, on the screen and the deck. After robot
   code restarts, it has 10 s to publish them again. *Built.* In Utility mode a test or a subsystem publishes its page, with its
   readings and controls, when it starts, and takes it back when it ends (the user, 2026-12-24). Swerve calibration comes first,
@@ -360,7 +371,7 @@ An item is `{"id", "title", "kind", "topic", "hint", "row", "order", "warn"}`:
 - They show without **Robot pages** ticked, as they're not tabs. **Robot menus** in ⚙ Settings, Top bar hides them.
 - A kind raptaboard doesn't know isn't shown, so a newer robot library works with an older raptaboard.
 - A page added more than 3 s after connecting has its tab's name in blue until it's opened, so
-  picking a test with a page of its own shows where to look. Nothing opens by itself.
+  it's easy to find. Robot code that wants it seen at once opens it.
 
 ## The page builder
 
@@ -395,8 +406,7 @@ page.publish()
 - **Stream Deck:** `deck` takes keys in order of importance and arranges them for every model. `optional` keys are left
   off a deck that's too small; a needed one that doesn't fit is an error. `page.deck_for("xl", …)` lays out one model by hand.
 - **Changing a page:** build it again and `publish()`. raptaboard updates it in place, within a second of the last change.
-- **Opening a page:** its tab, a checklist step, or robot code offering it (`page.offer()`), which shows a notice as
-  for a list. Robot code can't push a page in front of the driver by itself.
+- **Opening a page:** its tab, a checklist step, or robot code (`page.show()`). See "Pages".
 
 **Without code:** arrange a tab in raptaboard, right-click it → **Copy as page**, save it in the robot project, and load it
 with `Page.from_file("pages/flywheel.json")`. Code can still add to it.
@@ -455,7 +465,7 @@ timer) don't import WPILib, so they're tested alone.
 3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
    - *Then (built):* the checklist in its own window, and the sample list's inputs from the sim.
-5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), then Copy as page, and pages opened by a step or an offer. *Swerve zeroing is
+5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), pages opened by a step or by robot code (built), then Copy as page. *Swerve zeroing is
    guided from here.*
 6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.

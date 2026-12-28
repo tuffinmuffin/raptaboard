@@ -10,24 +10,40 @@ use eframe::egui;
 use super::DashboardApp;
 use crate::robot_requests::{Allowed, Notification, Request, Requests, requested_tab};
 use crate::tabs::TabAction;
+use crate::types::checkout::PAGES;
 use crate::widgets::shared::alert_sign;
 
 /// The most notifications shown at once; the oldest make room.
 const MOST: usize = 5;
+/// How long to wait for a tab robot code asked for that isn't there: it may
+/// be a page it has just made, which can arrive after the request.
+const COMES_WITHIN: Duration = Duration::from_secs(1);
 /// The longest text shown, in characters.
 const LONGEST: usize = 600;
 /// Room between a notification and the window's edge, and between two.
 const MARGIN: f32 = 12.0;
 
 /// What the app keeps for robot code's requests.
-#[derive(Default)]
 pub(super) struct RobotRequests {
     requests: Requests,
     /// A tab asked for that hasn't been shown yet: it waits while something
-    /// would be interrupted.
-    waiting: Option<String>,
+    /// would be interrupted, and since when.
+    waiting: Option<(String, Instant)>,
+    /// [`COMES_WITHIN`]; tests on slow computers wait longer.
+    pub(super) comes_within: Duration,
     /// The notifications showing, oldest first.
     pub(super) shown: Vec<Shown>,
+}
+
+impl Default for RobotRequests {
+    fn default() -> Self {
+        RobotRequests {
+            requests: Requests::default(),
+            waiting: None,
+            comes_within: COMES_WITHIN,
+            shown: Vec::new(),
+        }
+    }
 }
 
 /// A notification showing.
@@ -79,7 +95,9 @@ impl DashboardApp {
         );
         for request in new {
             match request {
-                Request::Tab(tab) if allowed.tabs() => self.robot_requests.waiting = Some(tab),
+                Request::Tab(tab) if allowed.tabs() => {
+                    self.robot_requests.waiting = Some((tab, now))
+                }
                 Request::Notify(note) if allowed.notifications() => {
                     self.robot_requests.notify(note, now);
                 }
@@ -92,18 +110,20 @@ impl DashboardApp {
         if self.busy_on_tab() {
             return;
         }
-        if let Some(asked) = self.robot_requests.waiting.take() {
-            match requested_tab(&asked, &self.layout) {
-                Ok(tab) if tab != self.current_tab || self.page_shown() => {
-                    self.run_tab_action(TabAction::Select(tab));
-                }
-                Ok(_) => {}
-                Err(asked) => {
-                    self.status = format!(
-                        "Robot code asked for tab \"{asked}\", which this layout doesn't have"
-                    );
-                }
+        let Some((asked, since)) = self.robot_requests.waiting.take() else {
+            return;
+        };
+        if let Ok(tab) = requested_tab(&asked, &self.layout) {
+            if tab != self.current_tab || self.page_shown() {
+                self.run_tab_action(TabAction::Select(tab));
             }
+        } else if let Some(page) = self.page_called(&asked) {
+            self.show_page_for_robot(&page);
+        } else if now.duration_since(since) < self.robot_requests.comes_within {
+            self.robot_requests.waiting = Some((asked, since));
+        } else if !asked.starts_with(PAGES) {
+            // A page asked for by its topic is one the robot took back since.
+            self.status = format!("Robot code asked for tab \"{asked}\", which isn't there");
         }
     }
 

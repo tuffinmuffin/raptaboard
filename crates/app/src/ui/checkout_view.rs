@@ -152,6 +152,8 @@ pub(super) struct Checklists {
     below: f32,
     /// The corner button to show it elsewhere was tapped.
     pub(super) move_to: Option<Home>,
+    /// The step's page to open in the main window: its button was tapped.
+    pub(super) open_page: Option<String>,
 }
 
 /// Draws a step's widgets in an area of the screen, at a scale that fills it.
@@ -628,6 +630,16 @@ impl Checklists {
                     }
                 });
         }
+        // Asks the robot nothing, so it can always be tapped.
+        if let Some(page) = self.robot.page_now() {
+            ui.add_space(8.0);
+            let button = ui
+                .add(big(&format!("Open page: {}", page.title)))
+                .on_hover_text("Shows the robot's page for this step in the main window");
+            if button.clicked() {
+                self.open_page = Some(page.id.clone());
+            }
+        }
         let widgets_end = self.widget_area(ui, &step, around);
         ui.add_space(12.0);
         match (phase, step.kind) {
@@ -640,7 +652,7 @@ impl Checklists {
                 notice(ui, colors::RED, &why);
             }
             // It passed, and waits for the operator to have looked.
-            (Phase::Judging, _) if step.ask.is_empty() => {
+            (Phase::Judging, _) if self.passed(&step) => {
                 let what = if message.is_empty() {
                     "Passed".to_owned()
                 } else {
@@ -715,15 +727,22 @@ impl Checklists {
         Some(area.bottom())
     }
 
+    /// Whether what's being judged only waits for Next: it never had a
+    /// question, or that's answered.
+    fn passed(&self, step: &Step) -> bool {
+        step.ask.is_empty() || self.robot.state.passed
+    }
+
     /// The step's main buttons.
     fn answers(&mut self, ui: &mut egui::Ui, phase: Phase, step: &Step) {
+        let passed = self.passed(step);
         let mut button = |ui: &mut egui::Ui, text: &str, color: Color32, action: &str| {
             if ui.add(colored(text, color)).clicked() {
                 self.act(action);
             }
         };
         match (phase, step.kind) {
-            (Phase::Judging, _) if step.ask.is_empty() => {
+            (Phase::Judging, _) if passed => {
                 button(ui, "Next", colors::GREEN, "pass");
                 button(ui, "It doesn't work", colors::RED, "fail");
                 button(ui, "Start over", colors::GREY, "retry");

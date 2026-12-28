@@ -37,6 +37,7 @@
       ],
       "verdict": "both",
       "ask": "Is your hand in the beam, and does it show broken?",
+      "acknowledge": true,
       "limit_s": 60
     },
     {
@@ -48,6 +49,7 @@
       ],
       "verdict": "both",
       "ask": "Are you pressing the lower switch, and does it show pressed?",
+      "acknowledge": true,
       "limit_s": 60,
       "skip_reasons": [
         "Hood is locked in place",

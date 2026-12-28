@@ -56,6 +56,8 @@ pub struct List {
     pub steps: Vec<Step>,
     /// Reasons to offer when a step is skipped.
     pub skip_reasons: Vec<String>,
+    /// The id of the page for steps that name none.
+    pub page: String,
 }
 
 /// A page, as robot code publishes it: a tab to show while it's wanted.
@@ -214,6 +216,8 @@ pub struct Step {
     pub list: String,
     /// Reasons to offer when it's skipped, instead of its list's.
     pub skip_reasons: Vec<String>,
+    /// The id of a page that goes with it, instead of its list's.
+    pub page: String,
 }
 
 /// A step's widgets. One that can't be read or placed is left out: a mistake
@@ -326,7 +330,7 @@ pub struct Answered {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Offer {
-    /// The list's id (empty for a page, which this raptaboard can't open).
+    /// The list's id.
     pub list: String,
 }
 
@@ -345,6 +349,9 @@ pub struct State {
     pub tries: u64,
     /// What it's waiting for.
     pub phase: Phase,
+    /// While judging: the step has passed, with nothing left to ask, and only
+    /// waits for the operator to go on.
+    pub passed: bool,
     /// What the robot tells the operator.
     pub message: String,
     /// How the whole run ended, once it has.
@@ -605,6 +612,14 @@ impl Checkout {
         let list = self.lists.get(self.state.path.last()?)?;
         let step = list.steps.iter().find(|s| s.id == self.state.step)?;
         Some((list, step))
+    }
+
+    /// The page that goes with the step the run is at, if the robot has it:
+    /// the step's own, or its list's.
+    pub fn page_now(&self) -> Option<&Page> {
+        let (list, step) = self.now()?;
+        let own = Some(&step.page).filter(|id| !id.is_empty());
+        self.pages.get(own.unwrap_or(&list.page))
     }
 
     /// The list the run has stopped in front of, before its first step.

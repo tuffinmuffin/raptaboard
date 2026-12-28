@@ -76,6 +76,7 @@ pub(super) fn shows(harness: &Harness, label: &str) -> bool {
     harness.query_all_by_label(label).next().is_some()
 }
 
+#[track_caller]
 pub(super) fn wait_until(harness: &mut Harness, done: impl Fn(&Harness) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !done(harness) {
@@ -224,6 +225,71 @@ fn a_page_too_big_for_the_window_is_drawn_smaller_and_still_works() {
     page["tab"]["scale"] = json!(150);
     robot.arm.set(page.to_string());
     wait_until(&mut harness, |h| scale(h) == 1.5);
+}
+
+#[test]
+fn robot_code_opens_a_page_as_it_does_a_tab() {
+    let robot = Pages::start();
+    let mut harness = page_harness(&robot);
+    let server = &robot.robot._server;
+    let ask = server.publish::<String>(crate::robot_requests::SELECTED_TAB);
+    let on = |h: &Harness| {
+        let page = h.state().pages.shown_id().map(str::to_owned);
+        page.filter(|_| h.state().page_shown())
+    };
+    let arm_page = |h: &Harness| on(h).as_deref() == Some("arm");
+    click(&mut harness, "Pit");
+    // By its title, though "Robot pages" isn't ticked: only it gets a tab.
+    ask.set("arm".into());
+    wait_until(&mut harness, arm_page);
+    assert!(!harness.state().pages.on && shows(&harness, "Arm"));
+    // Another tab, and back to it by hand.
+    click(&mut harness, "Teleop");
+    assert_eq!(on(&harness), None);
+    click(&mut harness, "Arm");
+    assert!(arm_page(&harness));
+    // Another page over it, asked for by its topic a moment before it's there
+    // (longer than the app waits, on a slow computer).
+    harness.state_mut().robot_requests.comes_within = Duration::from_secs(60);
+    ask.set(format!("{PAGES}wheel"));
+    for _ in 0..3 {
+        turn(&mut harness);
+    }
+    let page = |id: &str| arm(&[NUMBER]).replace("arm", id).replace("Arm", id);
+    let wheel = server.publish::<String>(&format!("{PAGES}wheel"));
+    wheel.set(page("wheel"));
+    wait_until(&mut harness, |h| on(h).as_deref() == Some("wheel"));
+    // The next test's page in place of that one, and then none: back to the
+    // page from before, and with that gone too, to the layout's tab.
+    let steer = server.publish::<String>(&format!("{PAGES}steer"));
+    steer.set(page("steer"));
+    ask.set(format!("{PAGES}steer"));
+    wait_until(&mut harness, |h| on(h).as_deref() == Some("steer"));
+    drop(wheel);
+    drop(steer);
+    wait_until(&mut harness, arm_page);
+    // Unticking "Robot pages" hides those opened this way too.
+    click(&mut harness, "Robot pages");
+    click(&mut harness, "Robot pages");
+    assert!(!shows(&harness, "Arm") && on(&harness).is_none());
+    assert_eq!(harness.state().current_tab, 0);
+    // One of the layout's tabs with a page's name comes first.
+    harness.state_mut().layout.tabs[1].name = "Arm".into();
+    ask.set("Arm".into());
+    wait_until(&mut harness, |h| h.state().current_tab == 1);
+    assert_eq!(on(&harness), None);
+    // Turned off in the settings, nothing opens.
+    let app = harness.state_mut();
+    let off = crate::robot_requests::Allowed {
+        tabs: Some(false),
+        ..Default::default()
+    };
+    off.write_to(&mut app.layout);
+    ask.set(format!("{PAGES}arm"));
+    for _ in 0..10 {
+        turn(&mut harness);
+    }
+    assert_eq!(on(&harness), None);
 }
 
 #[test]
@@ -676,8 +742,16 @@ fn record_robot_page_pictures() {
     .expect("the app starts");
     app.sound = crate::sound::Sound::silent();
     let mut harness = super::clips::drawn_harness(app, size, 1.0);
+    // The sim's robot code opens it when asked to.
+    let ask = "/DashTest/ShowPage";
+    wait_until(&mut harness, |h| {
+        let topics = h.state().nt.topics();
+        topics.iter().any(|t| *t.name == *ask)
+    });
+    let nt = &mut harness.state_mut().nt;
+    nt.write(ask, nt4::Value::Boolean(true)).expect("sent");
+    wait_until(&mut harness, |h| h.state().page_shown());
     click(&mut harness, "Robot pages");
-    click(&mut harness, "Sample page");
     // Time for the graph to fill.
     let filled = Instant::now() + Duration::from_secs(6);
     while Instant::now() < filled {

@@ -201,7 +201,8 @@ Call them once, when something happens (the climb starts, the battery gets low),
 
 - **Tabs** are picked by name, or by number: counted from 0, left to right, without the
   [Deck tabs](stream-deck.md). If you're in the middle of something (a settings dialog, a drag,
-  renaming a tab), raptaboard switches when you're done. A tab the layout doesn't have changes
+  renaming a tab), raptaboard switches when you're done. A [page from robot code](checklists.md#pages-from-the-robot) can be picked by its
+  title too. A tab that isn't there changes
   nothing, and the second row says which one was asked for. Tabs in windows of their own stay as
   they are. The Stream Deck's tab has [a topic of its own](stream-deck.md#choosing-the-decks-tab).
 - **Notifications** show for 3 s unless robot code sets another time; with a time of 0 they stay
