@@ -24,16 +24,21 @@ use serde_json::{Map, Value as Json, json};
 use super::DashboardApp;
 use crate::binding::WidgetValues;
 use crate::types::checkout::{
-    self, Checkout, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Row, State, Step, When,
+    self, Checkout, ControllerButton, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Row,
+    State, Step, When,
 };
+use crate::types::hid::Button;
 use crate::types::structs;
 use crate::widgets;
+use crate::widgets::builtin::controller;
 use crate::widgets::group::{self, Mapping};
 use crate::widgets::shared::colors;
 
 /// How often the robot's checklist topics are asked for (seconds).
 pub(super) const PERIOD_S: f64 = 0.05;
 /// How often the screen is drawn while it's open, for the robot's messages.
+/// The size of a `run` step's picture of the controller, points.
+const BUTTON_PICTURE: Vec2 = egui::vec2(224.0, 140.0);
 const REDRAW: Duration = Duration::from_millis(50);
 /// How long after the step changes a tap counts: the second tap of a
 /// double-tap must not answer the next step, which the reader hasn't seen.
@@ -674,7 +679,20 @@ impl Checklists {
                 };
                 notice(ui, colors::BLUE, text);
             }
-            (_, Kind::Other) | (Phase::Other, _) => notice(
+            (Phase::Blocked | Phase::Ready | Phase::Running, Kind::Run)
+                if step.controller.is_some() =>
+            {
+                let color = match phase {
+                    Phase::Blocked => colors::ORANGE,
+                    Phase::Running => colors::GREEN,
+                    _ => colors::BLUE,
+                };
+                notice(ui, color, &message);
+                if let Some(button) = &step.controller {
+                    button_picture(ui, button, phase == Phase::Running);
+                }
+            }
+            (_, Kind::Other | Kind::Run) | (Phase::Other, _) => notice(
                 ui,
                 colors::ORANGE,
                 "This raptaboard can't do this kind of step yet. Skip it, or update raptaboard.",
@@ -762,6 +780,9 @@ impl Checklists {
             (Phase::Waiting, Kind::Watch) => {
                 button(ui, "It doesn't work", colors::RED, "fail");
                 button(ui, "Start over", colors::GREY, "retry");
+            }
+            (Phase::Blocked | Phase::Ready | Phase::Running, Kind::Run) => {
+                button(ui, "It doesn't work", colors::RED, "fail");
             }
             (Phase::Waiting, Kind::List) => {
                 button(ui, "Start", colors::GREEN, "start");
@@ -1306,6 +1327,28 @@ fn notice(ui: &mut egui::Ui, color: Color32, text: &str) {
             ui.add(egui::Label::new(RichText::new(text).size(20.0).strong()).wrap());
         });
     ui.add_space(4.0);
+}
+
+/// Where the controller's button for a `run` step is, lit while the robot runs
+/// the motors. Nothing for a button that isn't on the picture: the message
+/// names it too.
+fn button_picture(ui: &mut egui::Ui, which: &ControllerButton, running: bool) {
+    let Some(button) = Button::named(&which.button) else {
+        return;
+    };
+    let (rect, response) = ui.allocate_exact_size(BUTTON_PICTURE, egui::Sense::hover());
+    let says = format!("{} on controller {}", which.label, which.port);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, says.as_str())
+    });
+    controller::draw_button(
+        ui.painter(),
+        ui.visuals(),
+        rect,
+        button,
+        &which.label,
+        running,
+    );
 }
 
 /// The keys on the screen, row by row.

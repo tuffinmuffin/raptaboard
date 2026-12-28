@@ -14,6 +14,8 @@ Status: **the format, the page builder (robot-2027 #56), the checklist screen (#
 | Where it runs | on the Driver Station's computer. Also assumed, not enforced | the user, 2026-12-23 |
 | Who does a checkout | a team of two, with the Driver Station in view, unless a test is written for one person (`sticky`). That's the test's design, not the screen's | the user, 2026-12-23 |
 | Moving motors | held by default: letting go stops it. A step or page can be a toggle instead (tracking test: turn the tracker on, then move the camera target) | the user, 2026-12-23 |
+| What is held | a button on a controller, read by the robot through the Driver Station as when driving, not a button in raptaboard. raptaboard shows which one | the user, 2026-12-27 |
+| Normal buttons during a motor step | the step owns its subsystems, so the robot's own commands for them are refused; nobody has to change their button code or swap controllers | the user, 2026-12-27 |
 | Who judges a step | robot code, the operator, or both: the robot checks first, then the operator is asked ("Did it show broken while your hand was there?"). It catches a broken wire or a misaligned sensor that either alone would miss | the user, 2026-12-23 |
 | Skipping a step | allowed, but a pop-up asks for a reason, which is logged | the user, 2026-12-23 |
 | Skip reasons | picked from a list of common ones, as the Driver Station takes Space and Enter while the robot is enabled | the user, 2026-12-23 |
@@ -43,7 +45,7 @@ Everything is under `/Checkout/`. Values are JSON in string topics, described by
 | `LastRun` | robot | the last finished run, for a laptop that missed the end |
 | `Readings/<list>/<step>` (boolean or double) | robot | what the check of the step it's at reads now, for the widget the check brings |
 | `Request` | dashboard | one answer or action from the operator |
-| `Hold` | dashboard | "still held", sent over and over (below) |
+| `Hold` | dashboard | "still held", sent over and over (below). *Not used yet* |
 
 The topics' NetworkTables type is `json`, `Request`'s too. WPILib only queues values for a subscriber of the same type, so robot
 code has to subscribe to `Request` as `json` (and as `string` too, for a dashboard that sends plain strings).
@@ -62,7 +64,7 @@ Changing readings aren't in the JSON: a step names ordinary topics (`live`), sho
 So the view never works out a result or moves to the next step: it sends a request and waits for `State` to change. Closing it, or
 opening it on another laptop, loses nothing. A new kind of rule goes in the library, not in raptaboard.
 
-The view keeps three small jobs, because only it can do them: sending `Hold` while a finger is down, keeping the keyboard
+The view keeps two small jobs, because only it can do them: keeping the keyboard
 safe ("No keyboard needed"), and saving a copy of the results on the laptop. The copy is only for reading; nothing is loaded from it.
 
 ## A checklist
@@ -76,7 +78,7 @@ step has an `id` (unique in its list), a `kind`, a `title`, and optionally `text
 | --- | --- | --- |
 | `confirm` | the operator says so | |
 | `watch` | the robot sees it: an encoder moved, a beam break tripped | `verdict`, `ask` or `acknowledge`, `limit_s` (optional) |
-| `run` | the robot moved something, and it's judged right | `control` (`hold` or `toggle`), `verdict`, `ask` or `acknowledge`, `limit_s` (required) |
+| `run` | the robot moved something, and it's judged right | `control` (`hold` or `toggle`), `controller` (its `port`, `button` and `label`), `verdict`, `ask` or `acknowledge`, `limit_s` (required) |
 | `enter` | a value was typed or picked | `value` (`number`, `text` or `choice`), `unit`, `min`, `max`, `choices` |
 | `list` | the other list finished | `list`, its id |
 
@@ -169,12 +171,12 @@ Robot code can **offer** a list (`State.offer`), after a match for example. rapt
 **Checklists** opens the list in a separate window, so the operator can still see and use the dashboard.
 
 - It works as pop-out tabs do (`docs/spec.md` milestone 7): a program of its own with its own connection to the robot, a taskbar
-  button, and its size and place remembered (in the settings file). A slow dashboard tab then can't hold up a `Hold`.
+  button, and its size and place remembered (in the settings file).
 - One window at a time: clicking **Checklists** again brings it to the front. While it's open, the main window sends no
   checklist requests.
 - **Main window** in its corner moves it into the main window, for a computer with one small screen, and **Own window** back
   out. If a window can't open, the main window shows the list.
-- Closing it leaves the run on the robot as it was, and will stop anything held (build step 6). Closing raptaboard closes it too.
+- Closing it leaves the run on the robot as it was. A motor step goes on only while its controller button is held, with or without the window. Closing raptaboard closes it too.
 - The notice offering a list stays in the main window. Space and Enter press nothing in the checklist's window, but the main
   window has its ordinary keys.
 
@@ -291,18 +293,26 @@ always the easy way.
 1. **raptaboard can't enable the robot.** Motors move only while the Driver Station has it enabled in Utility
    mode (Test mode before 2027). The library checks, not each step.
 2. **Not in a match.** With the FMS connected the library refuses to run motors.
-3. **Hold means still holding.** NetworkTables keeps a topic's last value when a laptop crashes or loses the
+3. **A controller button, not the dashboard** (the user, 2026-12-27; built). Robot code reads the button through the Driver Station, as
+   when driving, so raptaboard freezing or closing can't keep a motor running, and the operator can watch the robot instead of the
+   screen. The motors stop at the next loop when it's let go, and when the controller is unplugged. Every start needs a new press: after a
+   disable, a failed try or a cancelled command, the button has to be let go first.
+4. **The step owns its subsystems** (built). For as long as the step is up, one command of the library's requires them and refuses to be
+   interrupted (WPILib's `CANCEL_INCOMING`), so normal buttons and default commands for them do nothing. It can own more, such as the
+   drivetrain. Another subsystem's command that starts meanwhile is pointed out in `message`, as its button most likely works in every
+   mode. It can't stop code that sets a motor without a command.
+5. **If the dashboard ever holds** (an on-screen button or a Stream Deck key, for a team without a controller; not built): NetworkTables keeps a topic's last value when a laptop crashes or loses the
    network, so a plain `true` would keep a motor running. While a control is held, or its toggle is on,
-   raptaboard sends `Hold` every 100 ms with a count that goes up. The robot stops the step 300 ms after the
+   raptaboard sends `Hold` every 50 ms, from a thread of its own, with a count that goes up (NetworkTables drops a repeated value). The robot stops the step 150 ms after the
    count last changed, and at once when told it was let go.
    The Driver Station is on the same computer, so if the computer or its network goes, the robot is disabled anyway. `Hold` is for
    what that misses: raptaboard freezing or crashing while the Driver Station carries on with the robot enabled.
-4. **A toggle isn't a latch.** It turns off when the operator leaves the step or page, closes raptaboard, or
+6. **A toggle isn't a latch.** It turns off when the operator leaves the step, or
    the robot is disabled. It has to be turned on again by hand.
-5. **Every `run` step has a time limit,** and so does a page's control.
-6. **One dashboard is assumed.** If two were connected and both held a control, the motor would stop once both let go, or at the
+7. **Every `run` step has a time limit,** and so does a page's control.
+8. **One dashboard is assumed.** If two were connected and both held a control, the motor would stop once both let go, or at the
    time limit.
-7. Stopping comes from robot code: ending the command must stop the motors, as `ModuleCheck` does.
+9. Stopping comes from robot code: ending the command must stop the motors, as `ModuleCheck` does.
 
 A software hold isn't an emergency stop. The Driver Station's disable stays within reach.
 
@@ -441,6 +451,7 @@ encoder is connected; the Calibrate button; and the offsets as text with **Copy*
 flywheel = Checklist("flywheel", "Flywheel", page=flywheel_page)
 flywheel.watch("turn", "Turn the flywheel by hand", moved(shooter.position, at_least=0.5))
 flywheel.run("low", "Spin to 2000 rpm", shooter.spin_at(2000),
+             button=controller_button(0, "face_down"),  # A on an Xbox controller
              check=within(shooter.rpm, 2000, tolerance=50, for_s=1), limit_s=5,
              ask="Did the graph settle at 2000 rpm without swinging?")  # both must say yes
 
@@ -455,7 +466,8 @@ after_match.sublist(flywheel)
 ```
 
 A step's work is an ordinary `commands2` command. The rules (which step is next, which answers count, the hold
-timer) don't import WPILib, so they're tested alone.
+timer) don't import WPILib, so they're tested alone. `also_own` lists more subsystems for the step to own, and `idle` is a command for
+between holds, such as one that holds an arm up while its default command is off.
 
 ## Build order
 
@@ -467,7 +479,8 @@ timer) don't import WPILib, so they're tested alone.
    - *Then (built):* the checklist in its own window, and the sample list's inputs from the sim.
 5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), pages opened by a step or by robot code (built), then Copy as page. *Swerve zeroing is
    guided from here.*
-6. **`run` steps and page controls:** hold and toggle, on the screen and the deck, and the flywheel example.
+6. **`run` steps:** hold and toggle with a controller button, owning the subsystems, and the flywheel example (built, in the sim; to try
+   on a robot). Then **page controls** the same way.
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.
 8. **Picking up an interrupted run:** the file on the robot, `resume-last` and `keep`, all in the library. *Can come after 0.8.0.*
 
@@ -494,5 +507,5 @@ tablet, and answers there. The computer still runs NetworkTables and the Driver 
   a disabled robot, the real keyboard stays off in these boxes all the time.
 - **Clearing an e-stop in 2027:** whether SystemCore needs a restart, or robot code keeps running. Both are planned for; it decides
   how often the file is needed.
-- **To measure in steps 3 and 5:** how large a list or page NetworkTables carries without delaying other values, and whether
-  300 ms is long enough on the robot's Wi-Fi not to stop a held step by mistake.
+- **To measure in steps 3 and 5:** how large a list or page NetworkTables carries without delaying other values, and, if
+  the dashboard ever holds, whether 150 ms is long enough on the robot's Wi-Fi not to stop a held step by mistake.

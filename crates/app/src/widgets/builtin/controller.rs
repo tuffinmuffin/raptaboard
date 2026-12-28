@@ -35,6 +35,9 @@ const SHOWN: Rect = Rect {
 };
 /// What's pressed or pulled.
 const LIT: Color32 = colors::CYAN;
+/// The middles of the sticks' caps at rest.
+const LEFT_CAP: Pos2 = egui::pos2(430.0, 658.0);
+const RIGHT_CAP: Pos2 = egui::pos2(1203.0, 910.0);
 /// How far a stick's cap moves at full throw.
 const TRAVEL: Vec2 = egui::vec2(52.0, 46.0);
 /// How far a stick is pushed before its cap is outlined: past the little a
@@ -362,11 +365,21 @@ fn draw_pad(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, pad: &
     }
 
     let pressed = |button| pad.pressed.contains(&button);
-    let left = egui::pos2(430.0, 658.0);
-    draw_stick(painter, placed, left, pad.left, pressed(Button::LeftStick));
+    draw_stick(
+        painter,
+        placed,
+        LEFT_CAP,
+        pad.left,
+        pressed(Button::LeftStick),
+    );
     if let Some(stick) = pad.right {
-        let right = egui::pos2(1203.0, 910.0);
-        draw_stick(painter, placed, right, stick, pressed(Button::RightStick));
+        draw_stick(
+            painter,
+            placed,
+            RIGHT_CAP,
+            stick,
+            pressed(Button::RightStick),
+        );
     }
 
     if let Some(below) = below {
@@ -379,6 +392,55 @@ fn draw_pad(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, pad: &
         if !on.is_empty() {
             card::draw_fitted(painter, below, &on.join("  "), visuals.strong_text_color());
         }
+    }
+}
+
+/// Draw a controller in `rect` with one `button` pointed out: a ring around
+/// it, lit up while it's `pressed`. `label` is what's printed on it, which
+/// says whether it's a PlayStation controller.
+pub fn draw_button(
+    painter: &egui::Painter,
+    visuals: &egui::Visuals,
+    rect: Rect,
+    button: Button,
+    label: &str,
+    pressed: bool,
+) {
+    let mut pad = Pad {
+        ty: "HID:DualSense".into(),
+        right: Some([0.0; 2]),
+        ..Pad::default()
+    };
+    if pad.name(button) != label {
+        pad.ty = "HID:Xbox".into();
+    }
+    if pressed {
+        pad.pressed.push(button);
+    }
+    draw_pad(painter, visuals, rect, &pad);
+    if pressed {
+        return;
+    }
+    let placed = Placed::fitted(rect);
+    let line = Stroke::new((22.0 * placed.scale).max(3.0), LIT);
+    let ring = |at: Pos2, radii: Vec2| {
+        let mut shape = epaint::EllipseShape::filled(
+            placed.at(at.x, at.y),
+            radii * placed.scale,
+            Color32::TRANSPARENT,
+        );
+        shape.stroke = line;
+        painter.add(shape);
+    };
+    match place(button) {
+        Some(Place::Round(at, radii)) => ring(at, radii + Vec2::splat(18.0)),
+        Some(Place::Square(r)) => {
+            let r = placed.rect(r.expand(10.0));
+            painter.rect_stroke(r, 8.0 * placed.scale, line, egui::StrokeKind::Middle);
+        }
+        Some(bumper @ Place::Bumper(_)) => light(painter, placed, &bumper),
+        None if button == Button::LeftStick => ring(LEFT_CAP, egui::vec2(120.0, 103.0)),
+        None => ring(RIGHT_CAP, egui::vec2(120.0, 103.0)),
     }
 }
 

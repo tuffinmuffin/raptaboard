@@ -8,7 +8,7 @@
   "step": "low",
   "try": 2,
   "phase": "ready",
-  "message": "Hold to spin the flywheel",
+  "message": "Hold A on controller 0 to start",
   "answered": {
     "id": "a7-31"
   },

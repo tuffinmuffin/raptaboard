@@ -88,6 +88,37 @@ impl Button {
         Button::DpadLeft,
         Button::DpadRight,
     ];
+
+    /// The button robot code calls `name`: WPILib's `Gamepad` names in small
+    /// letters, `face_down` or `left_bumper`.
+    ///
+    /// ```
+    /// use raptaboard::types::hid::Button;
+    /// assert_eq!(Button::named("face_down"), Some(Button::FaceDown));
+    /// assert_eq!(Button::named("dpad_left"), Some(Button::DpadLeft));
+    /// assert_eq!(Button::named("A"), None);
+    /// ```
+    pub fn named(name: &str) -> Option<Button> {
+        const NAMES: [&str; 15] = [
+            "face_down",
+            "face_right",
+            "face_left",
+            "face_up",
+            "back",
+            "guide",
+            "start",
+            "left_stick",
+            "right_stick",
+            "left_bumper",
+            "right_bumper",
+            "dpad_up",
+            "dpad_down",
+            "dpad_left",
+            "dpad_right",
+        ];
+        let at = NAMES.iter().position(|n| *n == name)?;
+        Some(Button::ALL[at])
+    }
 }
 
 /// How a type of controller names its topics; an empty name is one it

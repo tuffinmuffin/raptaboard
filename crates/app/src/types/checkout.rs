@@ -170,15 +170,29 @@ pub enum Kind {
     Confirm,
     /// The robot sees it happen.
     Watch,
+    /// The robot moves something while a person holds a controller button.
+    Run,
     /// The operator enters a value.
     Enter,
     /// Another list.
     List,
-    /// The robot moves something, which this raptaboard can't start yet, or
-    /// a kind it doesn't know.
+    /// A kind this raptaboard doesn't know.
     #[default]
     #[serde(other)]
     Other,
+}
+
+/// The controller button that lets a `run` step's motors run. It goes from
+/// the Driver Station to the robot: the dashboard only shows which it is.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ControllerButton {
+    /// The controller's number in the Driver Station.
+    pub port: i64,
+    /// Its place, as [`Button::named`](crate::types::hid::Button::named) takes it.
+    pub button: String,
+    /// What's printed on it.
+    pub label: String,
 }
 
 /// One step of a checklist.
@@ -202,6 +216,8 @@ pub struct Step {
     /// What the operator is asked, once the robot's check has passed. Empty
     /// for a step that only waits for them to go on.
     pub ask: String,
+    /// The button that lets a `run` step's motors run.
+    pub controller: Option<ControllerButton>,
     /// What an `enter` step takes: `number`, `text` or `choice`.
     pub value: String,
     /// The number's unit.
@@ -248,7 +264,13 @@ pub enum Phase {
     Failed,
     /// The run is over.
     Finished,
-    /// A phase of a motor step, or one this raptaboard doesn't know.
+    /// A `run` step's motors can't run now; the message says why.
+    Blocked,
+    /// A `run` step waits for its button.
+    Ready,
+    /// A `run` step's motors are running.
+    Running,
+    /// A phase this raptaboard doesn't know.
     #[default]
     #[serde(other)]
     Other,
@@ -842,7 +864,7 @@ mod tests {
             (state.phase, state.result),
             (Phase::Other, Some(Outcome::Stopped))
         );
-        let step: Step = serde_json::from_value(json!({"id": "x", "kind": "run"})).unwrap();
+        let step: Step = serde_json::from_value(json!({"id": "x", "kind": "dance"})).unwrap();
         assert_eq!(step.kind, Kind::Other);
     }
 
