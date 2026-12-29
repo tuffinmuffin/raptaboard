@@ -176,7 +176,7 @@ pub(super) struct Checklists {
     /// The name picked for the next run; `None` for the last one used.
     name: Option<String>,
     /// What's entered about the next run. `None` until its start page is
-    /// open, which fills in the last event and match.
+    /// open, which fills in the last event.
     about: Option<RunAbout>,
     /// The name picked for the run going on, if it was picked here.
     by: Option<(u64, String)>,

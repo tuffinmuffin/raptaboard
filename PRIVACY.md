@@ -34,8 +34,8 @@ remove it, delete the `.raptaboard` folder.
 
 If your robot has checklists, a copy of them and the results of each run are kept there too, in
 `.raptaboard/checkouts`: what passed or didn't, the event, match and notes typed in, and the names
-of the people who did it, if they gave one. The last names used, the event and the match are kept
-to offer them the next time. **Open as web page** and **Export** make files with
+of the people who did it, if they gave one. The last names used and the event are kept to offer
+them the next time. **Open as web page** and **Export** make files with
 the same things in that folder, to print or send if you choose. The results, with the names and
 what's typed in a step, are also sent to your robot, which may keep them in its own logs. The event, match
 and notes entered before a run aren't sent to it. To remove the ones on this computer, use

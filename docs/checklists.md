@@ -472,9 +472,10 @@ encoder is connected; the Calibrate button; and the offsets as text with **Copy*
   - The main window writes; the checklists' own window only reads. A file with no end that isn't the run going on was cut off by closing raptaboard: it shows as **Aborted**,
     as does one ended early.
   - **Kept for the next time:** `robot-lists.txt` has the lists as the robot last sent them, with when and from which address. `next-run.txt` has the names, the last
-    run's number, and the event and match.
+    run's number, and the event.
   - **What a run is for** (*built*): an event, a match and notes, entered on the start page, all optional. They're raptaboard's own: the robot
-    has no use for them, so it isn't told, and any robot code will do. The start page offers the event and match again. Notes are for one run.
+    has no use for them, so it isn't told, and any robot code will do. The start page offers the event again. The match and notes start
+    empty each run (the user, 2026-12-29).
   - **Export** (*built*, `index_page` and `checkout_index.js`): one page, `index.html`, with the ticked runs or all of them, to sort, search and
     filter. The runs are inside it, because browsers don't let a page opened from a folder read the files beside it. So it's as of when
     it was exported.

@@ -181,10 +181,7 @@ impl Desk {
         board.lists.run.clone_from(&run.lists);
         self.lists_changed += 1;
         self.before.run = number;
-        self.before.about = About {
-            notes: String::new(),
-            ..about.clone()
-        };
+        self.before.about = about.for_next_run();
         self.going = Some(Going {
             run,
             about,
@@ -224,6 +221,7 @@ impl Desk {
         }
         self.loaded = Some(dir);
         self.before = runs.before();
+        self.before.about = self.before.about.for_next_run();
         board.now.names.clone_from(&self.before.names);
         board.now.about.clone_from(&self.before.about);
         self.looked = None;
@@ -432,8 +430,7 @@ mod tests {
         let mut pit = Pit::new(Runs::new(dir.clone()));
         pit.robot(FORMAT, json!({}));
         for who in ["Sam", "Alex", "Sam"] {
-            let begin =
-                json!({"list": "pit", "by": who, "about": {"event": "Utah", "notes": "Hi"}});
+            let begin = json!({"list": "pit", "by": who, "about": {"event": "Utah", "match": "Q1", "notes": "Hi"}});
             assert_eq!(pit.ask("begin", begin), None);
             assert_eq!(pit.ask("end", json!({"reason": "Match soon"})), None);
         }
@@ -442,7 +439,11 @@ mod tests {
         next.off();
         let now = next.board.now.clone();
         assert_eq!(now.names, ["Sam", "Alex"]);
-        assert_eq!((&*now.about.event, &*now.about.notes), ("Utah", ""));
+        let only_event = About {
+            event: "Utah".into(),
+            ..About::default()
+        };
+        assert_eq!(now.about, only_event, "another match, nothing to note");
         assert!(next.board.lists.all.contains_key("pit"), "its lists too");
         assert_eq!(next.ask("begin", json!({"list": "pit"})), None);
         assert_eq!(next.board.now.state.run, Some(4));

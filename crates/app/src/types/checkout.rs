@@ -477,6 +477,17 @@ pub struct About {
     pub notes: String,
 }
 
+impl About {
+    /// What the next run starts with: the same event, but another match, and
+    /// nothing to note yet.
+    pub fn for_next_run(&self) -> About {
+        About {
+            event: self.event.clone(),
+            ..About::default()
+        }
+    }
+}
+
 /// The run going on, or the last one.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
@@ -540,7 +551,7 @@ pub struct Now {
     pub state: State,
     /// Names to pick from, the last one used first.
     pub names: Vec<String>,
-    /// The last event and match, for the next run to start with.
+    /// The last event, for the next run to start with.
     pub about: About,
     /// The id of a list the robot suggests, empty for none.
     pub offer: String,

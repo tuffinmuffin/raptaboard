@@ -24,8 +24,8 @@ that window to the front. Its size and place are remembered.
 1. Disable the robot. A checklist can't start while it's enabled.
 2. Tap **Checklists**, then a list. The parts of a longer list can be done alone too.
 3. Pick who is doing it. The last name used is picked already, and **No name** is fine.
-4. If you like, tap **Event…**, **Match…** or **Notes…** to say what it's for. They go with the results. The event and
-   match are filled in for the next run, until you change them. Notes start empty each time.
+4. If you like, tap **Event…**, **Match…** or **Notes…** to say what it's for. They go with the results. The event is
+   filled in for the next run, until you change it. The match and notes start empty each time.
    raptaboard keeps them on this computer.
 5. Tap **Start**.
 

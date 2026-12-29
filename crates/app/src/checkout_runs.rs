@@ -7,7 +7,7 @@
 //! that isn't the one going on, was cut off, and is shown as aborted.
 //!
 //! Two more files are for the next run: the robot's lists, so one can start
-//! with the robot off ([`KeptLists`]), and the last event, match and names
+//! with the robot off ([`KeptLists`]), and the last event and names
 //! ([`Before`]).
 //!
 //! Only the main window writes. The checklists' own window, a program of its
@@ -48,7 +48,7 @@ const MOST_LISTED: usize = 200;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Before {
-    /// The event and match. The notes were about that run only.
+    /// The event. The match and notes were about that run only.
     pub about: About,
     /// The names used, the last one first.
     pub names: Vec<String>,

@@ -940,8 +940,7 @@ fn event_match_and_notes_go_with_the_run() {
     let runs = Runs::new(dir.clone());
     let about = About {
         event: "Utah".into(),
-        match_name: "Q1".into(),
-        notes: String::new(),
+        ..About::default()
     };
     let names = vec!["Sam".into()];
     runs.keep_before(&Before {
@@ -954,10 +953,12 @@ fn event_match_and_notes_go_with_the_run() {
     settle(&mut harness);
     tap(&mut harness, "Checklists");
     tap(&mut harness, "After match");
-    // The last ones are there already. Another match, no event, and a note.
+    // The last event is there already. A match, no event, and a note.
     wait_for(&mut harness, "Event: Utah");
-    tap(&mut harness, "Match: Q1");
-    tap(&mut harness, "2");
+    tap(&mut harness, "Match…");
+    for key in ["Q", "1", "2"] {
+        tap(&mut harness, key);
+    }
     tap(&mut harness, "Save");
     assert!(shows(&harness, "Match: Q12"));
     tap(&mut harness, "Event: Utah");
@@ -984,11 +985,11 @@ fn event_match_and_notes_go_with_the_run() {
         ),
         ("", "Q12", "Hi")
     );
-    // The next run starts with the match, and without the note.
+    // The next run is another match, with nothing to note yet.
     end_run(&mut harness);
     tap(&mut harness, "Done");
     tap(&mut harness, "After match");
-    assert!(shows(&harness, "Match: Q12") && shows(&harness, "Notes…"));
+    assert!(shows(&harness, "Match…") && shows(&harness, "Notes…"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
