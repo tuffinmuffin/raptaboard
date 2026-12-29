@@ -12167,9 +12167,9 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 Used by:
-  nt4 0.3.0 (LICENSE)
-  nt4-core 0.3.0 (LICENSE)
-  nt4-proto 0.3.0 (LICENSE)
+  nt4 0.4.0 (LICENSE)
+  nt4-core 0.4.0 (LICENSE)
+  nt4-proto 0.4.0 (LICENSE)
 ==============================================================================
 
 MIT License
