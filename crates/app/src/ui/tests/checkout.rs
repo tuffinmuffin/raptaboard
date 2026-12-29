@@ -683,13 +683,13 @@ fn the_menu_says_which_version_and_code_the_lists_are() {
         ._server
         .publish::<String>(&format!("{LISTS}arm"));
     arm.set(
-        json!({"id": "arm", "title": "Arm", "version": "0", "code": "main @ 4a40603, changed",
+        json!({"id": "arm", "title": "Arm", "version": "0", "code": "main @ 4a40603 (uncommitted code 3f2a1b)",
             "steps": [{"id": "look", "kind": "confirm", "title": "Look"}]})
         .to_string(),
     );
     let mut harness = screen_harness(&robot);
     tap(&mut harness, "Checklists");
-    let code = "main @ 4a40603, with uncommitted changes";
+    let code = "main @ 4a40603 (uncommitted code 3f2a1b)";
     for shown in [
         "Arm (v0)",
         "From the robot now",

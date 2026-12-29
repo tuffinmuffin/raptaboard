@@ -41,7 +41,8 @@ voltage first. After new robot code, connect once so raptaboard gets the new lis
 says where the lists came from:
 
 - **From the robot now**, or **saved lists** while the robot is away, with when they were saved.
-- **Code:** the git branch and commit of the robot's code, in orange if it had changes that weren't committed.
+- **Code:** the git branch and commit of the robot's code, in orange if it had changes that weren't committed, such as
+  **main @ 4a40603 (uncommitted code 3f2a1b)**. The last part is different for different changes.
 - **Address:** which robot it was. **This computer** means the simulator.
 
 ![The Checklists screen without the robot: the saved lists, with their code, when they were saved and the address](../images/window/checklists-saved.png)

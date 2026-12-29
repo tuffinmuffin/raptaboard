@@ -70,8 +70,9 @@ nothing could be answered while the robot was off. The sim never loses power, wh
   saved as it comes, so a run in a file with no end, that isn't the one going on, was aborted.
 - **The robot comes back with different code or lists** (the user, 2026-12-29): the run ends as **Aborted**, saying what changed, so a report is always about
   one version. `Run::changed` compares the run's lists with the robot's when it connects: their steps, `version` and `code` (the commit). The robot isn't given
-  the run before that, so new code never starts a check of an old run. The same code after a restart goes on. Two builds of the same commit with
-  uncommitted changes look the same unless something in the lists' JSON differs.
+  the run before that, so new code never starts a check of an old run. The same code after a restart goes on. Uncommitted changes
+  have a short hash after the commit, `main @ 4a40603 (uncommitted code 3f2a1b)`, so editing code that was already uncommitted counts too (the user, same day):
+  of git's diff in the sim, and of the deployed files on the robot, which has no git.
 - **The lists are as old as the last connection.** The menu says which code they came from, when that was, and which address they came from, so the sim's aren't taken for the robot's.
 - **An e-stop or a reboot** loses nothing. A subsystem whose motors have lost their positions may need its list from the start: **Back** goes there.
 - **Given up:** changing laptops during a run.

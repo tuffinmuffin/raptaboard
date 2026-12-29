@@ -433,11 +433,19 @@ mod tests {
         limit["steps"][1]["min"] = json!(12.2);
         let other = json!({"id": "arm", "title": "Arm", "code": "main @ bbb", "steps": []});
         let late = json!({"id": "arm", "title": "Arm", "code": "main @ aaa", "steps": []});
-        let code = "The robot's code changed during this run, from main @ aaa to main @ bbb";
+        let code =
+            "The robot's code changed during this run. It was main @ aaa. Now it's main @ bbb";
+        let dirty = "The robot's code changed during this run. It was main @ aaa. \
+                     Now it's main @ aaa (uncommitted code)";
         let cases = [
             ("same", pit_list(), None),
             ("late", late, None),
             ("code", with("code", json!("main @ bbb")), Some(code)),
+            (
+                "dirty",
+                with("code", json!("main @ aaa (uncommitted code)")),
+                Some(dirty),
+            ),
             ("gone", other, Some(code)),
             (
                 "version",

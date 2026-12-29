@@ -51,6 +51,11 @@ const DEEPEST: usize = 16;
 /// The most rows made of one list, for the same reason.
 const MOST_ROWS: usize = 2000;
 
+/// What robot code puts after its commit when it has changes that weren't
+/// committed: `main @ 4a40603 (uncommitted code 3f2a1b)`, where the last part
+/// is different for different changes.
+pub const UNCOMMITTED: &str = "(uncommitted code";
+
 /// One checklist, as robot code publishes it.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
@@ -823,7 +828,7 @@ impl Checkout {
 }
 
 impl Board {
-    /// The robot code the lists came from, such as `main @ 4a40603, changed`.
+    /// The robot code the lists came from, such as `main @ 4a40603`.
     /// More than one only if robot code gives its lists different ones.
     pub fn code(&self) -> Vec<&str> {
         let codes = self.lists.all.values().map(|l| &*l.code);

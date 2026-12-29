@@ -197,17 +197,10 @@ impl Run {
     /// The lists come one by one, so one that isn't there may only be late,
     /// unless the others are from different code.
     pub fn changed(&self, robots: &BTreeMap<String, List>) -> Option<String> {
-        let named = |code: &str| {
-            if code.is_empty() {
-                "unknown code"
-            } else {
-                code
-            }
-            .to_owned()
-        };
+        let named = |code: &str| if code.is_empty() { "not known" } else { code }.to_owned();
         let codes = |old: &List, new: &List| {
             format!(
-                "The robot's code changed during this run, from {} to {}",
+                "The robot's code changed during this run. It was {}. Now it's {}",
                 named(&old.code),
                 named(&new.code)
             )

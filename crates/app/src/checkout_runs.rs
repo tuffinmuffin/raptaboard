@@ -639,7 +639,7 @@ mod tests {
             "width": 128.0, "height": 128.0, "properties": {"topic": "/Beam"}});
         [
             json!({"id": "after", "title": "After <b>match</b>", "version": "3",
-                "code": "main @ 4a40603, changed", "steps": [
+                "code": "main @ 4a40603 (uncommitted code)", "steps": [
                 {"id": "look", "kind": "confirm", "title": "Look", "widgets": [widget]},
                 {"id": "arm", "kind": "list", "title": "Arm", "list": "arm"}]}),
             json!({"id": "arm", "title": "Arm", "steps": [
@@ -732,7 +732,7 @@ mod tests {
         let page = run.web_page();
         assert!(page.contains("<th>Who</th>") && page.contains("<td>Alex</td>"));
         assert!(page.contains("<dt>Checklist version</dt><dd>3</dd>"));
-        assert!(page.contains("<dt>Robot code</dt><dd>main @ 4a40603, changed</dd>"));
+        assert!(page.contains("<dt>Robot code</dt><dd>main @ 4a40603 (uncommitted code)</dd>"));
         let text = std::fs::read_to_string(&run.path).unwrap();
         for not_kept in ["Boolean Box", "Other"] {
             assert!(!text.contains(not_kept), "{not_kept}");

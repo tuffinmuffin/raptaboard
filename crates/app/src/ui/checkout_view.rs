@@ -531,15 +531,13 @@ impl Checklists {
                         ui.label(small("not known"));
                     }
                     for code in code {
-                        match code.strip_suffix(", changed") {
-                            Some(commit) => {
-                                let text = format!("{commit}, with uncommitted changes");
-                                ui.label(small(&text).color(colors::ORANGE));
-                            }
-                            None => {
-                                ui.label(small(code));
-                            }
-                        }
+                        let uncommitted = code.contains(checkout::UNCOMMITTED);
+                        let code = small(code);
+                        ui.label(if uncommitted {
+                            code.color(colors::ORANGE)
+                        } else {
+                            code
+                        });
                     }
                 });
                 ui.end_row();
