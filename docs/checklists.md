@@ -3,7 +3,7 @@
 Robot code runs checkout checklists ("after the match", "after a repair"), and raptaboard shows them to
 the pit crew one step at a time. Robot code can also send its own test pages: tabs and Stream Deck tabs
 with the readings and controls for one job, such as zeroing the swerve modules. Planned for 0.8.0.
-Status: **the format, the page builder (robot-2027 #56), the checklist screen (#211), its own window, inputs from the sim and widgets on a step are built. The checklist library (robot-2027 #57) stays open for more changes. Next: pages from the robot.**
+Status: **the format, the page builder (robot-2027 #56), the checklist screen (#211), its own window, inputs from the sim, widgets on a step, motor steps, and pages from the robot with their controls are built. The checklist library (robot-2027 #57) stays open for more changes. Next: Copy as page.**
 
 ## Decisions
 
@@ -45,6 +45,8 @@ Everything is under `/Checkout/`. Values are JSON in string topics, described by
 | `LastRun` | robot | the last finished run, for a laptop that missed the end |
 | `Readings/<list>/<step>` (boolean or double) | robot | what the check of the step it's at reads now, for the widget the check brings |
 | `Request` | dashboard | one answer or action from the operator |
+| `OpenPage` | dashboard | the id of the page it shows, a plain string, empty for none. Sent only to a robot with a page that has controls |
+| `PageControls` | robot | what that page's controls do ("Pages") |
 | `Hold` | dashboard | "still held", sent over and over (below). *Not used yet* |
 
 The topics' NetworkTables type is `json`, `Request`'s too. WPILib only queues values for a subscriber of the same type, so robot
@@ -319,7 +321,7 @@ always the easy way.
    what that misses: raptaboard freezing or crashing while the Driver Station carries on with the robot enabled.
 6. **A toggle isn't a latch.** It turns off when the operator leaves the step, or
    the robot is disabled. It has to be turned on again by hand.
-7. **Every `run` step has a time limit,** and so does a page's control.
+7. **Every `run` step has a time limit,** and so does each of a page's controls.
 8. **One dashboard is assumed.** If two were connected and both held a control, the motor would stop once both let go, or at the
    time limit.
 9. Stopping comes from robot code: ending the command must stop the motors, as `ModuleCheck` does.
@@ -328,7 +330,7 @@ A software hold isn't an emergency stop. The Driver Station's disable stays with
 
 ## Pages
 
-A page is `{"id", "title", "tab", "decks", "control", "limit_s"}`. `tab` and each of `decks` are a tab as in a layout
+A page is `{"id", "title", "tab", "decks", "controls"}`. `tab` and each of `decks` are a tab as in a layout
 file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/streamdeck.md` A5).
 
 - raptaboard opens a page as a temporary tab, marked as the robot's and locked. It never goes in the layout
@@ -354,8 +356,16 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   readings and controls, when it starts, and takes it back when it ends (the user, 2026-12-24). Swerve calibration comes first,
   as a page, or as a checklist if that turns out better.
 - **If there get to be too many tabs:** a list of checkboxes to choose which pages show, in place of all or none (the user's idea).
-- A page with a `control` gets a bar with the hold button or toggle, and robot code allows its motors only
-  while that's on. Setpoints and steps on the page then change what the motor does, not whether it runs.
+- **Controls** (*built*): each of a page's `controls` is a controller button that runs motors, held or a toggle, as in a `run` step:
+  `{"title", "control", "controller", "limit_s"}`. A page can have several, such as an arm's up and down, and one runs at a time.
+  Setpoints and steps on the page change what the motor does, not whether it runs.
+  - They work only for the page that's open. raptaboard says which on `/Checkout/OpenPage` (a string: the id, or empty for a
+    layout's tab, or the checklists in the main window). So one button can do different things on different pages, and nothing on a page nobody is looking at.
+    Another tab stops the motors, and so does closing raptaboard, as its topic goes with it.
+  - Safety rules 1 to 4, 6, 7 and 9 hold as they are. The page owns the subsystems of all its controls while it's open and the robot is enabled in Utility mode.
+    A checklist's `run` step comes first: the page's controls wait until it's done.
+  - The robot says what they do on `/Checkout/PageControls` (`{"page", "phase", "message", "running"}`), and raptaboard shows it over the page
+    beside the buttons, always as high, so nothing on the page moves under a finger.
 - Publishing a page again updates it in place. *Built.*
 - The **Robot pages** checkbox in the top bar shows every page as a tab, or none. *Built;* it's there once the robot has a
   page, and off until ticked. (It was a Utility menu of pages and checklists; the user found that confusing beside the
@@ -403,18 +413,18 @@ RPM = "/Telemetry/Flywheel/rpm"
 SETPOINT = "/Tunables/Flywheel/setpoint"
 POWER = "/Telemetry/Flywheel/power"
 
-page = Page("flywheel", "Flywheel", control="hold", limit_s=60)
+page = Page("flywheel", "Flywheel")
 page.row(graph(RPM, SETPOINT, title="Speed and setpoint", size=(6, 3)),
          graph(POWER, title="Power", size=(4, 3)))
 page.row(pid("/Tunables/Flywheel/pid", allow_control=True, size=(4, 2)),
          slider(SETPOINT, 0, 6000), gauge(RPM, 0, 6000))
 
-page.deck(control_key(),                                  # hold it to run the motor
-          choices(SETPOINT, {"Off": 0, "2000": 2000, "4000": 4000}),
+page.deck(choices(SETPOINT, {"Off": 0, "2000": 2000, "4000": 4000}),
           step(SETPOINT, +100), step(SETPOINT, -100),
           gauge(RPM, 0, 6000, size=(2, 2), optional=True))
 
-page.while_on(shooter.follow_setpoint())   # runs while the control is on and it's safe
+# Runs while A is held, the page is open and it's safe.
+page.control("Spin at the setpoint", shooter.follow_setpoint(), button=controller_button(0, "face_down"), limit_s=60)
 page.publish()
 ```
 
@@ -425,6 +435,7 @@ page.publish()
   field), and `widget("Any Type", topic, setting=value)` for the rest, plugins too. Settings have the names layout files use.
 - **Stream Deck:** `deck` takes keys in order of importance and arranges them for every model. `optional` keys are left
   off a deck that's too small; a needed one that doesn't fit is an error. `page.deck_for("xl", …)` lays out one model by hand.
+- **Motors:** `control` ties a command to a controller button, and `idle` is a command that runs between presses, such as one that holds an arm up.
 - **Changing a page:** build it again and `publish()`. raptaboard updates it in place, within a second of the last change.
 - **Opening a page:** its tab, a checklist step, or robot code (`page.show()`). See "Pages".
 
@@ -490,7 +501,7 @@ between holds, such as one that holds an arm up while its default command is off
 5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), pages opened by a step or by robot code (built), then Copy as page. *Swerve zeroing is
    guided from here.*
 6. **`run` steps:** hold and toggle with a controller button, owning the subsystems, and the flywheel example (built, in the sim; to try
-   on a robot). Then **page controls** the same way.
+   on a robot). **Page controls** the same way (built, in the sim).
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.
 8. **Picking up an interrupted run:** the file on the robot, `resume-last` and `keep`, all in the library. *Can come after 0.8.0.*
 

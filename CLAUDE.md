@@ -229,6 +229,8 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   saving, undo, settings and pop-outs stay outside. A page opens from its tab, a checklist step's
   **Open page** button (`Checkout::page_now`; from the checklists' window, `FromWindow::OpenPage`), or when robot code asks as it does for a tab
   (`/Elastic/SelectedTab` with its title, id or topic: `ui/robot_requests.rs`, `show_page_for_robot`). Those opened by the last two have a tab with **Robot pages** off too (`asked`). `ui/tests/robot_page.rs`.
+  A page's `controls` are controller buttons that run motors. The robot reads and decides them, only for the page raptaboard says it shows (`say_open_page`, `/Checkout/OpenPage`:
+  anything that hides the page has to make `page_shown` false); `page_controls` draws them and what the robot says (`/Checkout/PageControls`), always as high.
 - The robot's menus, checkboxes and labels in the bars (`docs/checklists.md` "In the bars"): `BarItem` in `types/checkout.rs`
   (`/Checkout/Bar/<id>`; `bar_row` has the limits) and `ui/robot_bar.rs`, called from `panels::settings_bar`. Only kinds that are safe to click by
   accident: never a button. The robot's own row stays until it disconnects once used (`robot_row_used`), so tabs don't move. `ui/tests/robot_bar.rs`.

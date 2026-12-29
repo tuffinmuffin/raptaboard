@@ -137,6 +137,22 @@ the main window, and the checklist stays where it was.
 - A page too big for the window is drawn smaller, so all of it shows.
 - A page added while you're connected has its name in blue until you open it.
 
+### A page that runs motors
+
+A page can let you run motors with a controller, such as a flywheel at the speed set on the page's slider. Above
+the page is each button and what it does:
+
+![A flywheel's page while A is held: the two buttons with what they do, the one that runs in green, over a graph, a gauge and a slider](../images/window/robot-page-controls.png)
+
+- **Hold** runs for as long as you hold the button. **Press** turns it on, and the next press off.
+- The line under the buttons is what the robot says: what to do first, such as enabling the robot in Utility mode, what's running, or why it stopped.
+- **The buttons work only while the page is open.** Opening another tab stops the motors, and so do letting go,
+  unplugging the controller, disabling the robot and the time limit. After that, let go and press again.
+- One button runs at a time, and while the page is open in Utility mode the robot's usual buttons for the same parts do nothing.
+- During a checklist's step that runs motors, the page's buttons wait.
+
+The robot reads the controller, not raptaboard. It isn't an emergency stop: keep the Driver Station's disable in reach. **Keep a copy** copies the widgets, not the buttons.
+
 ### A page's Stream Deck keys
 
 A page can come with Stream Deck keys. They have a tab of their own beside the page's, marked **⊞** as Deck tabs are. It

@@ -14,7 +14,8 @@ What changes in each raptaboard release. Newest first.
   **Robot pages** checkbox shows them after your own tabs. They aren't part of your layout; **Keep a copy** adds one. A
   checklist's step can have a button that opens one, and robot code can open one, such as when its test is picked, the same way it switches tabs. A
   page can have Stream Deck keys, in a tab beside it: pick them in the **Deck:** dropdown. A page added
-  while you're connected has its name in blue until you open it.
+  while you're connected has its name in blue until you open it. A page can run motors while you hold a button on a
+  controller, only while it's the page that's open.
 - **Menus from robot code:** robot code can put a few menus, checkboxes and labels at the top of the window, such as the
   auto to run or which code the robot has, there whatever tab is open. They get a row of their own when there are any.
   ⚙ Settings can hide them.

@@ -26,6 +26,12 @@ pub const STATE_TOPIC: &str = "/Checkout/State";
 pub const LISTS: &str = "/Checkout/Lists/";
 /// Before each page's id, the robot's topics for its pages ([`Page`]).
 pub const PAGES: &str = "/Checkout/Pages/";
+/// The dashboard's topic for the id of the page it shows, empty for none: a
+/// page's controls only work while it's the one shown.
+pub const OPEN_PAGE_TOPIC: &str = "/Checkout/OpenPage";
+/// The robot's topic for what the shown page's controls do
+/// ([`ControlsState`], as JSON).
+pub const CONTROLS_TOPIC: &str = "/Checkout/PageControls";
 /// Before each item's id, the robot's topics for what it puts in the bars
 /// ([`BarItem`]).
 pub const BAR: &str = "/Checkout/Bar/";
@@ -72,9 +78,38 @@ pub struct Page {
     /// Its Stream Deck keys: a Deck tab for each model it has keys for.
     #[serde(default)]
     pub decks: Vec<Tab>,
-    /// How its motors are allowed to run (`hold` or `toggle`), if it has any.
+    /// What a controller's buttons run while it's shown.
     #[serde(default)]
-    pub control: Option<String>,
+    pub controls: Vec<PageControl>,
+}
+
+/// One controller button that runs motors while its page is shown. The robot
+/// reads the button and decides: the dashboard only shows it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PageControl {
+    /// What it does, in a few words.
+    pub title: String,
+    /// `hold`, or `toggle` for one press on and the next off.
+    pub control: String,
+    /// The button.
+    pub controller: ControllerButton,
+    /// The most seconds it runs at a time.
+    pub limit_s: f64,
+}
+
+/// What the shown page's controls do now, as robot code publishes it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ControlsState {
+    /// The page's id. Empty with no such page shown.
+    pub page: String,
+    /// Whether its motors may run, or do.
+    pub phase: Phase,
+    /// What to do first, or why it stopped.
+    pub message: String,
+    /// The place in [`Page::controls`] of the one that runs.
+    pub running: Option<usize>,
 }
 
 /// What an item in the bars is. Only things that are safe to click by
@@ -508,6 +543,8 @@ pub struct Checkout {
     pub lists: BTreeMap<String, List>,
     /// Every page, by id.
     pub pages: BTreeMap<String, Page>,
+    /// What the shown page's controls do.
+    pub controls: ControlsState,
     /// Every item for the bars, by id.
     pub bar: BTreeMap<String, BarItem>,
     /// The run.
@@ -523,6 +560,7 @@ impl Checkout {
     pub fn wants(topic: &str) -> bool {
         topic == FORMAT_TOPIC
             || topic == STATE_TOPIC
+            || topic == CONTROLS_TOPIC
             || topic.starts_with(LISTS)
             || topic.starts_with(PAGES)
             || topic.starts_with(BAR)
@@ -559,6 +597,9 @@ impl Checkout {
         if !ours.contains_key(STATE_TOPIC) {
             self.state = State::default();
         }
+        if !ours.contains_key(CONTROLS_TOPIC) {
+            self.controls = ControlsState::default();
+        }
         for (topic, text) in &ours {
             if self.texts.get(*topic).is_some_and(|t| t == text) {
                 continue;
@@ -579,6 +620,8 @@ impl Checkout {
                     let id = id.to_owned();
                     self.bar.insert(id.clone(), BarItem { id, ..item });
                 })
+            } else if *topic == CONTROLS_TOPIC {
+                serde_json::from_str(text).map(|state| self.controls = state)
             } else {
                 serde_json::from_str(text).map(|state| self.state = state)
             };

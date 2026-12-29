@@ -21,9 +21,10 @@ use eframe::egui::{self, RichText};
 use raptaboard_layout::{ElasticLayout, SCALE_KEY, Tab, TabScale};
 
 use super::DashboardApp;
+use super::checkout_view::button_picture_sized;
 use super::panels::{deck_tab_label, together};
 use crate::deck::model::{self, DeckModel};
-use crate::types::checkout::{PAGES, Page};
+use crate::types::checkout::{ControllerButton, OPEN_PAGE_TOPIC, PAGES, Page, PageControl, Phase};
 use crate::widgets::shared::colors;
 
 /// The robot's pages in the tab bar.
@@ -56,7 +57,13 @@ pub(super) struct RobotPages {
     /// The pages the window showed before robot code opened the shown one,
     /// the newest last, to go back to. Empty once the operator picks a tab.
     before: Vec<Shown>,
+    /// The page robot code was last told is shown, empty for none. `None`
+    /// until it has been told since connecting.
+    told: Option<String>,
 }
+
+/// The size of the controller beside each of a page's controls, points.
+const CONTROL_PICTURE: egui::Vec2 = egui::vec2(77.0, 48.0);
 
 /// One of a page's two tabs.
 #[derive(Clone, PartialEq, Eq)]
@@ -566,12 +573,94 @@ impl DashboardApp {
         self.hide_page();
     }
 
-    /// Above a page that runs motors: this raptaboard can't start them.
-    pub(super) fn page_notice(&self, ui: &mut egui::Ui) {
-        let runs = |p: &OpenPage| p.source.control.is_some();
-        if self.page_shown() && self.pages.shown().is_some_and(runs) {
-            let text = "This raptaboard can't run this page's motors yet. It only shows the page.";
-            ui.label(RichText::new(text).color(colors::ORANGE).strong());
+    /// Once a frame: tells robot code which page the window shows, as a page's
+    /// controls only work while it's the one shown. Nothing is sent to a robot
+    /// that has no such page.
+    pub(super) fn say_open_page(&mut self) {
+        if !self.nt_connected() {
+            self.pages.told = None;
+            return;
+        }
+        let robot = &self.checklists.robot.pages;
+        if self.pages.told.is_none() && robot.values().all(|p| p.controls.is_empty()) {
+            return;
+        }
+        let shown = self.pages.shown.as_ref().filter(|_| self.page_shown());
+        let id = shown.map_or(String::new(), |s| s.id.clone());
+        if self.pages.told.as_ref() == Some(&id) {
+            return;
+        }
+        let value = nt4::Value::String(id.clone());
+        let sent = self
+            .nt
+            .write_or_publish(OPEN_PAGE_TOPIC, value, nt4::NtType::String);
+        if sent.is_ok() {
+            self.pages.told = Some(id);
         }
     }
+
+    /// Above a page that runs motors: which controller buttons do what, and
+    /// what the robot says about them. Always as high, so the page under it
+    /// doesn't move while someone is using it.
+    pub(super) fn page_controls(&self, ui: &mut egui::Ui) {
+        let Some(page) = self.pages.shown().filter(|_| self.page_shown()) else {
+            return;
+        };
+        let controls = &page.source.controls;
+        if controls.is_empty() {
+            return;
+        }
+        let state = &self.checklists.robot.controls;
+        let state = (self.nt_connected() && state.page == page.source.id).then_some(state);
+        let running = state
+            .filter(|s| s.phase == Phase::Running)
+            .and_then(|s| s.running);
+        ui.horizontal_wrapped(|ui| {
+            for (i, control) in controls.iter().enumerate() {
+                let on = running == Some(i);
+                together(ui, &format!("control {i}"), |ui| {
+                    button_picture_sized(ui, &control.controller, on, CONTROL_PICTURE);
+                    let does = control_text(control);
+                    let mut text = RichText::new(does).size(16.0).strong();
+                    if on {
+                        text = text.color(colors::GREEN);
+                    }
+                    ui.label(text)
+                        .on_hover_text(format!("It stops by itself after {} s", control.limit_s));
+                    ui.add_space(16.0);
+                });
+            }
+        });
+        let (color, says) = match state {
+            _ if !self.nt_connected() => (colors::ORANGE, "Not connected to the robot".into()),
+            None => (colors::ORANGE, "Waiting for the robot".into()),
+            Some(s) => {
+                let color = match s.phase {
+                    Phase::Running => colors::GREEN,
+                    Phase::Ready => colors::BLUE,
+                    _ => colors::ORANGE,
+                };
+                let says = match s.message.trim() {
+                    "" => "Ready: the robot is enabled and the buttons work".into(),
+                    // On one line: "1. … 2. …".
+                    says => says.replace('\n', "   "),
+                };
+                (color, says)
+            }
+        };
+        let says = RichText::new(says).size(16.0).strong().color(color);
+        ui.add(egui::Label::new(says).truncate());
+        ui.add_space(4.0);
+    }
+}
+
+/// "Hold A on controller 0: Spin".
+fn control_text(control: &PageControl) -> String {
+    let press = if control.control == "toggle" {
+        "Press"
+    } else {
+        "Hold"
+    };
+    let ControllerButton { port, label, .. } = &control.controller;
+    format!("{press} {label} on controller {port}: {}", control.title)
 }

@@ -2,8 +2,18 @@
   "$schema": "../page.schema.json",
   "id": "flywheel",
   "title": "Flywheel",
-  "control": "hold",
-  "limit_s": 60,
+  "controls": [
+    {
+      "title": "Spin at the setpoint",
+      "control": "hold",
+      "controller": {
+        "port": 0,
+        "button": "face_down",
+        "label": "A"
+      },
+      "limit_s": 60
+    }
+  ],
   "tab": {
     "name": "Flywheel",
     "grid_layout": {

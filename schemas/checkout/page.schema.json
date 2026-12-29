@@ -90,23 +90,87 @@
         "description": "A tab as in a raptaboard layout file."
       }
     },
-    "control": {
-      "enum": [
-        "hold",
-        "toggle"
-      ],
-      "description": "How the operator allows the page's motors to run; left out, it moves nothing."
-    },
-    "limit_s": {
-      "type": "number",
-      "exclusiveMinimum": 0,
-      "maximum": 600,
-      "description": "The most seconds it may take."
+    "controls": {
+      "type": "array",
+      "minItems": 1,
+      "description": "What controller buttons run while the page is open. The robot reads them from the Driver Station.",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "control",
+          "controller",
+          "limit_s"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What it does, in a few words."
+          },
+          "control": {
+            "enum": [
+              "hold",
+              "toggle"
+            ],
+            "description": "Held, or pressed once to turn on and once more to turn off."
+          },
+          "controller": {
+            "$ref": "#/$defs/controller"
+          },
+          "limit_s": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 600,
+            "description": "The most seconds it may run at a time."
+          }
+        }
+      }
     }
   },
-  "dependentRequired": {
-    "control": [
-      "limit_s"
-    ]
+  "$defs": {
+    "controller": {
+      "type": "object",
+      "description": "The button that lets the motors run. The robot reads it from the Driver Station; a dashboard only shows which it is.",
+      "required": [
+        "port",
+        "button",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "The controller's number in the Driver Station."
+        },
+        "button": {
+          "enum": [
+            "face_down",
+            "face_right",
+            "face_left",
+            "face_up",
+            "left_bumper",
+            "right_bumper",
+            "back",
+            "start",
+            "left_stick",
+            "right_stick",
+            "dpad_up",
+            "dpad_down",
+            "dpad_left",
+            "dpad_right"
+          ],
+          "description": "Its place, as WPILib's Gamepad names it."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What's printed on it."
+        }
+      }
+    }
   }
 }

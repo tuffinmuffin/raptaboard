@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What the open page's controls do",
+  "description": "What robot code publishes on /Checkout/PageControls. An empty object while no page with controls is open. The dashboard says which page is open on /Checkout/OpenPage, a plain string: the page's id, or empty.",
+  "type": "object",
+  "additionalProperties": false,
+  "dependentRequired": {
+    "page": [
+      "phase",
+      "message"
+    ],
+    "phase": [
+      "page"
+    ],
+    "message": [
+      "page"
+    ],
+    "running": [
+      "page"
+    ]
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "page": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64,
+      "description": "The page's id."
+    },
+    "phase": {
+      "enum": [
+        "blocked",
+        "ready",
+        "running"
+      ],
+      "description": "Whether its buttons can't do anything yet, wait to be pressed, or one runs."
+    },
+    "message": {
+      "type": "string",
+      "description": "What to do first, or why it stopped. May be empty."
+    },
+    "running": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Which of the page's controls runs, counted from 0."
+    }
+  }
+}

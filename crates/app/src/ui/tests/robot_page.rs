@@ -5,7 +5,9 @@
 
 use super::deck_keys::{FAST, press, rgb};
 use super::*;
-use crate::types::checkout::{FORMAT_TOPIC, LISTS, PAGES, STATE_TOPIC};
+use crate::types::checkout::{
+    CONTROLS_TOPIC, FORMAT_TOPIC, LISTS, OPEN_PAGE_TOPIC, PAGES, Phase, STATE_TOPIC,
+};
 use crate::widgets::builtin::boolean_box::{DEFAULT_FALSE_COLOR, DEFAULT_TRUE_COLOR};
 use raptaboard_deck::fake::{Fake, FakeUsb, Shared};
 use raptaboard_deck::{Deck, Press};
@@ -377,16 +379,55 @@ fn keep_a_copy_makes_an_ordinary_tab() {
 }
 
 #[test]
-fn a_page_that_runs_motors_says_it_cant_yet() {
+fn a_pages_controls_are_shown_and_the_robot_is_told_which_page_is_open() {
     let robot = Pages::start();
-    let mut page: Json = serde_json::from_str(&arm(&[NUMBER])).unwrap();
-    page["control"] = json!("hold");
-    page["limit_s"] = json!(10);
-    robot.arm.set(page.to_string());
+    let server = &robot.robot._server;
+    let told = server.subscribe::<String>(OPEN_PAGE_TOPIC, Default::default());
+    let state = server.publish::<String>(CONTROLS_TOPIC);
     let mut harness = page_harness(&robot);
     open_arm(&mut harness);
-    let says = "This raptaboard can't run this page's motors yet. It only shows the page.";
-    wait_until(&mut harness, |h| shows(h, says));
+    settle(&mut harness);
+    assert_eq!(told.get(), None, "no page here has controls");
+    let mut page: Json = serde_json::from_str(&arm(&[NUMBER])).unwrap();
+    let button = |button: &str, label: &str| json!({"port": 0, "button": button, "label": label});
+    page["controls"] = json!([
+        {"title": "Up", "control": "hold", "controller": button("face_down", "A"), "limit_s": 10},
+        {"title": "Down", "control": "toggle", "controller": button("face_right", "B"), "limit_s": 10},
+    ]);
+    robot.arm.set(page.to_string());
+    wait_until(&mut harness, |h| {
+        shows(h, "Hold A on controller 0: Up") && shows(h, "Press B on controller 0: Down")
+    });
+    wait_until(&mut harness, |_| told.get().as_deref() == Some("arm"));
+    assert!(shows(&harness, "Waiting for the robot"));
+    let grid = |h: &Harness| h.state().grid.visible;
+    let was = grid(&harness);
+    let say = |phase: &str, message: &str| {
+        let text = json!({"page": "arm", "phase": phase, "message": message, "running": 0});
+        state.set(text.to_string());
+    };
+    say("blocked", "1. Plug in controller 0\n2. Enable");
+    wait_until(&mut harness, |h| {
+        shows(h, "1. Plug in controller 0   2. Enable")
+    });
+    say("ready", "");
+    wait_until(&mut harness, |h| {
+        shows(h, "Ready: the robot is enabled and the buttons work")
+    });
+    say("running", "Up. Let go of A on controller 0 to stop");
+    wait_until(&mut harness, |h| {
+        shows(h, "Up. Let go of A on controller 0 to stop")
+    });
+    assert_eq!(grid(&harness), was, "the page under it stays put");
+    // Another tab: the robot has to know, as that stops the motors.
+    click(&mut harness, "Teleop");
+    wait_until(&mut harness, |_| told.get().as_deref() == Some(""));
+    assert!(!shows(&harness, "Hold A on controller 0: Up"));
+    // And the checklists in the page's place.
+    open_arm(&mut harness);
+    wait_until(&mut harness, |_| told.get().as_deref() == Some("arm"));
+    harness.state_mut().checklists.open = true;
+    wait_until(&mut harness, |_| told.get().as_deref() == Some(""));
 }
 
 #[test]
@@ -790,4 +831,38 @@ fn record_robot_page_pictures() {
     }
     let image = harness.render().expect("render");
     super::clips::save_png(&image, "book/src/images/window/short-bars.png");
+}
+
+/// Opens the "Sample flywheel" page of robot-2027's `examples/dashboard-test`
+/// and takes the book's picture of it while its button is held.
+#[test]
+#[ignore = "makes the book's picture of a page's controls: needs a GPU and robot-2027's sample \
+            checklists running on this computer (RAPTABOARD_SIM_PORT for its port), enabled in \
+            Utility mode with A held on controller 0 once the page is open; run with --ignored"]
+fn record_page_controls_picture() {
+    let mut app = DashboardApp::new(StartupOptions {
+        mode: AddressMode::Localhost,
+        port: super::clips::sim_port(),
+        show_tree: false,
+        ..StartupOptions::default()
+    })
+    .expect("the app starts");
+    app.sound = crate::sound::Sound::silent();
+    let mut harness = super::clips::drawn_harness(app, egui::vec2(1240.0, 760.0), 1.0);
+    click(&mut harness, "Robot pages");
+    click(&mut harness, "Sample flywheel");
+    wait_until(&mut harness, |h| {
+        h.state().checklists.robot.controls.phase == Phase::Running
+    });
+    let settled = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < settled {
+        turn(&mut harness);
+    }
+    let image = harness.render().expect("render");
+    super::clips::save_png(&image, "book/src/images/window/robot-page-controls.png");
+    // Another tab gives the flywheel back.
+    harness.state_mut().hide_page();
+    wait_until(&mut harness, |h| {
+        h.state().checklists.robot.controls.page.is_empty()
+    });
 }

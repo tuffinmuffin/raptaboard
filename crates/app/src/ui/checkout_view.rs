@@ -1338,10 +1338,20 @@ fn notice(ui: &mut egui::Ui, color: Color32, text: &str) {
 /// the motors. Nothing for a button that isn't on the picture: the message
 /// names it too.
 fn button_picture(ui: &mut egui::Ui, which: &ControllerButton, running: bool) {
+    button_picture_sized(ui, which, running, BUTTON_PICTURE);
+}
+
+/// The same, as large as asked for.
+pub(super) fn button_picture_sized(
+    ui: &mut egui::Ui,
+    which: &ControllerButton,
+    running: bool,
+    size: Vec2,
+) {
     let Some(button) = Button::named(&which.button) else {
         return;
     };
-    let (rect, response) = ui.allocate_exact_size(BUTTON_PICTURE, egui::Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let says = format!("{} on controller {}", which.label, which.port);
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, says.as_str())
