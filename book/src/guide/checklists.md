@@ -55,6 +55,8 @@ While the robot is off:
 - If the robot goes off or restarts partway through a step, your results stay, and that step starts again when it's back.
   A motor needs a new press.
 - The last steps can be done with the robot off again.
+- If the robot comes back with different code, or a different version of the checklist, the run ends as **Aborted** and says what
+  changed. What was done is kept in the report. Tap **Do it again** to start the new one.
 
 ![The last step of a checklist: turn the robot off and change the battery](../images/window/checklist-robot-off.png)
 

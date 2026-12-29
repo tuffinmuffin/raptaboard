@@ -40,6 +40,8 @@ pub struct Desk {
     loaded: Option<Option<PathBuf>>,
     /// The robot is connected, and its checklists are of a kind this knows.
     there: bool,
+    /// Its lists are here too, so it's known to have the run's.
+    checked: bool,
     /// Where the robot is, or was the last time.
     address: String,
     /// [`Checkout::changes`] when its lists were last looked at.
@@ -57,6 +59,7 @@ impl Default for Desk {
             before: Before::default(),
             loaded: None,
             there: false,
+            checked: false,
             address: String::new(),
             looked: None,
             lists_changed: 0,
@@ -85,9 +88,10 @@ impl Desk {
     }
 
     /// The run as the robot should have it, while the robot is there to read
-    /// it: also one that ended while it was off, for its log.
+    /// it: also one that ended while it was off, for its log. Not before its
+    /// lists are here: new code must not start a check of an old run.
     pub fn for_robot(&self) -> Option<String> {
-        let going = self.going.as_ref().filter(|_| self.there)?;
+        let going = self.going.as_ref().filter(|_| self.checked)?;
         Some(going.run.for_robot().to_string())
     }
 
@@ -120,9 +124,15 @@ impl Desk {
         if board.now.offer != robot.offer {
             board.now.offer.clone_from(&robot.offer);
         }
+        self.checked = self.there && !robot.lists.is_empty();
         let at = self.began.elapsed().as_secs_f64();
         if let Some(going) = &mut self.going {
-            going.run.robot(self.there.then_some(&robot.step), at);
+            let changed = going.run.changed(&robot.lists);
+            if let Some(why) = changed.filter(|_| self.checked) {
+                // Does nothing to a run that's over.
+                going.run.stop(&why, at);
+            }
+            going.run.robot(self.checked.then_some(&robot.step), at);
         }
         self.show(board, runs, now);
     }
@@ -325,14 +335,18 @@ mod tests {
 
         /// The robot is there with `format`, and says `step`.
         fn robot(&mut self, format: i64, step: Json) {
-            let list = json!({"id": "pit", "title": "Pit", "steps": [
-                {"id": "look", "kind": "confirm", "title": "Look"},
-                {"id": "beam", "kind": "watch", "title": "Block it"}]});
-            let values = [
+            self.robot_with(format, step, &[pit_list()]);
+        }
+
+        fn robot_with(&mut self, format: i64, step: Json, lists: &[Json]) {
+            let mut values = vec![
                 (FORMAT_TOPIC.to_owned(), Value::Int(format)),
-                (format!("{LISTS}pit"), Value::String(list.to_string())),
                 (STEP_TOPIC.to_owned(), Value::String(step.to_string())),
             ];
+            for list in lists {
+                let topic = format!("{LISTS}{}", list["id"].as_str().unwrap());
+                values.push((topic, Value::String(list.to_string())));
+            }
             let values: HashMap<&str, &Value> = values.iter().map(|(k, v)| (&**k, v)).collect();
             self.robot.update(&values);
             self.frame(true);
@@ -365,6 +379,13 @@ mod tests {
         }
     }
 
+    fn pit_list() -> Json {
+        json!({"id": "pit", "title": "Pit", "version": "1", "code": "main @ aaa", "steps": [
+            {"id": "look", "kind": "confirm", "title": "Look"},
+            {"id": "volts", "kind": "enter", "title": "Volts", "value": "number", "min": 11.8, "max": 13.2},
+            {"id": "beam", "kind": "watch", "title": "Block it"}]})
+    }
+
     fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("raptaboard-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -381,6 +402,7 @@ mod tests {
         assert_eq!(kept.address, "10.32.0.2");
         assert_eq!(pit.ask("begin", json!({"list": "pit", "by": "Sam"})), None);
         assert_eq!(pit.ask("pass", json!({})), None);
+        assert_eq!(pit.ask("enter", json!({"value": 12.7})), None);
         pit.off();
         assert_eq!(pit.board.now.state.phase, Phase::Blocked);
         assert_eq!(pit.board.now.state.message, ROBOT_NEEDED);
@@ -398,6 +420,81 @@ mod tests {
         pit.off();
         pit.robot(FORMAT, json!({}));
         assert_eq!(pit.for_robot().unwrap()["result"], "pass");
+    }
+
+    #[test]
+    fn a_run_from_saved_lists_goes_on_only_with_the_same_code() {
+        let with = |key: &str, value: Json| {
+            let mut list = pit_list();
+            list[key] = value;
+            list
+        };
+        let mut limit = pit_list();
+        limit["steps"][1]["min"] = json!(12.2);
+        let other = json!({"id": "arm", "title": "Arm", "code": "main @ bbb", "steps": []});
+        let late = json!({"id": "arm", "title": "Arm", "code": "main @ aaa", "steps": []});
+        let code = "The robot's code changed during this run, from main @ aaa to main @ bbb";
+        let cases = [
+            ("same", pit_list(), None),
+            ("late", late, None),
+            ("code", with("code", json!("main @ bbb")), Some(code)),
+            ("gone", other, Some(code)),
+            (
+                "version",
+                with("version", json!("2")),
+                Some("The robot's checklist changed during this run, from Pit (v1) to Pit (v2)"),
+            ),
+            (
+                "limit",
+                limit,
+                Some("The robot's checklist Pit (v1) changed during this run"),
+            ),
+        ];
+        for (name, list, why) in cases {
+            let dir = folder(&format!("desk-changed-{name}"));
+            Pit::new(Runs::new(dir.clone())).robot(FORMAT, json!({}));
+            // raptaboard started again, with the robot off.
+            let mut pit = Pit::new(Runs::new(dir.clone()));
+            pit.off();
+            assert_eq!(pit.ask("begin", json!({"list": "pit", "by": "Sam"})), None);
+            assert_eq!(pit.ask("pass", json!({})), None);
+            assert_eq!(pit.ask("enter", json!({"value": 12.7})), None);
+            // Connected, but no lists yet: new code isn't given the old run.
+            pit.robot_with(FORMAT, json!({}), &[]);
+            assert_eq!(pit.for_robot(), None, "{name}");
+            assert!(pit.board.now.state.going(), "{name}");
+            pit.robot_with(FORMAT, json!({}), &[list]);
+            let run = pit.for_robot().unwrap();
+            let report = pit.runs.saved().0.remove(0).report;
+            assert_eq!(report.right.len(), 2, "{name}: what was done is kept");
+            assert_eq!(report.code, "main @ aaa", "{name}: what it was a run of");
+            if let Some(why) = why {
+                assert_eq!(report.ended(), "Aborted", "{name}");
+                assert_eq!(report.message, why, "{name}");
+                assert_eq!(run["open"], false, "{name}: nothing for the robot to do");
+                assert_eq!(
+                    pit.ask("begin", json!({"list": "pit"})).is_some(),
+                    name == "gone"
+                );
+            } else {
+                assert_eq!(report.ended(), "Not finished", "{name}");
+                assert_eq!(run["open"], true, "{name}");
+            }
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_finished_run_stays_as_it_ended() {
+        let mut pit = Pit::new(Runs::default());
+        pit.robot(FORMAT, json!({}));
+        assert_eq!(pit.ask("begin", json!({"list": "pit"})), None);
+        assert_eq!(pit.ask("end", json!({"reason": "Match soon"})), None);
+        pit.off();
+        let mut new = pit_list();
+        new["code"] = json!("main @ bbb");
+        pit.robot_with(FORMAT, json!({}), &[new]);
+        assert_eq!(pit.board.now.state.message, "Match soon");
     }
 
     #[test]

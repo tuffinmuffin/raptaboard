@@ -191,6 +191,50 @@ impl Run {
         self.phase == Phase::Finished
     }
 
+    /// Why the run can't go on with a robot that has the lists `robots`: new
+    /// code may check something else under the same names. `None` if it can.
+    ///
+    /// The lists come one by one, so one that isn't there may only be late,
+    /// unless the others are from different code.
+    pub fn changed(&self, robots: &BTreeMap<String, List>) -> Option<String> {
+        let named = |code: &str| {
+            if code.is_empty() {
+                "unknown code"
+            } else {
+                code
+            }
+            .to_owned()
+        };
+        let codes = |old: &List, new: &List| {
+            format!(
+                "The robot's code changed during this run, from {} to {}",
+                named(&old.code),
+                named(&new.code)
+            )
+        };
+        self.lists
+            .iter()
+            .find_map(|(id, old)| match robots.get(id) {
+                Some(new) if new == old => None,
+                Some(new) if new.code != old.code => Some(codes(old, new)),
+                Some(new) if new.name() != old.name() => Some(format!(
+                    "The robot's checklist changed during this run, from {} to {}",
+                    old.name(),
+                    new.name()
+                )),
+                Some(_) => Some(format!(
+                    "The robot's checklist {} changed during this run",
+                    old.name()
+                )),
+                None => {
+                    let other = |l: &&List| {
+                        !l.code.is_empty() && !old.code.is_empty() && l.code != old.code
+                    };
+                    robots.values().find(other).map(|new| codes(old, new))
+                }
+            })
+    }
+
     /// Whether the robot has something to do now: a check or motors, not
     /// decided yet.
     pub fn needs_robot(&self) -> bool {

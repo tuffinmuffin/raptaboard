@@ -5,7 +5,7 @@ What changes in each raptaboard release. Newest first.
 ## 0.8.0
 
 - **Checkout checklists:** robot code can bring a checklist, for after a match or a repair, and raptaboard shows it one
-  step at a time. It works with the robot off too, such as to measure the battery first: raptaboard keeps the lists and the run, and the robot does its steps when it's on. The robot checks its own sensors, and asks about the rest. After a measurement it waits for **Next**, so there's time to look. A part of a longer list can be
+  step at a time. It works with the robot off too, such as to measure the battery first: raptaboard keeps the lists and the run, and the robot does its steps when it's on. If it comes back with different code, the run ends as **Aborted**, so a report is always about one version. The robot checks its own sensors, and asks about the rest. After a measurement it waits for **Next**, so there's time to look. A part of a longer list can be
   skipped whole before it starts. A step can show widgets, such as a light for the sensor it's checking. A step can run motors
   while you hold a button on a controller, and a picture shows which one. A step's graph can be paused to go over it. Made for tapping, as the Driver Station
   uses Space and Enter. They open in a window of their own, beside

@@ -68,7 +68,10 @@ nothing could be answered while the robot was off. The sim never loses power, wh
   Closing raptaboard ends it: it can't be carried on, and nothing loads a run from a file.
 - **Aborted runs are in the report too,** as **Aborted**, with every result up to then: ended by the operator, or cut off by raptaboard closing. Each result is
   saved as it comes, so a run in a file with no end, that isn't the one going on, was aborted.
-- **The lists change during a run** (new code): the run keeps the lists it started with. The robot says if it doesn't have a step any more, which can then be skipped.
+- **The robot comes back with different code or lists** (the user, 2026-12-29): the run ends as **Aborted**, saying what changed, so a report is always about
+  one version. `Run::changed` compares the run's lists with the robot's when it connects: their steps, `version` and `code` (the commit). The robot isn't given
+  the run before that, so new code never starts a check of an old run. The same code after a restart goes on. Two builds of the same commit with
+  uncommitted changes look the same unless something in the lists' JSON differs.
 - **The lists are as old as the last connection.** The menu says which code they came from, when that was, and which address they came from, so the sim's aren't taken for the robot's.
 - **An e-stop or a reboot** loses nothing. A subsystem whose motors have lost their positions may need its list from the start: **Back** goes there.
 - **Given up:** changing laptops during a run.

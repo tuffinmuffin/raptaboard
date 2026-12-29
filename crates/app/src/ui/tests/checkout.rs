@@ -25,6 +25,8 @@ struct Checkouts {
     runs: nt4::Subscriber<String>,
     /// The Driver Station's state, as WPILib 2026 publishes it.
     control: Publisher<i64>,
+    /// The list "after", for new code to change.
+    after: (Publisher<String>, Json),
     _kept: (Vec<Publisher<String>>, Publisher<i64>),
 }
 
@@ -66,10 +68,8 @@ impl Checkouts {
                         "type": "Toggle Switch", "properties": {"topic": "/Test/enabled"}},
                     {"title": "Speed", "x": 0.0, "y": 128.0, "width": 768.0, "height": 384.0,
                         "type": "Graph", "properties": {"topic": "/Test/number"}}]}]});
-        let kept = vec![
-            text(&format!("{LISTS}after"), after),
-            text(&format!("{LISTS}feeder"), feeder),
-        ];
+        let after = (text(&format!("{LISTS}after"), after.clone()), after);
+        let kept = vec![text(&format!("{LISTS}feeder"), feeder)];
         let ty = server.publish::<String>("/FMSInfo/.type");
         ty.set("FMSInfo".into());
         let control = server.publish::<i64>("/FMSInfo/FMSControlData");
@@ -83,6 +83,7 @@ impl Checkouts {
             offer,
             runs,
             control,
+            after,
             _kept: (kept.into_iter().chain([ty]).collect(), format),
             robot,
         }
@@ -643,6 +644,35 @@ fn a_checklist_goes_on_while_the_robot_is_off() {
     tap(&mut harness, "Pass");
     tap(&mut harness, "Red 1");
     wait_for(&mut harness, "After match: Passed");
+}
+
+#[test]
+fn a_robot_back_with_different_code_ends_the_run() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let there = robot.robot.port;
+    robot_off(&mut harness);
+    tap(&mut harness, "Checklists");
+    tap(&mut harness, "After match");
+    tap(&mut harness, "Start");
+    tap(&mut harness, "Pass");
+    wait_for(&mut harness, "Battery voltage");
+    // New code while it was off, then on again.
+    let mut new = robot.after.1.clone();
+    new["version"] = json!("2");
+    robot.after.0.set(new.to_string());
+    harness.state_mut().address.port = there;
+    wait_for(&mut harness, "After match: Aborted");
+    let why = "The robot's checklist changed during this run, from After match to After match (v2)";
+    assert!(shows(&harness, why));
+    let run = robot.run(&mut harness, |run| run["result"] == "stopped");
+    assert_eq!(run["open"], false);
+    // The next one is of the new list.
+    tap(&mut harness, "Do it again");
+    wait_for(&mut harness, "After match (v2)");
+    tap(&mut harness, "Start");
+    wait_for(&mut harness, "Nothing loose");
+    assert!(state(&harness).going());
 }
 
 #[test]

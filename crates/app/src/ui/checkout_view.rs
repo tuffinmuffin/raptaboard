@@ -1876,6 +1876,8 @@ impl DashboardApp {
     fn tell_robot(&mut self, connected: bool) {
         if !connected {
             self.checklists.told = None;
+            // Or the next robot code would get it before its lists are checked.
+            self.nt.unpublish(RUN_TOPIC);
         }
         let run = self.checklists.desk.for_robot();
         if run.is_none() || run == self.checklists.told {
