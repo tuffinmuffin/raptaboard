@@ -11,6 +11,7 @@ use crate::types::checkout::{
 use crate::widgets::builtin::boolean_box::{DEFAULT_FALSE_COLOR, DEFAULT_TRUE_COLOR};
 use raptaboard_deck::fake::{Fake, FakeUsb, Shared};
 use raptaboard_deck::{Deck, Press};
+use raptaboard_layout::TabScale;
 use serde_json::Value as Json;
 
 /// A robot that publishes a page, and what keeps its topics.
@@ -425,6 +426,61 @@ fn a_pages_controls_are_shown_and_the_robot_is_told_which_page_is_open() {
     wait_until(&mut harness, |_| told.get().as_deref() == Some("arm"));
     harness.state_mut().checklists.open = true;
     wait_until(&mut harness, |_| told.get().as_deref() == Some(""));
+}
+
+#[test]
+fn copy_as_page_copies_only_that_tab() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    let app = harness.state_mut();
+    app.locked = false;
+    let mut pit = app.layout.tabs[0].clone();
+    pit.name = "Pit".into();
+    pit.set_scale(TabScale::Fit);
+    pit.extra.insert("window".into(), json!({"x": 1, "y": 2}));
+    let mut grid = pit.grid_layout.clone();
+    assert!(!grid.containers.is_empty() && !grid.layouts.is_empty());
+    grid.containers[0].title = "Mine".into();
+    pit.grid_layout = grid.clone();
+    app.layout = ElasticLayout {
+        grid_size: Some(64),
+        tabs: vec![Tab::new("Teleop"), pit, Tab::new_deck("Keys", "mk2")],
+        ..ElasticLayout::default()
+    };
+    let before = app.layout.clone();
+    app.copy_as_page(&egui::Context::default(), 9);
+    settle(&mut harness);
+    let menu = |harness: &mut Harness, tab: &str| {
+        let at = harness.get_by_label_contains(tab).rect().center();
+        click_at(harness, at, egui::PointerButton::Secondary, Modifiers::NONE);
+        settle(harness);
+    };
+    menu(&mut harness, "Keys");
+    assert!(shows(&harness, "Rename") && !shows(&harness, "Copy as page"));
+    harness.key_press(egui::Key::Escape);
+    settle(&mut harness);
+    menu(&mut harness, "Pit");
+    harness.get_by_label("Copy as page").click();
+    let mut copied = None;
+    for _ in 0..5 {
+        harness.step();
+        let commands = &harness.output().platform_output.commands;
+        copied = copied.or(commands.iter().find_map(|c| match c {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        }));
+    }
+    let page = ElasticLayout::from_json(&copied.expect("copied")).expect("a layout file");
+    assert_eq!(page.grid_size(), 64);
+    let [tab] = &page.tabs[..] else {
+        panic!("one tab")
+    };
+    assert_eq!((&*tab.name, &tab.grid_layout), ("Pit", &grid));
+    assert_eq!(tab.scale(), TabScale::Fit);
+    assert!(!tab.extra.contains_key("window"));
+    let app = harness.state();
+    assert_eq!(app.layout.tabs, before.tabs, "only copied");
+    assert!(app.status.contains("Copied \"Pit\""), "{}", app.status);
 }
 
 #[test]

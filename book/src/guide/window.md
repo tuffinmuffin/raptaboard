@@ -81,6 +81,7 @@ Unlocked, a tab can be changed:
 - **Add** one with the **+** after the last tab.
 - **Scale** it with right-click → Scale (see below).
 - **Pop out** it into a window of its own with right-click → Pop out (see below).
+- **Give it to robot code** with right-click → Copy as page: see [Make a page from a tab](checklists.md#make-a-page-from-a-tab).
 - **Save a picture** of it with right-click → Save picture…: the grid (not the bars) as a PNG. On a
   high-resolution screen the picture has more pixels than the window's size in points (twice as
   many each way on a Retina Mac).

@@ -137,6 +137,25 @@ the main window, and the checklist stays where it was.
 - A page too big for the window is drawn smaller, so all of it shows.
 - A page added while you're connected has its name in blue until you open it.
 
+### Make a page from a tab
+
+A page doesn't have to be written as code. Arrange an ordinary tab, and give it to robot code:
+
+1. Unlock, right-click the tab and pick **Copy as page**.
+2. Paste it into a new file in the robot project, such as `pages/flywheel.json`.
+3. Load it in robot code, with Raptacon's Python library:
+
+   ```python
+   # in robot.py's __init__, with "from pathlib import Path" at the top
+   page = Page.from_file(Path(__file__).parent / "pages/flywheel.json", "flywheel")
+   page.publish()
+   ```
+
+The page has the tab's name, widgets, Groups and scale. Code can still add widgets, hints and Stream Deck keys to it before publishing. The
+file is an ordinary layout file too, so **Open…** shows it. To change the page, change the tab and copy it again.
+
+Pictures you imported and widgets from plugins are only named in it, so another computer needs them installed too.
+
 ### What the controller does
 
 A page can show what controller buttons, sticks and triggers do, so whoever is testing knows what to press:
