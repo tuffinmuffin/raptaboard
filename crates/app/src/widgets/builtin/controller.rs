@@ -17,7 +17,7 @@ use serde_json::{Map, Value as Json};
 
 use super::graph;
 use crate::images::{self, Source};
-use crate::types::hid::{self, Button, Pad};
+use crate::types::hid::{self, Button, Input, Pad};
 use crate::widgets::shared::{card, colors, props};
 use crate::widgets::{Live, Server, ValueInfo, WidgetType};
 
@@ -395,17 +395,31 @@ fn draw_pad(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, pad: &
     }
 }
 
-/// Draw a controller in `rect` with one `button` pointed out: a ring around
-/// it, lit up while it's `pressed`. `label` is what's printed on it, which
+/// Draw a controller in `rect` with one `input` pointed out: a ring around a
+/// button, lit up while it's `pressed`, a ring and arrows for a stick to move, a filled trigger. `label` is what's printed on it, which
 /// says whether it's a PlayStation controller.
 pub fn draw_button(
     painter: &egui::Painter,
     visuals: &egui::Visuals,
     rect: Rect,
-    button: Button,
+    input: Input,
     label: &str,
     pressed: bool,
 ) {
+    let button = match input {
+        Input::Button(button) => button,
+        Input::Stick { right } => return draw_move(painter, visuals, rect, right),
+        Input::Trigger { right } => {
+            let sony = matches!(label.trim(), "L2" | "R2");
+            let mut pad = Pad {
+                ty: if sony { "HID:DualSense" } else { "HID:Xbox" }.into(),
+                right: Some([0.0; 2]),
+                ..Pad::default()
+            };
+            pad.triggers[usize::from(right)] = 1.0;
+            return draw_pad(painter, visuals, rect, &pad);
+        }
+    };
     let mut pad = Pad {
         ty: "HID:DualSense".into(),
         right: Some([0.0; 2]),
@@ -441,6 +455,33 @@ pub fn draw_button(
         Some(bumper @ Place::Bumper(_)) => light(painter, placed, &bumper),
         None if button == Button::LeftStick => ring(LEFT_CAP, egui::vec2(120.0, 103.0)),
         None => ring(RIGHT_CAP, egui::vec2(120.0, 103.0)),
+    }
+}
+
+/// Draw a controller in `rect` with a stick ringed, and an arrow each way.
+fn draw_move(painter: &egui::Painter, visuals: &egui::Visuals, rect: Rect, right: bool) {
+    let pad = Pad {
+        ty: "HID:Xbox".into(),
+        right: Some([0.0; 2]),
+        ..Pad::default()
+    };
+    draw_pad(painter, visuals, rect, &pad);
+    let placed = Placed::fitted(rect);
+    let cap = if right { RIGHT_CAP } else { LEFT_CAP };
+    let mut ring = epaint::EllipseShape::filled(
+        placed.at(cap.x, cap.y),
+        egui::vec2(100.0, 83.0) * placed.scale,
+        Color32::TRANSPARENT,
+    );
+    ring.stroke = Stroke::new((22.0 * placed.scale).max(2.0), LIT);
+    painter.add(ring);
+    for (x, y) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        let out = egui::vec2(x, y);
+        let side = egui::vec2(-y, x) * 48.0;
+        let foot = cap + egui::vec2(x * 125.0, y * 108.0);
+        let corners = [foot + side, foot + out * 62.0, foot - side];
+        let points = corners.map(|p| placed.at(p.x, p.y)).to_vec();
+        painter.add(egui::Shape::convex_polygon(points, LIT, Stroke::NONE));
     }
 }
 

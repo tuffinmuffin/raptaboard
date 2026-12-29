@@ -46,7 +46,7 @@ Everything is under `/Checkout/`. Values are JSON in string topics, described by
 | `Readings/<list>/<step>` (boolean or double) | robot | what the check of the step it's at reads now, for the widget the check brings |
 | `Request` | dashboard | one answer or action from the operator |
 | `OpenPage` | dashboard | the id of the page it shows, a plain string, empty for none. Sent only to a robot with a page that has controls |
-| `PageControls` | robot | what that page's controls do ("Pages") |
+| `PageControls` | robot | how that page's controls are doing, if robot code has anything to say ("Pages") |
 | `Hold` | dashboard | "still held", sent over and over (below). *Not used yet* |
 
 The topics' NetworkTables type is `json`, `Request`'s too. WPILib only queues values for a subscriber of the same type, so robot
@@ -321,7 +321,7 @@ always the easy way.
    what that misses: raptaboard freezing or crashing while the Driver Station carries on with the robot enabled.
 6. **A toggle isn't a latch.** It turns off when the operator leaves the step, or
    the robot is disabled. It has to be turned on again by hand.
-7. **Every `run` step has a time limit,** and so does each of a page's controls.
+7. **Every `run` step has a time limit,** and so does each of a page's controls that the library runs.
 8. **One dashboard is assumed.** If two were connected and both held a control, the motor would stop once both let go, or at the
    time limit.
 9. Stopping comes from robot code: ending the command must stop the motors, as `ModuleCheck` does.
@@ -356,16 +356,23 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   readings and controls, when it starts, and takes it back when it ends (the user, 2026-12-24). Swerve calibration comes first,
   as a page, or as a checklist if that turns out better.
 - **If there get to be too many tabs:** a list of checkboxes to choose which pages show, in place of all or none (the user's idea).
-- **Controls** (*built*): each of a page's `controls` is a controller button that runs motors, held or a toggle, as in a `run` step:
-  `{"title", "control", "controller", "limit_s"}`. A page can have several, such as an arm's up and down, and one runs at a time.
-  Setpoints and steps on the page change what the motor does, not whether it runs.
-  - They work only for the page that's open. raptaboard says which on `/Checkout/OpenPage` (a string: the id, or empty for a
-    layout's tab, or the checklists in the main window). So one button can do different things on different pages, and nothing on a page nobody is looking at.
+- **Controller hints** (*built*; the user, 2026-12-28): a page can say what controller buttons do, as help for whoever is testing. Each of its
+  `controls` is `{"title", "hint", "control", "controller", "limit_s"}`, and raptaboard shows it above the page as a picture and a line such as
+  "Hold B on the mechanisms controller: Run the intake". The controller has a number (`port`), a `name`, or both.
+  - **raptaboard sets no rules here.** It doesn't read the controller, and doesn't decide what a button does or when it works.
+  - **A `hint`** is about a button the robot has anyway, bound in the team's usual way. That's all there is to it: `page.hint(…)`.
+  - **Those that aren't hints** can have a status from the robot too, on `/Checkout/PageControls` (`{"page", "phase", "message", "running"}`): what to do
+    first, what's running, why it stopped. raptaboard shows it under the buttons, always as high, so nothing on the page moves under a finger.
+  - raptaboard says which page is open on `/Checkout/OpenPage` (a string: the id, or empty for a layout's tab, or the checklists in the main window).
+    Robot code can use it or not.
+- **Buttons that run motors** (*built*) are one ready-made way to use that, in the Python library: `page.control(…)`, for a test with no buttons of its own.
+  Its rules are the library's, not raptaboard's:
+  - A button is held or a toggle, as in a `run` step. A page can have several, such as an arm's up and down, and one runs at a time.
+    Setpoints and steps on the page change what the motor does, not whether it runs.
+  - They work only for the page that's open, so one button can do different things on different pages, and nothing on a page nobody is looking at.
     Another tab stops the motors, and so does closing raptaboard, as its topic goes with it.
   - Safety rules 1 to 4, 6, 7 and 9 hold as they are. The page owns the subsystems of all its controls while it's open and the robot is enabled in Utility mode.
     A checklist's `run` step comes first: the page's controls wait until it's done.
-  - The robot says what they do on `/Checkout/PageControls` (`{"page", "phase", "message", "running"}`), and raptaboard shows it over the page
-    beside the buttons, always as high, so nothing on the page moves under a finger.
 - Publishing a page again updates it in place. *Built.*
 - The **Robot pages** checkbox in the top bar shows every page as a tab, or none. *Built;* it's there once the robot has a
   page, and off until ticked. (It was a Utility menu of pages and checklists; the user found that confusing beside the
@@ -425,6 +432,7 @@ page.deck(choices(SETPOINT, {"Off": 0, "2000": 2000, "4000": 4000}),
 
 # Runs while A is held, the page is open and it's safe.
 page.control("Spin at the setpoint", shooter.follow_setpoint(), button=controller_button(0, "face_down"), limit_s=60)
+page.hint("Drive", "left_stick_move", controller="driver")   # bound as usual: this only says so
 page.publish()
 ```
 
@@ -435,6 +443,7 @@ page.publish()
   field), and `widget("Any Type", topic, setting=value)` for the rest, plugins too. Settings have the names layout files use.
 - **Stream Deck:** `deck` takes keys in order of importance and arranges them for every model. `optional` keys are left
   off a deck that's too small; a needed one that doesn't fit is an error. `page.deck_for("xl", …)` lays out one model by hand.
+- **Hints:** `hint` says what a button or stick the robot already has does. It only shows it.
 - **Motors:** `control` ties a command to a controller button, and `idle` is a command that runs between presses, such as one that holds an arm up.
 - **Changing a page:** build it again and `publish()`. raptaboard updates it in place, within a second of the last change.
 - **Opening a page:** its tab, a checklist step, or robot code (`page.show()`). See "Pages".

@@ -26,8 +26,8 @@ pub const STATE_TOPIC: &str = "/Checkout/State";
 pub const LISTS: &str = "/Checkout/Lists/";
 /// Before each page's id, the robot's topics for its pages ([`Page`]).
 pub const PAGES: &str = "/Checkout/Pages/";
-/// The dashboard's topic for the id of the page it shows, empty for none: a
-/// page's controls only work while it's the one shown.
+/// The dashboard's topic for the id of the page it shows, empty for none.
+/// Robot code can use it to have buttons work only while their page is shown.
 pub const OPEN_PAGE_TOPIC: &str = "/Checkout/OpenPage";
 /// The robot's topic for what the shown page's controls do
 /// ([`ControlsState`], as JSON).
@@ -78,27 +78,32 @@ pub struct Page {
     /// Its Stream Deck keys: a Deck tab for each model it has keys for.
     #[serde(default)]
     pub decks: Vec<Tab>,
-    /// What a controller's buttons run while it's shown.
+    /// What a controller's buttons do, to show with it.
     #[serde(default)]
     pub controls: Vec<PageControl>,
 }
 
-/// One controller button that runs motors while its page is shown. The robot
-/// reads the button and decides: the dashboard only shows it.
+/// What one controller button does, as robot code describes it, for the
+/// person testing. The dashboard only shows it: what the button does, and
+/// when it works, is the robot's business.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct PageControl {
     /// What it does, in a few words.
     pub title: String,
-    /// `hold`, or `toggle` for one press on and the next off.
+    /// How it's used: `hold`, `press`, `move`, or `toggle` for one press on
+    /// and the next off.
     pub control: String,
+    /// Only a hint, about a button the robot has anyway: [`ControlsState`]
+    /// says nothing about it.
+    pub hint: bool,
     /// The button.
     pub controller: ControllerButton,
-    /// The most seconds it runs at a time.
-    pub limit_s: f64,
+    /// The most seconds it runs at a time, if robot code says so.
+    pub limit_s: Option<f64>,
 }
 
-/// What the shown page's controls do now, as robot code publishes it.
+/// What the shown page's controls that aren't hints do now, as robot code publishes it.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ControlsState {
@@ -217,17 +222,40 @@ pub enum Kind {
     Other,
 }
 
-/// The controller button that lets a `run` step's motors run. It goes from
+/// A button, stick or trigger on a controller, such as the one that lets a
+/// `run` step's motors run. It goes from
 /// the Driver Station to the robot: the dashboard only shows which it is.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ControllerButton {
-    /// The controller's number in the Driver Station.
-    pub port: i64,
-    /// Its place, as [`Button::named`](crate::types::hid::Button::named) takes it.
+    /// The controller's number in the Driver Station, if robot code gave it.
+    pub port: Option<i64>,
+    /// What people call the controller, such as `driver`.
+    pub name: String,
+    /// Its place, as [`Input::named`](crate::types::hid::Input::named) takes it.
     pub button: String,
     /// What's printed on it.
     pub label: String,
+}
+
+impl ControllerButton {
+    /// Which it is, for people: by the controller's name if it has one, else
+    /// its number.
+    ///
+    /// ```
+    /// use raptaboard::types::checkout::ControllerButton;
+    /// let mut a = ControllerButton { port: Some(1), label: "A".into(), ..Default::default() };
+    /// assert_eq!(a.says(), "A on controller 1");
+    /// a.name = "driver".into();
+    /// assert_eq!(a.says(), "A on the driver controller");
+    /// ```
+    pub fn says(&self) -> String {
+        match (self.name.trim(), self.port) {
+            ("", Some(port)) => format!("{} on controller {port}", self.label),
+            ("", None) => self.label.clone(),
+            (name, _) => format!("{} on the {name} controller", self.label),
+        }
+    }
 }
 
 /// One step of a checklist.

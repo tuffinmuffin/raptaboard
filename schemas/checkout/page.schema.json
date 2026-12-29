@@ -93,14 +93,13 @@
     "controls": {
       "type": "array",
       "minItems": 1,
-      "description": "What controller buttons run while the page is open. The robot reads them from the Driver Station.",
+      "description": "What controller buttons do, shown above the page as help for whoever is testing. The robot reads the controller and decides everything; the dashboard only shows these.",
       "items": {
         "type": "object",
         "required": [
           "title",
           "control",
-          "controller",
-          "limit_s"
+          "controller"
         ],
         "additionalProperties": false,
         "properties": {
@@ -112,9 +111,11 @@
           "control": {
             "enum": [
               "hold",
-              "toggle"
+              "press",
+              "toggle",
+              "move"
             ],
-            "description": "Held, or pressed once to turn on and once more to turn off."
+            "description": "How it's used. Toggle is one press on and the next off."
           },
           "controller": {
             "$ref": "#/$defs/controller"
@@ -123,7 +124,12 @@
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 600,
-            "description": "The most seconds it may run at a time."
+            "description": "The most seconds it runs at a time, if robot code has such a limit."
+          },
+          "hint": {
+            "type": "boolean",
+            "default": false,
+            "description": "Only a hint, about a button the robot has anyway: /Checkout/PageControls says nothing about it. List hints after the others."
           }
         }
       }
@@ -132,9 +138,8 @@
   "$defs": {
     "controller": {
       "type": "object",
-      "description": "The button that lets the motors run. The robot reads it from the Driver Station; a dashboard only shows which it is.",
+      "description": "A button, stick or trigger, for the dashboard to show. The dashboard doesn't read it.",
       "required": [
-        "port",
         "button",
         "label"
       ],
@@ -161,7 +166,11 @@
             "dpad_up",
             "dpad_down",
             "dpad_left",
-            "dpad_right"
+            "dpad_right",
+            "left_stick_move",
+            "right_stick_move",
+            "left_trigger",
+            "right_trigger"
           ],
           "description": "Its place, as WPILib's Gamepad names it."
         },
@@ -169,8 +178,25 @@
           "type": "string",
           "minLength": 1,
           "description": "What's printed on it."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What people call the controller, such as driver. Shown instead of its number."
         }
-      }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "port"
+          ]
+        },
+        {
+          "required": [
+            "name"
+          ]
+        }
+      ]
     }
   }
 }

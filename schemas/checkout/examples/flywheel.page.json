@@ -12,6 +12,16 @@
         "label": "A"
       },
       "limit_s": 60
+    },
+    {
+      "title": "Drive",
+      "hint": true,
+      "control": "move",
+      "controller": {
+        "name": "driver",
+        "button": "left_stick_move",
+        "label": "Left stick"
+      }
     }
   ],
   "tab": {

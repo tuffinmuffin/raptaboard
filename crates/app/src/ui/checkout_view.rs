@@ -27,7 +27,7 @@ use crate::types::checkout::{
     self, Checkout, ControllerButton, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Row,
     State, Step, When,
 };
-use crate::types::hid::Button;
+use crate::types::hid::Input;
 use crate::types::structs;
 use crate::widgets;
 use crate::widgets::builtin::controller;
@@ -1348,11 +1348,11 @@ pub(super) fn button_picture_sized(
     running: bool,
     size: Vec2,
 ) {
-    let Some(button) = Button::named(&which.button) else {
+    let Some(input) = Input::named(&which.button) else {
         return;
     };
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-    let says = format!("{} on controller {}", which.label, which.port);
+    let says = which.says();
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, says.as_str())
     });
@@ -1360,7 +1360,7 @@ pub(super) fn button_picture_sized(
         ui.painter(),
         ui.visuals(),
         rect,
-        button,
+        input,
         &which.label,
         running,
     );

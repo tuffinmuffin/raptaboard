@@ -399,7 +399,6 @@ fn a_pages_controls_are_shown_and_the_robot_is_told_which_page_is_open() {
         shows(h, "Hold A on controller 0: Up") && shows(h, "Press B on controller 0: Down")
     });
     wait_until(&mut harness, |_| told.get().as_deref() == Some("arm"));
-    assert!(shows(&harness, "Waiting for the robot"));
     let grid = |h: &Harness| h.state().grid.visible;
     let was = grid(&harness);
     let say = |phase: &str, message: &str| {
@@ -410,10 +409,8 @@ fn a_pages_controls_are_shown_and_the_robot_is_told_which_page_is_open() {
     wait_until(&mut harness, |h| {
         shows(h, "1. Plug in controller 0   2. Enable")
     });
-    say("ready", "");
-    wait_until(&mut harness, |h| {
-        shows(h, "Ready: the robot is enabled and the buttons work")
-    });
+    say("ready", "Ready");
+    wait_until(&mut harness, |h| shows(h, "Ready"));
     say("running", "Up. Let go of A on controller 0 to stop");
     wait_until(&mut harness, |h| {
         shows(h, "Up. Let go of A on controller 0 to stop")
@@ -428,6 +425,49 @@ fn a_pages_controls_are_shown_and_the_robot_is_told_which_page_is_open() {
     wait_until(&mut harness, |_| told.get().as_deref() == Some("arm"));
     harness.state_mut().checklists.open = true;
     wait_until(&mut harness, |_| told.get().as_deref() == Some(""));
+}
+
+#[test]
+fn hints_say_what_the_robots_own_buttons_do() {
+    let robot = Pages::start();
+    let mut page: Json = serde_json::from_str(&arm(&[NUMBER])).unwrap();
+    let hint = |title: &str, how: &str, controller: Json| json!({"title": title, "hint": true, "control": how, "controller": controller});
+    page["controls"] = json!([
+        hint(
+            "Intake",
+            "hold",
+            json!({"name": "mechanisms", "button": "face_right", "label": "B"})
+        ),
+        hint(
+            "Drive",
+            "move",
+            json!({"port": 0, "button": "left_stick_move", "label": "Left stick"})
+        ),
+        hint(
+            "Shoot",
+            "hold",
+            json!({"port": 1, "button": "right_trigger", "label": "R2"})
+        ),
+        // One not on the picture still has its words.
+        hint(
+            "Lights",
+            "press",
+            json!({"port": 1, "button": "paddle", "label": "Paddle"})
+        ),
+    ]);
+    robot.arm.set(page.to_string());
+    let mut harness = page_harness(&robot);
+    open_arm(&mut harness);
+    for says in [
+        "Hold B on the mechanisms controller: Intake",
+        "Move Left stick on controller 0: Drive",
+        "Hold R2 on controller 1: Shoot",
+        "Press Paddle on controller 1: Lights",
+    ] {
+        wait_until(&mut harness, |h| shows(h, says));
+    }
+    assert!(shows(&harness, "Left stick on controller 0"), "its picture");
+    assert!(!shows(&harness, "Paddle on controller 1"));
 }
 
 #[test]
@@ -844,6 +884,7 @@ fn record_page_controls_picture() {
         mode: AddressMode::Localhost,
         port: super::clips::sim_port(),
         show_tree: false,
+        systemcore_alerts: false,
         ..StartupOptions::default()
     })
     .expect("the app starts");
@@ -865,4 +906,31 @@ fn record_page_controls_picture() {
     wait_until(&mut harness, |h| {
         h.state().checklists.robot.controls.page.is_empty()
     });
+}
+
+/// Opens the "Sample hints" page of the same sample checklists and takes the
+/// book's picture of it.
+#[test]
+#[ignore = "makes the book's picture of a page's hints: needs a GPU and robot-2027's sample \
+            checklists running on this computer (RAPTABOARD_SIM_PORT for its port); run with \
+            --ignored"]
+fn record_page_hints_picture() {
+    let mut app = DashboardApp::new(StartupOptions {
+        mode: AddressMode::Localhost,
+        port: super::clips::sim_port(),
+        show_tree: false,
+        systemcore_alerts: false,
+        ..StartupOptions::default()
+    })
+    .expect("the app starts");
+    app.sound = crate::sound::Sound::silent();
+    let mut harness = super::clips::drawn_harness(app, egui::vec2(1240.0, 600.0), 1.0);
+    click(&mut harness, "Robot pages");
+    click(&mut harness, "Sample hints");
+    let filled = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < filled {
+        turn(&mut harness);
+    }
+    let image = harness.render().expect("render");
+    super::clips::save_png(&image, "book/src/images/window/robot-page-hints.png");
 }

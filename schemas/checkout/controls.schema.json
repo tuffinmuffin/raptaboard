@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "What the open page's controls do",
-  "description": "What robot code publishes on /Checkout/PageControls. An empty object while no page with controls is open. The dashboard says which page is open on /Checkout/OpenPage, a plain string: the page's id, or empty.",
+  "description": "What robot code publishes on /Checkout/PageControls about the open page's controls that aren't hints, for the dashboard to show. An empty object, or no topic, when there is nothing to say. The dashboard says which page is open on /Checkout/OpenPage, a plain string: the page's id, or empty. Robot code may use that to have buttons work only then.",
   "type": "object",
   "additionalProperties": false,
   "dependentRequired": {

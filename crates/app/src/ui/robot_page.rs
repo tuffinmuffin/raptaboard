@@ -24,7 +24,7 @@ use super::DashboardApp;
 use super::checkout_view::button_picture_sized;
 use super::panels::{deck_tab_label, together};
 use crate::deck::model::{self, DeckModel};
-use crate::types::checkout::{ControllerButton, OPEN_PAGE_TOPIC, PAGES, Page, PageControl, Phase};
+use crate::types::checkout::{OPEN_PAGE_TOPIC, PAGES, Page, PageControl, Phase};
 use crate::widgets::shared::colors;
 
 /// The robot's pages in the tab bar.
@@ -573,9 +573,9 @@ impl DashboardApp {
         self.hide_page();
     }
 
-    /// Once a frame: tells robot code which page the window shows, as a page's
-    /// controls only work while it's the one shown. Nothing is sent to a robot
-    /// that has no such page.
+    /// Once a frame: tells robot code which page the window shows, so it can
+    /// have a page's buttons work only while it's the one shown, as robot-2027's library does.
+    /// Nothing is sent to a robot that has no page with controls.
     pub(super) fn say_open_page(&mut self) {
         if !self.nt_connected() {
             self.pages.told = None;
@@ -599,9 +599,10 @@ impl DashboardApp {
         }
     }
 
-    /// Above a page that runs motors: which controller buttons do what, and
-    /// what the robot says about them. Always as high, so the page under it
-    /// doesn't move while someone is using it.
+    /// Above a page: what the robot says its controller buttons do, as help
+    /// for the person testing, and how they're doing. Only shown: the robot
+    /// decides what a button does and when. Always as high, so the page under
+    /// it doesn't move while someone is using it.
     pub(super) fn page_controls(&self, ui: &mut egui::Ui) {
         let Some(page) = self.pages.shown().filter(|_| self.page_shown()) else {
             return;
@@ -620,47 +621,48 @@ impl DashboardApp {
                 let on = running == Some(i);
                 together(ui, &format!("control {i}"), |ui| {
                     button_picture_sized(ui, &control.controller, on, CONTROL_PICTURE);
-                    let does = control_text(control);
-                    let mut text = RichText::new(does).size(16.0).strong();
+                    let mut text = RichText::new(control_text(control)).size(16.0).strong();
                     if on {
                         text = text.color(colors::GREEN);
                     }
-                    ui.label(text)
-                        .on_hover_text(format!("It stops by itself after {} s", control.limit_s));
+                    let label = ui.label(text);
+                    if let Some(limit) = control.limit_s {
+                        label.on_hover_text(format!("It stops by itself after {limit} s"));
+                    }
                     ui.add_space(16.0);
                 });
             }
         });
-        let (color, says) = match state {
-            _ if !self.nt_connected() => (colors::ORANGE, "Not connected to the robot".into()),
-            None => (colors::ORANGE, "Waiting for the robot".into()),
-            Some(s) => {
-                let color = match s.phase {
-                    Phase::Running => colors::GREEN,
-                    Phase::Ready => colors::BLUE,
-                    _ => colors::ORANGE,
-                };
-                let says = match s.message.trim() {
-                    "" => "Ready: the robot is enabled and the buttons work".into(),
+        // The robot says nothing about hints, so they need no line for it.
+        if controls.iter().any(|c| !c.hint) {
+            let (color, says) = match state {
+                _ if !self.nt_connected() => {
+                    (colors::ORANGE, "Not connected to the robot".to_owned())
+                }
+                None => (colors::BLUE, String::new()),
+                Some(s) => {
+                    let color = match s.phase {
+                        Phase::Running => colors::GREEN,
+                        Phase::Ready => colors::BLUE,
+                        _ => colors::ORANGE,
+                    };
                     // On one line: "1. … 2. …".
-                    says => says.replace('\n', "   "),
-                };
-                (color, says)
-            }
-        };
-        let says = RichText::new(says).size(16.0).strong().color(color);
-        ui.add(egui::Label::new(says).truncate());
+                    (color, s.message.trim().replace('\n', "   "))
+                }
+            };
+            let says = RichText::new(says).size(16.0).strong().color(color);
+            ui.add(egui::Label::new(says).truncate());
+        }
         ui.add_space(4.0);
     }
 }
 
-/// "Hold A on controller 0: Spin".
+/// "Hold A on the driver controller: Spin".
 fn control_text(control: &PageControl) -> String {
-    let press = if control.control == "toggle" {
-        "Press"
-    } else {
-        "Hold"
+    let use_it = match control.control.as_str() {
+        "hold" => "Hold",
+        "move" => "Move",
+        _ => "Press",
     };
-    let ControllerButton { port, label, .. } = &control.controller;
-    format!("{press} {label} on controller {port}: {}", control.title)
+    format!("{use_it} {}: {}", control.controller.says(), control.title)
 }
