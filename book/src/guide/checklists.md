@@ -37,8 +37,18 @@ Robot code can also suggest a list, after a match for example. A small notice as
 ## With the robot off
 
 raptaboard keeps a copy of the robot's checklists, so you can start one with the robot off, such as to read the battery's
-voltage first. After new robot code, connect once so raptaboard gets the new lists. While the robot is away, the list says
-how old the copy is.
+voltage first. After new robot code, connect once so raptaboard gets the new lists. The top of the Checklists screen
+says where the lists came from:
+
+- **From the robot now**, or **saved lists** while the robot is away, with when they were saved.
+- **Code:** the git branch and commit of the robot's code, in orange if it had changes that weren't committed.
+- **Address:** which robot it was. **This computer** means the simulator.
+
+![The Checklists screen without the robot: the saved lists, with their code, when they were saved and the address](../images/window/checklists-saved.png)
+
+A list's version is after its name, such as **Intake (v2)**, if the team gave it one.
+
+While the robot is off:
 
 - Steps you answer yourself work at any time.
 - A step that needs the robot says **Turn the robot on and connect to it**. Do that, or skip it. The robot then gets everything done so far.

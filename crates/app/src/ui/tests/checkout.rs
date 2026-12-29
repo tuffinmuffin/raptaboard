@@ -607,7 +607,7 @@ fn a_checklist_goes_on_while_the_robot_is_off() {
     tap(&mut harness, "Checklists");
     assert!(
         harness
-            .query_by_label_contains("Not connected to the robot")
+            .query_by_label_contains("Robot not connected")
             .is_some()
     );
     tap(&mut harness, "After match");
@@ -646,6 +646,39 @@ fn a_checklist_goes_on_while_the_robot_is_off() {
 }
 
 #[test]
+fn the_menu_says_which_version_and_code_the_lists_are() {
+    let robot = Checkouts::start();
+    let arm = robot
+        .robot
+        ._server
+        .publish::<String>(&format!("{LISTS}arm"));
+    arm.set(
+        json!({"id": "arm", "title": "Arm", "version": "0", "code": "main @ 4a40603, changed",
+            "steps": [{"id": "look", "kind": "confirm", "title": "Look"}]})
+        .to_string(),
+    );
+    let mut harness = screen_harness(&robot);
+    tap(&mut harness, "Checklists");
+    let code = "main @ 4a40603, with uncommitted changes";
+    for shown in [
+        "Arm (v0)",
+        "From the robot now",
+        code,
+        "127.0.0.1 (this computer)",
+    ] {
+        wait_for(&mut harness, shown);
+    }
+    robot_off(&mut harness);
+    for shown in ["Robot not connected: saved lists", "Saved", code] {
+        wait_for(&mut harness, shown);
+    }
+    tap(&mut harness, "Arm (v0)");
+    for shown in ["1 step", "Robot not connected: saved lists", code] {
+        assert!(shows(&harness, shown), "{shown}");
+    }
+}
+
+#[test]
 fn the_robots_lists_are_there_the_next_time_without_it() {
     let robot = Checkouts::start();
     let (dir, runs) = runs_with_names("kept-lists");
@@ -663,7 +696,7 @@ fn the_robots_lists_are_there_the_next_time_without_it() {
     app.checklists.runs = Runs::new(dir.clone());
     tap(&mut home, "Checklists");
     assert!(
-        home.query_by_label_contains("Not connected to the robot")
+        home.query_by_label_contains("Robot not connected")
             .is_some()
     );
     tap(&mut home, "After match");
@@ -1105,6 +1138,7 @@ fn checklists_open_in_a_window_of_their_own_beside_the_dashboard() {
     tap(&mut main, "Checklists");
     assert_eq!(launch.started(), vec!["Checklists".to_owned()]);
     let (mut window, main_gone) = window_harness(&launch);
+    both_until(&mut main, &mut window, "127.0.0.1 (this computer)");
     // The dashboard stays, and its tabs can be used.
     assert!(!main.state().checklists.open);
     main.get_by_label("Pit").click();
@@ -1333,8 +1367,10 @@ fn record_checklist_pictures() {
     // of the checklists' window.
     let dir = runs_folder("pictures");
     let (launch, over) = (PipeLaunch::default(), Arc::new(AtomicBool::new(false)));
+    let off = Arc::new(AtomicBool::new(false));
     let main = {
         let (launch, over, dir) = (launch.clone(), over.clone(), dir.clone());
+        let off = off.clone();
         std::thread::spawn(move || {
             let mut app = DashboardApp::new(StartupOptions::default()).expect("app starts");
             app.sound = crate::sound::Sound::silent();
@@ -1353,6 +1389,9 @@ fn record_checklist_pictures() {
             });
             tap(&mut harness, "Checklists");
             while !over.load(Ordering::SeqCst) {
+                if off.load(Ordering::SeqCst) {
+                    harness.state_mut().address.port = 1;
+                }
                 harness.step();
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -1376,9 +1415,9 @@ fn record_checklist_pictures() {
         let image = harness.render().expect("render");
         super::clips::save_png(&image, &format!("book/src/images/window/{name}.png"));
     };
-    wait_for(&mut harness, "After match (sample)");
+    wait_for(&mut harness, "After match (sample) (v1)");
     picture(&mut harness, "checklists");
-    tap(&mut harness, "After match (sample)");
+    tap(&mut harness, "After match (sample) (v1)");
     if !shows(&harness, "Sam") {
         tap(&mut harness, "Someone else…");
         for key in ["S", "a", "m"] {
@@ -1519,6 +1558,12 @@ fn record_checklist_pictures() {
     picture(&mut harness, "checklist-past-runs");
     // To look at in a browser.
     tap(&mut harness, "Export all");
+    // The lists as they are without the robot.
+    tap(&mut harness, "Back");
+    off.store(true, Ordering::SeqCst);
+    harness.state_mut().address.port = 1;
+    wait_for(&mut harness, "Robot not connected: saved lists");
+    picture(&mut harness, "checklists-saved");
     over.store(true, Ordering::SeqCst);
     main.join().unwrap();
 }

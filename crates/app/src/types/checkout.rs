@@ -76,14 +76,13 @@ pub struct List {
 }
 
 impl List {
-    /// Its version and the robot code it came from, such as
-    /// `version 3, main @ 4a40603`. Empty if neither is known.
-    pub fn made_of(&self) -> String {
-        let version = Some(&self.version).filter(|v| !v.is_empty());
-        let version = version.map(|v| format!("version {v}"));
-        let code = Some(self.code.clone()).filter(|c| !c.is_empty());
-        let both: Vec<String> = version.into_iter().chain(code).collect();
-        both.join(", ")
+    /// Its title with its version, if it has one: `Intake (v2)`.
+    pub fn name(&self) -> String {
+        match self.version.trim() {
+            "" => self.title.clone(),
+            v if v.starts_with(['v', 'V']) => format!("{} ({v})", self.title),
+            v => format!("{} (v{v})", self.title),
+        }
     }
 }
 
@@ -824,6 +823,16 @@ impl Checkout {
 }
 
 impl Board {
+    /// The robot code the lists came from, such as `main @ 4a40603, changed`.
+    /// More than one only if robot code gives its lists different ones.
+    pub fn code(&self) -> Vec<&str> {
+        let codes = self.lists.all.values().map(|l| &*l.code);
+        let mut codes: Vec<&str> = codes.filter(|c| !c.is_empty()).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        codes
+    }
+
     /// The list the robot suggests, if it's there to start and no run is
     /// going on.
     pub fn offered(&self) -> Option<&List> {

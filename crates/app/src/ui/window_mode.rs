@@ -128,6 +128,7 @@ impl DashboardApp {
             return;
         };
         self.nt.set_target(showing.host.as_deref(), showing.port);
+        self.server_host.clone_from(&showing.host);
         self.nt.set_systemcore_port(showing.alerts_port);
         self.alert_sound = showing.sound;
         if showing.checklists.is_some() {

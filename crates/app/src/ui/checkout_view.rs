@@ -217,6 +217,8 @@ type DrawWidgets<'a> = dyn Fn(&egui::Ui, Rect, f32, &[WidgetContainer]) + 'a;
 /// What the screen needs to know about the rest of the window this frame.
 struct Surroundings<'a> {
     connected: bool,
+    /// Where the robot is.
+    address: &'a str,
     enabled: bool,
     /// The step's live topics: a short name and the value.
     live: Vec<(String, String)>,
@@ -444,11 +446,11 @@ impl Checklists {
             }
             self.corner_buttons(ui);
         });
-        self.kept_notice(ui, around);
         if self.board.lists.all.is_empty() {
             ui.label(RichText::new("The robot has no checklists.").size(18.0));
             return;
         }
+        self.source(ui, around, &self.board.code());
         let (whole, parts) = self.board.menu();
         let offered = self.board.offered().map(|l| l.id.clone());
         let (mut picked, mut see) = (None, None);
@@ -459,7 +461,7 @@ impl Checklists {
                 let steps = checkout::rows(&self.board.lists.all, &list.id);
                 let steps = steps.iter().filter(|r| !r.is_heading()).count();
                 ui.horizontal_wrapped(|ui| {
-                    let title = RichText::new(&list.title).size(20.0);
+                    let title = RichText::new(list.name()).size(20.0);
                     let button = egui::Button::new(title).min_size(egui::vec2(300.0, 48.0));
                     if ui.add(button).clicked() {
                         picked = Some(list.id.clone());
@@ -488,7 +490,8 @@ impl Checklists {
                 if let Some((run, result)) = last {
                     ui.add_space(20.0);
                     let list = self.board.now.state.path.first();
-                    let list = list.map(|id| self.board.title(id)).unwrap_or_default();
+                    let list = list.and_then(|id| self.board.lists.run.get(id));
+                    let list = list.map(List::name).unwrap_or_default();
                     ui.horizontal(|ui| {
                         ui.label(format!("Last run: {list},"));
                         ui.label(RichText::new(result.run_label()).color(outcome_color(result)));
@@ -507,43 +510,70 @@ impl Checklists {
         }
     }
 
-    /// While the robot doesn't send its lists: how old these are, and whose.
-    fn kept_notice(&self, ui: &mut egui::Ui, around: &Surroundings) {
-        let Some(kept) = &self.board.lists.kept else {
-            return;
+    /// Where the lists came from: which robot code, and for those kept from
+    /// before, when and from which address.
+    fn source(&self, ui: &mut egui::Ui, around: &Surroundings, code: &[&str]) {
+        let kept = self.board.lists.kept.as_ref();
+        let (color, status) = match (kept, around.connected) {
+            (None, _) => (colors::GREEN, "From the robot now"),
+            (Some(_), false) => (colors::ORANGE, "Robot not connected: saved lists"),
+            (Some(_), true) => (colors::ORANGE, "No lists from this robot: saved lists"),
         };
-        let why = match around.connected {
-            true => "This robot isn't sending checklists.",
-            false => "Not connected to the robot.",
-        };
-        let from = match kept.address.is_empty() {
-            true => String::new(),
-            false => format!(" at {}", kept.address),
-        };
-        let when = &kept.when;
-        let text = format!(
-            "{why} These are the ones from {when}{from}. A checklist can start without the robot."
-        );
-        notice(ui, colors::ORANGE, &text);
+        ui.label(RichText::new(status).size(18.0).strong().color(color));
+        let small = |text: &str| RichText::new(text).size(16.0);
+        egui::Grid::new("checkout_source")
+            .num_columns(2)
+            .spacing([16.0, 4.0])
+            .show(ui, |ui| {
+                ui.label(small("Code").weak());
+                ui.vertical(|ui| {
+                    if code.is_empty() {
+                        ui.label(small("not known"));
+                    }
+                    for code in code {
+                        match code.strip_suffix(", changed") {
+                            Some(commit) => {
+                                let text = format!("{commit}, with uncommitted changes");
+                                ui.label(small(&text).color(colors::ORANGE));
+                            }
+                            None => {
+                                ui.label(small(code));
+                            }
+                        }
+                    }
+                });
+                ui.end_row();
+                if let Some(kept) = kept {
+                    ui.label(small("Saved").weak());
+                    ui.label(small(&kept.when));
+                    ui.end_row();
+                }
+                let address = kept.map_or(around.address, |k| &k.address);
+                if !address.is_empty() {
+                    ui.label(small("Address").weak());
+                    let here = matches!(address, "127.0.0.1" | "localhost");
+                    let note = if here { " (this computer)" } else { "" };
+                    ui.label(small(&format!("{address}{note}")));
+                    ui.end_row();
+                }
+            });
     }
 
     /// A list before it starts: what it's for, and who is doing it.
     fn start_page(&mut self, ui: &mut egui::Ui, list: &List, around: &Surroundings, now: Instant) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&list.title).size(28.0).strong());
+            ui.label(RichText::new(list.name()).size(28.0).strong());
             self.corner_buttons(ui);
         });
         let steps = checkout::rows(&self.board.lists.all, &list.id);
         let steps = steps.iter().filter(|r| !r.is_heading()).count();
-        let mut facts = format!("{steps} step{}", if steps == 1 { "" } else { "s" });
-        if !list.made_of().is_empty() {
-            facts += &format!(", {}", list.made_of());
-        }
-        ui.weak(facts);
+        ui.weak(format!("{steps} step{}", if steps == 1 { "" } else { "s" }));
         if !list.text.is_empty() {
             ui.label(RichText::new(&list.text).size(18.0).strong());
         }
-        self.kept_notice(ui, around);
+        ui.add_space(8.0);
+        let code = Some(&*list.code).filter(|c| !c.is_empty());
+        self.source(ui, around, code.as_slice());
         ui.add_space(16.0);
         ui.label(RichText::new("Who is doing it?").size(18.0));
         let who = self.starter();
@@ -1956,6 +1986,7 @@ impl DashboardApp {
             None => Vec::new(),
         };
         let connected = self.nt_connected();
+        let address = self.server_host.clone().unwrap_or_default();
         self.checklists.own_window = self.is_checklist_window();
         // The step's widgets are drawn as the grid's are, but only to look
         // at: what they'd send or play is dropped, and only those whose input
@@ -2008,6 +2039,7 @@ impl DashboardApp {
         };
         let around = Surroundings {
             connected,
+            address: &address,
             enabled: self.robot.enabled(),
             live,
             draw: &draw,

@@ -69,7 +69,7 @@ nothing could be answered while the robot was off. The sim never loses power, wh
 - **Aborted runs are in the report too,** as **Aborted**, with every result up to then: ended by the operator, or cut off by raptaboard closing. Each result is
   saved as it comes, so a run in a file with no end, that isn't the one going on, was aborted.
 - **The lists change during a run** (new code): the run keeps the lists it started with. The robot says if it doesn't have a step any more, which can then be skipped.
-- **The lists are as old as the last connection.** The menu says when that was, and which address they came from, so the sim's aren't taken for the robot's.
+- **The lists are as old as the last connection.** The menu says which code they came from, when that was, and which address they came from, so the sim's aren't taken for the robot's.
 - **An e-stop or a reboot** loses nothing. A subsystem whose motors have lost their positions may need its list from the start: **Back** goes there.
 - **Given up:** changing laptops during a run.
 
