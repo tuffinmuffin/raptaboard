@@ -202,6 +202,9 @@ pub struct StartupOptions {
     /// The robot's checklists open in a window of their own
     /// ([`settings::Settings::checklists_in_window`]).
     pub checklists_in_window: bool,
+    /// Whether a checklist's run ends when its fingerprint changes
+    /// ([`settings::Settings::checklist_fingerprint`]).
+    pub checklist_fingerprint: bool,
     /// The robot's pages show as tabs ([`settings::Settings::robot_pages`]).
     pub robot_pages: bool,
     /// What the top bar shows ([`settings::BarParts`]).
@@ -272,6 +275,7 @@ impl From<Loaded> for StartupOptions {
                 .unwrap_or(raptaboard_deck::DEFAULT_BRIGHTNESS)
                 .min(100),
             checklists_in_window: s.checklists_in_window.unwrap_or(true),
+            checklist_fingerprint: s.checklist_fingerprint.unwrap_or(true),
             robot_pages: s.robot_pages.unwrap_or(false),
             bar: settings::BarParts {
                 connection: s.bar_connection.unwrap_or(true),

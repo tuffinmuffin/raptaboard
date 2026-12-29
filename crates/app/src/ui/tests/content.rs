@@ -205,6 +205,9 @@ fn the_content_window_installs_and_removes_packs() {
     assert!(web.asked.lock().unwrap().is_empty(), "nothing read unasked");
     harness.get_by_label("⚙").click();
     settle(&mut harness);
+    // Settings scrolls in a window this short.
+    harness.get_by_label("Content packs…").scroll_to_me();
+    settle(&mut harness);
     harness.get_by_label("Content packs…").click();
     labelled_soon(&mut harness, "IT Crowd clips");
     harness.get_by_label("Extra sounds");

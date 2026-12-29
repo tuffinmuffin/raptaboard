@@ -33,6 +33,9 @@ struct Going {
 
 /// What the main window keeps for checklists.
 pub struct Desk {
+    /// End a run when the fingerprint of one of its lists changes. The ⚙
+    /// Settings window turns it off, for lists with text that changes.
+    pub check_fingerprint: bool,
     began: Instant,
     going: Option<Going>,
     before: Before,
@@ -54,6 +57,7 @@ pub struct Desk {
 impl Default for Desk {
     fn default() -> Self {
         Desk {
+            check_fingerprint: true,
             began: Instant::now(),
             going: None,
             before: Before::default(),
@@ -127,7 +131,7 @@ impl Desk {
         self.checked = self.there && !robot.lists.is_empty();
         let at = self.began.elapsed().as_secs_f64();
         if let Some(going) = &mut self.going {
-            let changed = going.run.changed(&robot.lists);
+            let changed = going.run.changed(&robot.lists, self.check_fingerprint);
             if let Some(why) = changed.filter(|_| self.checked) {
                 // Does nothing to a run that's over.
                 going.run.stop(&why, at);
@@ -495,6 +499,31 @@ mod tests {
                 assert_eq!(run["open"], true, "{name}");
             }
             std::fs::remove_dir_all(&dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn text_that_changes_can_be_let_be() {
+        let mut texts = pit_list();
+        texts["title"] = json!("Pit, 12:47");
+        texts["steps"][0]["title"] = json!("Look, 12:47");
+        let mut version = texts.clone();
+        version["version"] = json!("2");
+        let mut code = texts.clone();
+        code["code"] = json!("main @ bbb");
+        for (check, list, ends) in [
+            (true, &texts, true),
+            (false, &texts, false),
+            // These still count.
+            (false, &version, true),
+            (false, &code, true),
+        ] {
+            let mut pit = Pit::new(Runs::default());
+            pit.desk.check_fingerprint = check;
+            pit.robot(FORMAT, json!({}));
+            assert_eq!(pit.ask("begin", json!({"list": "pit"})), None);
+            pit.robot_with(FORMAT, json!({}), std::slice::from_ref(list));
+            assert_eq!(!pit.board.now.state.going(), ends, "{check}: {list}");
         }
     }
 

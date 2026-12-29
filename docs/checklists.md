@@ -127,7 +127,7 @@ are shown before it starts and are in every report. They come with the list, so 
 **The fingerprint** (the user, same day: a team's own version can be forgotten, but says something to operators, which hashes don't): raptaboard makes a short hash of
 each list, `List::fingerprint`, and shows it with the version, `1 (3f2a1b)`. It leaves out `version` and `code`, so a list that changed under the same version shows, and the steps' widgets, which saved runs don't have. Keys
 raptaboard doesn't know are kept (`extra`) and count, and a key left out counts the same as one with its usual value, so a newer raptaboard gives an old list the
-same one. A check's target and tolerance aren't in the JSON: only `code` changes with those. For teams: the book's `guide/checklist-versions.md`.
+same one. For lists with text that changes, ⚙ Settings has a checkbox (`checklist_fingerprint`, on by default) so that only `version` and `code` end a run. A check's target and tolerance aren't in the JSON: only `code` changes with those. For teams: the book's `guide/checklist-versions.md`.
 
 
 `title`, an optional `when` (`match`, `day`, `repair` or `any`, for grouping the menu), an optional `text` shown

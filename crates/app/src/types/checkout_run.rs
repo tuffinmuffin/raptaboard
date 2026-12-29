@@ -195,8 +195,9 @@ impl Run {
     /// code may check something else under the same names. `None` if it can.
     ///
     /// The lists come one by one, so one that isn't there may only be late,
-    /// unless the others are from different code.
-    pub fn changed(&self, robots: &BTreeMap<String, List>) -> Option<String> {
+    /// unless the others are from different code. With `fingerprints` off,
+    /// only the version and the code count.
+    pub fn changed(&self, robots: &BTreeMap<String, List>, fingerprints: bool) -> Option<String> {
         let named = |code: &str| if code.is_empty() { "not known" } else { code }.to_owned();
         let codes = |old: &List, new: &List| {
             format!(
@@ -209,12 +210,12 @@ impl Run {
             .iter()
             .find_map(|(id, old)| match robots.get(id) {
                 Some(new) if new.code != old.code => Some(codes(old, new)),
-                Some(new) if new.name() != old.name() => Some(format!(
+                Some(new) if new.version.trim() != old.version.trim() => Some(format!(
                     "The robot's checklist changed during this run, from {} to {}",
                     old.name(),
                     new.name()
                 )),
-                Some(new) if new.fingerprint() == old.fingerprint() => None,
+                Some(new) if !fingerprints || new.fingerprint() == old.fingerprint() => None,
                 // The version wasn't changed with it.
                 Some(new) => Some(format!(
                     "The robot's checklist {} changed during this run. Its fingerprint was {}. Now it's {}",

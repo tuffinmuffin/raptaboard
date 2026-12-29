@@ -676,6 +676,26 @@ fn a_robot_back_with_different_code_ends_the_run() {
 }
 
 #[test]
+fn the_fingerprint_check_is_turned_off_in_the_settings_window() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let kept = |h: &Harness| h.state().current_settings(None).checklist_fingerprint;
+    assert_eq!(kept(&harness), Some(true));
+    tap(&mut harness, "⚙");
+    tap_box(
+        &mut harness,
+        "End a run when the checklist's fingerprint changes",
+    );
+    assert_eq!(kept(&harness), Some(false));
+    // The next time raptaboard starts.
+    let app = DashboardApp::new(StartupOptions {
+        checklist_fingerprint: false,
+        ..StartupOptions::default()
+    });
+    assert!(!app.expect("app starts").checklists.desk.check_fingerprint);
+}
+
+#[test]
 fn the_menu_says_which_version_and_code_the_lists_are() {
     let robot = Checkouts::start();
     let arm = robot

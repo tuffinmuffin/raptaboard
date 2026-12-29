@@ -29,6 +29,16 @@ Robot code: main @ 4a40603
 A run can start with the robot off, from the lists raptaboard saved. When the robot connects, raptaboard compares. If the version, the
 fingerprint or the robot code is different, the run ends as **Aborted** and says what changed. So a report is always about one version.
 
+### Text that changes
+
+Some teams may put text in a checklist that's different each time, such as the time or which battery was in last. The fingerprint then changes too, so a run ends
+when the robot restarts, or even while it's on. There are two ways round that:
+
+- **Better: keep it out of the list.** Publish it as a topic of its own, and show it on the step with `live=["/Pit/LastBattery"]` or a widget. Those values aren't
+  part of the fingerprint.
+- **Or turn the check off:** ⚙ Settings → Checklists → **End a run when the checklist's fingerprint changes**. It's a setting of that computer, so do it on each one.
+  A run still ends when the version or the robot code changes, and reports still show the fingerprint.
+
 ## Set the version
 
 With the Python library, `raptaboard_robot` from [robot-2027](https://github.com/Raptacon/robot-2027):
