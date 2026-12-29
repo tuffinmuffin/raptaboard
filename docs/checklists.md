@@ -122,6 +122,11 @@ safe ("No keyboard needed"), and saving a copy of the results on the laptop. The
 
 ## A checklist
 
+**Which version it is** (the user, 2026-12-29): a list has `code`, the git branch and commit the robot's code came from, which the library finds by itself, and
+says if some changes weren't committed. It can have a `version`, which the team names and changes when the steps or limits do: the commit changes with any code. Both
+are shown before it starts and are in every report. They come with the list, so they're right for a run with the robot off, and for one with an older copy of the lists.
+
+
 `title`, an optional `when` (`match`, `day`, `repair` or `any`, for grouping the menu), an optional `text` shown
 before it starts, an optional `resume` ("Picking up an interrupted run") and its `steps`. Every
 step has an `id` (unique in its list), a `kind`, a `title`, and optionally `text` (the instructions),

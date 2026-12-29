@@ -52,6 +52,10 @@ pub struct Report {
     pub wrong: Vec<Line>,
     /// What passed.
     pub right: Vec<Line>,
+    /// The checklist's version, if it has one, and those of the lists in it.
+    pub version: String,
+    /// Which robot code the checklist came from, if known.
+    pub code: String,
     /// Everyone who did a step, in the order they started.
     pub people: Vec<String>,
 }
@@ -124,8 +128,19 @@ pub fn report(lists: &BTreeMap<String, List>, state: &State) -> Report {
             people.push(r.by.clone());
         }
     }
+    let own = lists.get(&top);
+    let mut versions: Vec<String> = own.iter().map(|l| l.version.clone()).collect();
+    let inside = lists.iter().filter(|(id, _)| **id != top);
+    versions.extend(
+        inside
+            .filter(|(_, l)| !l.version.is_empty())
+            .map(|(id, l)| format!("{} {}", title(id), l.version)),
+    );
+    versions.retain(|v| !v.is_empty());
     Report {
         title: title(&top),
+        version: versions.join(", "),
+        code: own.map(|l| l.code.clone()).unwrap_or_default(),
         result: state.result,
         message: state.message.clone(),
         wrong,

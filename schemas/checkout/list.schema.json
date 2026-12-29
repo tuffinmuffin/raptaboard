@@ -34,6 +34,17 @@
       "default": "any",
       "description": "When it's for, to group the menu."
     },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "The team's own name for this version of the list, shown before it starts and in its reports."
+    },
+    "code": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Which robot code the list came from, such as a git branch and commit, for its reports."
+    },
     "page": {
       "$ref": "#/$defs/id",
       "description": "The page for steps that name none."

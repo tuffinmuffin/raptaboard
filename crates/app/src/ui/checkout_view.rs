@@ -527,7 +527,11 @@ impl Checklists {
         });
         let steps = checkout::rows(&self.robot.lists, &list.id);
         let steps = steps.iter().filter(|r| !r.is_heading()).count();
-        ui.weak(format!("{steps} step{}", if steps == 1 { "" } else { "s" }));
+        let mut facts = format!("{steps} step{}", if steps == 1 { "" } else { "s" });
+        if !list.made_of().is_empty() {
+            facts += &format!(", {}", list.made_of());
+        }
+        ui.weak(facts);
         if !list.text.is_empty() {
             ui.label(RichText::new(&list.text).size(18.0).strong());
         }
@@ -1086,6 +1090,9 @@ impl Checklists {
                 about += &format!(" at {}", run.robot);
             }
             ui.label(RichText::new(about).size(16.0));
+            for (name, value) in run.made_of() {
+                ui.label(RichText::new(format!("{name}: {value}")).size(16.0));
+            }
             if !run.about.notes.is_empty() {
                 ui.label(RichText::new(format!("Notes: {}", run.about.notes)).size(16.0));
             }

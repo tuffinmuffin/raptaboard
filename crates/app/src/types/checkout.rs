@@ -61,12 +61,28 @@ pub struct List {
     pub text: String,
     /// When it's for.
     pub when: When,
+    /// The team's own name for this version of it, if they gave one.
+    pub version: String,
+    /// Which robot code it came from, such as a git branch and commit.
+    pub code: String,
     /// What to do, in order.
     pub steps: Vec<Step>,
     /// Reasons to offer when a step is skipped.
     pub skip_reasons: Vec<String>,
     /// The id of the page for steps that name none.
     pub page: String,
+}
+
+impl List {
+    /// Its version and the robot code it came from, such as
+    /// `version 3, main @ 4a40603`. Empty if neither is known.
+    pub fn made_of(&self) -> String {
+        let version = Some(&self.version).filter(|v| !v.is_empty());
+        let version = version.map(|v| format!("version {v}"));
+        let code = Some(self.code.clone()).filter(|c| !c.is_empty());
+        let both: Vec<String> = version.into_iter().chain(code).collect();
+        both.join(", ")
+    }
 }
 
 /// A page, as robot code publishes it: a tab to show while it's wanted.

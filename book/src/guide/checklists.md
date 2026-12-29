@@ -126,6 +126,8 @@ left corner → **Checklist runs…**.
 
 ![Past runs: each run of a list with a box to tick, how it ended, and why some steps didn't pass](../images/window/checklist-past-runs.png)
 
+A report also says which robot code the checklist came from (its git branch and commit), and the checklist's version if the team gave it one.
+
 The dates are this computer's. A run that ended before raptaboard was connected says "before".
 
 - **Export all** makes one web page with every run and opens it in your browser. Click a column's name to sort by it. Search,

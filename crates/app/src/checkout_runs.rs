@@ -487,6 +487,9 @@ impl SavedRun {
         if !report.people.is_empty() {
             facts.push(("Who", report.people.join(", ")));
         }
+        for (name, value) in self.made_of() {
+            facts.push((name, value.to_owned()));
+        }
         facts.push(("Run", self.run.to_string()));
         if !self.robot.is_empty() {
             facts.push(("Robot's address", self.robot.clone()));
@@ -509,6 +512,17 @@ impl SavedRun {
         page + &foot("")
     }
 
+    /// Which checklist it was: its version and the robot code, where known.
+    pub fn made_of(&self) -> Vec<(&'static str, &str)> {
+        let report = &self.report;
+        let mut all = vec![
+            ("Checklist version", &*report.version),
+            ("Robot code", &*report.code),
+        ];
+        all.retain(|(_, value)| !value.is_empty());
+        all
+    }
+
     /// Its rows in the page of many runs.
     fn index_rows(&self) -> String {
         let report = &self.report;
@@ -527,6 +541,9 @@ impl SavedRun {
         );
         if !self.about.notes.is_empty() {
             let _ = write!(rows, "<p>{}</p>", text(&self.about.notes));
+        }
+        for (name, value) in self.made_of() {
+            let _ = write!(rows, "<p class=\"try\">{name}: {}</p>", text(value));
         }
         let _ = writeln!(
             rows,
@@ -804,7 +821,8 @@ mod tests {
             };
             robot.says(
                 "/Checkout/Lists/after",
-                json!({"id": "after", "title": "After <b>match</b>", "steps": [
+                json!({"id": "after", "title": "After <b>match</b>", "version": "3",
+                    "code": "main @ 4a40603, changed", "steps": [
                     {"id": "look", "kind": "confirm", "title": "Look", "widgets": [1]},
                     {"id": "arm", "kind": "list", "title": "Arm", "list": "arm"}]}),
             );
@@ -888,6 +906,8 @@ mod tests {
         assert_eq!(run.report.people, ["Sam", "Alex"]);
         let page = run.web_page();
         assert!(page.contains("<th>Who</th>") && page.contains("<td>Alex</td>"));
+        assert!(page.contains("<dt>Checklist version</dt><dd>3</dd>"));
+        assert!(page.contains("<dt>Robot code</dt><dd>main @ 4a40603, changed</dd>"));
         let text = std::fs::read_to_string(&run.path).unwrap();
         for not_kept in ["Somebody else", "widgets", "Other"] {
             assert!(!text.contains(not_kept), "{not_kept}");
@@ -1038,6 +1058,7 @@ mod tests {
         ] {
             assert!(all.contains(has), "{has} in {all}");
         }
+        assert!(all.contains("Robot code: main @ 4a40603"));
         assert!(!all.contains("http"), "it needs no internet");
         assert!(!all.contains("<th>Who</th>"), "one person did each run");
         let one = read(&[saved[1].path.clone()]);
