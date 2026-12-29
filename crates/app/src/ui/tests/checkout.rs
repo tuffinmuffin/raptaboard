@@ -639,7 +639,9 @@ fn a_checklist_goes_on_while_the_robot_is_off() {
     tap(&mut harness, "Yes");
     robot.says(&mut harness, "done", "", json!({"passed": true}));
     // The robot can be off for the rest, too.
-    wait_for(&mut harness, "Belt is tight");
+    // Not by the step's name: the list of steps shows that from the start. Off
+    // before its result is here, the robot would have to check again.
+    wait_until(&mut harness, |h| state(h).step == "belt");
     robot_off(&mut harness);
     tap(&mut harness, "Pass");
     tap(&mut harness, "Red 1");
