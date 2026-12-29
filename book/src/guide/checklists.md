@@ -158,7 +158,7 @@ A report also says which robot code the checklist came from (its git branch and 
 The dates are this computer's.
 
 - **Export all** makes one web page with every run and opens it in your browser. Click a column's name to sort by it. Search,
-  or tick checklists, events and results to see only those, such as **Passed** and **Some steps skipped**. With none ticked in a box, all show. Click a run's **to look at** line for its steps.
+  or tick checklists, events and results to see only those, such as **Passed** and **Some steps skipped**. With none ticked in a box, all show. Click a run's **to look at** line for its steps, the versions of the lists inside it and the robot code's commit.
 - **Delete all…** removes the runs from this computer, after asking. A run that's still going stays.
 - Tick the boxes of some runs first, and the buttons export or delete only those.
 

@@ -405,15 +405,15 @@ impl SavedRun {
         if !self.about.notes.is_empty() {
             let _ = write!(rows, "<p>{}</p>", text(&self.about.notes));
         }
-        for (name, value) in self.made_of() {
-            let _ = write!(rows, "<p class=\"try\">{name}: {}</p>", text(value));
-        }
         let _ = writeln!(
             rows,
             "<details><summary>{} to look at, {} passed</summary>",
             report.wrong.len(),
             report.right.len()
         );
+        for (name, value) in self.made_of() {
+            let _ = write!(rows, "<p class=\"try\">{name}: {}</p>", text(value));
+        }
         tables(&mut rows, report);
         rows + "</details></td></tr>\n</tbody>\n"
     }
@@ -819,7 +819,11 @@ mod tests {
         ] {
             assert!(all.contains(has), "{has} in {all}");
         }
-        assert!(all.contains("Robot code: main @ 4a40603"));
+        // Which code it was is only seen with the details open.
+        let details = all.split("<details>").nth(1).unwrap();
+        let details = details.split("</details>").next().unwrap();
+        assert!(details.contains("Robot code: main @ 4a40603"), "{details}");
+        assert_eq!(all.matches("Robot code: ").count(), 3);
         // The version is with the name, and the filter still has one box per list.
         assert!(all.contains("<td>After &lt;b&gt;match&lt;/b&gt; (v3)</td>"));
         assert!(all.contains("data-list=\"After &lt;b&gt;match&lt;/b&gt;\""));
