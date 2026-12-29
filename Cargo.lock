@@ -3142,9 +3142,9 @@ dependencies = [
 
 [[package]]
 name = "nt4"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f4a52e39fb60838a73fdb1b37dad36a08364a01bcb4367b4664f92b019864507"
+checksum = "1da5c8ee919889ffce4af99a365f6e36b26780390fd59384c003fd12568faa18"
 dependencies = [
  "futures-util",
  "nt4-core",
@@ -3155,9 +3155,9 @@ dependencies = [
 
 [[package]]
 name = "nt4-core"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4dd959b2f17ebfdadaf7ef8a0897e2084cec5bb74cc108f75cd2501bef73553d"
+checksum = "0b43ab9fffa39d6379e0f7fddba5472b84bedfd57f752f0cd0759f59d9446f00"
 dependencies = [
  "nt4-proto",
  "serde_json",
@@ -3166,9 +3166,9 @@ dependencies = [
 
 [[package]]
 name = "nt4-proto"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "79f38b9db7a4cdfcec3f473633013aae52b6e48c4f2dee74784138d292a85974"
+checksum = "023ecca16f0aafe01796c4d4b04b8a790c5deec7c61a00330f5777fa34a7c99b"
 dependencies = [
  "rmp",
  "serde",
