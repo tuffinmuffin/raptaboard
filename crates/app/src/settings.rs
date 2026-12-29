@@ -36,6 +36,7 @@
 //! deck_refresh_ms = 250 # a Stream Deck's values looked at at least this often, ms
 //! deck_brightness = 70 # a Stream Deck's screen brightness, percent
 //! checklists_in_window = true # the robot's checklists in a window of their own
+//! checklist_fingerprint = true # end a run when the checklist's fingerprint changes
 //! robot_pages = false # tabs from robot code beside the layout's
 //! bar_connection = true # the address and topic count while connected, or only the green dot
 //! bar_deck = true # the bar's `Deck:` dropdown
@@ -134,6 +135,10 @@ pub struct Settings {
     /// own, beside the dashboard, or in place of the tab.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checklists_in_window: Option<bool>,
+    /// Whether a checklist's run ends when its fingerprint changes. Off for
+    /// a team whose robot code puts changing text in its checklists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checklist_fingerprint: Option<bool>,
     /// Whether the pages robot code publishes show as tabs, after the
     /// layout's (the bar's "Robot pages").
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -215,6 +220,7 @@ pub fn defaults() -> Settings {
         deck_refresh_ms: Some(DEFAULT_DECK_REFRESH_MS),
         deck_brightness: Some(raptaboard_deck::DEFAULT_BRIGHTNESS),
         checklists_in_window: Some(true),
+        checklist_fingerprint: Some(true),
         robot_pages: Some(false),
         bar_connection: Some(true),
         bar_deck: Some(true),
@@ -280,6 +286,7 @@ impl Settings {
             deck_refresh_ms: self.deck_refresh_ms.or(lower.deck_refresh_ms),
             deck_brightness: self.deck_brightness.or(lower.deck_brightness),
             checklists_in_window: self.checklists_in_window.or(lower.checklists_in_window),
+            checklist_fingerprint: self.checklist_fingerprint.or(lower.checklist_fingerprint),
             robot_pages: self.robot_pages.or(lower.robot_pages),
             bar_connection: self.bar_connection.or(lower.bar_connection),
             bar_deck: self.bar_deck.or(lower.bar_deck),
@@ -440,6 +447,7 @@ impl Tracker {
         note!(deck_refresh_ms);
         note!(deck_brightness);
         note!(checklists_in_window);
+        note!(checklist_fingerprint);
         note!(robot_pages);
         note!(bar_connection);
         note!(bar_deck);

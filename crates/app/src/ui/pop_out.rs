@@ -403,7 +403,7 @@ impl DashboardApp {
             Box::new(|| {}),
         );
         Ok(PopOut {
-            to: window_link::Sender::new(launched.to),
+            to: window_link::Sender::queued(launched.to)?,
             from,
             child: launched.child,
             sent: None,
@@ -444,7 +444,7 @@ impl DashboardApp {
             FromWindow::Save => self.run_file_action(FileAction::Save),
             FromWindow::Close => self.put_back(tab),
             // Only the checklists' window asks this (`ui/checkout_window.rs`).
-            FromWindow::Dock | FromWindow::OpenPage { .. } => {}
+            FromWindow::Dock | FromWindow::OpenPage { .. } | FromWindow::Checklist { .. } => {}
         }
     }
 

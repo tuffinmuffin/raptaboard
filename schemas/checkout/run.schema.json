@@ -1,22 +1,40 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A checkout run",
-  "description": "What robot code publishes on /Checkout/State and /Checkout/LastRun. With no run, only next_run, offer, names and answered.",
+  "description": "What raptaboard publishes on /Checkout/Run, whole, each time something in it changes. raptaboard keeps the run; the robot looks at sensors and runs motors for the step that's open.",
   "type": "object",
+  "required": [
+    "id",
+    "number",
+    "list",
+    "path",
+    "step",
+    "turn",
+    "open",
+    "answered",
+    "by",
+    "results"
+  ],
   "additionalProperties": false,
   "properties": {
     "$schema": {
       "type": "string"
     },
-    "run": {
-      "type": "integer",
-      "minimum": 1,
-      "description": "Goes up by one each run; never starts over, even when robot code restarts."
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Different for every run."
     },
-    "next_run": {
+    "number": {
       "type": "integer",
       "minimum": 1,
-      "description": "The number the next run will have, to send with begin. Only while no run is going on."
+      "description": "The run's number on that computer, for people."
+    },
+    "list": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64,
+      "description": "The list that was started."
     },
     "path": {
       "type": "array",
@@ -25,27 +43,37 @@
         "type": "string",
         "pattern": "^[a-z0-9][a-z0-9-]*$",
         "maxLength": 64
-      }
+      },
+      "description": "The lists the step is in, the outermost first."
     },
     "step": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]*$",
       "maxLength": 64
     },
-    "try": {
+    "turn": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "description": "Goes up each time a step is opened, also again. When it changes, the robot starts its check over."
     },
-    "phase": {
-      "enum": [
-        "waiting",
-        "ready",
-        "running",
-        "judging",
-        "failed",
-        "blocked",
-        "finished"
-      ]
+    "open": {
+      "type": "boolean",
+      "description": "Whether the robot has something to do: the step is a watch or run that isn't decided yet. Motors may run only while it's true."
+    },
+    "answered": {
+      "type": "boolean",
+      "description": "The operator said yes to the step's question."
+    },
+    "by": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Who is doing it now; empty if nobody said."
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/result"
+      }
     },
     "result": {
       "enum": [
@@ -54,71 +82,20 @@
         "skip",
         "stopped"
       ],
-      "description": "How the whole list went, once finished."
-    },
-    "passed": {
-      "type": "boolean",
-      "default": false,
-      "description": "Only while judging: the step has passed, its question (if any) is answered, and it waits for the operator to go on."
-    },
-    "message": {
-      "type": "string"
-    },
-    "offer": {
-      "type": "object",
-      "description": "A list the robot suggests starting. Robot code opens a page with /Elastic/SelectedTab.",
-      "required": [
-        "list"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "list": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9-]*$",
-          "maxLength": 64
-        }
-      }
-    },
-    "names": {
-      "type": "array",
-      "uniqueItems": true,
-      "maxItems": 20,
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 64
-      },
-      "description": "Names to pick from, the last one used first."
-    },
-    "answered": {
-      "type": "object",
-      "required": [
-        "id"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "refused": {
-          "type": "string",
-          "description": "Why it didn't count."
-        }
-      }
-    },
-    "results": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/result"
-      }
+      "description": "How the whole list went. Only once the run is over."
     }
   },
-  "dependentRequired": {
-    "run": [
-      "path",
-      "phase",
-      "results"
+  "if": {
+    "required": [
+      "result"
     ]
+  },
+  "then": {
+    "properties": {
+      "open": {
+        "const": false
+      }
+    }
   },
   "$defs": {
     "result": {
@@ -156,7 +133,7 @@
             "skip",
             "stopped"
           ],
-          "description": "stopped: interrupted by an e-stop or a restart, or ended early."
+          "description": "stopped: ended early."
         },
         "reason": {
           "type": "string",
@@ -196,7 +173,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 64,
-          "description": "Who did it, as typed in the Name box; left out if empty."
+          "description": "Who did it; left out if nobody said."
         }
       },
       "if": {
@@ -215,29 +192,5 @@
         ]
       }
     }
-  },
-  "allOf": [
-    {
-      "if": {
-        "required": [
-          "phase"
-        ],
-        "properties": {
-          "phase": {
-            "const": "finished"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "result"
-        ]
-      },
-      "else": {
-        "properties": {
-          "result": false
-        }
-      }
-    }
-  ]
+  }
 }

@@ -10,7 +10,8 @@
 //! input ends and the window closes too.
 //!
 //! The checklists' window ([`Showing::checklists`]) works the same way, but
-//! shows the robot's checklists rather than a tab.
+//! shows the robot's checklists rather than a tab. The main window keeps the
+//! run, so that window gets a copy and sends back what's tapped.
 //!
 //! No egui here: `ui/pop_out.rs` is the main window's side and
 //! `ui/window_mode.rs` the window's.
@@ -22,6 +23,9 @@ use std::sync::mpsc;
 
 use raptaboard_layout::{ElasticLayout, Tab, TabWindow};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::types::checkout;
 
 /// The word on the command line that starts a tab's window
 /// (`raptaboard window`); not for typing, so not in `--help`.
@@ -56,6 +60,10 @@ pub enum ToWindow {
     },
     /// The checklists' window: show the runs saved on this computer.
     OpenRuns,
+    /// The checklists' window: the lists, again whenever they change.
+    ChecklistLists(Box<checkout::Lists>),
+    /// The checklists' window: the run, again whenever it changes.
+    ChecklistNow(Box<checkout::Now>),
 }
 
 /// What a tab's window shows.
@@ -122,6 +130,12 @@ pub enum FromWindow {
         /// The page's id.
         page: String,
     },
+    /// The checklists' window: do what was tapped there
+    /// ([`checkout::State::request`]). The main window keeps the run.
+    Checklist {
+        /// What to do.
+        request: Map<String, Value>,
+    },
 }
 
 /// Sends messages of type `T` as lines of JSON.
@@ -139,12 +153,47 @@ impl<T: Serialize> Sender<T> {
         }
     }
 
+    /// As [`new`](Self::new), but sending never waits for the other side to
+    /// read: a thread of its own does the writing. For the main window, which
+    /// must not freeze when a window is slow to start or stops reading (a
+    /// pipe holds little: 64 KB, and only 4 KB for some on Windows). Once this
+    /// is dropped, `out` closes after what's left is written.
+    pub fn queued(mut out: Box<dyn Write + Send>) -> std::io::Result<Self> {
+        let (queue, lines) = mpsc::channel::<Vec<u8>>();
+        std::thread::Builder::new()
+            .name("raptaboard-window-send".into())
+            .spawn(move || {
+                for line in lines {
+                    if out.write_all(&line).and_then(|()| out.flush()).is_err() {
+                        // The other side is gone, and the next send says so.
+                        return;
+                    }
+                }
+            })?;
+        Ok(Self::new(Box::new(Queue(queue))))
+    }
+
     /// Sends `message` at once. Fails if the other side is gone.
     pub fn send(&mut self, message: &T) -> std::io::Result<()> {
         let mut line = serde_json::to_vec(message)?;
         line.push(b'\n');
         self.out.write_all(&line)?;
         self.out.flush()
+    }
+}
+
+/// Where a [`Sender::queued`] writes: to its thread.
+struct Queue(mpsc::Sender<Vec<u8>>);
+
+impl Write for Queue {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let gone = |_| std::io::ErrorKind::BrokenPipe;
+        self.0.send(bytes.to_vec()).map_err(gone)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 
@@ -276,6 +325,8 @@ mod tests {
             ToWindow::Focus,
             ToWindow::OpenList { list },
             ToWindow::OpenRuns,
+            ToWindow::ChecklistLists(Box::default()),
+            ToWindow::ChecklistNow(Box::default()),
         ] {
             let text = serde_json::to_string(&message).unwrap();
             assert_eq!(serde_json::from_str::<ToWindow>(&text).unwrap(), message);
@@ -288,6 +339,9 @@ mod tests {
             FromWindow::Save,
             FromWindow::Close,
             FromWindow::Dock,
+            FromWindow::Checklist {
+                request: checkout::State::default().request("pass"),
+            },
         ] {
             let text = serde_json::to_string(&message).unwrap();
             assert_eq!(serde_json::from_str::<FromWindow>(&text).unwrap(), message);
@@ -317,5 +371,45 @@ mod tests {
         assert_eq!(first.window().unwrap().width, 800.0);
         // Nothing more: an error, not a wait.
         assert!(first_showing(&mut input).is_err());
+    }
+
+    #[test]
+    fn the_main_window_never_waits_for_a_window_to_read() {
+        let (read, write) = std::io::pipe().unwrap();
+        // More than any pipe holds, with nobody reading yet.
+        let mut big = showing();
+        big.tab = "x".repeat(4 << 20);
+        let message = ToWindow::Show(Box::new(big.clone()));
+        let (tell, sent) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut sender = Sender::<ToWindow>::queued(Box::new(write)).unwrap();
+            sender.send(&message).unwrap();
+            sender.send(&ToWindow::Focus).unwrap();
+            // Closed too: what's left still arrives.
+            drop(sender);
+            tell.send(()).unwrap();
+        });
+        sent.recv_timeout(Duration::from_secs(10))
+            .expect("sending waited for the reader");
+        let mut input = BufReader::new(read);
+        assert!(first_showing(&mut input).unwrap() == big);
+        let mut rest = String::new();
+        std::io::Read::read_to_string(&mut input, &mut rest).unwrap();
+        assert_eq!(
+            serde_json::from_str::<ToWindow>(&rest).unwrap(),
+            ToWindow::Focus
+        );
+    }
+
+    #[test]
+    fn a_queued_sender_notices_the_other_side_is_gone() {
+        let (read, write) = std::io::pipe().unwrap();
+        drop(read);
+        let mut sender = Sender::<ToWindow>::queued(Box::new(write)).unwrap();
+        let begun = std::time::Instant::now();
+        while sender.send(&ToWindow::Focus).is_ok() {
+            assert!(begun.elapsed() < Duration::from_secs(10), "never noticed");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }

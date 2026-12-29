@@ -34,6 +34,17 @@
       "default": "any",
       "description": "When it's for, to group the menu."
     },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "The team's own name for this version of the list, shown before it starts and in its reports. raptaboard adds a fingerprint of the list itself."
+    },
+    "code": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Which robot code the list came from, such as a git branch and commit, for its reports: the same each time the same code starts, and different for different code, as a run ends when it changes. Uncommitted changes go at its end as (uncommitted code 3f2a1b), different for each build."
+    },
     "page": {
       "$ref": "#/$defs/id",
       "description": "The page for steps that name none."
@@ -55,15 +66,6 @@
         "maxLength": 80
       },
       "description": "Every reason to offer when a step is skipped, in order. A step's replace its list's."
-    },
-    "resume": {
-      "enum": [
-        "list",
-        "step",
-        "parent"
-      ],
-      "default": "list",
-      "description": "Where to pick up after an e-stop or a restart partway through this list: its first step, the interrupted step, or wherever the list containing it does."
     }
   },
   "$defs": {

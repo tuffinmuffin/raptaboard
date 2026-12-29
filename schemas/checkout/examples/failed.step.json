@@ -1,0 +1,10 @@
+{
+  "$schema": "../step.schema.json",
+  "run": "19b6a41d7e4-13",
+  "turn": 4,
+  "phase": "done",
+  "message": "",
+  "passed": false,
+  "measured": "broken from the start",
+  "reason": "It read broken before anyone touched it"
+}

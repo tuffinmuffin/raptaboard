@@ -289,6 +289,7 @@ impl DashboardApp {
             ),
             pages: robot_page::RobotPages::new(options.robot_pages),
         };
+        app.checklists.desk.check_fingerprint = options.checklist_fingerprint;
         if let Some(dir) = options.checkouts_dir {
             app.checklists.runs = crate::checkout_runs::Runs::new(dir);
         }
@@ -347,6 +348,7 @@ impl DashboardApp {
             deck_refresh_ms: Some(self.deck_out.refresh_ms),
             deck_brightness: Some(self.deck_out.brightness),
             checklists_in_window: Some(self.checklist_window.own),
+            checklist_fingerprint: Some(self.checklists.desk.check_fingerprint),
             bar_connection: Some(self.bar.connection),
             bar_deck: Some(self.bar.deck),
             bar_robot: Some(self.bar.robot),
@@ -710,6 +712,7 @@ impl eframe::App for DashboardApp {
     /// sight.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.deck_tick(ctx);
+        self.checklists_while_hidden(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -777,7 +780,7 @@ impl DashboardApp {
         };
         if let Some(action) = clicked.or(pressed) {
             // A tab was picked: it takes the checklist screen's place. The run
-            // waits on the robot.
+            // waits.
             self.checklists.open = false;
             self.run_tab_action(action);
         }

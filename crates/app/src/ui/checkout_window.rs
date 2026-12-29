@@ -4,8 +4,8 @@
 //! It works as a popped-out tab does (`ui/pop_out.rs`): a raptaboard program
 //! of its own, with its own connection to the robot, that the main window
 //! starts and tells where the robot is. It shows the same screen as the main
-//! window would (`ui/checkout_view.rs`). The robot keeps the run, so opening,
-//! closing or moving the window loses nothing.
+//! window would (`ui/checkout_view.rs`). The main window keeps the run and sends this
+//! one a copy, so opening, closing or moving the window loses nothing.
 //!
 //! Checklists belong to the robot, not to a layout, so whether they have a
 //! window, and its place, are kept in the settings file.
@@ -23,6 +23,7 @@ use super::checkout_view::{self, Home};
 use super::pop_out::PopOut;
 use super::{DashboardApp, robot_state_view};
 use crate::settings;
+use crate::types::checkout::{self, Checkout};
 use crate::window_link::{FromWindow, ToWindow};
 
 /// The window's name: in its title, and on the taskbar or Dock.
@@ -41,6 +42,10 @@ pub(super) struct ChecklistWindow {
     pub(super) place: Option<settings::Window>,
     /// The window, while it's open.
     link: Option<PopOut>,
+    /// What it has: which lists ([`Desk::lists_changed`]), and the run.
+    ///
+    /// [`Desk::lists_changed`]: crate::checkout_desk::Desk::lists_changed
+    has: Option<(u64, checkout::Now)>,
 }
 
 impl ChecklistWindow {
@@ -49,6 +54,7 @@ impl ChecklistWindow {
             own,
             place,
             link: None,
+            has: None,
         }
     }
 
@@ -86,6 +92,7 @@ impl DashboardApp {
                 match self.launch_window(ctx, NAME) {
                     Ok(window) => {
                         self.checklist_window.link = Some(window);
+                        self.checklist_window.has = None;
                         // What it needs to open, before anything else.
                         self.follow_checklist_window(ctx);
                     }
@@ -161,8 +168,10 @@ impl DashboardApp {
             self.alert_sound,
             Some(start),
         );
+        let mut tapped = Vec::new();
         for message in window.messages(&mut gone) {
             match message {
+                FromWindow::Checklist { request } => tapped.push(request),
                 FromWindow::Window(w) => {
                     self.checklist_window.place = Some(settings::Window {
                         width: w.width,
@@ -183,6 +192,10 @@ impl DashboardApp {
                 FromWindow::Tab(_) | FromWindow::Undo | FromWindow::Redo | FromWindow::Save => {}
             }
         }
+        for request in tapped {
+            self.checklist_request(&request);
+        }
+        gone |= self.tell_checklist_window();
         if gone {
             self.checklist_window.link = None;
         }
@@ -191,6 +204,46 @@ impl DashboardApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
+    }
+}
+
+impl DashboardApp {
+    /// Sends the checklists' window the lists and the run, whichever changed.
+    /// True if the window is gone.
+    fn tell_checklist_window(&mut self) -> bool {
+        let lists = self.checklists.desk.lists_changed();
+        let board = &self.checklists.board;
+        let ChecklistWindow { link, has, .. } = &mut self.checklist_window;
+        let Some(window) = link else { return false };
+        let mut gone = false;
+        if has.as_ref().is_none_or(|(had, _)| *had != lists) {
+            gone |= window.tell(&ToWindow::ChecklistLists(Box::new(board.lists.clone())));
+        }
+        if has.as_ref().is_none_or(|(_, now)| *now != board.now) {
+            gone |= window.tell(&ToWindow::ChecklistNow(Box::new(board.now.clone())));
+        } else if has.as_ref().is_some_and(|(had, _)| *had == lists) {
+            return gone;
+        }
+        *has = Some((lists, board.now.clone()));
+        gone
+    }
+
+    /// With this window minimized or behind others, nothing is drawn, but a
+    /// checklist goes on in its own window: take in what the robot and that
+    /// window say all the same.
+    pub(super) fn checklists_while_hidden(&mut self, ctx: &egui::Context) {
+        let hidden = ctx.input(|i| i.viewport().visible() == Some(false));
+        if !hidden || self.is_window() {
+            return;
+        }
+        let topics = self.nt.topics();
+        let values: HashMap<&str, &Value> = topics
+            .iter()
+            .filter(|t| Checkout::wants(&t.name))
+            .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))
+            .collect();
+        self.follow_checkout(ctx, &values, Instant::now());
+        self.follow_checklist_window(ctx);
     }
 }
 

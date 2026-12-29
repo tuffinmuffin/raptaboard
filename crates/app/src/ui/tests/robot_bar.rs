@@ -29,7 +29,7 @@ impl Bars {
         let extra = server.publish::<bool>("/Tunables/Log extra");
         extra.set(false);
         let code = server.publish::<String>("/Telemetry/Code/version");
-        code.set("main @ 4a40603, changed".into());
+        code.set("main @ 4a40603 (uncommitted code)".into());
         Bars {
             picked: server.subscribe("/Tunables/Auto/selected/tune", Default::default()),
             seen_extra: server.subscribe("/Tunables/Log extra", Default::default()),
@@ -72,7 +72,7 @@ fn height(harness: &Harness, label: &str) -> f32 {
     found.expect(label).rect().center().y
 }
 
-const CODE: &str = "Code: main @ 4a40603, changed";
+const CODE: &str = "Code: main @ 4a40603 (uncommitted code)";
 
 #[test]
 fn a_menu_sends_its_pick_and_shows_what_the_robot_took() {

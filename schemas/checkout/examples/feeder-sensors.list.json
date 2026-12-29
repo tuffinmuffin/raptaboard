@@ -3,7 +3,6 @@
   "id": "feeder-sensors",
   "title": "Feeder sensors",
   "when": "repair",
-  "resume": "step",
   "skip_reasons": [
     "Feeder is off the robot",
     "Not testable in current location",

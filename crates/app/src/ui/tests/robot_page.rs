@@ -5,9 +5,7 @@
 
 use super::deck_keys::{FAST, press, rgb};
 use super::*;
-use crate::types::checkout::{
-    CONTROLS_TOPIC, FORMAT_TOPIC, LISTS, OPEN_PAGE_TOPIC, PAGES, Phase, STATE_TOPIC,
-};
+use crate::types::checkout::{CONTROLS_TOPIC, FORMAT_TOPIC, LISTS, OPEN_PAGE_TOPIC, PAGES, Phase};
 use crate::widgets::builtin::boolean_box::{DEFAULT_FALSE_COLOR, DEFAULT_TRUE_COLOR};
 use raptaboard_deck::fake::{Fake, FakeUsb, Shared};
 use raptaboard_deck::{Deck, Press};
@@ -47,7 +45,7 @@ impl Pages {
             p
         };
         let format = robot._server.publish::<i64>(FORMAT_TOPIC);
-        format.set(1);
+        format.set(2);
         let arm = publish(&format!("{PAGES}arm"), arm(&[SWITCH, NUMBER]));
         // One that can't be read doesn't hide the others.
         let bad = publish(&format!("{PAGES}bad"), json!({"id": "bad"}).to_string());
@@ -546,8 +544,6 @@ fn a_page_and_a_checklist_take_turns() {
             {"id": "look", "kind": "confirm", "title": "Look"}]})
         .to_string(),
     );
-    let state = server.publish::<String>(STATE_TOPIC);
-    state.set(json!({"next_run": 1}).to_string());
     let mut harness = page_harness(&robot);
     wait_until(&mut harness, |h| shows(h, "Checklists"));
     open_arm(&mut harness);

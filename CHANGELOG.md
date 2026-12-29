@@ -4,16 +4,16 @@ What changes in each raptaboard release. Newest first.
 
 ## 0.8.0
 
-- **Checkout checklists:** robot code can run a checklist, after a match or a repair, and raptaboard shows it one
-  step at a time. The robot checks its own sensors, and asks about the rest. After a measurement it waits for **Next**, so there's time to look. A part of a longer list can be
+- **Checkout checklists:** robot code can bring a checklist, for after a match or a repair, and raptaboard shows it one
+  step at a time. It works with the robot off too, such as to measure the battery first: raptaboard keeps the lists and the run, and the robot does its steps when it's on. If it comes back with different code, the run ends as **Aborted**, so a report is always about one version. The robot checks its own sensors, and asks about the rest. After a measurement it waits for **Next**, so there's time to look. A part of a longer list can be
   skipped whole before it starts. A step can show widgets, such as a light for the sensor it's checking. A step can run motors
   while you hold a button on a controller, and a picture shows which one. A step's graph can be paused to go over it. Made for tapping, as the Driver Station
   uses Space and Enter. They open in a window of their own, beside
-  the dashboard, or in the main window. The **Checklists** button is there only when the robot has some. The book has a new page on it.
+  the dashboard, or in the main window. The **Checklists** button is there once a robot with some has been connected. The book has a new page on it.
 - **Checklist results are kept on this computer:** **Past runs** lists every run with what failed or was skipped and why, also with no
   robot (raptaboard menu → **Checklist runs…**). **Open as web page** makes a page to print or send.
   A run can have an event, a match and notes, entered before it starts. **Export** puts all runs, or the ones you tick, on one web page to
-  sort, search and filter, and **Delete** removes them.
+  sort, search and filter, and **Delete** removes them. Every report has the robot code's commit, and the checklist's version if it has one, with a fingerprint that changes when the checklist does; the Checklists screen shows them too. The book has a page on setting versions in robot code.
 - **Pages from robot code:** robot code can build a tab, such as one for zeroing the swerve modules. The new
   **Robot pages** checkbox shows them after your own tabs. They aren't part of your layout; **Keep a copy** adds one. A
   checklist's step can have a button that opens one, and robot code can open one, such as when its test is picked, the same way it switches tabs. A

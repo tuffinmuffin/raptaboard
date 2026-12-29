@@ -42,16 +42,22 @@ impl Line {
 /// How a run went.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
-    /// The checklist's title.
+    /// The checklist's title, the same for all its versions.
     pub title: String,
+    /// Its title with its version, if it has one: `After match (v1)`.
+    pub name: String,
     /// How the whole run ended. `None` if it hasn't, as far as is known.
     pub result: Option<Outcome>,
-    /// What the robot said at the end.
+    /// What the run said at the end.
     pub message: String,
     /// What to look at: failed, skipped, stopped or never reached.
     pub wrong: Vec<Line>,
     /// What passed.
     pub right: Vec<Line>,
+    /// The checklist's [`versions`], and those of the lists in it.
+    pub version: String,
+    /// Which robot code the checklist came from, if known.
+    pub code: String,
     /// Everyone who did a step, in the order they started.
     pub people: Vec<String>,
 }
@@ -124,14 +130,44 @@ pub fn report(lists: &BTreeMap<String, List>, state: &State) -> Report {
             people.push(r.by.clone());
         }
     }
+    let own = lists.get(&top);
     Report {
         title: title(&top),
+        name: own
+            .filter(|l| !l.title.is_empty())
+            .map_or_else(|| title(&top), List::name),
+        version: versions(lists, &top),
+        code: own.map(|l| l.code.clone()).unwrap_or_default(),
         result: state.result,
         message: state.message.clone(),
         wrong,
         right,
         people,
     }
+}
+
+/// Which version of the list `top` it is, then of those inside it: what the
+/// team calls it, and its fingerprint, `1 (3f2a1b), Feeder 0 (9c01de)`.
+/// Empty if there's no such list.
+pub fn versions(lists: &BTreeMap<String, List>, top: &str) -> String {
+    let mut ids = vec![top.to_owned()];
+    for row in rows(lists, top) {
+        for id in row.path {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+    }
+    let each = ids.iter().filter_map(|id| lists.get(id)).map(|list| {
+        let version = list.version.trim();
+        let words = match (list.id == top, version) {
+            (true, "") => "none".to_owned(),
+            (true, _) => version.to_owned(),
+            (false, _) => format!("{} {version}", list.title).trim().to_owned(),
+        };
+        format!("{words} ({})", list.fingerprint())
+    });
+    each.collect::<Vec<_>>().join(", ")
 }
 
 /// Whether the list `heading` heads was skipped in one go: the robot skipped

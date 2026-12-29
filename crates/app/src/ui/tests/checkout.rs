@@ -1,23 +1,32 @@
-//! The checklist screen, against a scripted robot: what it shows for each
-//! state, and what each tap sends.
+//! The checklist screen, against a scripted robot that answers for one step:
+//! what it shows, what each tap does, and a robot that comes and goes.
 
 // Tests written by Claude.
 
 use super::pop_out::{PipeLaunch, pump, window_harness};
 use super::robot_page::wait_until;
 use super::*;
-use crate::checkout_runs::About;
-use crate::types::checkout::{FORMAT_TOPIC, LISTS, PAGES, REQUEST_TOPIC, STATE_TOPIC};
+use crate::checkout_runs::{Before, Runs};
+use crate::types::checkout::{
+    About, FORMAT_TOPIC, Kind, LISTS, OFFER_TOPIC, Outcome, PAGES, RUN_TOPIC, STEP_TOPIC, State,
+};
 use serde_json::Value as Json;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A robot with two checklists that says what the test tells it to.
 struct Checkouts {
     robot: Robot,
-    state: Publisher<String>,
-    requests: nt4::Subscriber<String>,
+    /// What it says about the open step, and the list it suggests.
+    step: Publisher<String>,
+    offer: Publisher<String>,
+    /// The run, as raptaboard gives it.
+    runs: nt4::Subscriber<String>,
     /// The Driver Station's state, as WPILib 2026 publishes it.
     control: Publisher<i64>,
+    /// The list "after", for new code to change.
+    after: (Publisher<String>, Json),
     _kept: (Vec<Publisher<String>>, Publisher<i64>),
 }
 
@@ -34,7 +43,7 @@ impl Checkouts {
             p
         };
         let format = server.publish::<i64>(FORMAT_TOPIC);
-        format.set(1);
+        format.set(2);
         let after = json!({"id": "after", "title": "After match", "when": "match",
             "text": "Robot on blocks.", "skip_reasons": ["Not enough time", "Checked by hand"],
             "steps": [
@@ -59,55 +68,96 @@ impl Checkouts {
                         "type": "Toggle Switch", "properties": {"topic": "/Test/enabled"}},
                     {"title": "Speed", "x": 0.0, "y": 128.0, "width": 768.0, "height": 384.0,
                         "type": "Graph", "properties": {"topic": "/Test/number"}}]}]});
-        let kept = vec![
-            text(&format!("{LISTS}after"), after),
-            text(&format!("{LISTS}feeder"), feeder),
-        ];
+        let after = (text(&format!("{LISTS}after"), after.clone()), after);
+        let kept = vec![text(&format!("{LISTS}feeder"), feeder)];
         let ty = server.publish::<String>("/FMSInfo/.type");
         ty.set("FMSInfo".into());
         let control = server.publish::<i64>("/FMSInfo/FMSControlData");
         control.set(DISABLED);
-        let state = server.publish::<String>(STATE_TOPIC);
-        state.set(json!({"next_run": 5, "names": ["Sam", "Alex"]}).to_string());
-        let requests = server.subscribe::<String>(REQUEST_TOPIC, Default::default());
+        let step = server.publish::<String>(STEP_TOPIC);
+        step.set("{}".into());
+        let offer = server.publish::<String>(OFFER_TOPIC);
+        let runs = server.subscribe::<String>(RUN_TOPIC, Default::default());
         Checkouts {
-            state,
-            requests,
+            step,
+            offer,
+            runs,
             control,
+            after,
             _kept: (kept.into_iter().chain([ty]).collect(), format),
             robot,
         }
     }
 
-    /// The robot is at `step` of `path`, in `phase`; `more` is the rest of
-    /// its state.
-    fn at(&self, path: &[&str], step: &str, phase: &str, more: Json) {
-        let mut state = json!({"run": 5, "path": path, "step": step, "try": 1, "phase": phase,
-            "names": ["Sam", "Alex"], "results": []});
-        for (key, value) in more.as_object().unwrap() {
-            state[key] = value.clone();
-        }
-        self.state.set(state.to_string());
-    }
-
-    /// The next request the dashboard sends, without its id, which is
-    /// different each time.
-    fn request(&self, harness: &mut Harness, last: &mut String) -> Json {
+    /// The run as the robot has it, once `done` with it.
+    fn run(&self, harness: &mut Harness, done: impl Fn(&Json) -> bool) -> Json {
         let deadline = Instant::now() + Duration::from_secs(10);
+        let mut last = Json::Null;
         loop {
-            if let Some(text) = self.requests.get() {
-                let mut json: Json = serde_json::from_str(&text).unwrap();
-                let id = json["id"].as_str().unwrap().to_owned();
-                if id != *last {
-                    *last = id;
-                    json.as_object_mut().unwrap().remove("id");
-                    return json;
+            if let Some(text) = self.runs.get() {
+                last = serde_json::from_str(&text).unwrap();
+                if done(&last) {
+                    return last;
                 }
             }
-            assert!(Instant::now() < deadline, "no request came");
+            assert!(Instant::now() < deadline, "the robot has {last}");
             settle(harness);
         }
     }
+
+    /// The robot is at `phase` of the check or motors of the open step, and
+    /// says `message`; `more` is the rest of what it says.
+    fn says(&self, harness: &mut Harness, phase: &str, message: &str, more: Json) {
+        settle(harness);
+        let now = state(harness);
+        let run = self.run(harness, |run| {
+            run["id"] == *now.id && run["step"] == *now.step && run["open"] == true
+        });
+        let mut says = json!({"run": run["id"], "turn": run["turn"], "phase": phase,
+            "message": message});
+        for (key, value) in more.as_object().unwrap() {
+            says[key] = value.clone();
+        }
+        self.step.set(says.to_string());
+    }
+}
+
+/// The run on the screen.
+fn state(harness: &Harness) -> State {
+    harness.state().checklists.board.now.state.clone()
+}
+
+/// The last result: its step, how it went and the reason.
+fn last_result(harness: &Harness) -> (String, Outcome, String) {
+    let state = state(harness);
+    let last = state.results.last().expect("a result");
+    (last.step.clone(), last.result, last.reason.clone())
+}
+
+/// Start `list` as Sam, in the main window.
+fn begin(harness: &mut Harness, list: &str) {
+    let begin = json!({"action": "begin", "list": list, "by": "Sam"});
+    let app = harness.state_mut();
+    app.checklist_request(begin.as_object().unwrap());
+    let refused = &app.checklists.board.now.answered.as_ref().unwrap().refused;
+    assert_eq!(*refused, None);
+}
+
+/// Go to `step`, starting `list` if no run is going on, and skipping what's
+/// on the way.
+fn go(harness: &mut Harness, list: &str, step: &str) {
+    if !state(harness).going() {
+        begin(harness, list);
+    }
+    while state(harness).step != step {
+        assert!(state(harness).going(), "{step} never came");
+        let inside = harness.state().checklists.board.step().unwrap().1.kind == Kind::List;
+        let action = if inside { "start" } else { "skip" };
+        let mut request = state(harness).request(action);
+        request.insert("reason".into(), json!("Not enough time"));
+        harness.state_mut().checklist_request(&request);
+    }
+    settle(harness);
 }
 
 /// The app with an empty tab, once it has the robot's checklists.
@@ -121,6 +171,12 @@ fn screen_harness(robot: &Checkouts) -> Harness {
     app.file.saved = app.layout.clone();
     app.history = History::new(&app.layout);
     app.current_tab = 0;
+    app.checklists.desk.knows(&["Sam", "Alex"]);
+    app.checklists.board.now.names = vec!["Sam".into(), "Alex".into()];
+    wait_until(&mut harness, |h| {
+        let lists = &h.state().checklists.board.lists;
+        lists.all.len() >= 2 && lists.kept.is_none()
+    });
     wait_for(&mut harness, "Checklists");
     harness
 }
@@ -161,7 +217,6 @@ fn tap(harness: &mut Harness, label: &str) {
 fn a_run_from_the_menu_to_its_results() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
-    let last = &mut String::new();
     tap(&mut harness, "Checklists");
     for shown in [
         "After a match",
@@ -176,19 +231,15 @@ fn a_run_from_the_menu_to_its_results() {
     assert!(shows(&harness, "Robot on blocks."));
     // The last name used is picked already.
     tap(&mut harness, "Start");
+    let run = robot.run(&mut harness, |run| run["step"] == "look");
     assert_eq!(
-        robot.request(&mut harness, last),
-        json!({"action": "begin", "list": "after", "run": 5, "by": "Sam"})
+        (&run["list"], &run["by"], &run["open"]),
+        (&json!("after"), &json!("Sam"), &json!(false)),
+        "the robot has nothing to do yet"
     );
     // A look round: its live values, and Pass.
-    robot.at(
-        &["after"],
-        "look",
-        "waiting",
-        json!({"answered": {"id": last}}),
-    );
-    wait_for(&mut harness, "Walk round it.");
     for shown in [
+        "Walk round it.",
         "Step 1 of 5",
         "by Sam",
         "Test/number",
@@ -200,87 +251,34 @@ fn a_run_from_the_menu_to_its_results() {
     }
     assert!(shows(&harness, "Checklist 1/5"), "in the top bar");
     tap(&mut harness, "Pass");
-    let here = |path: Json, step: &str, action: &str| json!({"action": action, "run": 5, "path": path, "step": step, "try": 1, "by": "Sam"});
-    assert_eq!(
-        robot.request(&mut harness, last),
-        here(json!(["after"]), "look", "pass")
-    );
     // A number, tapped in.
-    robot.at(
-        &["after"],
-        "volts",
-        "waiting",
-        json!({"answered": {"id": last}}),
-    );
     wait_for(&mut harness, "From 0 to 15 V");
     for key in ["1", "2", ".", ".", "6"] {
         tap(&mut harness, key);
     }
     tap(&mut harness, "Save 12.6 V");
-    let mut entered = here(json!(["after"]), "volts", "enter");
-    entered["value"] = json!(12.6);
-    assert_eq!(robot.request(&mut harness, last), entered);
+    tap(&mut harness, "Start");
     // The robot watches, then asks.
-    let feeder = ["after", "feeder"];
-    robot.at(
-        &feeder,
-        "beam",
-        "waiting",
-        json!({"message": "Block it now"}),
-    );
+    robot.says(&mut harness, "waiting", "Block it now", json!({}));
     wait_for(&mut harness, "Block it now");
     assert!(shows(&harness, "After match > Feeder"));
     assert!(!shows(&harness, "Pass"), "the robot decides this one");
-    robot.at(
-        &feeder,
-        "beam",
-        "judging",
-        json!({"message": "Keep it there"}),
-    );
+    robot.says(&mut harness, "asking", "Keep it there", json!({}));
     wait_for(&mut harness, "Is your hand in it?");
     tap(&mut harness, "No");
-    assert_eq!(
-        robot.request(&mut harness, last),
-        here(json!(feeder), "beam", "fail")
-    );
-    robot.at(
-        &feeder,
-        "beam",
-        "failed",
-        json!({"message": "The operator said no",
-        "results": [{"path": feeder, "step": "beam", "try": 1, "result": "fail"}]}),
-    );
     wait_for(&mut harness, "Failed: The operator said no");
     tap(&mut harness, "Go on");
-    assert_eq!(
-        robot.request(&mut harness, last),
-        here(json!(feeder), "beam", "next")
-    );
+    tap(&mut harness, "Skip…");
+    tap(&mut harness, "Part isn't installed");
+    tap(&mut harness, "Red 1");
     // The end.
-    let done = |path: Json, step: &str, result: &str, reason: &str| json!({"path": path, "step": step, "try": 1, "result": result, "reason": reason});
-    let mut volts = done(json!(["after"]), "volts", "pass", "");
-    volts["value"] = json!(12.6);
-    let mut who = done(json!(["after"]), "who", "pass", "");
-    who["value"] = json!(7.0);
-    robot.at(
-        &["after"],
-        "who",
-        "finished",
-        json!({"result": "fail", "next_run": 6, "results": [
-            done(json!(["after"]), "look", "pass", ""),
-            volts,
-            done(json!(feeder), "beam", "fail", "The operator said no"),
-            done(json!(feeder), "belt", "skip", "Checked by hand"),
-            done(json!(["after"]), "feeder", "fail", ""),
-            who]}),
-    );
     wait_for(&mut harness, "After match: Failed");
     for shown in [
         "Feeder > Block the beam",
-        "Failed: The operator said no",
-        "Skipped: Checked by hand",
+        "Failed: The operator said no; The robot's check said yes, the operator no",
+        "Skipped: Part isn't installed",
         "12.6 V",
-        "7",
+        "Red 1",
     ] {
         assert!(shows(&harness, shown), "{shown}");
     }
@@ -288,6 +286,9 @@ fn a_run_from_the_menu_to_its_results() {
         !shows(&harness, "Feeder"),
         "a list gone through isn't a line of its own"
     );
+    // The robot is told too, for its log.
+    let run = robot.run(&mut harness, |run| run["result"] == "fail");
+    assert_eq!(run["results"].as_array().unwrap().len(), 6);
     tap(&mut harness, "Done");
     assert!(shows(&harness, "See the results"));
     assert!(!harness.state().unsaved(), "nothing goes in the layout");
@@ -297,33 +298,25 @@ fn a_run_from_the_menu_to_its_results() {
 fn skipping_asks_why_and_can_skip_a_whole_list() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
-    let last = &mut String::new();
-    let feeder = ["after", "feeder"];
-    robot.at(&feeder, "belt", "waiting", json!({}));
-    wait_for(&mut harness, "Checklist 4/5");
-    tap(&mut harness, "Checklist 4/5");
+    go(&mut harness, "after", "beam");
+    tap(&mut harness, "Checklist 3/5");
     tap(&mut harness, "Skip…");
     tap(&mut harness, "Part isn't installed");
-    // Nobody was picked here, so the robot keeps the name it has.
-    assert_eq!(
-        robot.request(&mut harness, last),
-        json!({"action": "skip", "run": 5, "path": feeder, "step": "belt", "try": 1,
-            "reason": "Part isn't installed"})
+    wait_for(&mut harness, "Belt is tight");
+    let skipped = (
+        "beam".to_owned(),
+        Outcome::Skip,
+        "Part isn't installed".to_owned(),
     );
-    // Not taken: it says why, and the step stays.
-    robot.at(
-        &feeder,
-        "belt",
-        "waiting",
-        json!({"answered": {"id": last, "refused": "Not that one"}}),
-    );
-    wait_for(&mut harness, "Not that one");
-    // The whole list, by someone else, in their own words. The robot's check
-    // may move along meanwhile.
+    assert_eq!(last_result(&harness), skipped);
+    // Back to it. The robot's check may move along while a reason is picked.
+    tap(&mut harness, "Back");
+    wait_for(&mut harness, "Block the beam");
     tap(&mut harness, "Skip…");
-    robot.at(&feeder, "belt", "judging", json!({"message": "Seen"}));
-    wait_for(&mut harness, "Passed: Seen");
+    robot.says(&mut harness, "asking", "Keep it there", json!({}));
+    wait_for(&mut harness, "Keep it there");
     assert!(shows(&harness, "Pick a reason to skip it:"), "still open");
+    // The whole list, by someone else, in their own words.
     tap(&mut harness, "The rest of \"Feeder\"");
     tap(&mut harness, "Change");
     tap(&mut harness, "Alex");
@@ -332,31 +325,45 @@ fn skipping_asks_why_and_can_skip_a_whole_list() {
     for key in ["B", "e", "l", "t", "Space", "o", "f", "f", "f", "Delete"] {
         tap(&mut harness, key);
     }
-    let popup = "Why is it skipped?";
-    assert!(shows(&harness, popup));
+    assert!(shows(&harness, "Why is it skipped?"));
     tap(&mut harness, "Skip");
-    assert_eq!(
-        robot.request(&mut harness, last),
-        json!({"action": "skip", "run": 5, "path": ["after"], "step": "feeder", "try": 1,
-            "reason": "Belt off", "by": "Alex"})
-    );
-    // A pop-up about a step that's over goes away.
-    robot.at(&["after"], "who", "waiting", json!({}));
     wait_for(&mut harness, "Red 1");
+    let skipped = ("feeder".to_owned(), Outcome::Skip, "Belt off".to_owned());
+    assert_eq!(last_result(&harness), skipped);
+    assert_eq!(state(&harness).by, "Alex");
+    assert_eq!(
+        harness.state().checklists.board.now.names,
+        ["Alex", "Sam"],
+        "the last one goes first"
+    );
+}
+
+#[test]
+fn what_doesnt_count_is_refused_and_a_pop_up_goes_with_its_step() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    go(&mut harness, "after", "look");
+    tap(&mut harness, "Checklist 1/5");
     tap(&mut harness, "Skip…");
     assert!(shows(&harness, "Pick a reason to skip it:"));
-    robot.at(&["after"], "look", "waiting", json!({}));
-    wait_for(&mut harness, "Walk round it.");
+    go(&mut harness, "after", "volts");
+    wait_for(&mut harness, "From 0 to 15 V");
     assert!(!shows(&harness, "Pick a reason to skip it:"));
+    // Out of its range: it says why, and the step stays.
+    tap(&mut harness, "9");
+    tap(&mut harness, "9");
+    tap(&mut harness, "Save 99 V");
+    let answered = harness.state().checklists.board.now.answered.clone();
+    let why = answered.unwrap().refused.expect("refused");
+    wait_for(&mut harness, &why);
+    assert_eq!(state(&harness).step, "volts");
 }
 
 #[test]
 fn a_list_inside_says_what_it_is_before_its_first_step() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
-    let last = &mut String::new();
-    robot.at(&["after"], "feeder", "waiting", json!({}));
-    wait_for(&mut harness, "Checklist 3/5");
+    go(&mut harness, "after", "feeder");
     tap(&mut harness, "Checklist 3/5");
     // What it's for and what's in it, with nothing to pass or note.
     for shown in ["Both its sensors.", "• Block the beam", "• Belt is tight"] {
@@ -366,21 +373,13 @@ fn a_list_inside_says_what_it_is_before_its_first_step() {
         assert!(!shows(&harness, hidden), "{hidden}");
     }
     tap(&mut harness, "Start");
-    let here = |action: &str| json!({"action": action, "run": 5, "path": ["after"], "step": "feeder", "try": 1});
-    assert_eq!(robot.request(&mut harness, last), here("start"));
-    robot.at(
-        &["after"],
-        "feeder",
-        "waiting",
-        json!({"answered": {"id": last}}),
-    );
+    wait_for(&mut harness, "Block the beam");
     // Or none of it.
+    tap(&mut harness, "Back");
     tap(&mut harness, "Skip all of it…");
     assert!(!shows(&harness, "The rest of \"Feeder\""));
     tap(&mut harness, "Not enough time");
-    let mut skip = here("skip");
-    skip["reason"] = json!("Not enough time");
-    assert_eq!(robot.request(&mut harness, last), skip);
+    wait_for(&mut harness, "Red 1");
 }
 
 #[test]
@@ -398,49 +397,49 @@ fn a_step_that_passed_waits_for_next() {
         .to_string(),
     );
     let mut harness = screen_harness(&robot);
-    let last = &mut String::new();
-    robot.at(&["turn"], "wheel", "waiting", json!({"message": "Move it"}));
+    wait_until(&mut harness, |h| {
+        h.state().checklists.board.lists.all.contains_key("turn")
+    });
+    begin(&mut harness, "turn");
     wait_for(&mut harness, "Checklist 1/2");
     tap(&mut harness, "Checklist 1/2");
+    robot.says(&mut harness, "waiting", "Move it", json!({}));
     wait_for(&mut harness, "Move it");
     assert!(!shows(&harness, "Next"), "nothing to look at yet");
-    for (button, action) in [
-        ("It doesn't work", "fail"),
-        ("Start over", "retry"),
-        ("Next", "pass"),
-    ] {
-        robot.at(
-            &["turn"],
-            "wheel",
-            "judging",
-            json!({"message": "moved 1.0 turns", "answered": {"id": last}}),
-        );
+    let moved = json!({"passed": true, "measured": "moved 1.0 turns"});
+    for button in ["It doesn't work", "Start over", "Next"] {
+        robot.says(&mut harness, "done", "", moved.clone());
         wait_for(&mut harness, "Passed: moved 1.0 turns");
         assert!(!shows(&harness, "Yes"), "there's no question");
         tap(&mut harness, button);
-        assert_eq!(robot.request(&mut harness, last)["action"], action);
+        if button == "It doesn't work" {
+            tap(&mut harness, "Try again");
+        }
+        // An old answer isn't taken for a new one.
+        settle(&mut harness);
+        assert!(!shows(&harness, "Passed: moved 1.0 turns"), "{button}");
     }
     // With a question: first that, and Next once it's answered and passed.
-    robot.at(
-        &["turn"],
-        "beam",
-        "judging",
-        json!({"message": "Keep the beam blocked", "answered": {"id": last}}),
-    );
+    robot.says(&mut harness, "asking", "Keep the beam blocked", json!({}));
     wait_for(&mut harness, "Does it show broken?");
     assert!(!shows(&harness, "Next"));
     tap(&mut harness, "Yes");
-    assert_eq!(robot.request(&mut harness, last)["action"], "pass");
-    robot.at(
-        &["turn"],
-        "beam",
-        "judging",
-        json!({"message": "broken for 1.0 s, then clear", "passed": true, "answered": {"id": last}}),
+    robot.run(&mut harness, |run| run["answered"] == true);
+    robot.says(&mut harness, "waiting", "Clear it", json!({}));
+    wait_for(&mut harness, "Clear it");
+    let broken = "broken for 1.0 s, then clear";
+    robot.says(
+        &mut harness,
+        "done",
+        "",
+        json!({"passed": true, "measured": broken}),
     );
-    wait_for(&mut harness, "Passed: broken for 1.0 s, then clear");
+    wait_for(&mut harness, &format!("Passed: {broken}"));
     assert!(!shows(&harness, "Yes") && !shows(&harness, "Does it show broken?"));
     tap(&mut harness, "Next");
-    assert_eq!(robot.request(&mut harness, last)["action"], "pass");
+    let state = state(&harness);
+    assert_eq!(state.result, Some(Outcome::Pass));
+    assert_eq!(state.results.last().unwrap().measured, broken);
 }
 
 #[test]
@@ -459,9 +458,11 @@ fn a_motor_step_says_which_button_to_hold() {
         .to_string(),
     );
     let mut harness = screen_harness(&robot);
-    let last = &mut String::new();
+    wait_until(&mut harness, |h| {
+        h.state().checklists.board.lists.all.contains_key("spin")
+    });
     let cant = "This raptaboard can't do this kind of step yet. Skip it, or update raptaboard.";
-    robot.at(&["spin"], "low", "blocked", json!({"message": "Enable it"}));
+    begin(&mut harness, "spin");
     wait_for(&mut harness, "Checklist 1/2");
     tap(&mut harness, "Checklist 1/2");
     for (phase, message) in [
@@ -473,7 +474,7 @@ fn a_motor_step_says_which_button_to_hold() {
             "Keep holding Cross on controller 1 and look:\nDid it settle?\nLet go to answer",
         ),
     ] {
-        robot.at(&["spin"], "low", phase, json!({"message": message}));
+        robot.says(&mut harness, phase, message, json!({}));
         wait_for(&mut harness, message);
         let lit = if phase == "running" { ", lit" } else { "" };
         let picture = format!("Cross on controller 1{lit}");
@@ -483,17 +484,16 @@ fn a_motor_step_says_which_button_to_hold() {
     }
     // The dashboard can stop it for good, but never start it.
     tap(&mut harness, "It doesn't work");
-    assert_eq!(robot.request(&mut harness, last)["action"], "fail");
-    robot.at(
-        &["spin"],
-        "low",
-        "judging",
-        json!({"message": "2010 rpm for 1.0 s", "answered": {"id": last}}),
-    );
+    let run = robot.run(&mut harness, |run| run["open"] == false);
+    assert_eq!(run["step"], "low");
+    tap(&mut harness, "Try again");
+    let spun = json!({"passed": true, "measured": "2010 rpm for 1.0 s"});
+    robot.says(&mut harness, "done", "", spun);
     wait_for(&mut harness, "Did it settle?");
     assert!(shows(&harness, "Yes") && !shows(&harness, "Cross on controller 1"));
+    tap(&mut harness, "Yes");
     // One that doesn't say its button needs something newer.
-    robot.at(&["spin"], "other", "ready", json!({"message": "Hold it"}));
+    robot.says(&mut harness, "ready", "Hold it", json!({}));
     wait_for(&mut harness, cant);
 }
 
@@ -501,54 +501,43 @@ fn a_motor_step_says_which_button_to_hold() {
 fn a_second_tap_does_not_answer_the_next_step() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
-    let last = &mut String::new();
-    robot.at(&["after"], "look", "waiting", json!({}));
-    wait_for(&mut harness, "Checklist 1/5");
-    tap(&mut harness, "Checklist 1/5");
-    tap(&mut harness, "Pass");
-    robot.request(&mut harness, last);
-    // Waiting for the robot: no more taps until it has answered.
-    assert!(harness.state().checklists.waits_for_answer());
-    robot.at(
-        &["after", "feeder"],
-        "belt",
-        "waiting",
-        json!({"answered": {"id": last}}),
-    );
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !shows(&harness, "After match > Feeder") {
-        assert!(Instant::now() < deadline);
-        harness.step();
-    }
+    begin(&mut harness, "feeder");
+    go(&mut harness, "feeder", "belt");
+    tap(&mut harness, "Checklist 2/2");
+    wait_for(&mut harness, "Belt is tight");
+    tap(&mut harness, "Back");
+    // Tapped again as soon as the step is there.
+    go(&mut harness, "feeder", "beam");
+    let mut skip = state(&harness).request("skip");
+    skip.insert("reason".into(), json!("Not enough time"));
+    harness.state_mut().checklist_request(&skip);
+    harness.step();
+    harness.step();
     harness.get_by_label("Pass").click();
     harness.step();
     harness.step();
-    assert!(!harness.state().checklists.waits_for_answer(), "too soon");
+    assert!(state(&harness).going(), "too soon");
     tap(&mut harness, "Pass");
-    assert_eq!(robot.request(&mut harness, last)["step"], "belt");
-    // A robot that never answers: it says so, and can be tapped again.
-    wait_for(&mut harness, "The robot didn't answer. Try again.");
-    tap(&mut harness, "Pass");
-    robot.request(&mut harness, last);
+    assert!(!state(&harness).going());
 }
 
 #[test]
 fn space_and_enter_press_nothing_and_typing_stops_when_enabled() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
-    robot.at(&["after"], "look", "waiting", json!({}));
-    wait_for(&mut harness, "Checklist 1/5");
+    go(&mut harness, "after", "look");
     tap(&mut harness, "Checklist 1/5");
     settle(&mut harness);
     // Every button in turn, with the keys that would press it.
+    let before = harness.state().checklists.board.now.clone();
     for _ in 0..12 {
         press(&mut harness, Key::Tab);
         press(&mut harness, Key::Enter);
         press(&mut harness, Key::Space);
     }
-    assert!(robot.requests.get().is_none(), "no key pressed anything");
+    assert!(harness.state().checklists.board.now == before);
     assert!(harness.state().checklists.open);
-    robot.at(&["after"], "volts", "waiting", json!({}));
+    go(&mut harness, "after", "volts");
     wait_for(&mut harness, "Tap the keys, or type");
     harness.event(Event::Text("9".into()));
     settle(&mut harness);
@@ -567,10 +556,9 @@ fn space_and_enter_press_nothing_and_typing_stops_when_enabled() {
 fn a_run_starts_only_while_disabled_and_is_only_offered() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
-    let offer = json!({"next_run": 5, "offer": {"list": "after"}}).to_string();
     robot.control.set(TELEOP);
     settle(&mut harness);
-    robot.state.set(offer);
+    robot.offer.set("after".into());
     settle(&mut harness);
     settle(&mut harness);
     assert!(
@@ -583,9 +571,10 @@ fn a_run_starts_only_while_disabled_and_is_only_offered() {
     tap(&mut harness, "Not now");
     assert!(!shows(&harness, "Checklist: After match?"));
     // After another run it can be offered again.
-    robot
-        .state
-        .set(json!({"next_run": 6, "offer": {"list": "after"}}).to_string());
+    begin(&mut harness, "feeder");
+    settle(&mut harness);
+    assert!(!shows(&harness, "Checklist: After match?"), "one at a time");
+    end_run(&mut harness);
     wait_for(&mut harness, "Checklist: After match?");
     tap(&mut harness, "Open it");
     wait_for(&mut harness, "Who is doing it?");
@@ -601,6 +590,170 @@ fn a_run_starts_only_while_disabled_and_is_only_offered() {
     settle(&mut harness);
     let app = harness.state();
     assert!(!app.checklists.open && app.current_tab == 1);
+}
+
+/// Point the app at a port with nothing on it, as when the robot is off.
+fn robot_off(harness: &mut Harness) {
+    harness.state_mut().address.port = 1;
+    wait_until(harness, |h| !h.state().nt_connected());
+}
+
+#[test]
+fn a_checklist_goes_on_while_the_robot_is_off() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let there = robot.robot.port;
+    // Seen once, then turned off: its lists are still there to start.
+    robot_off(&mut harness);
+    tap(&mut harness, "Checklists");
+    assert!(
+        harness
+            .query_by_label_contains("Robot not connected")
+            .is_some()
+    );
+    tap(&mut harness, "After match");
+    tap(&mut harness, "Start");
+    tap(&mut harness, "Pass");
+    for key in ["1", "2"] {
+        tap(&mut harness, key);
+    }
+    tap(&mut harness, "Save 12 V");
+    tap(&mut harness, "Start");
+    // This one needs it.
+    let needed = crate::types::checkout_run::ROBOT_NEEDED;
+    wait_for(&mut harness, needed);
+    harness.state_mut().address.port = there;
+    let run = robot.run(&mut harness, |run| run["open"] == true);
+    assert_eq!(run["results"].as_array().unwrap().len(), 2, "all so far");
+    robot.says(&mut harness, "waiting", "Block it now", json!({}));
+    wait_for(&mut harness, "Block it now");
+    // Gone halfway: the check starts over when it's back.
+    robot_off(&mut harness);
+    wait_for(&mut harness, needed);
+    harness.state_mut().address.port = there;
+    let again = robot.run(&mut harness, |r| r["turn"].as_u64() > run["turn"].as_u64());
+    assert_eq!(again["step"], "beam");
+    settle(&mut harness);
+    assert!(!shows(&harness, "Block it now"), "that was before");
+    robot.says(&mut harness, "asking", "Keep it there", json!({}));
+    tap(&mut harness, "Yes");
+    robot.says(&mut harness, "done", "", json!({"passed": true}));
+    // The robot can be off for the rest, too.
+    // Not by the step's name: the list of steps shows that from the start. Off
+    // before its result is here, the robot would have to check again.
+    wait_until(&mut harness, |h| state(h).step == "belt");
+    robot_off(&mut harness);
+    tap(&mut harness, "Pass");
+    tap(&mut harness, "Red 1");
+    wait_for(&mut harness, "After match: Passed");
+}
+
+#[test]
+fn a_robot_back_with_different_code_ends_the_run() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let there = robot.robot.port;
+    robot_off(&mut harness);
+    tap(&mut harness, "Checklists");
+    tap(&mut harness, "After match");
+    tap(&mut harness, "Start");
+    tap(&mut harness, "Pass");
+    wait_for(&mut harness, "Battery voltage");
+    // New code while it was off, then on again.
+    let mut new = robot.after.1.clone();
+    new["version"] = json!("2");
+    robot.after.0.set(new.to_string());
+    harness.state_mut().address.port = there;
+    wait_for(&mut harness, "After match: Aborted");
+    let why = "The robot's checklist changed during this run, from After match to After match (v2)";
+    assert!(shows(&harness, why));
+    let run = robot.run(&mut harness, |run| run["result"] == "stopped");
+    assert_eq!(run["open"], false);
+    // The next one is of the new list.
+    tap(&mut harness, "Do it again");
+    wait_for(&mut harness, "After match (v2)");
+    tap(&mut harness, "Start");
+    wait_for(&mut harness, "Nothing loose");
+    assert!(state(&harness).going());
+}
+
+#[test]
+fn the_fingerprint_check_is_turned_off_in_the_settings_window() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let kept = |h: &Harness| h.state().current_settings(None).checklist_fingerprint;
+    assert_eq!(kept(&harness), Some(true));
+    tap(&mut harness, "⚙");
+    tap_box(
+        &mut harness,
+        "End a run when the checklist's fingerprint changes",
+    );
+    assert_eq!(kept(&harness), Some(false));
+    // The next time raptaboard starts.
+    let app = DashboardApp::new(StartupOptions {
+        checklist_fingerprint: false,
+        ..StartupOptions::default()
+    });
+    assert!(!app.expect("app starts").checklists.desk.check_fingerprint);
+}
+
+#[test]
+fn the_menu_says_which_version_and_code_the_lists_are() {
+    let robot = Checkouts::start();
+    let arm = robot
+        .robot
+        ._server
+        .publish::<String>(&format!("{LISTS}arm"));
+    arm.set(
+        json!({"id": "arm", "title": "Arm", "version": "0", "code": "main @ 4a40603 (uncommitted code 3f2a1b)",
+            "steps": [{"id": "look", "kind": "confirm", "title": "Look"}]})
+        .to_string(),
+    );
+    let mut harness = screen_harness(&robot);
+    tap(&mut harness, "Checklists");
+    let code = "main @ 4a40603 (uncommitted code 3f2a1b)";
+    for shown in [
+        "Arm (v0)",
+        "From the robot now",
+        code,
+        "127.0.0.1 (this computer)",
+    ] {
+        wait_for(&mut harness, shown);
+    }
+    robot_off(&mut harness);
+    for shown in ["Robot not connected: saved lists", "Saved", code] {
+        wait_for(&mut harness, shown);
+    }
+    tap(&mut harness, "Arm (v0)");
+    for shown in ["1 step", "Robot not connected: saved lists", code] {
+        assert!(shows(&harness, shown), "{shown}");
+    }
+}
+
+#[test]
+fn the_robots_lists_are_there_the_next_time_without_it() {
+    let robot = Checkouts::start();
+    let (dir, runs) = runs_with_names("kept-lists");
+    let mut harness = screen_harness(&robot);
+    harness.state_mut().checklists.runs = runs;
+    wait_until(&mut harness, |h| {
+        let runs = &h.state().checklists.runs;
+        runs.lists().is_some_and(|kept| kept.lists.len() == 2)
+    });
+    // raptaboard started again, at home.
+    let mut home = harness_for(&robot.robot);
+    robot_off(&mut home);
+    let app = home.state_mut();
+    app.checklists = Default::default();
+    app.checklists.runs = Runs::new(dir.clone());
+    tap(&mut home, "Checklists");
+    assert!(
+        home.query_by_label_contains("Robot not connected")
+            .is_some()
+    );
+    tap(&mut home, "After match");
+    assert!(shows(&home, "Sam"), "the names too");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Where `text` was last painted on the screen, if it was.
@@ -650,7 +803,7 @@ fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
     flag.set(false);
     let mut harness = screen_harness(&robot);
     tap(&mut harness, "Checklists");
-    robot.at(&["after", "feeder"], "belt", "waiting", json!({}));
+    go(&mut harness, "after", "belt");
     wait_painted(&mut harness, "clear");
     flag.set(true);
     let full = wait_painted(&mut harness, "broken");
@@ -678,7 +831,7 @@ fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
         assert!(end <= 680.0, "{button} ends at {end}");
     }
     // The next step has none, and the graph's history goes.
-    robot.at(&["after", "feeder"], "beam", "waiting", json!({}));
+    tap(&mut harness, "Back");
     wait_for(&mut harness, "Block the beam");
     settle(&mut harness);
     assert!(painted(&harness, "broken").is_none());
@@ -691,19 +844,19 @@ fn a_steps_graph_can_be_paused_to_review_it() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
     tap(&mut harness, "Checklists");
-    robot.at(&["after", "feeder"], "belt", "running", json!({"try": 1}));
+    go(&mut harness, "after", "belt");
     wait_for(&mut harness, "⏸");
     let pause = wait_painted(&mut harness, "⏸").center();
     click_at(&mut harness, pause);
     wait_for(&mut harness, "▶");
-    // It stays as it was for the question.
-    robot.at(&["after", "feeder"], "belt", "judging", json!({"try": 1}));
+    // It stays as it was once the step has failed.
+    tap(&mut harness, "Fail");
     for _ in 0..4 {
         settle(&mut harness);
     }
     assert!(shows(&harness, "▶"));
     // The next try starts live.
-    robot.at(&["after", "feeder"], "belt", "waiting", json!({"try": 2}));
+    tap(&mut harness, "Try again");
     wait_for(&mut harness, "⏸");
     assert!(!shows(&harness, "▶"));
 }
@@ -722,7 +875,10 @@ fn a_plugin_works_on_a_step_though_its_not_in_the_layout() {
         .to_string(),
     );
     tap(&mut harness, "Checklists");
-    robot.at(&["arm"], "look", "waiting", json!({}));
+    wait_until(&mut harness, |h| {
+        h.state().checklists.board.lists.all.contains_key("arm")
+    });
+    begin(&mut harness, "arm");
     wait_painted(&mut harness, "0.25");
     // It keeps running, rather than starting again each frame.
     for _ in 0..5 {
@@ -737,7 +893,8 @@ fn a_steps_widgets_show_in_the_checklists_own_window() {
     let (mut main, launch) = main_harness(&robot);
     tap(&mut main, "Checklists");
     let (mut window, _) = window_harness(&launch);
-    robot.at(&["after", "feeder"], "belt", "waiting", json!({}));
+    go(&mut main, "after", "belt");
+    both_until(&mut main, &mut window, "Belt is tight");
     wait_painted(&mut window, "Beam");
     robot.robot.flag.set(true);
     wait_painted(&mut window, "broken");
@@ -749,6 +906,14 @@ fn a_steps_widgets_show_in_the_checklists_own_window() {
     );
 }
 
+/// End the run early, as from its pop-up.
+fn end_run(harness: &mut Harness) {
+    let mut end = state(harness).request("end");
+    end.insert("reason".into(), json!("Match soon"));
+    harness.state_mut().checklist_request(&end);
+    settle(harness);
+}
+
 /// A folder for runs, of the test's own and empty.
 fn runs_folder(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("raptaboard-{name}-{}", std::process::id()));
@@ -756,19 +921,43 @@ fn runs_folder(name: &str) -> PathBuf {
     dir
 }
 
-/// The robot's run, finished, with one step skipped.
-fn finish_a_run(robot: &Checkouts) {
-    let done = |step: &str, result: &str, reason: &str| json!({"path": ["after"], "step": step, "try": 1, "result": result, "reason": reason, "by": "Sam"});
-    robot.at(
-        &["after"],
-        "who",
-        "finished",
-        json!({"result": "skip", "next_run": 6, "results": [
-            done("look", "pass", ""),
-            done("volts", "skip", "No beak"),
-            done("feeder", "skip", "Part isn't installed"),
-            done("who", "pass", "")]}),
-    );
+/// [`runs_folder`], where Sam and Alex did runs before.
+fn runs_with_names(name: &str) -> (PathBuf, Runs) {
+    let dir = runs_folder(name);
+    let runs = Runs::new(dir.clone());
+    let before = Before {
+        names: vec!["Sam".into(), "Alex".into()],
+        ..Before::default()
+    };
+    runs.keep_before(&before).unwrap();
+    (dir, runs)
+}
+
+/// A whole run of the list "after", with some of it skipped.
+fn finish_a_run(harness: &mut Harness, about: &About) {
+    let mut asked =
+        json!({"action": "begin", "list": "after", "by": "Sam", "about": about}).to_owned();
+    for (action, reason, value) in [
+        ("begin", "", ""),
+        ("pass", "", ""),
+        ("skip", "No beak", ""),
+        ("skip", "Part isn't installed", ""),
+        ("enter", "", "Red 1"),
+    ] {
+        if action != "begin" {
+            asked = json!(state(harness).request(action));
+        }
+        asked["reason"] = json!(reason);
+        asked["value"] = json!(value);
+        let app = harness.state_mut();
+        app.checklist_request(asked.as_object().unwrap());
+        let answered = app.checklists.board.now.answered.as_ref();
+        assert_eq!(answered.unwrap().refused, None, "{action}");
+        // Seen by the screen, as each step of a real one is.
+        harness.step();
+    }
+    assert_eq!(state(harness).result, Some(Outcome::Skip));
+    settle(harness);
 }
 
 #[test]
@@ -776,19 +965,22 @@ fn runs_are_saved_and_can_be_looked_at_without_the_robot() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
     let dir = runs_folder("past-runs");
-    harness.state_mut().checklists.runs = crate::checkout_runs::Runs::new(dir.clone());
+    harness.state_mut().checklists.runs = Runs::new(dir.clone());
     tap(&mut harness, "Checklists");
     tap(&mut harness, "Past runs");
     assert!(shows(&harness, "No runs are saved on this computer yet."));
     tap(&mut harness, "Back");
-    robot.at(&["after"], "look", "waiting", json!({}));
-    wait_for(&mut harness, "Walk round it.");
-    finish_a_run(&robot);
+    finish_a_run(&mut harness, &About::default());
     wait_for(&mut harness, "After match: Some steps skipped");
     let page = opened_by(&mut harness, "Open as web page");
     assert!(page.contains("No beak"), "{page}");
-    let files = || std::fs::read_dir(&dir).unwrap().count();
-    assert_eq!(files(), 2, "the run and its page");
+    let files = || {
+        let names = std::fs::read_dir(&dir).unwrap();
+        let name = |f: std::io::Result<std::fs::DirEntry>| f.unwrap().file_name();
+        names.map(name).collect::<Vec<_>>()
+    };
+    // The run and its page, and what's kept for the next one.
+    assert_eq!(files().len(), 4, "{:?}", files());
     tap(&mut harness, "Done");
     // At home, with no robot: from the menu under raptaboard's name.
     harness.state_mut().checklists.open = false;
@@ -830,22 +1022,28 @@ fn event_match_and_notes_go_with_the_run() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
     let dir = runs_folder("about");
-    let runs = crate::checkout_runs::Runs::new(dir.clone());
-    let before = About {
+    let runs = Runs::new(dir.clone());
+    let about = About {
         event: "Utah".into(),
-        match_name: "Q1".into(),
-        notes: "Old".into(),
+        ..About::default()
     };
-    runs.starts(&before, 4, "after", chrono::Local::now())
-        .unwrap();
+    let names = vec!["Sam".into()];
+    runs.keep_before(&Before {
+        about,
+        names,
+        run: 4,
+    })
+    .unwrap();
     harness.state_mut().checklists.runs = runs;
-    let last = &mut String::new();
+    settle(&mut harness);
     tap(&mut harness, "Checklists");
     tap(&mut harness, "After match");
-    // The last ones are there already. Another match, no event, and a note.
+    // The last event is there already. A match, no event, and a note.
     wait_for(&mut harness, "Event: Utah");
-    tap(&mut harness, "Match: Q1");
-    tap(&mut harness, "2");
+    tap(&mut harness, "Match…");
+    for key in ["Q", "1", "2"] {
+        tap(&mut harness, key);
+    }
     tap(&mut harness, "Save");
     assert!(shows(&harness, "Match: Q12"));
     tap(&mut harness, "Event: Utah");
@@ -858,13 +1056,10 @@ fn event_match_and_notes_go_with_the_run() {
     assert!(shows(&harness, "Event…") && shows(&harness, "Notes: Hi"));
     tap(&mut harness, "Start");
     // The robot isn't told: they're raptaboard's.
-    assert_eq!(
-        robot.request(&mut harness, last),
-        json!({"action": "begin", "list": "after", "run": 5, "by": "Sam"})
-    );
-    let skipped = json!({"results": [{"path": ["after"], "step": "look", "try": 1,
-        "result": "skip", "reason": "Not enough time"}]});
-    robot.at(&["after"], "volts", "waiting", skipped);
+    let run = robot.run(&mut harness, |run| run["number"] == 5);
+    assert!(!run.to_string().contains("Q12"), "{run}");
+    tap(&mut harness, "Skip…");
+    tap(&mut harness, "Not enough time");
     wait_until(&mut harness, |h| h.state().checklists.runs.any());
     let saved = harness.state().checklists.runs.saved().0.remove(0);
     assert_eq!(
@@ -875,13 +1070,11 @@ fn event_match_and_notes_go_with_the_run() {
         ),
         ("", "Q12", "Hi")
     );
-    // The next run starts with the match, and without the note.
-    robot
-        .state
-        .set(json!({"next_run": 6, "names": ["Sam"]}).to_string());
-    wait_for(&mut harness, "After match");
+    // The next run is another match, with nothing to note yet.
+    end_run(&mut harness);
+    tap(&mut harness, "Done");
     tap(&mut harness, "After match");
-    assert!(shows(&harness, "Match: Q12") && shows(&harness, "Notes…"));
+    assert!(shows(&harness, "Match…") && shows(&harness, "Notes…"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -890,23 +1083,14 @@ fn past_runs_are_exported_and_deleted_together() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
     let dir = runs_folder("many-runs");
-    harness.state_mut().checklists.runs = crate::checkout_runs::Runs::new(dir.clone());
+    harness.state_mut().checklists.runs = Runs::new(dir.clone());
     for run in 1..=3 {
         let about = About {
             event: "Utah".into(),
             match_name: format!("Q{run}"),
             notes: "Hit hard".into(),
         };
-        let runs = &harness.state().checklists.runs;
-        runs.starts(&about, run as u64, "after", chrono::Local::now())
-            .unwrap();
-        robot.at(
-            &["after"],
-            "who",
-            "finished",
-            json!({"run": run, "result": "skip", "results": [
-                    {"path": ["after"], "step": "volts", "try": 1, "result": "skip", "reason": "No beak"}]}),
-        );
+        finish_a_run(&mut harness, &about);
         wait_until(&mut harness, |h| {
             h.state().checklists.runs.saved().0.len() == run
         });
@@ -914,6 +1098,7 @@ fn past_runs_are_exported_and_deleted_together() {
         std::thread::sleep(Duration::from_millis(1100));
     }
     tap(&mut harness, "Checklists");
+    tap(&mut harness, "Done");
     tap(&mut harness, "Past runs");
     assert!(shows(&harness, "Utah, Q3, Hit hard"));
     let page = opened_by(&mut harness, "Export all");
@@ -956,10 +1141,10 @@ fn a_run_going_on_takes_the_place_of_old_ones() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
     let dir = runs_folder("going-on");
-    harness.state_mut().checklists.runs = crate::checkout_runs::Runs::new(dir);
+    harness.state_mut().checklists.runs = Runs::new(dir);
     tap(&mut harness, "Checklists");
     tap(&mut harness, "Past runs");
-    robot.at(&["after"], "look", "waiting", json!({}));
+    go(&mut harness, "after", "look");
     wait_for(&mut harness, "Walk round it.");
 }
 
@@ -968,19 +1153,24 @@ fn the_main_window_saves_runs_and_the_checklists_own_shows_them() {
     let robot = Checkouts::start();
     let (mut main, launch) = main_harness(&robot);
     let dir = runs_folder("own-window");
-    main.state_mut().checklists.runs = crate::checkout_runs::Runs::new(dir.clone());
-    finish_a_run(&robot);
+    main.state_mut().checklists.runs = Runs::new(dir.clone());
+    finish_a_run(&mut main, &About::default());
     wait_until(&mut main, |h| h.state().checklists.runs.any());
     tap(&mut main, "raptaboard");
     tap(&mut main, "Checklist runs…");
     assert_eq!(launch.started(), vec!["Checklists".to_owned()]);
     let (mut window, _gone) = window_harness(&launch);
-    let mut runs = crate::checkout_runs::Runs::new(dir.clone());
+    let mut runs = Runs::new(dir.clone());
     runs.read_only();
     window.state_mut().checklists.runs = runs;
     wait_for(&mut window, "Past runs");
     assert!(!main.state().checklists.open);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Frames of both windows until the checklists' own shows `label`.
+fn both_until(main: &mut Harness, window: &mut Harness, label: &str) {
+    pump(main, window, |_, w| shows(w, label));
 }
 
 /// [`screen_harness`], with the checklists opening in a window of their own.
@@ -997,10 +1187,10 @@ fn main_harness(robot: &Checkouts) -> (Harness, PipeLaunch) {
 fn checklists_open_in_a_window_of_their_own_beside_the_dashboard() {
     let robot = Checkouts::start();
     let (mut main, launch) = main_harness(&robot);
-    let last = &mut String::new();
     tap(&mut main, "Checklists");
     assert_eq!(launch.started(), vec!["Checklists".to_owned()]);
     let (mut window, main_gone) = window_harness(&launch);
+    both_until(&mut main, &mut window, "127.0.0.1 (this computer)");
     // The dashboard stays, and its tabs can be used.
     assert!(!main.state().checklists.open);
     main.get_by_label("Pit").click();
@@ -1008,16 +1198,10 @@ fn checklists_open_in_a_window_of_their_own_beside_the_dashboard() {
     assert_eq!(main.state().current_tab, 1);
     assert!(main.state().checklist_window.is_open());
     // A run in the window; the main window's button follows it.
+    both_until(&mut main, &mut window, "After match");
     tap(&mut window, "After match");
     tap(&mut window, "Start");
-    assert_eq!(robot.request(&mut window, last)["action"], "begin");
-    robot.at(
-        &["after"],
-        "look",
-        "waiting",
-        json!({"answered": {"id": last}}),
-    );
-    wait_for(&mut window, "Walk round it.");
+    both_until(&mut main, &mut window, "Walk round it.");
     wait_for(&mut window, "0.25");
     wait_for(&mut main, "Checklist 1/5");
     // Space and Enter press nothing there either.
@@ -1027,6 +1211,17 @@ fn checklists_open_in_a_window_of_their_own_beside_the_dashboard() {
         press(&mut window, Key::Space);
     }
     assert!(!window.state().checklists.waits_for_answer());
+    // The main window has the run. While it doesn't answer, the window says
+    // so, and can be tapped again.
+    tap(&mut window, "Pass");
+    assert!(window.state().checklists.waits_for_answer());
+    wait_for(
+        &mut window,
+        "raptaboard's main window didn't answer. Try again.",
+    );
+    both_until(&mut main, &mut window, "From 0 to 15 V");
+    tap(&mut window, "Back");
+    both_until(&mut main, &mut window, "Walk round it.");
     // The button again brings it to the front rather than opening another.
     tap(&mut main, "Checklist 1/5");
     assert!(launch.started().is_empty(), "no second window");
@@ -1037,13 +1232,13 @@ fn checklists_open_in_a_window_of_their_own_beside_the_dashboard() {
         !m.state().checklist_window.is_open()
     });
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !main_gone.load(std::sync::atomic::Ordering::SeqCst) {
+    while !main_gone.load(Ordering::SeqCst) {
         assert!(Instant::now() < deadline, "the window's input never ended");
         std::thread::sleep(Duration::from_millis(5));
     }
     tap(&mut main, "Checklist 1/5");
     let (mut window, _) = window_harness(&launch);
-    wait_for(&mut window, "Walk round it.");
+    both_until(&mut main, &mut window, "Walk round it.");
     assert!(!main.state().unsaved(), "nothing goes in the layout");
 }
 
@@ -1051,7 +1246,7 @@ fn checklists_open_in_a_window_of_their_own_beside_the_dashboard() {
 fn the_checklists_move_between_their_window_and_the_main_one() {
     let robot = Checkouts::start();
     let (mut main, launch) = main_harness(&robot);
-    robot.at(&["after"], "look", "waiting", json!({}));
+    go(&mut main, "after", "look");
     wait_for(&mut main, "Checklist 1/5");
     tap(&mut main, "Checklist 1/5");
     let (mut window, _) = window_harness(&launch);
@@ -1082,7 +1277,7 @@ fn the_checklists_move_between_their_window_and_the_main_one() {
     tap(&mut main, "Own window");
     assert_eq!(launch.started(), vec!["Checklists".to_owned()]);
     let (mut window, _) = window_harness(&launch);
-    wait_for(&mut window, "Walk round it.");
+    both_until(&mut main, &mut window, "Walk round it.");
     let app = main.state();
     assert!(!app.checklists.open && app.checklist_window.own);
     // The button's menu does the same.
@@ -1098,15 +1293,13 @@ fn the_checklists_move_between_their_window_and_the_main_one() {
 fn a_suggested_list_opens_in_the_window() {
     let robot = Checkouts::start();
     let (mut main, launch) = main_harness(&robot);
-    robot
-        .state
-        .set(json!({"next_run": 5, "names": ["Sam"], "offer": {"list": "after"}}).to_string());
+    robot.offer.set("after".into());
     wait_for(&mut main, "Checklist: After match?");
     assert!(launch.started().is_empty(), "never by itself");
     tap(&mut main, "Open it");
     assert!(!shows(&main, "Checklist: After match?"), "answered");
     let (mut window, _) = window_harness(&launch);
-    wait_for(&mut window, "Who is doing it?");
+    both_until(&mut main, &mut window, "Who is doing it?");
     assert!(shows(&window, "Robot on blocks."));
 }
 
@@ -1162,12 +1355,15 @@ fn a_steps_page_opens_when_its_button_is_tapped() {
     let mut harness = screen_harness(&robot);
     harness.state_mut().checklist_window.own = false;
     tap(&mut harness, "Checklists");
-    robot.at(&["arm"], "turn", "waiting", json!({}));
+    wait_until(&mut harness, |h| {
+        h.state().checklists.board.lists.all.contains_key("arm")
+    });
+    begin(&mut harness, "arm");
     // The list's page, as the step has none.
     wait_for(&mut harness, "Open page: Arm angles");
     assert!(!harness.state().page_shown(), "never by itself");
     // The next step's page isn't there until the robot has it.
-    robot.at(&["arm"], "spin", "waiting", json!({}));
+    tap(&mut harness, "Pass");
     wait_for(&mut harness, "Spin it");
     settle(&mut harness);
     assert!(!shows(&harness, "Open page: Arm angles"));
@@ -1191,7 +1387,11 @@ fn a_steps_page_opens_in_the_main_window_from_the_checklists_own() {
     let (mut main, launch) = main_harness(&robot);
     tap(&mut main, "Checklists");
     let (mut window, _) = window_harness(&launch);
-    robot.at(&["arm"], "turn", "waiting", json!({}));
+    wait_until(&mut main, |h| {
+        h.state().checklists.board.lists.all.contains_key("arm")
+    });
+    begin(&mut main, "arm");
+    both_until(&mut main, &mut window, "Open page: Arm angles");
     tap(&mut window, "Open page: Arm angles");
     pump(&mut main, &mut window, |m, _| m.state().page_shown());
     assert!(window.state().checklists.open, "the checklist stays");
@@ -1215,32 +1415,50 @@ fn a_robot_without_checklists_has_no_button() {
             and someone to enable it in Utility mode and hold A for the flywheel; \
             run with --ignored"]
 fn record_checklist_pictures() {
-    // The checklists' own window, as the main one would start it.
-    let size = egui::vec2(1000.0, 680.0);
-    let showing = crate::window_link::Showing {
-        layout: ElasticLayout::default(),
-        tab: "Checklists".into(),
-        host: Some("127.0.0.1".into()),
-        port: super::clips::sim_port(),
-        alerts_port: None,
-        sound: false,
-        checklists: Some(raptaboard_layout::TabWindow {
-            x: None,
-            y: None,
-            width: size.x,
-            height: size.y,
-            locked: true,
-        }),
-    };
-    let (_main, from) = std::sync::mpsc::channel();
-    let out = Box::new(std::io::sink());
-    let mut app = DashboardApp::new_window(StartupOptions::default(), showing, out, from)
-        .expect("the window starts");
-    app.sound = crate::sound::Sound::silent();
-    // This window saves the runs itself, with no main one.
+    // The main window keeps the run, on a thread of its own; the pictures are
+    // of the checklists' window.
     let dir = runs_folder("pictures");
-    app.checklists.runs = crate::checkout_runs::Runs::new(dir.clone());
-    let mut harness = super::clips::drawn_harness(app, size, 1.0);
+    let (launch, over) = (PipeLaunch::default(), Arc::new(AtomicBool::new(false)));
+    let off = Arc::new(AtomicBool::new(false));
+    let main = {
+        let (launch, over, dir) = (launch.clone(), over.clone(), dir.clone());
+        let off = off.clone();
+        std::thread::spawn(move || {
+            let mut app = DashboardApp::new(StartupOptions::default()).expect("app starts");
+            app.sound = crate::sound::Sound::silent();
+            app.address.mode = AddressMode::Custom;
+            app.address.custom = "127.0.0.1".into();
+            app.address.port = super::clips::sim_port();
+            app.address.systemcore_alerts = false;
+            app.checklists.runs = Runs::new(dir);
+            app.launch_windows_with(Box::new(launch));
+            let mut harness = egui_kittest::Harness::builder()
+                .with_size(egui::vec2(1800.0, 1300.0))
+                .allow_missing_glyphs()
+                .build_ui_state(|ui, app: &mut DashboardApp| app.show(ui), app);
+            wait_until(&mut harness, |h| {
+                !h.state().checklists.board.lists.all.is_empty()
+            });
+            tap(&mut harness, "Checklists");
+            while !over.load(Ordering::SeqCst) {
+                if off.load(Ordering::SeqCst) {
+                    harness.state_mut().address.port = 1;
+                }
+                harness.step();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        })
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while launch.0.lock().unwrap().is_empty() {
+        assert!(Instant::now() < deadline, "no window started");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let (mut app, _) = super::pop_out::window_app(&launch);
+    let mut runs = Runs::new(dir.clone());
+    runs.read_only();
+    app.checklists.runs = runs;
+    let mut harness = super::clips::drawn_harness(app, egui::vec2(1000.0, 680.0), 1.0);
     let picture = |harness: &mut Harness, name: &str| {
         // Past the moment after a step changes when taps don't count.
         for _ in 0..6 {
@@ -1249,9 +1467,9 @@ fn record_checklist_pictures() {
         let image = harness.render().expect("render");
         super::clips::save_png(&image, &format!("book/src/images/window/{name}.png"));
     };
-    wait_for(&mut harness, "After match (sample)");
+    wait_for(&mut harness, "After match (sample) (v1)");
     picture(&mut harness, "checklists");
-    tap(&mut harness, "After match (sample)");
+    tap(&mut harness, "After match (sample) (v1)");
     if !shows(&harness, "Sam") {
         tap(&mut harness, "Someone else…");
         for key in ["S", "a", "m"] {
@@ -1333,7 +1551,8 @@ fn record_checklist_pictures() {
     while !harness
         .state()
         .checklists
-        .robot
+        .board
+        .now
         .state
         .message
         .contains("Let go to answer")
@@ -1361,6 +1580,10 @@ fn record_checklist_pictures() {
     wait_for(&mut harness, "From 1 to 99");
     tap(&mut harness, "7");
     tap(&mut harness, "Save 7");
+    // The last step is done with the robot off.
+    wait_for(&mut harness, "Turn the robot off and change the battery");
+    picture(&mut harness, "checklist-robot-off");
+    tap(&mut harness, "Pass");
     wait_for(&mut harness, "Done");
     picture(&mut harness, "checklist-results");
     // Older runs beside it: this one, with only what passed.
@@ -1387,4 +1610,12 @@ fn record_checklist_pictures() {
     picture(&mut harness, "checklist-past-runs");
     // To look at in a browser.
     tap(&mut harness, "Export all");
+    // The lists as they are without the robot.
+    tap(&mut harness, "Back");
+    off.store(true, Ordering::SeqCst);
+    harness.state_mut().address.port = 1;
+    wait_for(&mut harness, "Robot not connected: saved lists");
+    picture(&mut harness, "checklists-saved");
+    over.store(true, Ordering::SeqCst);
+    main.join().unwrap();
 }

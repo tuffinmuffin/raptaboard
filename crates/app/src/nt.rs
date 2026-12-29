@@ -728,6 +728,15 @@ impl NtConnection {
         Ok(())
     }
 
+    /// Stop publishing topic `name`. A topic still published when the server
+    /// goes away is sent again, with its last value, as soon as one is back:
+    /// this is for a value that must not be. The next write publishes it anew.
+    pub fn unpublish(&mut self, name: &str) {
+        if let Some(running) = &mut self.running {
+            running.publishers.remove(name);
+        }
+    }
+
     /// Publish `bytes`, one `struct_name` struct (a `Pose2d`'s x, y and
     /// rotation), to `name`: a topic the dashboard owns, such as a Field's
     /// target. Unlike [`write`](Self::write), which never rewrites the
@@ -806,6 +815,68 @@ mod tests {
     use super::*;
     use std::net::{IpAddr, Ipv4Addr};
     use std::time::Instant;
+
+    #[test]
+    fn an_unpublished_value_is_not_sent_to_the_next_server() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let start = |port| {
+            let config = nt4::ServerConfig {
+                listen_address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+                port,
+                persist_file: None,
+            };
+            runtime.block_on(nt4::Server::start(config))
+        };
+        let begun = Instant::now();
+        let wait = || {
+            assert!(begun.elapsed() < Duration::from_secs(10), "took too long");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let connected =
+            |nt: &NtConnection| matches!(nt.status(), ConnectionStatus::Connected { .. });
+        let server = start(0).unwrap();
+        let port = server.local_addr().port();
+        let mut nt = NtConnection::new().unwrap();
+        nt.set_target(Some("127.0.0.1"), port);
+        while !connected(&nt) {
+            wait();
+        }
+        for name in ["/Test/old", "/Test/kept"] {
+            nt.write_or_publish(name, Value::Boolean(true), NtType::Boolean)
+                .unwrap();
+        }
+        drop(server);
+        while connected(&nt) {
+            wait();
+        }
+        nt.unpublish("/Test/old");
+        let server = loop {
+            // The port may take a moment to be free.
+            match start(port) {
+                Ok(server) => break server,
+                Err(_) => wait(),
+            }
+        };
+        let mut events = server.events();
+        let _heard = ["/Test/old", "/Test/kept", "/Test/later"]
+            .map(|name| server.subscribe::<bool>(name, Default::default()));
+        while !connected(&nt) {
+            wait();
+        }
+        // Once a later value is there, so is all that's sent on connecting.
+        nt.write_or_publish("/Test/later", Value::Boolean(true), NtType::Boolean)
+            .unwrap();
+        let mut heard: Vec<String> = Vec::new();
+        while heard.last().is_none_or(|name| name != "/Test/later") {
+            match events.try_recv() {
+                Some(nt4::ServerEvent::Value { name, .. }) => heard.push(name.to_string()),
+                Some(_) => {}
+                None => wait(),
+            }
+        }
+        heard.retain(|name| name.starts_with("/Test/"));
+        assert_eq!(heard, ["/Test/kept", "/Test/later"]);
+    }
 
     #[test]
     fn quick_writes_all_reach_the_server_at_once() {

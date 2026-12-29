@@ -288,6 +288,17 @@ impl DashboardApp {
         // the window's edge on a small screen.
         self.deck_topic_row(ui);
         ui.separator();
+        ui.strong("Checklists");
+        ui.checkbox(
+            &mut self.checklists.desk.check_fingerprint,
+            "End a run when the checklist's fingerprint changes",
+        )
+        .on_hover_text(
+            "The fingerprint changes when anything in the checklist does. Turn this off if your \
+             robot code puts text in it that's different each time, such as a time. A run \
+             still ends when the checklist's version or the robot's code changes.",
+        );
+        ui.separator();
         ui.strong("Content packs");
         ui.horizontal(|ui| {
             ui.label("Check for updates every");
