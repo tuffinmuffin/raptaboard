@@ -573,6 +573,31 @@ impl DashboardApp {
         self.hide_page();
     }
 
+    /// Puts tab `index` on the clipboard for robot code to make a page of: a
+    /// layout file with only that tab, which robot-2027's `Page.from_file`
+    /// reads and Open… does too.
+    pub(super) fn copy_as_page(&mut self, ctx: &egui::Context, index: usize) {
+        let Some(from) = self.layout.tabs.get(index) else {
+            return;
+        };
+        // Only what a page has: not a window or anything else of this tab's.
+        let mut tab = Tab::new(&*from.name);
+        tab.grid_layout = from.grid_layout.clone();
+        if let Some(scale) = from.extra.get(SCALE_KEY) {
+            tab.extra.insert(SCALE_KEY.into(), scale.clone());
+        }
+        self.status = format!(
+            "Copied \"{}\". Paste it into a .json file for robot code's Page.from_file",
+            tab.name
+        );
+        let file = ElasticLayout {
+            grid_size: Some(self.layout.grid_size()),
+            tabs: vec![tab],
+            ..ElasticLayout::default()
+        };
+        ctx.copy_text(file.to_json());
+    }
+
     /// Once a frame: tells robot code which page the window shows, so it can
     /// have a page's buttons work only while it's the one shown, as robot-2027's library does.
     /// Nothing is sent to a robot that has no page with controls.

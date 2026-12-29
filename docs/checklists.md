@@ -3,7 +3,7 @@
 Robot code runs checkout checklists ("after the match", "after a repair"), and raptaboard shows them to
 the pit crew one step at a time. Robot code can also send its own test pages: tabs and Stream Deck tabs
 with the readings and controls for one job, such as zeroing the swerve modules. Planned for 0.8.0.
-Status: **the format, the page builder (robot-2027 #56), the checklist screen (#211), its own window, inputs from the sim, widgets on a step, motor steps, and pages from the robot with their controls are built. The checklist library (robot-2027 #57) stays open for more changes. Next: Copy as page.**
+Status: **the format, the page builder (robot-2027 #56), the checklist screen (#211), its own window, inputs from the sim, widgets on a step, motor steps, pages from the robot with their controls, and Copy as page are built. The checklist library (robot-2027 #57) stays open for more changes. Next: results on the laptop.**
 
 ## Decisions
 
@@ -201,7 +201,7 @@ feeder.watch("roller", "Turn the roller by hand", moved(feed.roller_turns, at_le
 
 - **Same format as pages:** `widgets` is a layout file's widgets, on 128-pixel cells, at most 24 across and down. The page
   builder's widget functions make them, so every widget and plugin works and the same checks catch mistakes. raptaboard
-  leaves out one it can't read and shows the rest. No Groups or List Layouts yet, as pages have none.
+  leaves out one it can't read and shows the rest. No Groups or List Layouts yet.
 - **It fits the window:** the area shrinks to keep the buttons on the screen, down to 40% of its size. In a window too small
   even for that, the step scrolls.
 - **For looking at:** its widgets send nothing and play no sounds. Only those whose input changes nothing but the view take any
@@ -449,7 +449,8 @@ page.publish()
 - **Opening a page:** its tab, a checklist step, or robot code (`page.show()`). See "Pages".
 
 **Without code:** arrange a tab in raptaboard, right-click it → **Copy as page**, save it in the robot project, and load it
-with `Page.from_file("pages/flywheel.json")`. Code can still add to it.
+with `Page.from_file("pages/flywheel.json", "flywheel")`. Code can still add to it. *Built.* What's copied is a layout file with only that tab: its
+name, widgets, Groups, List Layouts and scale, not its window. A Deck tab can't be copied: a page's keys come from `page.deck`.
 
 **Without a robot:** `page.save("flywheel.json")` writes an ordinary layout file. It opens in raptaboard today, so the builder can
 be made and tried before raptaboard shows pages itself. `Layout(page, …).save(…)` makes a whole layout the same way.
@@ -507,7 +508,7 @@ between holds, such as one that holds an arm up while its default command is off
 3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
    - *Then (built):* the checklist in its own window, and the sample list's inputs from the sim.
-5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), pages opened by a step or by robot code (built), then Copy as page. *Swerve zeroing is
+5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), pages opened by a step or by robot code (built), and Copy as page (built). *Swerve zeroing is
    guided from here.*
 6. **`run` steps:** hold and toggle with a controller button, owning the subsystems, and the flywheel example (built, in the sim; to try
    on a robot). **Page controls** the same way (built, in the sim).

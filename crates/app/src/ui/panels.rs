@@ -638,6 +638,15 @@ impl DashboardApp {
                     {
                         picture = Some(i);
                     }
+                    // A Deck tab's keys are part of a page, not one alone.
+                    if deck.is_none()
+                        && ui
+                            .button("Copy as page")
+                            .on_hover_text("Copy this tab for robot code to publish as a page")
+                            .clicked()
+                    {
+                        self.copy_as_page(ui.ctx(), i);
+                    }
                     if popped {
                         if ui.button("Show its window").clicked() {
                             self.focus_pop_out(i);

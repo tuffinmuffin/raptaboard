@@ -15,7 +15,7 @@ What changes in each raptaboard release. Newest first.
   checklist's step can have a button that opens one, and robot code can open one, such as when its test is picked, the same way it switches tabs. A
   page can have Stream Deck keys, in a tab beside it: pick them in the **Deck:** dropdown. A page added
   while you're connected has its name in blue until you open it. A page can show what the robot's
-  controller buttons and sticks do, as help while testing.
+  controller buttons and sticks do, as help while testing. Right-click a tab → **Copy as page** gives a tab you arranged by hand to robot code.
 - **Menus from robot code:** robot code can put a few menus, checkboxes and labels at the top of the window, such as the
   auto to run or which code the robot has, there whatever tab is open. They get a row of their own when there are any.
   ⚙ Settings can hide them.
