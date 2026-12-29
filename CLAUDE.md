@@ -414,6 +414,7 @@ are converted as they're drawn), `stats.rs` (min, max and average under a number
 - Pop-out tabs (`docs/spec.md` milestone 7): a tab in a window of its own (`Tab::window`, `"window"` in the
   layout), each window a program of its own (`raptaboard window`, a hidden subcommand: its own taskbar button
   or Dock icon). `window_link.rs` (no egui) the messages, lines of JSON over the window's stdin/stdout;
+  the main window sends with `Sender::queued`, as a full pipe would freeze it (Windows' are small, which once hung the tests there);
   `ui/pop_out.rs` the main window's side (`Launch`/`ProcessLaunch` start windows, `pop_out_windows` keeps them
   in step and takes their edits, place, lock, undo/redo/save and close; the tab bar's mark and menu are in
   `panels.rs`); `ui/window_mode.rs` the window's (`DashboardApp::new_window`, `show_window`: one tab, its own

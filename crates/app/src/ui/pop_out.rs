@@ -403,7 +403,7 @@ impl DashboardApp {
             Box::new(|| {}),
         );
         Ok(PopOut {
-            to: window_link::Sender::new(launched.to),
+            to: window_link::Sender::queued(launched.to)?,
             from,
             child: launched.child,
             sent: None,
