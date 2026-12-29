@@ -644,8 +644,11 @@ impl DashboardApp {
         ui.horizontal_wrapped(|ui| {
             for (i, control) in controls.iter().enumerate() {
                 let on = running == Some(i);
+                // Only the picture: that a button is down doesn't say what
+                // it's doing.
+                let lit = on || state.is_some_and(|s| s.pressed.contains(&i));
                 together(ui, &format!("control {i}"), |ui| {
-                    button_picture_sized(ui, &control.controller, on, CONTROL_PICTURE);
+                    button_picture_sized(ui, &control.controller, lit, CONTROL_PICTURE);
                     let mut text = RichText::new(control_text(control)).size(16.0).strong();
                     if on {
                         text = text.color(colors::GREEN);
@@ -658,7 +661,7 @@ impl DashboardApp {
                 });
             }
         });
-        // The robot says nothing about hints, so they need no line for it.
+        // All the robot says about hints is which are pressed: no line for that.
         if controls.iter().any(|c| !c.hint) {
             let (color, says) = match state {
                 _ if !self.nt_connected() => {
@@ -684,10 +687,13 @@ impl DashboardApp {
 
 /// "Hold A on the driver controller: Spin".
 fn control_text(control: &PageControl) -> String {
-    let use_it = match control.control.as_str() {
-        "hold" => "Hold",
-        "move" => "Move",
-        _ => "Press",
+    let (use_it, to) = match control.control.as_str() {
+        "hold" => ("Hold", ""),
+        "move" => ("Move", ""),
+        // Not to be taken for one press that does it all.
+        "toggle" => ("Press", " to start and stop"),
+        _ => ("Press", ""),
     };
-    format!("{use_it} {}: {}", control.controller.says(), control.title)
+    let button = control.controller.says();
+    format!("{use_it} {button}{to}: {}", control.title)
 }

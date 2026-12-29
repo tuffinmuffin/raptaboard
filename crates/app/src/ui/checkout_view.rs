@@ -16,6 +16,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use chrono::Local;
 use eframe::egui::{self, Color32, Event, Key, Rect, RichText, Vec2};
 use nt4::{NtType, Topic, Value};
 use raptaboard_layout::WidgetContainer;
@@ -23,10 +24,11 @@ use serde_json::{Map, Value as Json, json};
 
 use super::DashboardApp;
 use crate::binding::WidgetValues;
+use crate::checkout_runs::{Runs, SavedRun};
 use crate::types::checkout::{
-    self, Checkout, ControllerButton, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Row,
-    State, Step, When,
+    self, Checkout, ControllerButton, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Step, When,
 };
+use crate::types::checkout_report::{self, Report};
 use crate::types::hid::Input;
 use crate::types::structs;
 use crate::widgets;
@@ -56,6 +58,8 @@ const COLUMN: f32 = 320.0;
 const COLUMN_FROM: f32 = 760.0;
 /// Room for the buttons in the screen's top right corner (points).
 const CORNER: f32 = 168.0;
+/// The most lines under a past run about what didn't pass.
+const MOST_REASONS: usize = 4;
 /// How small a step's widgets are drawn to keep its buttons on the screen,
 /// of their full size (a cell is 128 points). Past that the step scrolls.
 const LEAST_SCALE: f32 = 0.4;
@@ -104,6 +108,17 @@ struct Entry {
     text: String,
     /// The next letter is a capital, whatever is there already.
     shift: bool,
+}
+
+/// The runs saved on this computer, being looked at.
+#[derive(Default)]
+struct Past {
+    /// Read when they're opened: the newest first.
+    runs: Vec<SavedRun>,
+    /// How many older ones aren't among them.
+    older: usize,
+    /// The place in `runs` of the one shown.
+    open: Option<usize>,
 }
 
 /// Where the screen's corner buttons say to show it.
@@ -159,6 +174,12 @@ pub(super) struct Checklists {
     pub(super) move_to: Option<Home>,
     /// The step's page to open in the main window: its button was tapped.
     pub(super) open_page: Option<String>,
+    /// The runs saved on this computer.
+    pub(super) runs: Runs,
+    /// Those runs are shown in place of the robot's lists.
+    past: Option<Past>,
+    /// Where the last web page was saved, or why it wasn't.
+    web_page: Option<Result<String, String>>,
 }
 
 /// Draws a step's widgets in an area of the screen, at a scale that fills it.
@@ -233,6 +254,11 @@ impl Checklists {
                 self.popup = None;
             }
             self.problem = None;
+            // Old runs make way for a step to do.
+            if state.going() {
+                self.past = None;
+            }
+            self.web_page = None;
             self.place = Some(place);
             self.since = Some(now);
         }
@@ -322,8 +348,20 @@ impl Checklists {
         list.map_or_else(|| id.to_owned(), |l| l.title.clone())
     }
 
+    /// Show the runs saved on this computer.
+    pub(super) fn open_past(&mut self) {
+        let (runs, older) = self.runs.saved();
+        self.web_page = None;
+        self.past = Some(Past {
+            runs,
+            older,
+            open: None,
+        });
+    }
+
     /// Show the start page of the list `id`, unless a run is going on.
     pub(super) fn open_list(&mut self, id: String) {
+        self.past = None;
         self.showing = None;
         self.chosen = Some(id);
     }
@@ -337,6 +375,10 @@ impl Checklists {
     // The screen
 
     fn show(&mut self, ui: &mut egui::Ui, around: &Surroundings, now: Instant) {
+        if self.past.is_some() {
+            self.past_page(ui);
+            return;
+        }
         if !around.connected {
             notice(
                 ui,
@@ -386,6 +428,14 @@ impl Checklists {
     fn menu_page(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Checklists").size(28.0).strong());
+            if self.runs.dir().is_some()
+                && ui
+                    .add(egui::Button::new("Past runs").min_size(egui::vec2(96.0, 36.0)))
+                    .on_hover_text("The runs saved on this computer, and how they went")
+                    .clicked()
+            {
+                self.open_past();
+            }
             self.corner_buttons(ui);
         });
         if self.robot.lists.is_empty() {
@@ -886,77 +936,164 @@ impl Checklists {
 
     /// How the run went, with what didn't pass first.
     fn results_page(&mut self, ui: &mut egui::Ui) {
-        let state = &self.robot.state;
-        let top = state.path.first().cloned().unwrap_or_default();
-        let result = state.result.unwrap_or(Outcome::Stopped);
-        let title = self.title(&top);
-        ui.horizontal(|ui| {
-            mark(ui, Some(result), false);
-            ui.label(
-                RichText::new(format!("{title}: {}", result.run_label()))
-                    .size(28.0)
-                    .strong()
-                    .color(outcome_color(result)),
-            );
-            self.corner_buttons(ui);
-        });
-        let state = &self.robot.state;
-        if !state.message.is_empty() {
-            ui.label(RichText::new(&state.message).size(18.0));
+        let report = checkout_report::report(&self.robot.lists, &self.robot.state);
+        self.report_heading(ui, &report);
+        if !report.message.is_empty() {
+            ui.label(RichText::new(&report.message).size(18.0));
         }
-        let all = checkout::rows(&self.robot.lists, &top);
-        let (mut wrong, mut right) = (Vec::new(), Vec::new());
-        for row in &all {
-            let last = state.last(&row.path, &row.step.id);
-            // A heading counts only if the whole list was skipped at once.
-            if row.is_heading() && !skipped_whole(state, &all, row) {
-                continue;
-            }
-            match last {
-                Some(r) if r.result == Outcome::Pass => right.push((row, last)),
-                Some(_) => wrong.push((row, last)),
-                None if !inside_skipped(state, &all, row) => wrong.push((row, None)),
-                None => {}
-            }
-        }
-        let mut again = false;
-        ui.horizontal(|ui| {
+        let (mut again, mut web) = (false, false);
+        ui.horizontal_wrapped(|ui| {
             if ui.add(colored("Done", colors::GREEN)).clicked() {
                 self.showing = None;
             }
             again = ui.add(big("Do it again")).clicked();
+            web = self.runs.dir().is_some() && ui.add(web_button()).clicked();
         });
+        if web {
+            let run = self.runs.of_now(&self.robot, Local::now());
+            self.open_web_page(ui.ctx(), run.as_ref());
+        }
+        self.show_web_page(ui);
+        if let Some(problem) = &self.runs.problem {
+            notice(ui, colors::ORANGE, problem);
+        }
+        report_lines(ui, &report);
+        if again {
+            self.showing = None;
+            self.chosen = self.robot.state.path.first().cloned();
+        }
+    }
+
+    /// The top of a run's results: its title and how it ended.
+    fn report_heading(&mut self, ui: &mut egui::Ui, report: &Report) {
+        ui.horizontal(|ui| {
+            mark(ui, report.result, false);
+            let mut title = RichText::new(format!("{}: {}", report.title, report.ended()))
+                .size(28.0)
+                .strong();
+            if let Some(result) = report.result {
+                title = title.color(outcome_color(result));
+            }
+            ui.label(title);
+            self.corner_buttons(ui);
+        });
+    }
+
+    /// The runs saved on this computer, or the one picked.
+    fn past_page(&mut self, ui: &mut egui::Ui) {
+        let Some(mut past) = self.past.take() else {
+            return;
+        };
+        let mut back = false;
+        if let Some(run) = past.open.and_then(|i| past.runs.get(i)) {
+            self.report_heading(ui, &run.report);
+            let mut about = run.when();
+            if !run.report.people.is_empty() {
+                about += &format!(", by {}", run.report.people.join(", "));
+            }
+            about += &format!(", run {}", run.run);
+            if !run.robot.is_empty() {
+                about += &format!(" at {}", run.robot);
+            }
+            ui.label(RichText::new(about).size(16.0));
+            if !run.report.message.is_empty() {
+                ui.label(RichText::new(&run.report.message).size(18.0));
+            }
+            ui.horizontal_wrapped(|ui| {
+                back = ui.add(big("Back")).clicked();
+                if ui.add(web_button()).clicked() {
+                    self.open_web_page(ui.ctx(), Some(run));
+                }
+            });
+            self.show_web_page(ui);
+            report_lines(ui, &run.report);
+            if back {
+                past.open = None;
+                self.web_page = None;
+            }
+            self.past = Some(past);
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Past runs").size(28.0).strong());
+            self.corner_buttons(ui);
+        });
+        ui.horizontal(|ui| back = ui.add(big("Back")).clicked());
+        ui.add_space(8.0);
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
-                for (heading, found) in [("Look at these", &wrong), ("Passed", &right)] {
-                    if found.is_empty() {
-                        continue;
-                    }
-                    ui.add_space(12.0);
-                    ui.label(RichText::new(heading).size(18.0).strong());
-                    for (row, last) in found {
-                        ui.horizontal_wrapped(|ui| {
-                            mark(ui, last.map(|r| r.result), false);
-                            let inside = row.path.iter().skip(1).map(|id| self.title(id));
-                            let place: Vec<String> =
-                                inside.chain([row.step.title.clone()]).collect();
-                            ui.label(RichText::new(place.join(" > ")).size(16.0));
-                            ui.label(
-                                RichText::new(match last {
-                                    Some(r) => result_text(r, &row.step.unit),
-                                    None => "Not reached".into(),
-                                })
-                                .size(16.0)
-                                .weak(),
-                            );
-                        });
-                    }
+                if past.runs.is_empty() {
+                    ui.label(RichText::new("No runs are saved on this computer yet.").size(18.0));
                 }
+                for (i, run) in past.runs.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        mark(ui, run.report.result, false);
+                        let title = RichText::new(format!("{}, {}", run.report.title, run.when()));
+                        let button = egui::Button::new(title.size(18.0));
+                        if ui.add(button.min_size(egui::vec2(300.0, 40.0))).clicked() {
+                            past.open = Some(i);
+                        }
+                        let ended = RichText::new(run.report.ended()).size(16.0);
+                        ui.label(match run.report.result {
+                            Some(result) => ended.color(outcome_color(result)),
+                            None => ended,
+                        });
+                    });
+                    // What failed, stopped or was skipped, and why: not all
+                    // of it may fit, so the failed ones first.
+                    let wrong = run.report.wrong.iter();
+                    let mut found: Vec<_> = wrong.filter(|l| l.result.is_some()).collect();
+                    found.sort_by_key(|l| match l.result {
+                        Some(Outcome::Fail) => 0,
+                        Some(Outcome::Stopped) => 1,
+                        _ => 2,
+                    });
+                    ui.indent(("why", i), |ui| {
+                        for line in found.iter().take(MOST_REASONS) {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(RichText::new(&line.place).size(15.0));
+                                ui.label(RichText::new(line.text()).size(15.0).weak());
+                            });
+                        }
+                        let more = found.len().saturating_sub(MOST_REASONS);
+                        if more > 0 {
+                            ui.label(RichText::new(format!("and {more} more")).size(15.0).weak());
+                        }
+                    });
+                    ui.add_space(8.0);
+                }
+                if past.older > 0 {
+                    ui.label(format!("{} older ones are in the folder.", past.older));
+                }
+                ui.weak("They're files in .raptaboard/checkouts, in your home folder.");
             });
-        if again {
-            self.showing = None;
-            self.chosen = Some(top);
+        if !back {
+            self.past = Some(past);
+        }
+    }
+
+    /// Write `run`'s web page and open it in the browser.
+    fn open_web_page(&mut self, ctx: &egui::Context, run: Option<&SavedRun>) {
+        self.web_page = Some(match run.map(SavedRun::save_web_page) {
+            Some(Ok(path)) => {
+                let path = path.display().to_string();
+                ctx.open_url(egui::OpenUrl::new_tab(&path));
+                Ok(path)
+            }
+            Some(Err(why)) => Err(format!("The web page couldn't be saved: {why}")),
+            None => Err("The run isn't saved on this computer yet. Try again in a moment.".into()),
+        });
+    }
+
+    /// Where the web page is, to find it again or send it.
+    fn show_web_page(&self, ui: &mut egui::Ui) {
+        match &self.web_page {
+            Some(Ok(path)) => {
+                ui.label(format!("Opened in your browser. The file is {path}"));
+            }
+            Some(Err(why)) => notice(ui, colors::ORANGE, why),
+            None => {}
         }
     }
 
@@ -1187,6 +1324,7 @@ impl Checklists {
         };
         if close.on_hover_text(hint).clicked() {
             self.open = false;
+            self.past = None;
         }
         let other = ui.put(at(CORNER - 8.0, CORNER - 56.0), egui::Button::new(label));
         if other.on_hover_text(what).clicked() {
@@ -1195,54 +1333,30 @@ impl Checklists {
     }
 }
 
-/// Whether the list `heading` heads was skipped in one go: the robot skipped
-/// it, and some of its steps have no result. (A list that was gone through
-/// gets a result too, once every step has one.)
-fn skipped_whole(state: &State, all: &[Row], heading: &Row) -> bool {
-    let last = state.last(&heading.path, &heading.step.id);
-    last.is_some_and(|r| r.result == Outcome::Skip)
-        && all.iter().any(|r| {
-            r.path.split_last() == Some((&heading.step.list, &heading.path))
-                && state.last(&r.path, &r.step.id).is_none()
-        })
+fn web_button() -> egui::Button<'static> {
+    big("Open as web page")
 }
 
-/// Whether `row` is in a list that was skipped in one go, so having no
-/// result is right.
-fn inside_skipped(state: &State, all: &[Row], row: &Row) -> bool {
-    all.iter().filter(|r| r.is_heading()).any(|heading| {
-        row.path.starts_with(&heading.path)
-            && row.path.get(heading.path.len()) == Some(&heading.step.list)
-            && skipped_whole(state, all, heading)
-    })
-}
-
-/// A result in words: how it ended, what was entered or measured, and why.
-fn result_text(r: &checkout::StepResult, unit: &str) -> String {
-    let mut parts = Vec::new();
-    if let Some(value) = &r.value {
-        let value = match value {
-            Json::String(text) => text.clone(),
-            // Battery 7, not 7.0.
-            Json::Number(n) => crate::types::format_number(n.as_f64().unwrap_or(f64::NAN)),
-            other => other.to_string(),
-        };
-        parts.push(format!("{value} {unit}").trim_end().to_owned());
-    }
-    for text in [&r.measured, &r.reason] {
-        if !text.is_empty() {
-            parts.push(text.clone());
-        }
-    }
-    if !r.note.is_empty() {
-        parts.push(format!("Note: {}", r.note));
-    }
-    let details = parts.join("; ");
-    match (r.result, details.is_empty()) {
-        (Outcome::Pass, _) => details,
-        (result, true) => result.label().to_owned(),
-        (result, false) => format!("{}: {details}", result.label()),
-    }
+/// A run's lines: what to look at, then what passed.
+fn report_lines(ui: &mut egui::Ui, report: &Report) {
+    egui::ScrollArea::vertical()
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            for (heading, lines) in [("Look at these", &report.wrong), ("Passed", &report.right)] {
+                if lines.is_empty() {
+                    continue;
+                }
+                ui.add_space(12.0);
+                ui.label(RichText::new(heading).size(18.0).strong());
+                for line in lines {
+                    ui.horizontal_wrapped(|ui| {
+                        mark(ui, line.result, false);
+                        ui.label(RichText::new(&line.place).size(16.0));
+                        ui.label(RichText::new(line.text()).size(16.0).weak());
+                    });
+                }
+            }
+        });
 }
 
 /// The numbers an `enter` step takes, in words.
@@ -1335,7 +1449,7 @@ fn notice(ui: &mut egui::Ui, color: Color32, text: &str) {
 }
 
 /// Where the controller's button for a `run` step is, lit while the robot runs
-/// the motors. Nothing for a button that isn't on the picture: the message
+/// the motors, or a hint's button is down. Nothing for a button that isn't on the picture: the message
 /// names it too.
 fn button_picture(ui: &mut egui::Ui, which: &ControllerButton, running: bool) {
     button_picture_sized(ui, which, running, BUTTON_PICTURE);
@@ -1352,7 +1466,8 @@ pub(super) fn button_picture_sized(
         return;
     };
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-    let says = which.says();
+    let lit = if running { ", lit" } else { "" };
+    let says = format!("{}{lit}", which.says());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, says.as_str())
     });
@@ -1489,6 +1604,9 @@ impl DashboardApp {
         now: Instant,
     ) {
         self.checklists.update(values, now);
+        let address = self.server_host.as_deref().unwrap_or_default();
+        let screen = &mut self.checklists;
+        screen.runs.record(&screen.robot, address, Local::now());
         if self.checklists.open {
             ctx.request_repaint_after(REDRAW);
         }
@@ -1499,7 +1617,8 @@ impl DashboardApp {
                 let topics = c.topics();
                 topics.iter().any(|t| any(&t.name))
             });
-            self.checklists.open &= announced || self.is_checklist_window();
+            self.checklists.open &=
+                announced || self.checklists.past.is_some() || self.is_checklist_window();
         }
     }
 

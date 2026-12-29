@@ -3,7 +3,7 @@
 Robot code runs checkout checklists ("after the match", "after a repair"), and raptaboard shows them to
 the pit crew one step at a time. Robot code can also send its own test pages: tabs and Stream Deck tabs
 with the readings and controls for one job, such as zeroing the swerve modules. Planned for 0.8.0.
-Status: **the format, the page builder (robot-2027 #56), the checklist screen (#211), its own window, inputs from the sim, widgets on a step, motor steps, pages from the robot with their controls, and Copy as page are built. The checklist library (robot-2027 #57) stays open for more changes. Next: results on the laptop.**
+Status: **the format, the page builder (robot-2027 #56), the checklist screen (#211), its own window, inputs from the sim, widgets on a step, motor steps, pages from the robot with their controls, Copy as page, and results on the laptop are built. The checklist library (robot-2027 #57) stays open for more changes. Next: the checker and the guide for other teams.**
 
 ## Decisions
 
@@ -361,8 +361,12 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   "Hold B on the mechanisms controller: Run the intake". The controller has a number (`port`), a `name`, or both.
   - **raptaboard sets no rules here.** It doesn't read the controller, and doesn't decide what a button does or when it works.
   - **A `hint`** is about a button the robot has anyway, bound in the team's usual way. That's all there is to it: `page.hint(…)`.
-  - **Those that aren't hints** can have a status from the robot too, on `/Checkout/PageControls` (`{"page", "phase", "message", "running"}`): what to do
+  - **Those that aren't hints** can have a status from the robot too, on `/Checkout/PageControls` (`{"page", "phase", "message", "running", "pressed"}`): what to do
     first, what's running, why it stopped. raptaboard shows it under the buttons, always as high, so nothing on the page moves under a finger.
+  - **Lit while used** (*built*): `pressed` on the same topic lists the hints whose button is down, or stick or trigger moved, counted from 0 among all the
+    page's controls, and raptaboard lights their pictures. The robot reads the controller, so a hint with only a name needs its number too
+    (`page.hint(…, controller="driver", port=0)`) to light.
+  - A toggle reads "Press X on controller 0 to start and stop: …", so it isn't taken for a button to press once.
   - raptaboard says which page is open on `/Checkout/OpenPage` (a string: the id, or empty for a layout's tab, or the checklists in the main window).
     Robot code can use it or not.
 - **Buttons that run motors** (*built*) are one ready-made way to use that, in the Python library: `page.control(…)`, for a test with no buttons of its own.
@@ -464,9 +468,14 @@ encoder is connected; the Calibrate button; and the offsets as text with **Copy*
 ## Results
 
 - **Robot:** `State` and `LastRun` go into the `.wpilog`, as every NetworkTables value does in robot-2027.
-- **Laptop:** each run is a JSON file in `~/.raptaboard/checkouts/`, written as the run goes and dated by the
+- **Laptop** (*built*, `checkout_runs.rs`): each run is a JSON file in `~/.raptaboard/checkouts/`, written as the run goes and dated by the
   laptop's clock. **Open as web page** makes one HTML file that needs no internet, to print or send (with the names in it). A list of
-  runs shows what failed or was skipped, and why. `PRIVACY.md` gets the new file, and that names typed in are kept there and in the robot's log.
+  runs (**Past runs**, and **Checklist runs…** in the raptaboard menu, also with no robot) shows what failed or was skipped, and why.
+  - A file has the robot's own JSON: the lists the run used (without widgets) and its results, from the first result on. The names offered for
+    the next run aren't in it.
+  - The main window writes; the checklists' own window only reads. After a restart a run goes on in its file, found by its number, its list and
+    the results it has already. A finished run's file doesn't change any more.
+  - `LastRun` fills in a run whose end this laptop missed. Its date is when the laptop first saw it, so it reads "before …".
 
 ## Checking a list
 

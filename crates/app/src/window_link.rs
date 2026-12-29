@@ -54,6 +54,8 @@ pub enum ToWindow {
         /// The list's id.
         list: String,
     },
+    /// The checklists' window: show the runs saved on this computer.
+    OpenRuns,
 }
 
 /// What a tab's window shows.
@@ -273,6 +275,7 @@ mod tests {
             ToWindow::Show(Box::new(checklists)),
             ToWindow::Focus,
             ToWindow::OpenList { list },
+            ToWindow::OpenRuns,
         ] {
             let text = serde_json::to_string(&message).unwrap();
             assert_eq!(serde_json::from_str::<ToWindow>(&text).unwrap(), message);

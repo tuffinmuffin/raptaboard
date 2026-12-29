@@ -289,6 +289,9 @@ impl DashboardApp {
             ),
             pages: robot_page::RobotPages::new(options.robot_pages),
         };
+        if let Some(dir) = options.checkouts_dir {
+            app.checklists.runs = crate::checkout_runs::Runs::new(dir);
+        }
         if let Some(dir) = options.content_dir {
             app.content = Some(crate::content::Content::new(dir, app.sound.files()));
             app.start_content();

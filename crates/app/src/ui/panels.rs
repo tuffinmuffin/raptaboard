@@ -273,6 +273,11 @@ impl DashboardApp {
             ui.separator();
             ui.checkbox(&mut self.tree.shown, "NetworkTables tree")
                 .on_hover_text("The arrow at the left edge of the grid does this too");
+            // Also with no robot, such as to look at them at home.
+            if self.checklists.runs.any() && ui.button("Checklist runs…").clicked() {
+                let ctx = ui.ctx().clone();
+                self.open_past_runs(&ctx);
+            }
             ui.separator();
             // The ⚙ beside the menu does this too.
             if ui.button("Settings…").clicked() {

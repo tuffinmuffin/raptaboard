@@ -94,6 +94,7 @@ fn start() -> eframe::Result {
             h.join(settings::DIR_NAME)
                 .join(raptaboard::content::DIR_NAME)
         });
+        options.checkouts_dir = checkouts_dir(home.as_deref());
         return run_window(options);
     }
     let sandbox = match command {
@@ -114,11 +115,13 @@ fn start() -> eframe::Result {
         h.join(settings::DIR_NAME)
             .join(raptaboard::content::DIR_NAME)
     });
+    options.checkouts_dir = checkouts_dir(home.as_deref());
     if sandbox.is_some() {
         // The sandbox changes the address and the layout: none of it is saved,
         // and no packs are offered or loaded.
         options.store.file = None;
         options.content_dir = None;
+        options.checkouts_dir = None;
         options.layout_path = None;
     }
 
@@ -155,6 +158,12 @@ fn start() -> eframe::Result {
             Ok(Box::new(app))
         }),
     )
+}
+
+/// Where checklist runs are saved.
+fn checkouts_dir(home: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
+    let dir = home?.join(settings::DIR_NAME);
+    Some(dir.join(raptaboard::checkout_runs::DIR_NAME))
 }
 
 /// How popped-out tabs' windows start: this program run again, on macOS

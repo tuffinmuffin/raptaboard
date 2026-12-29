@@ -1,21 +1,23 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "What the open page's controls do",
-  "description": "What robot code publishes on /Checkout/PageControls about the open page's controls that aren't hints, for the dashboard to show. An empty object, or no topic, when there is nothing to say. The dashboard says which page is open on /Checkout/OpenPage, a plain string: the page's id, or empty. Robot code may use that to have buttons work only then.",
+  "description": "What robot code publishes on /Checkout/PageControls about the open page's controls, for the dashboard to show. phase, message and running are about those that aren't hints. An empty object, or no topic, when there is nothing to say. The dashboard says which page is open on /Checkout/OpenPage, a plain string: the page's id, or empty. Robot code may use that to have buttons work only then.",
   "type": "object",
   "additionalProperties": false,
   "dependentRequired": {
-    "page": [
-      "phase",
+    "phase": [
+      "page",
       "message"
     ],
-    "phase": [
-      "page"
-    ],
     "message": [
-      "page"
+      "page",
+      "phase"
     ],
     "running": [
+      "page",
+      "phase"
+    ],
+    "pressed": [
       "page"
     ]
   },
@@ -45,6 +47,15 @@
       "type": "integer",
       "minimum": 0,
       "description": "Which of the page's controls runs, counted from 0."
+    },
+    "pressed": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "The hints whose button is down, or whose stick or trigger is moved, counted from 0 among all the page's controls. The dashboard lights their pictures."
     }
   }
 }

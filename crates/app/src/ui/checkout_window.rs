@@ -107,6 +107,17 @@ impl DashboardApp {
         }
     }
 
+    /// Shows the runs saved on this computer, where the checklists open.
+    pub(super) fn open_past_runs(&mut self, ctx: &egui::Context) {
+        self.open_checklists(ctx, None);
+        match &mut self.checklist_window.link {
+            Some(window) if !self.checklists.open => {
+                window.tell(&ToWindow::OpenRuns);
+            }
+            _ => self.checklists.open_past(),
+        }
+    }
+
     /// Shows the checklists in the window `home` from now on, and moves them
     /// there if they're open.
     pub(super) fn move_checklists(&mut self, ctx: &egui::Context, home: Home) {

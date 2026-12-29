@@ -397,7 +397,8 @@ fn a_pages_controls_are_shown_and_the_robot_is_told_which_page_is_open() {
     ]);
     robot.arm.set(page.to_string());
     wait_until(&mut harness, |h| {
-        shows(h, "Hold A on controller 0: Up") && shows(h, "Press B on controller 0: Down")
+        shows(h, "Hold A on controller 0: Up")
+            && shows(h, "Press B on controller 0 to start and stop: Down")
     });
     wait_until(&mut harness, |_| told.get().as_deref() == Some("arm"));
     let grid = |h: &Harness| h.state().grid.visible;
@@ -523,6 +524,15 @@ fn hints_say_what_the_robots_own_buttons_do() {
         wait_until(&mut harness, |h| shows(h, says));
     }
     assert!(shows(&harness, "Left stick on controller 0"), "its picture");
+    // Lit while the robot says it's used, and only for this page.
+    let state = robot.robot._server.publish::<String>(CONTROLS_TOPIC);
+    state.set(json!({"page": "arm", "pressed": [1, 2, 9]}).to_string());
+    wait_until(&mut harness, |h| {
+        shows(h, "Left stick on controller 0, lit") && shows(h, "R2 on controller 1, lit")
+    });
+    assert!(shows(&harness, "B on the mechanisms controller"));
+    state.set(json!({"page": "leg", "pressed": [1]}).to_string());
+    wait_until(&mut harness, |h| shows(h, "Left stick on controller 0"));
     assert!(!shows(&harness, "Paddle on controller 1"));
 }
 
@@ -987,6 +997,10 @@ fn record_page_hints_picture() {
     while Instant::now() < filled {
         turn(&mut harness);
     }
+    // With a button held, so its picture is lit.
+    wait_until(&mut harness, |h| {
+        !h.state().checklists.robot.controls.pressed.is_empty()
+    });
     let image = harness.render().expect("render");
     super::clips::save_png(&image, "book/src/images/window/robot-page-hints.png");
 }

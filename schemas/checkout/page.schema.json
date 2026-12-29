@@ -129,7 +129,7 @@
           "hint": {
             "type": "boolean",
             "default": false,
-            "description": "Only a hint, about a button the robot has anyway: /Checkout/PageControls says nothing about it. List hints after the others."
+            "description": "Only a hint, about a button the robot has anyway. All /Checkout/PageControls says about it is whether it's pressed. List hints after the others."
           }
         }
       }
