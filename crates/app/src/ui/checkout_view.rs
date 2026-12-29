@@ -1105,7 +1105,7 @@ impl Checklists {
     fn report_heading(&mut self, ui: &mut egui::Ui, report: &Report) {
         ui.horizontal(|ui| {
             mark(ui, report.result, false);
-            let mut title = RichText::new(format!("{}: {}", report.title, report.ended()))
+            let mut title = RichText::new(format!("{}: {}", report.name, report.ended()))
                 .size(28.0)
                 .strong();
             if let Some(result) = report.result {
@@ -1201,7 +1201,7 @@ impl Checklists {
                     ui.horizontal(|ui| {
                         tick_box(ui, &mut past.ticked, run);
                         mark(ui, run.report.result, false);
-                        let title = RichText::new(format!("{}, {}", run.report.title, run.when()));
+                        let title = RichText::new(format!("{}, {}", run.report.name, run.when()));
                         let button = egui::Button::new(title.size(18.0));
                         if ui.add(button.min_size(egui::vec2(300.0, 40.0))).clicked() {
                             past.open = Some(i);
@@ -1567,7 +1567,7 @@ fn tick_box(ui: &mut egui::Ui, ticked: &mut Vec<PathBuf>, run: &SavedRun) {
     ui.scope(|ui| {
         ui.spacing_mut().icon_width = 28.0;
         ui.spacing_mut().interact_size.y = 40.0;
-        let name = format!("Pick {}, {}", run.report.title, run.when());
+        let name = format!("Pick {}, {}", run.report.name, run.when());
         ui.checkbox(&mut on, ()).widget_info(|| {
             egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, true, on, name.as_str())
         });

@@ -335,7 +335,7 @@ impl SavedRun {
     /// internet: to look at, print or send.
     pub fn web_page(&self) -> String {
         let report = &self.report;
-        let title = text(&report.title);
+        let title = text(&report.name);
         let mut facts = vec![("When", self.when())];
         for (name, value) in [
             ("Event", &self.about.event),
@@ -391,11 +391,12 @@ impl SavedRun {
         let who = text(&report.people.join(", "));
         let [title, event, match_name] =
             [&report.title, &self.about.event, &self.about.match_name].map(|t| text(t));
+        let name = text(&report.name);
         let ended = report.ended();
         let mut rows = format!(
             "<tbody data-when=\"{}\" data-list=\"{title}\" data-event=\"{event}\" \
              data-match=\"{match_name}\" data-result=\"{ended}\" data-who=\"{who}\">\n\
-             <tr><td>{}</td><td>{title}</td><td>{event}</td><td>{match_name}</td>\
+             <tr><td>{}</td><td>{name}</td><td>{event}</td><td>{match_name}</td>\
              <td class=\"{}\">{ended}</td><td>{who}</td></tr>\n<tr class=\"more\"><td colspan=\"6\">",
             self.started.timestamp(),
             text(&self.when()),
@@ -819,6 +820,9 @@ mod tests {
             assert!(all.contains(has), "{has} in {all}");
         }
         assert!(all.contains("Robot code: main @ 4a40603"));
+        // The version is with the name, and the filter still has one box per list.
+        assert!(all.contains("<td>After &lt;b&gt;match&lt;/b&gt; (v3)</td>"));
+        assert!(all.contains("data-list=\"After &lt;b&gt;match&lt;/b&gt;\""));
         assert!(!all.contains("http"), "it needs no internet");
         assert!(!all.contains("<th>Who</th>"), "one person did each run");
         let one = read(&[saved[1].path.clone()]);
@@ -833,7 +837,7 @@ mod tests {
         let run = runs.with_id("r7").unwrap();
         let page = std::fs::read_to_string(run.save_web_page().unwrap()).unwrap();
         for has in [
-            "After &lt;b&gt;match&lt;/b&gt;: <span class=\"fail\">Failed</span>",
+            "After &lt;b&gt;match&lt;/b&gt; (v3): <span class=\"fail\">Failed</span>",
             "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; more",
             "<td>Arm &gt; Turn</td>",
             "<dd>Sam, Alex</dd>",

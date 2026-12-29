@@ -153,7 +153,7 @@ left corner → **Checklist runs…**.
 
 ![Past runs: each run of a list with a box to tick, how it ended, and why some steps didn't pass](../images/window/checklist-past-runs.png)
 
-A report also says which robot code the checklist came from (its git branch and commit), and the checklist's version if the team gave it one.
+A report also says which robot code the checklist came from (its git branch and commit), and the checklist's version if the team gave it one, after its name: **After match (v1)**. Runs from before a list had a version don't show one.
 
 The dates are this computer's.
 

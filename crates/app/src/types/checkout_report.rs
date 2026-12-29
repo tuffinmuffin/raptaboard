@@ -42,8 +42,10 @@ impl Line {
 /// How a run went.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
-    /// The checklist's title.
+    /// The checklist's title, the same for all its versions.
     pub title: String,
+    /// Its title with its version, if it has one: `After match (v1)`.
+    pub name: String,
     /// How the whole run ended. `None` if it hasn't, as far as is known.
     pub result: Option<Outcome>,
     /// What the run said at the end.
@@ -139,6 +141,9 @@ pub fn report(lists: &BTreeMap<String, List>, state: &State) -> Report {
     versions.retain(|v| !v.is_empty());
     Report {
         title: title(&top),
+        name: own
+            .filter(|l| !l.title.is_empty())
+            .map_or_else(|| title(&top), List::name),
         version: versions.join(", "),
         code: own.map(|l| l.code.clone()).unwrap_or_default(),
         result: state.result,
