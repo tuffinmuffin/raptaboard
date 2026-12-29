@@ -109,6 +109,8 @@ impl DashboardApp {
             agreed: None,
             bar_height: 0.0,
         });
+        // The main window saves the runs; this one only shows them.
+        app.checklists.runs.read_only();
         // The checklists' window is always their screen.
         app.checklists.open = showing.checklists.is_some();
         app.show_from_main(showing);
@@ -179,6 +181,7 @@ impl DashboardApp {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
                 }
                 ToWindow::OpenList { list } => self.checklists.open_list(list),
+                ToWindow::OpenRuns => self.checklists.open_past(),
             }
         }
         if self.editing_here() {

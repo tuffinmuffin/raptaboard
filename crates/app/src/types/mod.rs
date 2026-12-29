@@ -30,6 +30,7 @@ pub mod alerts;
 pub mod angle;
 pub mod camera;
 pub mod checkout;
+pub mod checkout_report;
 pub mod chooser;
 pub mod commands;
 pub mod enums;

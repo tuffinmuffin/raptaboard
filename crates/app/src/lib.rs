@@ -13,6 +13,7 @@ pub mod alert_history;
 pub mod app_icon;
 pub mod binding;
 pub mod cameras;
+pub mod checkout_runs;
 pub mod cli;
 pub mod connection;
 pub mod content;

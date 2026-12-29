@@ -24,7 +24,12 @@ that window to the front. Its size and place are remembered.
 1. Disable the robot. A checklist can't start while it's enabled.
 2. Tap **Checklists**, then a list. The parts of a longer list can be done alone too.
 3. Pick who is doing it. The last name used is picked already, and **No name** is fine.
-4. Tap **Start**.
+4. If you like, tap **Event…**, **Match…** or **Notes…** to say what it's for. They go with the results. The event and
+   match are filled in for the next run, until you change them. Notes start empty each time.
+   raptaboard keeps them on this computer.
+5. Tap **Start**.
+
+![The start of a checklist: who is doing it, the event, match and notes, and the Start button](../images/window/checklist-start.png)
 
 Robot code can also suggest a list, after a match for example. A small notice asks, with **Open it** and
 **Not now**. Nothing opens by itself.
@@ -110,6 +115,30 @@ keyboard types too, but only while the robot is disabled.
 What failed or was skipped comes first. **See the results** on the Checklists screen shows the last run again, until
 the next one starts or robot code restarts.
 
+**Open as web page** makes a page of the results and opens it in your browser, to print or send. It's one file that
+needs no internet. It says who did the run, and who did each step if more than one person did.
+
+### Past runs
+
+raptaboard keeps every run on this computer, from its first result on. **Past runs** on the Checklists screen lists them, newest
+first, with what failed or was skipped and why. Tap one for all of it. With no robot connected, use **raptaboard** in the top
+left corner → **Checklist runs…**.
+
+![Past runs: each run of a list with a box to tick, how it ended, and why some steps didn't pass](../images/window/checklist-past-runs.png)
+
+The dates are this computer's. A run that ended before raptaboard was connected says "before".
+
+- **Export all** makes one web page with every run and opens it in your browser. Click a column's name to sort by it. Search,
+  or tick checklists, events and results to see only those, such as **Passed** and **Some steps skipped**. With none ticked in a box, all show. Click a run's **to look at** line for its steps.
+- **Delete all…** removes the runs from this computer, after asking. A run that's still going stays.
+- Tick the boxes of some runs first, and the buttons export or delete only those.
+
+The exported page is `index.html` in `.raptaboard/checkouts` in your home folder. It's one file with the runs in it, so you can
+send it or put it on a USB stick. It shows the runs as they were then: export again for newer ones. The next export replaces it, and
+deleting runs removes it, so copy it somewhere else to keep it.
+
+Deleting doesn't touch the robot, which has its own log of each run.
+
 The robot runs the checklist, not raptaboard. Closing the window, closing raptaboard or changing laptops loses
 nothing: tap **Checklist 5/10** in the top row to carry on.
 
@@ -163,7 +192,8 @@ A page can show what controller buttons, sticks and triggers do, so whoever is t
 ![A page with two hints over it: hold B on the driver controller, and the right trigger on the mechanisms controller](../images/window/robot-page-hints.png)
 
 These are the robot code's own words. raptaboard only shows them: it doesn't read the controller, and what a button does, and in which
-mode, is up to the robot.
+mode, is up to the robot. The robot can also say which ones are being used, and their pictures light up while you press the button or
+move the stick: a quick check that you have the right controller.
 
 Some pages also say how it's going, in a line under the buttons, and light the button that runs:
 
@@ -171,7 +201,7 @@ Some pages also say how it's going, in a line under the buttons, and light the b
 
 Raptacon's Python library has such buttons ready-made, for running motors from a page. With those:
 
-- **Hold** runs for as long as you hold the button. **Press** turns it on, and the next press off.
+- **Hold** runs for as long as you hold the button. **Press … to start and stop** turns it on, and the next press off.
 - The robot has to be enabled in Utility mode, and the line says what to do first.
 - **They work only while the page is open.** Opening another tab stops the motors, and so do letting go,
   unplugging the controller, disabling the robot and the time limit. After that, let go and press again.
@@ -208,7 +238,7 @@ and remove them as it goes, such as a menu of tests in Utility mode. To hide the
 ## What it can't do yet
 
 - Run motors from a button on the screen or the Stream Deck: it takes a controller.
-- Keep the results on the laptop, or carry on after robot code restarts.
+- Carry on with a run after robot code restarts.
 - Answer from the Stream Deck.
 
 ## Writing checklists

@@ -22,6 +22,9 @@ pub const FORMAT: i64 = 1;
 pub const FORMAT_TOPIC: &str = "/Checkout/Format";
 /// The robot's topic for the run going on ([`State`], as JSON).
 pub const STATE_TOPIC: &str = "/Checkout/State";
+/// The robot's topic for the last finished run ([`State`], as JSON), for a
+/// dashboard that wasn't there when it ended.
+pub const LAST_RUN_TOPIC: &str = "/Checkout/LastRun";
 /// Before each checklist's id, the robot's topics for the lists ([`List`]).
 pub const LISTS: &str = "/Checkout/Lists/";
 /// Before each page's id, the robot's topics for its pages ([`Page`]).
@@ -94,8 +97,8 @@ pub struct PageControl {
     /// How it's used: `hold`, `press`, `move`, or `toggle` for one press on
     /// and the next off.
     pub control: String,
-    /// Only a hint, about a button the robot has anyway: [`ControlsState`]
-    /// says nothing about it.
+    /// Only a hint, about a button the robot has anyway. All that
+    /// [`ControlsState`] says about it is whether it's pressed.
     pub hint: bool,
     /// The button.
     pub controller: ControllerButton,
@@ -103,7 +106,7 @@ pub struct PageControl {
     pub limit_s: Option<f64>,
 }
 
-/// What the shown page's controls that aren't hints do now, as robot code publishes it.
+/// What the shown page's controls do now, as robot code publishes it.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ControlsState {
@@ -115,6 +118,8 @@ pub struct ControlsState {
     pub message: String,
     /// The place in [`Page::controls`] of the one that runs.
     pub running: Option<usize>,
+    /// The places of the hints whose button is down, or stick is moved.
+    pub pressed: Vec<usize>,
 }
 
 /// What an item in the bars is. Only things that are safe to click by
@@ -399,6 +404,12 @@ pub struct StepResult {
     /// Who did it.
     #[serde(default)]
     pub by: String,
+    /// What the robot found, on a step with two checks.
+    #[serde(default)]
+    pub robot: Option<Outcome>,
+    /// What the operator answered, on a step with two checks.
+    #[serde(default)]
+    pub operator: Option<Outcome>,
 }
 
 /// The answer to a request.
@@ -581,6 +592,8 @@ pub struct Checkout {
     pub unreadable: Vec<String>,
     /// The texts these were read from, by topic.
     texts: HashMap<String, String>,
+    /// How many times anything changed.
+    changes: u64,
 }
 
 impl Checkout {
@@ -588,10 +601,21 @@ impl Checkout {
     pub fn wants(topic: &str) -> bool {
         topic == FORMAT_TOPIC
             || topic == STATE_TOPIC
+            || topic == LAST_RUN_TOPIC
             || topic == CONTROLS_TOPIC
             || topic.starts_with(LISTS)
             || topic.starts_with(PAGES)
             || topic.starts_with(BAR)
+    }
+
+    /// The JSON on `topic`, one of those this reads, as robot code sent it.
+    pub fn text(&self, topic: &str) -> Option<&str> {
+        self.texts.get(topic).map(String::as_str)
+    }
+
+    /// A number that's different after anything changed.
+    pub fn changes(&self) -> u64 {
+        self.changes
     }
 
     /// Take in the server's `values`. Cheap while nothing changes.
@@ -615,6 +639,7 @@ impl Checkout {
         if same {
             return;
         }
+        self.changes += 1;
         self.lists
             .retain(|id, _| ours.contains_key(format!("{LISTS}{id}").as_str()));
         self.pages
@@ -650,6 +675,9 @@ impl Checkout {
                 })
             } else if *topic == CONTROLS_TOPIC {
                 serde_json::from_str(text).map(|state| self.controls = state)
+            } else if *topic == LAST_RUN_TOPIC {
+                // Only kept as it is, for the runs saved on this computer.
+                serde_json::from_str::<State>(text).map(drop)
             } else {
                 serde_json::from_str(text).map(|state| self.state = state)
             };

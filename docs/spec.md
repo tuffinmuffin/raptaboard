@@ -379,7 +379,7 @@ Robot code runs them and raptaboard shows them (0.8.0); the format, the rules an
 when the robot publishes `/Checkout/`, opens them in a window of their own (the user, 2026-12-24), a program of its own as a
 popped-out tab's is (milestone 7). With `checklists_in_window = false`, or if the window can't open, the screen takes the grid's
 place: picking a tab closes it, and a tab robot code asks for waits until then. The setting and the window's size and place
-(`checklist_window`) are in the settings file, as checklists belong to the robot and not to a layout. No results are kept on the laptop yet. A step can run motors while a person holds a button on a controller; raptaboard shows
+(`checklist_window`) are in the settings file, as checklists belong to the robot and not to a layout. Results are kept in `~/.raptaboard/checkouts/` (`docs/checklists.md` "Results"). A step can run motors while a person holds a button on a controller; raptaboard shows
 which button and can't start them itself.
 
 Robot code can also publish **pages**, tabs it builds itself. The top row's **Robot pages** checkbox (`robot_pages` in the settings

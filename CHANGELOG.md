@@ -10,12 +10,16 @@ What changes in each raptaboard release. Newest first.
   while you hold a button on a controller, and a picture shows which one. A step's graph can be paused to go over it. Made for tapping, as the Driver Station
   uses Space and Enter. They open in a window of their own, beside
   the dashboard, or in the main window. The **Checklists** button is there only when the robot has some. The book has a new page on it.
+- **Checklist results are kept on this computer:** **Past runs** lists every run with what failed or was skipped and why, also with no
+  robot (raptaboard menu → **Checklist runs…**). **Open as web page** makes a page to print or send.
+  A run can have an event, a match and notes, entered before it starts. **Export** puts all runs, or the ones you tick, on one web page to
+  sort, search and filter, and **Delete** removes them.
 - **Pages from robot code:** robot code can build a tab, such as one for zeroing the swerve modules. The new
   **Robot pages** checkbox shows them after your own tabs. They aren't part of your layout; **Keep a copy** adds one. A
   checklist's step can have a button that opens one, and robot code can open one, such as when its test is picked, the same way it switches tabs. A
   page can have Stream Deck keys, in a tab beside it: pick them in the **Deck:** dropdown. A page added
   while you're connected has its name in blue until you open it. A page can show what the robot's
-  controller buttons and sticks do, as help while testing. Right-click a tab → **Copy as page** gives a tab you arranged by hand to robot code.
+  controller buttons and sticks do, as help while testing, and light the ones being used. Right-click a tab → **Copy as page** gives a tab you arranged by hand to robot code.
 - **Menus from robot code:** robot code can put a few menus, checkboxes and labels at the top of the window, such as the
   auto to run or which code the robot has, there whatever tab is open. They get a row of their own when there are any.
   ⚙ Settings can hide them.

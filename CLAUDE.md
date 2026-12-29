@@ -95,7 +95,7 @@ worked in testing, but the Store package stays as simple as 0.2.1's; Store users
 0.2.1's listing had the text pasted in), built into the About window's Privacy page
 (`credits::PRIVACY`, drawn from its Markdown by `credits::policy_blocks`) (raptaboard collects nothing, connects only to the
 NetworkTables server chosen, the cameras it lists and, when asked, the content sources, and stores only its settings, saved layouts,
-imported images and content packs): update it, and its date, in the same PR as anything that makes raptaboard
+imported images, content packs and checklist runs): update it, and its date, in the same PR as anything that makes raptaboard
 connect somewhere new or store something new.
 
 Content packs (`docs/spec.md` "Content packs"): sounds and widget plugins, downloaded only when the user chooses,
@@ -218,7 +218,9 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   the grid's place if set so or no window can open; `ui/checkout_view.rs` is the screen itself (`Checklists`:
   `show`'s menu, start, run and results pages and the pop-ups; `take_keys` keeps Space and Enter from pressing buttons
   and feeds the on-screen keys' boxes; `ready` is when a tap counts), its top-bar button and the notice for an offered
-  list. The robot decides everything: never work out a result or move on here. The robot's side is robot-2027's
+  list. `checkout_runs.rs` (no egui) saves each run in `~/.raptaboard/checkouts/` as it goes (`Runs::record`, from `follow_checkout`;
+  only the main window writes, tests have nowhere to save) and makes its web page (`SavedRun::web_page`; everything goes through its `text`, which escapes it), and one sortable page of many (`Runs::export`, with `checkout_index.js` inside; a run's event, match and notes are raptaboard's, `About`, never the robot's: `Runs::starts` writes them to `next-run.txt`; `Runs::delete` keeps a list of deleted runs, as the robot's `LastRun` would bring one back);
+  `types/checkout_report.rs` is a run in words, for the results, past runs and that page alike. The robot decides everything: never work out a result or move on here. The robot's side is robot-2027's
   `raptaboard_robot/`. A step's `widgets` are drawn by `group::show_scaled`, only to look at: input goes only to types whose `WidgetType::input_only_changes_view` is true, such as a graph's pause (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the deck's are). In `judging`, a step with no `ask`, or with `passed` in the state, shows Next instead of Yes and No (`acknowledge`). A `run` step's motors run while a person holds a *controller* button, which robot code reads from the Driver Station: this only shows which (`button_picture`, `controller::draw_button`) and must never start one. `ui/tests/checkout.rs` has a scripted robot; `record_checklist_pictures` (ignored) goes through
   robot-2027's `examples/dashboard-test/sample_checklists.py` with the real library and takes the book's pictures.
 - Pages from the robot (`docs/checklists.md` "Pages"): `types/checkout.rs` reads them (`Page`, `/Checkout/Pages/<id>`), and
@@ -230,7 +232,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   **Open page** button (`Checkout::page_now`; from the checklists' window, `FromWindow::OpenPage`), or when robot code asks as it does for a tab
   (`/Elastic/SelectedTab` with its title, id or topic: `ui/robot_requests.rs`, `show_page_for_robot`). Those opened by the last two have a tab with **Robot pages** off too (`asked`). `ui/tests/robot_page.rs`.
   A page's `controls` are help: what controller buttons and sticks do, in robot code's words (`page_controls` draws them). raptaboard sets no rules for them, so keep any policy or wording
-  about when a button works out of it. What the robot says about those that aren't a `hint` (`/Checkout/PageControls`) goes under them, always as high. `say_open_page` publishes which page is shown
+  about when a button works out of it. What the robot says about those that aren't a `hint` (`/Checkout/PageControls`) goes under them, always as high; its `pressed` lights the hints in use. `say_open_page` publishes which page is shown
   (`/Checkout/OpenPage`); robot-2027's `Page.control` stops its motors by it, so anything that hides the page has to make `page_shown` false.
 - The robot's menus, checkboxes and labels in the bars (`docs/checklists.md` "In the bars"): `BarItem` in `types/checkout.rs`
   (`/Checkout/Bar/<id>`; `bar_row` has the limits) and `ui/robot_bar.rs`, called from `panels::settings_bar`. Only kinds that are safe to click by

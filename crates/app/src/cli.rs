@@ -212,6 +212,9 @@ pub struct StartupOptions {
     /// for none at all (tests, or no home folder): no packs, and nothing
     /// downloaded.
     pub content_dir: Option<std::path::PathBuf>,
+    /// Where checklist runs are saved (`~/.raptaboard/checkouts`); `None`
+    /// keeps none, as in tests.
+    pub checkouts_dir: Option<std::path::PathBuf>,
     /// The settings file changes go to.
     pub store: settings::Store,
     /// Things to tell the user at startup, such as a settings file that
@@ -278,6 +281,7 @@ impl From<Loaded> for StartupOptions {
             checklist_window: s.checklist_window,
             // main.rs sets it: the settings files don't say where.
             content_dir: None,
+            checkouts_dir: None,
             store: loaded.store,
             notes: loaded.notes,
         }

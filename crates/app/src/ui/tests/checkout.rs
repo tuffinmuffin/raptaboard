@@ -4,9 +4,12 @@
 // Tests written by Claude.
 
 use super::pop_out::{PipeLaunch, pump, window_harness};
+use super::robot_page::wait_until;
 use super::*;
+use crate::checkout_runs::About;
 use crate::types::checkout::{FORMAT_TOPIC, LISTS, PAGES, REQUEST_TOPIC, STATE_TOPIC};
 use serde_json::Value as Json;
+use std::path::PathBuf;
 
 /// A robot with two checklists that says what the test tells it to.
 struct Checkouts {
@@ -472,7 +475,9 @@ fn a_motor_step_says_which_button_to_hold() {
     ] {
         robot.at(&["spin"], "low", phase, json!({"message": message}));
         wait_for(&mut harness, message);
-        assert!(shows(&harness, "Cross on controller 1"), "its picture");
+        let lit = if phase == "running" { ", lit" } else { "" };
+        let picture = format!("Cross on controller 1{lit}");
+        assert!(shows(&harness, &picture), "{picture}");
         assert!(!shows(&harness, cant));
         assert!(!shows(&harness, "Yes"), "only once the motors have stopped");
     }
@@ -744,6 +749,240 @@ fn a_steps_widgets_show_in_the_checklists_own_window() {
     );
 }
 
+/// A folder for runs, of the test's own and empty.
+fn runs_folder(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("raptaboard-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+/// The robot's run, finished, with one step skipped.
+fn finish_a_run(robot: &Checkouts) {
+    let done = |step: &str, result: &str, reason: &str| json!({"path": ["after"], "step": step, "try": 1, "result": result, "reason": reason, "by": "Sam"});
+    robot.at(
+        &["after"],
+        "who",
+        "finished",
+        json!({"result": "skip", "next_run": 6, "results": [
+            done("look", "pass", ""),
+            done("volts", "skip", "No beak"),
+            done("feeder", "skip", "Part isn't installed"),
+            done("who", "pass", "")]}),
+    );
+}
+
+#[test]
+fn runs_are_saved_and_can_be_looked_at_without_the_robot() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let dir = runs_folder("past-runs");
+    harness.state_mut().checklists.runs = crate::checkout_runs::Runs::new(dir.clone());
+    tap(&mut harness, "Checklists");
+    tap(&mut harness, "Past runs");
+    assert!(shows(&harness, "No runs are saved on this computer yet."));
+    tap(&mut harness, "Back");
+    robot.at(&["after"], "look", "waiting", json!({}));
+    wait_for(&mut harness, "Walk round it.");
+    finish_a_run(&robot);
+    wait_for(&mut harness, "After match: Some steps skipped");
+    let page = opened_by(&mut harness, "Open as web page");
+    assert!(page.contains("No beak"), "{page}");
+    let files = || std::fs::read_dir(&dir).unwrap().count();
+    assert_eq!(files(), 2, "the run and its page");
+    tap(&mut harness, "Done");
+    // At home, with no robot: from the menu under raptaboard's name.
+    harness.state_mut().checklists.open = false;
+    harness.state_mut().address.mode = AddressMode::Custom;
+    harness.state_mut().address.custom = "127.0.0.1:1".into();
+    settle(&mut harness);
+    tap(&mut harness, "raptaboard");
+    tap(&mut harness, "Checklist runs…");
+    wait_for(&mut harness, "Skipped: No beak");
+    let run = harness.state().checklists.runs.saved().0.remove(0);
+    tap(&mut harness, &format!("After match, {}", run.when()));
+    for shown in [
+        "After match: Some steps skipped",
+        "Look at these",
+        "Skipped: Part isn't installed",
+        "Nothing loose",
+    ] {
+        assert!(shows(&harness, shown), "{shown}");
+    }
+    tap(&mut harness, "Back");
+    assert!(shows(&harness, "Past runs"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Tap `label`, and give the web page it opens.
+fn opened_by(harness: &mut Harness, label: &str) -> String {
+    harness.get_by_label(label).click();
+    harness.step();
+    let asked = harness.output().platform_output.commands.iter();
+    let mut opened = asked.filter_map(|c| match c {
+        egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+        _ => None,
+    });
+    std::fs::read_to_string(opened.next().expect("a page is opened")).unwrap()
+}
+
+#[test]
+fn event_match_and_notes_go_with_the_run() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let dir = runs_folder("about");
+    let runs = crate::checkout_runs::Runs::new(dir.clone());
+    let before = About {
+        event: "Utah".into(),
+        match_name: "Q1".into(),
+        notes: "Old".into(),
+    };
+    runs.starts(&before, 4, "after", chrono::Local::now())
+        .unwrap();
+    harness.state_mut().checklists.runs = runs;
+    let last = &mut String::new();
+    tap(&mut harness, "Checklists");
+    tap(&mut harness, "After match");
+    // The last ones are there already. Another match, no event, and a note.
+    wait_for(&mut harness, "Event: Utah");
+    tap(&mut harness, "Match: Q1");
+    tap(&mut harness, "2");
+    tap(&mut harness, "Save");
+    assert!(shows(&harness, "Match: Q12"));
+    tap(&mut harness, "Event: Utah");
+    tap(&mut harness, "Clear");
+    tap(&mut harness, "Save");
+    tap(&mut harness, "Notes…");
+    tap(&mut harness, "H");
+    tap(&mut harness, "i");
+    tap(&mut harness, "Save");
+    assert!(shows(&harness, "Event…") && shows(&harness, "Notes: Hi"));
+    tap(&mut harness, "Start");
+    // The robot isn't told: they're raptaboard's.
+    assert_eq!(
+        robot.request(&mut harness, last),
+        json!({"action": "begin", "list": "after", "run": 5, "by": "Sam"})
+    );
+    let skipped = json!({"results": [{"path": ["after"], "step": "look", "try": 1,
+        "result": "skip", "reason": "Not enough time"}]});
+    robot.at(&["after"], "volts", "waiting", skipped);
+    wait_until(&mut harness, |h| h.state().checklists.runs.any());
+    let saved = harness.state().checklists.runs.saved().0.remove(0);
+    assert_eq!(
+        (
+            &*saved.about.event,
+            &*saved.about.match_name,
+            &*saved.about.notes
+        ),
+        ("", "Q12", "Hi")
+    );
+    // The next run starts with the match, and without the note.
+    robot
+        .state
+        .set(json!({"next_run": 6, "names": ["Sam"]}).to_string());
+    wait_for(&mut harness, "After match");
+    tap(&mut harness, "After match");
+    assert!(shows(&harness, "Match: Q12") && shows(&harness, "Notes…"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn past_runs_are_exported_and_deleted_together() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let dir = runs_folder("many-runs");
+    harness.state_mut().checklists.runs = crate::checkout_runs::Runs::new(dir.clone());
+    for run in 1..=3 {
+        let about = About {
+            event: "Utah".into(),
+            match_name: format!("Q{run}"),
+            notes: "Hit hard".into(),
+        };
+        let runs = &harness.state().checklists.runs;
+        runs.starts(&about, run as u64, "after", chrono::Local::now())
+            .unwrap();
+        robot.at(
+            &["after"],
+            "who",
+            "finished",
+            json!({"run": run, "result": "skip", "results": [
+                    {"path": ["after"], "step": "volts", "try": 1, "result": "skip", "reason": "No beak"}]}),
+        );
+        wait_until(&mut harness, |h| {
+            h.state().checklists.runs.saved().0.len() == run
+        });
+        // Their files' names, and so their order, are by the second.
+        std::thread::sleep(Duration::from_millis(1100));
+    }
+    tap(&mut harness, "Checklists");
+    tap(&mut harness, "Past runs");
+    assert!(shows(&harness, "Utah, Q3, Hit hard"));
+    let page = opened_by(&mut harness, "Export all");
+    assert_eq!(page.matches("<tbody").count(), 3);
+    let newest = harness.state().checklists.runs.saved().0.remove(0);
+    tap_box(
+        &mut harness,
+        &format!("Pick After match, {}", newest.when()),
+    );
+    let page = opened_by(&mut harness, "Export 1 ticked");
+    let has = |name: &str| page.contains(&format!("data-match=\"{name}\""));
+    assert!(has("Q3") && !has("Q2"));
+    tap(&mut harness, "Delete 1 ticked…");
+    tap(&mut harness, "Keep them");
+    tap(&mut harness, "Delete 1 ticked…");
+    assert!(shows(&harness, "Delete 1 run from this computer?"));
+    tap(&mut harness, "Delete");
+    assert!(!shows(&harness, "Utah, Q3, Hit hard"));
+    assert!(shows(&harness, "Utah, Q2, Hit hard"));
+    tap(&mut harness, "Delete all…");
+    assert!(shows(&harness, "Delete all 2 runs from this computer?"));
+    tap(&mut harness, "Delete");
+    assert!(shows(&harness, "No runs are saved on this computer yet."));
+    assert!(!shows(&harness, "Export all"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Tick the first box called `label`.
+fn tap_box(harness: &mut Harness, label: &str) {
+    harness
+        .query_all_by_label(label)
+        .next()
+        .expect("the box")
+        .click();
+    settle(harness);
+}
+
+#[test]
+fn a_run_going_on_takes_the_place_of_old_ones() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    let dir = runs_folder("going-on");
+    harness.state_mut().checklists.runs = crate::checkout_runs::Runs::new(dir);
+    tap(&mut harness, "Checklists");
+    tap(&mut harness, "Past runs");
+    robot.at(&["after"], "look", "waiting", json!({}));
+    wait_for(&mut harness, "Walk round it.");
+}
+
+#[test]
+fn the_main_window_saves_runs_and_the_checklists_own_shows_them() {
+    let robot = Checkouts::start();
+    let (mut main, launch) = main_harness(&robot);
+    let dir = runs_folder("own-window");
+    main.state_mut().checklists.runs = crate::checkout_runs::Runs::new(dir.clone());
+    finish_a_run(&robot);
+    wait_until(&mut main, |h| h.state().checklists.runs.any());
+    tap(&mut main, "raptaboard");
+    tap(&mut main, "Checklist runs…");
+    assert_eq!(launch.started(), vec!["Checklists".to_owned()]);
+    let (mut window, _gone) = window_harness(&launch);
+    let mut runs = crate::checkout_runs::Runs::new(dir.clone());
+    runs.read_only();
+    window.state_mut().checklists.runs = runs;
+    wait_for(&mut window, "Past runs");
+    assert!(!main.state().checklists.open);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// [`screen_harness`], with the checklists opening in a window of their own.
 fn main_harness(robot: &Checkouts) -> (Harness, PipeLaunch) {
     let mut harness = screen_harness(robot);
@@ -998,6 +1237,9 @@ fn record_checklist_pictures() {
     let mut app = DashboardApp::new_window(StartupOptions::default(), showing, out, from)
         .expect("the window starts");
     app.sound = crate::sound::Sound::silent();
+    // This window saves the runs itself, with no main one.
+    let dir = runs_folder("pictures");
+    app.checklists.runs = crate::checkout_runs::Runs::new(dir.clone());
     let mut harness = super::clips::drawn_harness(app, size, 1.0);
     let picture = |harness: &mut Harness, name: &str| {
         // Past the moment after a step changes when taps don't count.
@@ -1017,6 +1259,22 @@ fn record_checklist_pictures() {
         }
         tap(&mut harness, "Use this name");
     }
+    for (what, keys) in [
+        ("Event…", "Utah"),
+        ("Match…", "Q12"),
+        ("Notes…", "Hit hard on the left"),
+    ] {
+        tap(&mut harness, what);
+        for key in keys.chars() {
+            let key = match key {
+                ' ' => "Space".to_owned(),
+                key => key.to_string(),
+            };
+            tap(&mut harness, &key);
+        }
+        tap(&mut harness, "Save");
+    }
+    picture(&mut harness, "checklist-start");
     tap(&mut harness, "Start");
     wait_for(&mut harness, "Nothing loose or bent");
     tap(&mut harness, "Pass");
@@ -1105,4 +1363,28 @@ fn record_checklist_pictures() {
     tap(&mut harness, "Save 7");
     wait_for(&mut harness, "Done");
     picture(&mut harness, "checklist-results");
+    // Older runs beside it: this one, with only what passed.
+    let saved = harness.state().checklists.runs.saved().0.remove(0);
+    let new: Json = serde_json::from_str(&std::fs::read_to_string(saved.path).unwrap()).unwrap();
+    for (hours, event, name) in [(1, "Utah", "Q10"), (2, "Utah", "Q2"), (30, "Pit", "")] {
+        let mut old = new.clone();
+        let results = old["state"]["results"].as_array_mut().unwrap();
+        for result in results.iter_mut() {
+            if result["result"] == "fail" || name.is_empty() {
+                result["result"] = json!("pass");
+            }
+        }
+        old["state"]["result"] = json!(if name.is_empty() { "pass" } else { "skip" });
+        old["about"] = json!({"event": event, "match": name});
+        let at = chrono::Local::now() - chrono::TimeDelta::hours(hours);
+        old["started"] = json!(at.to_rfc3339());
+        let file = format!("2000-01-01_{:02}.json", 99 - hours);
+        std::fs::write(dir.join(file), old.to_string()).unwrap();
+    }
+    tap(&mut harness, "Open as web page");
+    tap(&mut harness, "Done");
+    tap(&mut harness, "Past runs");
+    picture(&mut harness, "checklist-past-runs");
+    // To look at in a browser.
+    tap(&mut harness, "Export all");
 }
