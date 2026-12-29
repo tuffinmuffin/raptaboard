@@ -858,11 +858,12 @@ impl DashboardApp {
                 _ if app.checklists.open => app.checkout_screen(ui, &topics, &values, now),
                 Some(ty) => app.plugin_tab(ui, ty, &values),
                 None => {
-                    app.page_notice(ui);
+                    app.page_controls(ui);
                     app.grid(ui, &values, now);
                 }
             });
         });
+        self.say_open_page();
         // A picture of the tab, asked for from its menu.
         self.take_tab_picture(&ctx);
         // The tabs in windows of their own.

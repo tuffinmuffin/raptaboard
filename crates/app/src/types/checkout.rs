@@ -26,6 +26,12 @@ pub const STATE_TOPIC: &str = "/Checkout/State";
 pub const LISTS: &str = "/Checkout/Lists/";
 /// Before each page's id, the robot's topics for its pages ([`Page`]).
 pub const PAGES: &str = "/Checkout/Pages/";
+/// The dashboard's topic for the id of the page it shows, empty for none.
+/// Robot code can use it to have buttons work only while their page is shown.
+pub const OPEN_PAGE_TOPIC: &str = "/Checkout/OpenPage";
+/// The robot's topic for what the shown page's controls do
+/// ([`ControlsState`], as JSON).
+pub const CONTROLS_TOPIC: &str = "/Checkout/PageControls";
 /// Before each item's id, the robot's topics for what it puts in the bars
 /// ([`BarItem`]).
 pub const BAR: &str = "/Checkout/Bar/";
@@ -72,9 +78,43 @@ pub struct Page {
     /// Its Stream Deck keys: a Deck tab for each model it has keys for.
     #[serde(default)]
     pub decks: Vec<Tab>,
-    /// How its motors are allowed to run (`hold` or `toggle`), if it has any.
+    /// What a controller's buttons do, to show with it.
     #[serde(default)]
-    pub control: Option<String>,
+    pub controls: Vec<PageControl>,
+}
+
+/// What one controller button does, as robot code describes it, for the
+/// person testing. The dashboard only shows it: what the button does, and
+/// when it works, is the robot's business.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct PageControl {
+    /// What it does, in a few words.
+    pub title: String,
+    /// How it's used: `hold`, `press`, `move`, or `toggle` for one press on
+    /// and the next off.
+    pub control: String,
+    /// Only a hint, about a button the robot has anyway: [`ControlsState`]
+    /// says nothing about it.
+    pub hint: bool,
+    /// The button.
+    pub controller: ControllerButton,
+    /// The most seconds it runs at a time, if robot code says so.
+    pub limit_s: Option<f64>,
+}
+
+/// What the shown page's controls that aren't hints do now, as robot code publishes it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ControlsState {
+    /// The page's id. Empty with no such page shown.
+    pub page: String,
+    /// Whether its motors may run, or do.
+    pub phase: Phase,
+    /// What to do first, or why it stopped.
+    pub message: String,
+    /// The place in [`Page::controls`] of the one that runs.
+    pub running: Option<usize>,
 }
 
 /// What an item in the bars is. Only things that are safe to click by
@@ -182,17 +222,40 @@ pub enum Kind {
     Other,
 }
 
-/// The controller button that lets a `run` step's motors run. It goes from
+/// A button, stick or trigger on a controller, such as the one that lets a
+/// `run` step's motors run. It goes from
 /// the Driver Station to the robot: the dashboard only shows which it is.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct ControllerButton {
-    /// The controller's number in the Driver Station.
-    pub port: i64,
-    /// Its place, as [`Button::named`](crate::types::hid::Button::named) takes it.
+    /// The controller's number in the Driver Station, if robot code gave it.
+    pub port: Option<i64>,
+    /// What people call the controller, such as `driver`.
+    pub name: String,
+    /// Its place, as [`Input::named`](crate::types::hid::Input::named) takes it.
     pub button: String,
     /// What's printed on it.
     pub label: String,
+}
+
+impl ControllerButton {
+    /// Which it is, for people: by the controller's name if it has one, else
+    /// its number.
+    ///
+    /// ```
+    /// use raptaboard::types::checkout::ControllerButton;
+    /// let mut a = ControllerButton { port: Some(1), label: "A".into(), ..Default::default() };
+    /// assert_eq!(a.says(), "A on controller 1");
+    /// a.name = "driver".into();
+    /// assert_eq!(a.says(), "A on the driver controller");
+    /// ```
+    pub fn says(&self) -> String {
+        match (self.name.trim(), self.port) {
+            ("", Some(port)) => format!("{} on controller {port}", self.label),
+            ("", None) => self.label.clone(),
+            (name, _) => format!("{} on the {name} controller", self.label),
+        }
+    }
 }
 
 /// One step of a checklist.
@@ -508,6 +571,8 @@ pub struct Checkout {
     pub lists: BTreeMap<String, List>,
     /// Every page, by id.
     pub pages: BTreeMap<String, Page>,
+    /// What the shown page's controls do.
+    pub controls: ControlsState,
     /// Every item for the bars, by id.
     pub bar: BTreeMap<String, BarItem>,
     /// The run.
@@ -523,6 +588,7 @@ impl Checkout {
     pub fn wants(topic: &str) -> bool {
         topic == FORMAT_TOPIC
             || topic == STATE_TOPIC
+            || topic == CONTROLS_TOPIC
             || topic.starts_with(LISTS)
             || topic.starts_with(PAGES)
             || topic.starts_with(BAR)
@@ -559,6 +625,9 @@ impl Checkout {
         if !ours.contains_key(STATE_TOPIC) {
             self.state = State::default();
         }
+        if !ours.contains_key(CONTROLS_TOPIC) {
+            self.controls = ControlsState::default();
+        }
         for (topic, text) in &ours {
             if self.texts.get(*topic).is_some_and(|t| t == text) {
                 continue;
@@ -579,6 +648,8 @@ impl Checkout {
                     let id = id.to_owned();
                     self.bar.insert(id.clone(), BarItem { id, ..item });
                 })
+            } else if *topic == CONTROLS_TOPIC {
+                serde_json::from_str(text).map(|state| self.controls = state)
             } else {
                 serde_json::from_str(text).map(|state| self.state = state)
             };

@@ -1,0 +1,7 @@
+{
+  "$schema": "../controls.schema.json",
+  "page": "flywheel",
+  "phase": "running",
+  "message": "Spin at the setpoint. Let go of A on controller 0 to stop",
+  "running": 0
+}

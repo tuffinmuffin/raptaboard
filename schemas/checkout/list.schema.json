@@ -678,6 +678,11 @@
           "type": "string",
           "minLength": 1,
           "description": "What's printed on it."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What people call the controller, such as driver. Shown instead of its number."
         }
       }
     }

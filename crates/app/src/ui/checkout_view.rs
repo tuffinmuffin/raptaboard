@@ -27,7 +27,7 @@ use crate::types::checkout::{
     self, Checkout, ControllerButton, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Row,
     State, Step, When,
 };
-use crate::types::hid::Button;
+use crate::types::hid::Input;
 use crate::types::structs;
 use crate::widgets;
 use crate::widgets::builtin::controller;
@@ -1338,11 +1338,21 @@ fn notice(ui: &mut egui::Ui, color: Color32, text: &str) {
 /// the motors. Nothing for a button that isn't on the picture: the message
 /// names it too.
 fn button_picture(ui: &mut egui::Ui, which: &ControllerButton, running: bool) {
-    let Some(button) = Button::named(&which.button) else {
+    button_picture_sized(ui, which, running, BUTTON_PICTURE);
+}
+
+/// The same, as large as asked for.
+pub(super) fn button_picture_sized(
+    ui: &mut egui::Ui,
+    which: &ControllerButton,
+    running: bool,
+    size: Vec2,
+) {
+    let Some(input) = Input::named(&which.button) else {
         return;
     };
-    let (rect, response) = ui.allocate_exact_size(BUTTON_PICTURE, egui::Sense::hover());
-    let says = format!("{} on controller {}", which.label, which.port);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let says = which.says();
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, says.as_str())
     });
@@ -1350,7 +1360,7 @@ fn button_picture(ui: &mut egui::Ui, which: &ControllerButton, running: bool) {
         ui.painter(),
         ui.visuals(),
         rect,
-        button,
+        input,
         &which.label,
         running,
     );

@@ -137,6 +137,29 @@ the main window, and the checklist stays where it was.
 - A page too big for the window is drawn smaller, so all of it shows.
 - A page added while you're connected has its name in blue until you open it.
 
+### What the controller does
+
+A page can show what controller buttons, sticks and triggers do, so whoever is testing knows what to press:
+
+![A page with two hints over it: hold B on the driver controller, and the right trigger on the mechanisms controller](../images/window/robot-page-hints.png)
+
+These are the robot code's own words. raptaboard only shows them: it doesn't read the controller, and what a button does, and in which
+mode, is up to the robot.
+
+Some pages also say how it's going, in a line under the buttons, and light the button that runs:
+
+![A flywheel's page while A is held: the two buttons with what they do, the one that runs in green, over a graph, a gauge and a slider](../images/window/robot-page-controls.png)
+
+Raptacon's Python library has such buttons ready-made, for running motors from a page. With those:
+
+- **Hold** runs for as long as you hold the button. **Press** turns it on, and the next press off.
+- The robot has to be enabled in Utility mode, and the line says what to do first.
+- **They work only while the page is open.** Opening another tab stops the motors, and so do letting go,
+  unplugging the controller, disabling the robot and the time limit. After that, let go and press again.
+- One button runs at a time, and meanwhile the robot's usual buttons for the same parts do nothing.
+
+A button isn't an emergency stop: keep the Driver Station's disable in reach. **Keep a copy** copies the widgets, not this help.
+
 ### A page's Stream Deck keys
 
 A page can come with Stream Deck keys. They have a tab of their own beside the page's, marked **⊞** as Deck tabs are. It

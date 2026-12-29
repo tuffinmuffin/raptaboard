@@ -121,6 +121,45 @@ impl Button {
     }
 }
 
+/// Something on a controller that can be pointed out: a button, a stick to
+/// move or a trigger to pull.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Input {
+    /// A button, or a stick pressed in.
+    Button(Button),
+    /// A stick to move, the right one or the left.
+    Stick {
+        /// The right one.
+        right: bool,
+    },
+    /// A trigger to pull, the right one or the left.
+    Trigger {
+        /// The right one.
+        right: bool,
+    },
+}
+
+impl Input {
+    /// The one with this name: a button's, as [`Button::named`] takes it, or a
+    /// stick's or trigger's.
+    ///
+    /// ```
+    /// use raptaboard::types::hid::{Button, Input};
+    /// assert_eq!(Input::named("left_stick"), Some(Input::Button(Button::LeftStick)));
+    /// assert_eq!(Input::named("left_stick_move"), Some(Input::Stick { right: false }));
+    /// assert_eq!(Input::named("right_trigger"), Some(Input::Trigger { right: true }));
+    /// ```
+    pub fn named(name: &str) -> Option<Input> {
+        Some(match name {
+            "left_stick_move" => Input::Stick { right: false },
+            "right_stick_move" => Input::Stick { right: true },
+            "left_trigger" => Input::Trigger { right: false },
+            "right_trigger" => Input::Trigger { right: true },
+            _ => Input::Button(Button::named(name)?),
+        })
+    }
+}
+
 /// How a type of controller names its topics; an empty name is one it
 /// doesn't have.
 struct Names {

@@ -90,23 +90,113 @@
         "description": "A tab as in a raptaboard layout file."
       }
     },
-    "control": {
-      "enum": [
-        "hold",
-        "toggle"
-      ],
-      "description": "How the operator allows the page's motors to run; left out, it moves nothing."
-    },
-    "limit_s": {
-      "type": "number",
-      "exclusiveMinimum": 0,
-      "maximum": 600,
-      "description": "The most seconds it may take."
+    "controls": {
+      "type": "array",
+      "minItems": 1,
+      "description": "What controller buttons do, shown above the page as help for whoever is testing. The robot reads the controller and decides everything; the dashboard only shows these.",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "control",
+          "controller"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What it does, in a few words."
+          },
+          "control": {
+            "enum": [
+              "hold",
+              "press",
+              "toggle",
+              "move"
+            ],
+            "description": "How it's used. Toggle is one press on and the next off."
+          },
+          "controller": {
+            "$ref": "#/$defs/controller"
+          },
+          "limit_s": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 600,
+            "description": "The most seconds it runs at a time, if robot code has such a limit."
+          },
+          "hint": {
+            "type": "boolean",
+            "default": false,
+            "description": "Only a hint, about a button the robot has anyway: /Checkout/PageControls says nothing about it. List hints after the others."
+          }
+        }
+      }
     }
   },
-  "dependentRequired": {
-    "control": [
-      "limit_s"
-    ]
+  "$defs": {
+    "controller": {
+      "type": "object",
+      "description": "A button, stick or trigger, for the dashboard to show. The dashboard doesn't read it.",
+      "required": [
+        "button",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "The controller's number in the Driver Station."
+        },
+        "button": {
+          "enum": [
+            "face_down",
+            "face_right",
+            "face_left",
+            "face_up",
+            "left_bumper",
+            "right_bumper",
+            "back",
+            "start",
+            "left_stick",
+            "right_stick",
+            "dpad_up",
+            "dpad_down",
+            "dpad_left",
+            "dpad_right",
+            "left_stick_move",
+            "right_stick_move",
+            "left_trigger",
+            "right_trigger"
+          ],
+          "description": "Its place, as WPILib's Gamepad names it."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What's printed on it."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What people call the controller, such as driver. Shown instead of its number."
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "port"
+          ]
+        },
+        {
+          "required": [
+            "name"
+          ]
+        }
+      ]
+    }
   }
 }
