@@ -30,6 +30,57 @@ Status: **the format, the page builder (robot-2027 #56), the checklist screen (#
 | Python library | two parts, the page builder and the checklists, in a folder of their own in robot-2027 that imports nothing else from it, so it can go to PyPI once the format settles | proposed |
 | Pages' format | raptaboard's own tab format, as in layout files. No second format to learn, and a page can be designed in raptaboard and copied into code | proposed |
 
+## raptaboard keeps the run
+
+*Agreed with the user, 2026-12-29; being built. It replaces "robot code runs a checklist" below.* A checkout has steps with the robot off, such as reading the
+battery's resting voltage, and may end by turning it off. Today the run is only in robot code's memory, so it's lost with the power, and
+nothing can be answered while the robot is off. The sim never loses power, which hid this (found 2026-12-29).
+
+**What has to work** (the user, 2026-12-29):
+
+1. Deploy, and open raptaboard with the robot connected. It gets the lists and keeps them on the computer.
+2. Turn the robot off. Start a checklist, and do the steps a person answers.
+3. Turn the robot on. It gets the run so far, and does the sensor and motor steps.
+4. Turn it off again. The last steps, and the report, still get done.
+
+**Who does what**
+
+| Robot | raptaboard |
+| --- | --- |
+| the lists: steps, wording, limits, skip reasons | a copy of them, from the last time it was connected |
+| a step's check: what it sees, and pass or fail | the run: which step is next, every result, tries, skips, going back |
+| motors, and every safety rule | who did it, the event, match and notes, and the report |
+| suggesting a list | asking the operator, and recording the answer |
+
+**On NetworkTables:** `Request`, `State` and `LastRun` make way for two topics.
+
+| Topic | Who writes | What |
+| --- | --- | --- |
+| `Run` | raptaboard | the whole run: an id of its own, the list, the step that's open, its `turn`, the operator's answer if its check needs one, and every result so far |
+| `Step` | robot | how the open step is going, named by the run's id and `turn`: its phase, its message, and in the end pass or fail with what was measured |
+
+- **`turn`** goes up each time a step is opened, also for **Start over** and after the robot was away. The robot starts its check over when it changes, and
+  raptaboard ignores anything about an earlier one.
+- **One owner.** raptaboard always has the run, and the robot has the copy. If each had it in turn, the rules for moving on would be needed twice, and
+  after a power cut the two could disagree about which is newer.
+- **The robot has all of it whenever it's on,** so robot code can use an earlier answer, and `Run` goes in its log. A run finished with the
+  robot off is sent the next time it's connected, for the log.
+- **With the robot off,** `confirm`, `enter`, skipping and going back work. A `watch` or `run` step says "Turn the robot on and connect", and can be skipped.
+- **The robot goes away during a step:** the results stay. When it's back, the check starts again from its beginning. A motor needs a new press.
+- **Motors:** a step's button counts only while `Run` says that step is open. raptaboard closing takes the topic away, and the robot stops the motor.
+  The controller button, Utility mode, no FMS and the time limit stay checked on the robot.
+- **A run lasts as long as raptaboard is open** (the user, 2026-12-29). The main window has it, so closing the checklists' own window loses nothing.
+  Closing raptaboard ends it: it can't be carried on, and nothing loads a run from a file.
+- **Aborted runs are in the report too,** as **Aborted**, with every result up to then: ended by the operator, or cut off by raptaboard closing. Each result is
+  saved as it comes, so a run in a file with no end, that isn't the one going on, was aborted.
+- **The lists change during a run** (new code): the run keeps the lists it started with. The robot says if it doesn't have a step any more, which can then be skipped.
+- **The lists are as old as the last connection.** The menu says when that was, and which address they came from, so the sim's aren't taken for the robot's.
+- **An e-stop or a reboot** loses nothing any more, so "Resume last test" isn't needed. What's left of it is a subsystem's list that has to start again, as
+  its motors have lost their positions (`resume`).
+- **Given up:** changing laptops during a run.
+
+**How it's tested:** the sim's robot program is stopped and started again partway through the sample list, in the automatic tests too.
+
 ## On NetworkTables
 
 Everything is under `/Checkout/`. Values are JSON in string topics, described by

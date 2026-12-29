@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use nt4::Value;
 use raptaboard_layout::{GROUP_CELL, GROUP_MAX_CELLS, Tab, WidgetContainer};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value as Json, json};
 
 /// The format's version this raptaboard knows.
@@ -284,6 +284,10 @@ pub struct Step {
     /// What the operator is asked, once the robot's check has passed. Empty
     /// for a step that only waits for them to go on.
     pub ask: String,
+    /// Who decides a `watch` or `run` step.
+    pub verdict: Verdict,
+    /// Once it has passed, it waits for the operator to have looked.
+    pub acknowledge: bool,
     /// The button that lets a `run` step's motors run.
     pub controller: Option<ControllerButton>,
     /// What an `enter` step takes: `number`, `text` or `choice`.
@@ -304,6 +308,19 @@ pub struct Step {
     pub page: String,
 }
 
+/// Who decides whether a step passed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verdict {
+    /// The robot's check.
+    #[default]
+    Robot,
+    /// The operator, asked the step's question.
+    Operator,
+    /// The robot's check first, and then the operator.
+    Both,
+}
+
 /// A step's widgets. One that can't be read or placed is left out: a mistake
 /// in a picture must not lose the whole checklist.
 fn step_widgets<'de, D: Deserializer<'de>>(json: D) -> Result<Vec<WidgetContainer>, D::Error> {
@@ -320,7 +337,7 @@ fn step_widgets<'de, D: Deserializer<'de>>(json: D) -> Result<Vec<WidgetContaine
 }
 
 /// What the run is waiting for.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Phase {
     /// The operator, or the robot's check.
@@ -345,7 +362,7 @@ pub enum Phase {
 }
 
 /// How a step, a list or a run ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Outcome {
     /// Right.
@@ -381,39 +398,45 @@ impl Outcome {
 }
 
 /// How one try of a step ended.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct StepResult {
     /// The lists it's in, the outermost first.
     pub path: Vec<String>,
     /// The step's id.
     pub step: String,
+    /// Which try of the step it was, from 1.
+    #[serde(default, rename = "try")]
+    pub tries: u64,
     /// How it ended.
     pub result: Outcome,
     /// Why, if it didn't pass.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reason: String,
     /// What the robot measured.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub measured: String,
     /// What was entered.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<Json>,
     /// What the operator wrote.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
     /// Who did it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub by: String,
     /// What the robot found, on a step with two checks.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub robot: Option<Outcome>,
     /// What the operator answered, on a step with two checks.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operator: Option<Outcome>,
+    /// How long it took. `None` for a list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f64>,
 }
 
 /// The answer to a request.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Answered {
     /// The request's id.
@@ -423,7 +446,7 @@ pub struct Answered {
 }
 
 /// A list the robot suggests starting.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Offer {
     /// The list's id.
@@ -431,10 +454,11 @@ pub struct Offer {
 }
 
 /// The run going on, or the last one, as robot code publishes it.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct State {
     /// The run's number, or `None` if there hasn't been one.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub run: Option<u64>,
     /// The lists the operator is in, the outermost first.
     pub path: Vec<String>,
@@ -451,14 +475,18 @@ pub struct State {
     /// What the robot tells the operator.
     pub message: String,
     /// How the whole run ended, once it has.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<Outcome>,
     /// The number the next run will have, while none is going on.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub next_run: Option<u64>,
     /// A list the robot suggests.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub offer: Option<Offer>,
     /// Names to pick from, the last one used first.
     pub names: Vec<String>,
     /// The last request the robot answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub answered: Option<Answered>,
     /// Every result so far, oldest first.
     pub results: Vec<StepResult>,
