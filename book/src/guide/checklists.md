@@ -39,6 +39,7 @@ The steps are at the left with how each went, and the one to do now is large.
 | --- | --- |
 | Something to look at | **Pass** or **Fail** |
 | Something the robot sees, such as a beam being blocked | Do what it says in the blue box. It may ask a question (**Yes** or **No**). Once it says **Passed**, tap **Next** |
+| Something the robot moves, such as a flywheel | Keep clear, enable the robot in Utility mode, then hold the controller button in the picture. See [below](#steps-that-run-motors) |
 | A value | Tap in the number, or pick one |
 
 A step can show widgets too. One that checks a sensor has a light that says what the robot reads, such as
@@ -54,6 +55,34 @@ A longer list has parts, such as the feeder. Each part first says what it's for 
 **Skip all of it…**.
 
 ![A part of a longer checklist before it starts: what it's for, its three steps, Start, and Skip all of it](../images/window/checklist-list.png)
+
+### Steps that run motors
+
+![A step that spins a flywheel: which controller button to hold, on a picture of the controller, with a graph of the speed](../images/window/checklist-motor.png)
+
+You hold a button on a controller, not in raptaboard, so you can watch the robot. The step says which button and
+controller, and rings it on the picture.
+
+1. A list starts with the robot disabled, and asks you to enable it right before its first motor. If the box is orange, do
+   what it says first, one line at a time, such as plugging in the controller or clicking Enable in the Driver Station.
+2. Keep clear, and hold the button. The motor stops as soon as you let go. For some steps one press starts it and the next stops it.
+3. If the step has a question, it shows once the robot has seen enough. Keep holding while you look, then let go to
+   stop the motor and answer. With no question, the motor stops by itself.
+
+![The same step with the motor running: the question to look at, and the graph of its speed](../images/window/checklist-motor-look.png)
+
+To go over a graph, click its **⏸**. The picture freezes, and you can drag it or use the mouse wheel to look back. Click it twice to
+measure between two times, and **▶** to go back to live.
+
+The motor also stops when the robot is disabled or the step's time is up. To start it again, let go of the button and
+press it again. It never runs with the FMS connected. **Your way to stop everything is still the Driver Station's
+disable:** keep it in reach.
+
+The robot's normal buttons for that part do nothing during the step. **Also started** in the box
+names another command that began meanwhile, for another part of the robot: keep clear of that too. If a button did
+it, robot code should make that button work only in Teleop.
+
+### Other choices
 
 - **It failed:** fix it and **Try again**, or **Go on** and leave it failed. Every try is kept.
 - **Skip…** asks for a reason. Inside a longer list it can also skip the rest of that part, "The rest of Feeder".
@@ -136,7 +165,7 @@ and remove them as it goes, such as a menu of tests in Utility mode. To hide the
 
 ## What it can't do yet
 
-- Run motors: a checklist only watches sensors and asks people.
+- Run motors from a button on the screen or the Stream Deck: it takes a controller.
 - Keep the results on the laptop, or carry on after robot code restarts.
 - Answer from the Stream Deck.
 
@@ -158,6 +187,26 @@ after_match.sublist(feeder)
 
 `beam_break` and `pressed` bring their light, and `moved` and `within` a number, with no topic to publish. For anything
 else, give the step its own: `widgets=[graph("/Telemetry/Feeder/rollerTurns")]`.
+A graph on a step shows at least as long as the step's `limit_s`, so all of it can be gone over at the end.
+
+A step can run one of your commands while a controller button is held:
+
+```python
+flywheel = Checklist("flywheel", "Flywheel", when="repair")
+flywheel.watch("enable", "Enable the robot in Utility mode", seen(RobotState.is_utility_enabled))
+flywheel.run("spin", "Spin to 2000 rpm", shooter.spin_at(2000),
+             button=controller_button(0, "face_down"),  # A on an Xbox controller
+             check=within(shooter.rpm, 2000, tolerance=50, for_s=1.0, unit="rpm"), limit_s=10,
+             ask="Did the graph settle without swinging?")
+```
+
+Ending the command has to stop the motor. While the step is up it owns the command's subsystems, so their normal
+buttons and default commands do nothing, with no change to your code. A few things are still yours:
+
+- **Other subsystems' buttons still work.** Give the step `also_own=[drivetrain]` to keep the sticks from driving, or let
+  a button work only in Teleop: `controller.a().and_(Trigger(RobotState.is_teleop)).while_true(intake)`.
+- **An arm that its default command holds up will drop.** Give the step an `idle` command that holds it.
+- **Code that sets a motor without a command** isn't stopped by this.
 
 A page is made the same way, and published once from `robot.py`:
 
@@ -171,6 +220,6 @@ page.publish()
 `page.show()` opens it in raptaboard. ElasticLib's `selectTab("Flywheel")` does too, with the page's title. To put it on a step's **Open page** button, give the step
 `page=page`; the checklist publishes it. `Checklist(…, page=page)` does that for all of a list's steps.
 
-Its `examples/dashboard-test` has a sample with sensors you set in the sim's window, to try this screen in the simulator. Robot
+Its `examples/dashboard-test` has a sample with sensors you set in the sim's window and a flywheel to spin, to try this screen in the simulator. Robot
 code in another language can publish the same topics: the format is in
 [docs/checklists.md](https://github.com/tuffinmuffin/raptaboard/blob/main/docs/checklists.md).

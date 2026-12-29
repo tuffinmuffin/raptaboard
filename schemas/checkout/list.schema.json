@@ -191,7 +191,7 @@
           "items": {
             "$ref": "#/$defs/widget"
           },
-          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+          "description": "Widgets shown with the step, for looking at: they send nothing, and only a graph's or view's own buttons and drags work. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
         },
         "page": {
           "$ref": "#/$defs/id",
@@ -249,7 +249,7 @@
           "items": {
             "$ref": "#/$defs/widget"
           },
-          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+          "description": "Widgets shown with the step, for looking at: they send nothing, and only a graph's or view's own buttons and drags work. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
         },
         "page": {
           "$ref": "#/$defs/id",
@@ -322,12 +322,13 @@
     },
     "run": {
       "type": "object",
-      "description": "The robot moves something while the operator allows it.",
+      "description": "The robot moves something while a person holds a controller button, or between two presses of it.",
       "required": [
         "id",
         "kind",
         "title",
-        "limit_s"
+        "limit_s",
+        "controller"
       ],
       "additionalProperties": false,
       "properties": {
@@ -360,7 +361,7 @@
           "items": {
             "$ref": "#/$defs/widget"
           },
-          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+          "description": "Widgets shown with the step, for looking at: they send nothing, and only a graph's or view's own buttons and drags work. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
         },
         "page": {
           "$ref": "#/$defs/id",
@@ -371,7 +372,11 @@
             "hold",
             "toggle"
           ],
-          "default": "hold"
+          "default": "hold",
+          "description": "Held, or pressed once to turn on and again to turn off."
+        },
+        "controller": {
+          "$ref": "#/$defs/controller"
         },
         "verdict": {
           "enum": [
@@ -396,7 +401,7 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 600,
-          "description": "The most seconds it may take."
+          "description": "The most seconds it may run at a time."
         },
         "skip_reasons": {
           "type": "array",
@@ -478,7 +483,7 @@
           "items": {
             "$ref": "#/$defs/widget"
           },
-          "description": "Widgets shown with the step, for looking at: they take no input. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
+          "description": "Widgets shown with the step, for looking at: they send nothing, and only a graph's or view's own buttons and drags work. They're placed as on a tab whose cells are 128 pixels, at most 24 cells across and down."
         },
         "page": {
           "$ref": "#/$defs/id",
@@ -631,6 +636,48 @@
         "properties": {
           "type": "object",
           "description": "Its settings, such as its topic."
+        }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "description": "The button that lets the motors run. The robot reads it from the Driver Station; a dashboard only shows which it is.",
+      "required": [
+        "port",
+        "button",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "The controller's number in the Driver Station."
+        },
+        "button": {
+          "enum": [
+            "face_down",
+            "face_right",
+            "face_left",
+            "face_up",
+            "left_bumper",
+            "right_bumper",
+            "back",
+            "start",
+            "left_stick",
+            "right_stick",
+            "dpad_up",
+            "dpad_down",
+            "dpad_left",
+            "dpad_right"
+          ],
+          "description": "Its place, as WPILib's Gamepad names it."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What's printed on it."
         }
       }
     }

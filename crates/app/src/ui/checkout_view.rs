@@ -24,16 +24,21 @@ use serde_json::{Map, Value as Json, json};
 use super::DashboardApp;
 use crate::binding::WidgetValues;
 use crate::types::checkout::{
-    self, Checkout, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Row, State, Step, When,
+    self, Checkout, ControllerButton, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Row,
+    State, Step, When,
 };
+use crate::types::hid::Button;
 use crate::types::structs;
 use crate::widgets;
+use crate::widgets::builtin::controller;
 use crate::widgets::group::{self, Mapping};
 use crate::widgets::shared::colors;
 
 /// How often the robot's checklist topics are asked for (seconds).
 pub(super) const PERIOD_S: f64 = 0.05;
 /// How often the screen is drawn while it's open, for the robot's messages.
+/// The size of a `run` step's picture of the controller, points.
+const BUTTON_PICTURE: Vec2 = egui::vec2(224.0, 140.0);
 const REDRAW: Duration = Duration::from_millis(50);
 /// How long after the step changes a tap counts: the second tap of a
 /// double-tap must not answer the next step, which the reader hasn't seen.
@@ -674,7 +679,25 @@ impl Checklists {
                 };
                 notice(ui, colors::BLUE, text);
             }
-            (_, Kind::Other) | (Phase::Other, _) => notice(
+            (Phase::Blocked | Phase::Ready | Phase::Running, Kind::Run)
+                if step.controller.is_some() =>
+            {
+                let color = match phase {
+                    Phase::Blocked => colors::ORANGE,
+                    Phase::Running => colors::GREEN,
+                    _ => colors::BLUE,
+                };
+                notice(ui, color, &message);
+                // Once it runs, the step's widgets are what to look at, and
+                // they get the picture's room.
+                let running = phase == Phase::Running;
+                if let Some(button) = &step.controller
+                    && !(running && !step.widgets.is_empty())
+                {
+                    button_picture(ui, button, running);
+                }
+            }
+            (_, Kind::Other | Kind::Run) | (Phase::Other, _) => notice(
                 ui,
                 colors::ORANGE,
                 "This raptaboard can't do this kind of step yet. Skip it, or update raptaboard.",
@@ -762,6 +785,9 @@ impl Checklists {
             (Phase::Waiting, Kind::Watch) => {
                 button(ui, "It doesn't work", colors::RED, "fail");
                 button(ui, "Start over", colors::GREY, "retry");
+            }
+            (Phase::Blocked | Phase::Ready | Phase::Running, Kind::Run) => {
+                button(ui, "It doesn't work", colors::RED, "fail");
             }
             (Phase::Waiting, Kind::List) => {
                 button(ui, "Start", colors::GREEN, "start");
@@ -1308,6 +1334,28 @@ fn notice(ui: &mut egui::Ui, color: Color32, text: &str) {
     ui.add_space(4.0);
 }
 
+/// Where the controller's button for a `run` step is, lit while the robot runs
+/// the motors. Nothing for a button that isn't on the picture: the message
+/// names it too.
+fn button_picture(ui: &mut egui::Ui, which: &ControllerButton, running: bool) {
+    let Some(button) = Button::named(&which.button) else {
+        return;
+    };
+    let (rect, response) = ui.allocate_exact_size(BUTTON_PICTURE, egui::Sense::hover());
+    let says = format!("{} on controller {}", which.label, which.port);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, says.as_str())
+    });
+    controller::draw_button(
+        ui.painter(),
+        ui.visuals(),
+        rect,
+        button,
+        &which.label,
+        running,
+    );
+}
+
 /// The keys on the screen, row by row.
 const LETTERS: [&str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.-"];
 const DIGITS: [&str; 4] = ["789", "456", "123", "-0."];
@@ -1531,7 +1579,8 @@ impl DashboardApp {
         let connected = self.nt_connected();
         self.checklists.own_window = self.is_checklist_window();
         // The step's widgets are drawn as the grid's are, but only to look
-        // at: they take no input, and what they'd send or play is dropped.
+        // at: what they'd send or play is dropped, and only those whose input
+        // changes nothing but the view (a graph's pause) take any.
         let sampler = RefCell::new(std::mem::take(&mut self.sampler));
         let shown = WidgetValues::new(&sampler, values, self.nt.structs(), self.nt.units(), now);
         let effects = RefCell::new(Vec::new());
@@ -1545,7 +1594,9 @@ impl DashboardApp {
             units: self.nt.units(),
         };
         let state = &self.checklists.robot.state;
-        let key = egui::Id::unique(("checkout_widgets", &state.path, &state.step));
+        // A graph paused on one try is live again on the next.
+        let try_ = (state.run, state.tries);
+        let key = egui::Id::unique(("checkout_widgets", &state.path, &state.step, try_));
         let draw = |ui: &egui::Ui, area: Rect, scale: f32, step: &[WidgetContainer]| {
             let mapping = Mapping {
                 origin: area.min,
@@ -1555,20 +1606,26 @@ impl DashboardApp {
                 locked: true,
                 ..Default::default()
             };
-            group::show_scaled(
-                ui,
-                area.intersect(ui.clip_rect()),
-                &mapping,
-                step.iter().map(Cow::Borrowed),
-                egui::Id::unique("checkout_widget_layer"),
-                ui.layer_id(),
-                key,
-                false,
-                false,
-                &|w| shown.of(w),
-                &frame,
-                place,
-            );
+            let takes_input = |w: &WidgetContainer| {
+                widgets::find(&w.widget_type).is_some_and(|t| t.input_only_changes_view())
+            };
+            for interactive in [false, true] {
+                let these = step.iter().filter(|w| takes_input(w) == interactive);
+                group::show_scaled(
+                    ui,
+                    area.intersect(ui.clip_rect()),
+                    &mapping,
+                    these.map(Cow::Borrowed),
+                    egui::Id::unique(("checkout_widget_layer", interactive)),
+                    ui.layer_id(),
+                    key.with(interactive),
+                    interactive,
+                    false,
+                    &|w| shown.of(w),
+                    &frame,
+                    place,
+                );
+            }
         };
         let around = Surroundings {
             connected,

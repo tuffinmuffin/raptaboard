@@ -695,6 +695,10 @@ fn lines(widget: &WidgetContainer, live: &Live<'_>, from: Option<f64>) -> Vec<Dr
 }
 
 impl WidgetType for Graph {
+    fn input_only_changes_view(&self) -> bool {
+        true
+    }
+
     fn names(&self) -> &'static [&'static str] {
         &["Graph"]
     }
@@ -816,7 +820,10 @@ impl WidgetType for Graph {
                 plot_ui.line(
                     Line::new(legend_name(&d.line.name, by.label), PlotPoints::new(points))
                         .color(d.line.color)
-                        .width(width),
+                        .width(width)
+                        // It draws a wedge where a still value starts to
+                        // change, and `thin` has thinned the line already.
+                        .allow_band(false),
                 );
             }
             for x in &cursors {
@@ -1759,6 +1766,51 @@ mod tests {
         )]);
         let texts = frame(vec![]);
         assert!(texts.contains("speed 7.500"), "{texts}");
+    }
+
+    #[test]
+    fn a_still_value_that_jumps_is_drawn_as_a_line() {
+        // Still for 2 s, then up steeply, many points to a pixel.
+        let mut w = graph();
+        w.properties.insert(TIME_DISPLAYED.into(), 45.0.into());
+        let mut traces = crate::traces::Traces::default();
+        let key = series(&w)[0].key.clone();
+        traces.want(&key, 60.0);
+        traces.record(&key, 0, 0.0);
+        for i in 0..100 {
+            traces.record(&key, 2_200_000 + i * 20_000, i as f64 / 80.0);
+        }
+        let ctx = egui::Context::default();
+        let rect = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(512.0, 256.0));
+        let raw = egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(raw, |ui| {
+            let (others, effects) = (Default::default(), Default::default());
+            let frame = Frame {
+                traces: &traces,
+                now_us: 5_800_000,
+                others: &others,
+                connected: true,
+                effects: &effects,
+                structs: None,
+                units: None,
+            };
+            Graph.show(ui, rect, &w, &frame.live(None, Place::default()));
+        });
+        output.textures_delta.clear();
+        fn walk(shape: &egui::Shape, line: &mut usize) {
+            match shape {
+                egui::Shape::Path(path) => *line = path.points.len().max(*line),
+                egui::Shape::Band(_) => panic!("a band has a wedge before the jump"),
+                egui::Shape::Vec(all) => all.iter().for_each(|s| walk(s, line)),
+                _ => {}
+            }
+        }
+        let mut line = 0;
+        output.shapes.iter().for_each(|s| walk(&s.shape, &mut line));
+        assert!(line > 50, "the line has {line} points");
     }
 
     #[test]

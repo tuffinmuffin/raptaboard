@@ -20,7 +20,12 @@
       "control": "toggle",
       "verdict": "operator",
       "limit_s": 120,
-      "ask": "Did the turret follow the target smoothly, both ways?"
+      "ask": "Did the turret follow the target smoothly, both ways?",
+      "controller": {
+        "port": 0,
+        "button": "face_down",
+        "label": "A"
+      }
     }
   ]
 }

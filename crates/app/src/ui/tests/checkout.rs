@@ -441,6 +441,58 @@ fn a_step_that_passed_waits_for_next() {
 }
 
 #[test]
+fn a_motor_step_says_which_button_to_hold() {
+    let robot = Checkouts::start();
+    let spin = robot
+        .robot
+        ._server
+        .publish::<String>(&format!("{LISTS}spin"));
+    let button = json!({"port": 1, "button": "face_down", "label": "Cross"});
+    spin.set(
+        json!({"id": "spin", "title": "Spinning", "when": "repair", "steps": [
+            {"id": "low", "kind": "run", "title": "Spin it", "limit_s": 5, "control": "hold",
+                "controller": button, "verdict": "both", "ask": "Did it settle?"},
+            {"id": "other", "kind": "run", "title": "Without a button", "limit_s": 5}]})
+        .to_string(),
+    );
+    let mut harness = screen_harness(&robot);
+    let last = &mut String::new();
+    let cant = "This raptaboard can't do this kind of step yet. Skip it, or update raptaboard.";
+    robot.at(&["spin"], "low", "blocked", json!({"message": "Enable it"}));
+    wait_for(&mut harness, "Checklist 1/2");
+    tap(&mut harness, "Checklist 1/2");
+    for (phase, message) in [
+        ("blocked", "Enable it"),
+        ("ready", "Hold Cross on controller 1 to start"),
+        ("running", "Keep holding Cross on controller 1"),
+        (
+            "running",
+            "Keep holding Cross on controller 1 and look:\nDid it settle?\nLet go to answer",
+        ),
+    ] {
+        robot.at(&["spin"], "low", phase, json!({"message": message}));
+        wait_for(&mut harness, message);
+        assert!(shows(&harness, "Cross on controller 1"), "its picture");
+        assert!(!shows(&harness, cant));
+        assert!(!shows(&harness, "Yes"), "only once the motors have stopped");
+    }
+    // The dashboard can stop it for good, but never start it.
+    tap(&mut harness, "It doesn't work");
+    assert_eq!(robot.request(&mut harness, last)["action"], "fail");
+    robot.at(
+        &["spin"],
+        "low",
+        "judging",
+        json!({"message": "2010 rpm for 1.0 s", "answered": {"id": last}}),
+    );
+    wait_for(&mut harness, "Did it settle?");
+    assert!(shows(&harness, "Yes") && !shows(&harness, "Cross on controller 1"));
+    // One that doesn't say its button needs something newer.
+    robot.at(&["spin"], "other", "ready", json!({"message": "Hold it"}));
+    wait_for(&mut harness, cant);
+}
+
+#[test]
 fn a_second_tap_does_not_answer_the_next_step() {
     let robot = Checkouts::start();
     let mut harness = screen_harness(&robot);
@@ -571,6 +623,21 @@ fn wait_painted(harness: &mut Harness, text: &str) -> egui::Rect {
     }
 }
 
+/// Click where something on a step was painted: its label's place doesn't
+/// count the step's scale.
+fn click_at(harness: &mut Harness, pos: egui::Pos2) {
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerMoved(pos));
+        harness.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        });
+        settle(harness);
+    }
+}
+
 #[test]
 fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
     let robot = Checkouts::start();
@@ -592,16 +659,7 @@ fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
     // A tap on the switch changes nothing on the robot.
     let switch = wait_painted(&mut harness, "Enabled").center() + egui::vec2(0.0, 50.0);
     let before = robot.robot.seen_enabled.get();
-    for pressed in [true, false] {
-        harness.event(egui::Event::PointerMoved(switch));
-        harness.event(egui::Event::PointerButton {
-            pos: switch,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Default::default(),
-        });
-        settle(&mut harness);
-    }
+    click_at(&mut harness, switch);
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(robot.robot.seen_enabled.get(), before);
     // In a small window they shrink, and the buttons stay on it.
@@ -621,6 +679,28 @@ fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
     assert!(painted(&harness, "broken").is_none());
     assert_eq!(recorded(&harness), 0);
     assert!(!harness.state().unsaved(), "nothing goes in the layout");
+}
+
+#[test]
+fn a_steps_graph_can_be_paused_to_review_it() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    tap(&mut harness, "Checklists");
+    robot.at(&["after", "feeder"], "belt", "running", json!({"try": 1}));
+    wait_for(&mut harness, "⏸");
+    let pause = wait_painted(&mut harness, "⏸").center();
+    click_at(&mut harness, pause);
+    wait_for(&mut harness, "▶");
+    // It stays as it was for the question.
+    robot.at(&["after", "feeder"], "belt", "judging", json!({"try": 1}));
+    for _ in 0..4 {
+        settle(&mut harness);
+    }
+    assert!(shows(&harness, "▶"));
+    // The next try starts live.
+    robot.at(&["after", "feeder"], "belt", "waiting", json!({"try": 2}));
+    wait_for(&mut harness, "⏸");
+    assert!(!shows(&harness, "▶"));
 }
 
 #[test]
@@ -892,7 +972,8 @@ fn a_robot_without_checklists_has_no_button() {
 /// at the other end, and takes the book's pictures on the way.
 #[test]
 #[ignore = "makes the book's checklist pictures: needs a GPU and robot-2027's \
-            examples/dashboard-test running on this computer (RAPTABOARD_SIM_PORT for its port); \
+            examples/dashboard-test running on this computer (RAPTABOARD_SIM_PORT for its port), \
+            and someone to enable it in Utility mode and hold A for the flywheel; \
             run with --ignored"]
 fn record_checklist_pictures() {
     // The checklists' own window, as the main one would start it.
@@ -984,8 +1065,39 @@ fn record_checklist_pictures() {
     tap(&mut harness, "Skip…");
     tap(&mut harness, "The rest of \"Intake\"");
     tap(&mut harness, "Waiting for a repair");
-    // It sees it's disabled too.
-    wait_for(&mut harness, "Step 12 of 13");
+    // The flywheel, with a controller 0 held as it asks: someone at the sim
+    // enables it in Utility mode, and holds A.
+    tap(&mut harness, "Start");
+    wait_for(&mut harness, "Hold A on controller 0 to start");
+    picture(&mut harness, "checklist-motor");
+    // The robot is content, and it runs on to be looked at.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !harness
+        .state()
+        .checklists
+        .robot
+        .state
+        .message
+        .contains("Let go to answer")
+    {
+        assert!(Instant::now() < deadline, "the flywheel never got there");
+        settle(&mut harness);
+    }
+    let looked = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < looked {
+        settle(&mut harness);
+    }
+    picture(&mut harness, "checklist-motor-look");
+    wait_for(
+        &mut harness,
+        "Did the graph settle at 2000 rpm without swinging?",
+    );
+    tap(&mut harness, "Yes");
+    wait_for(&mut harness, "Listen to it at 1000 rpm");
+    tap(&mut harness, "Skip…");
+    tap(&mut harness, "Not enough time");
+    // It goes on once the robot is disabled.
+    wait_for(&mut harness, "Anything for the next match?");
     tap(&mut harness, "Skip…");
     tap(&mut harness, "Nothing to add");
     wait_for(&mut harness, "From 1 to 99");

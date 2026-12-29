@@ -34,7 +34,12 @@
         "/Telemetry/Flywheel/rpm"
       ],
       "verdict": "both",
-      "ask": "Did the graph settle at 2000 rpm without swinging?"
+      "ask": "Did the graph settle at 2000 rpm without swinging?",
+      "controller": {
+        "port": 0,
+        "button": "face_down",
+        "label": "A"
+      }
     },
     {
       "id": "high",
@@ -46,7 +51,12 @@
         "/Telemetry/Flywheel/rpm"
       ],
       "verdict": "both",
-      "ask": "Did the graph settle at 4000 rpm without swinging?"
+      "ask": "Did the graph settle at 4000 rpm without swinging?",
+      "controller": {
+        "port": 0,
+        "button": "face_down",
+        "label": "A"
+      }
     }
   ]
 }

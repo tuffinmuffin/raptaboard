@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Still held",
-  "description": "What a dashboard publishes on /Checkout/Hold, every 100 ms while a control is on, and once when it's let go.",
+  "description": "What a dashboard publishes on /Checkout/Hold, every 50 ms while a control is on, and once when it's let go. Not used yet: motors run while a controller button is held.",
   "type": "object",
   "required": [
     "for",

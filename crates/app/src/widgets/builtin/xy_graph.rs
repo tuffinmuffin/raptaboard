@@ -810,7 +810,9 @@ fn show(kind: Kind, ui: &mut egui::Ui, rect: Rect, widget: &WidgetContainer, liv
                 plot_ui.line(
                     Line::new("", PlotPoints::new(run))
                         .color(t.color.gamma_multiply(alpha))
-                        .width(width),
+                        .width(width)
+                        // As in the graph: a band has wedges.
+                        .allow_band(false),
                 );
             }
             if let Some(&newest) = points.last() {
@@ -1126,6 +1128,10 @@ fn range_row(ui: &mut egui::Ui, p: &mut Map<String, Json>, label: &str, low: &st
 }
 
 impl WidgetType for XyGraph {
+    fn input_only_changes_view(&self) -> bool {
+        true
+    }
+
     fn names(&self) -> &'static [&'static str] {
         &["X/Y Graph"]
     }
@@ -1184,6 +1190,10 @@ impl WidgetType for XyGraph {
 }
 
 impl WidgetType for PolarGraph {
+    fn input_only_changes_view(&self) -> bool {
+        true
+    }
+
     fn names(&self) -> &'static [&'static str] {
         &["Polar Graph"]
     }

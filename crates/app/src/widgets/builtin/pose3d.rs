@@ -313,6 +313,10 @@ impl Pose3dView {
 }
 
 impl WidgetType for Pose3dView {
+    fn input_only_changes_view(&self) -> bool {
+        true
+    }
+
     fn names(&self) -> &'static [&'static str] {
         &["3D Pose"]
     }

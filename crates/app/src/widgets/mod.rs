@@ -405,6 +405,13 @@ pub trait WidgetType: Sync {
         Vec::new()
     }
 
+    /// Whether clicks and drags only change how it's shown here (a graph's
+    /// pause, a view turned round), and never send anything or play a sound.
+    /// Such a widget still takes them on a checklist's step. No by default.
+    fn input_only_changes_view(&self) -> bool {
+        false
+    }
+
     /// What this widget's right-click menu can reset: the series whose
     /// values seen it uses (an autoscaled bar's range, a min/max/average),
     /// started again from the value now. `None` by default (no menu item).
