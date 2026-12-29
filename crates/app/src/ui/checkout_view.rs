@@ -450,7 +450,7 @@ impl Checklists {
             ui.label(RichText::new("The robot has no checklists.").size(18.0));
             return;
         }
-        self.source(ui, around, &self.board.code());
+        self.source(ui, around, &self.board.code(), "");
         let (whole, parts) = self.board.menu();
         let offered = self.board.offered().map(|l| l.id.clone());
         let (mut picked, mut see) = (None, None);
@@ -511,8 +511,9 @@ impl Checklists {
     }
 
     /// Where the lists came from: which robot code, and for those kept from
-    /// before, when and from which address.
-    fn source(&self, ui: &mut egui::Ui, around: &Surroundings, code: &[&str]) {
+    /// before, when and from which address. `version` is that of the one
+    /// picked, if one is.
+    fn source(&self, ui: &mut egui::Ui, around: &Surroundings, code: &[&str], version: &str) {
         let kept = self.board.lists.kept.as_ref();
         let (color, status) = match (kept, around.connected) {
             (None, _) => (colors::GREEN, "From the robot now"),
@@ -525,6 +526,11 @@ impl Checklists {
             .num_columns(2)
             .spacing([16.0, 4.0])
             .show(ui, |ui| {
+                if !version.is_empty() {
+                    ui.label(small("Version").weak());
+                    ui.label(small(version));
+                    ui.end_row();
+                }
                 ui.label(small("Code").weak());
                 ui.vertical(|ui| {
                     if code.is_empty() {
@@ -571,7 +577,8 @@ impl Checklists {
         }
         ui.add_space(8.0);
         let code = Some(&*list.code).filter(|c| !c.is_empty());
-        self.source(ui, around, code.as_slice());
+        let version = checkout_report::versions(&self.board.lists.all, &list.id);
+        self.source(ui, around, code.as_slice(), &version);
         ui.add_space(16.0);
         ui.label(RichText::new("Who is doing it?").size(18.0));
         let who = self.starter();

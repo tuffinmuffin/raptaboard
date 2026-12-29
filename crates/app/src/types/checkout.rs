@@ -17,6 +17,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value as Json, json};
 
 use super::checkout_run::StepNow;
+use crate::content::sha256_hex;
 
 /// The format's version this raptaboard knows.
 pub const FORMAT: i64 = 2;
@@ -78,6 +79,10 @@ pub struct List {
     pub skip_reasons: Vec<String>,
     /// The id of the page for steps that name none.
     pub page: String,
+    /// What else robot code says of it, such as a time limit that only the
+    /// robot uses: part of the fingerprint, and saved with a run.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Json>,
 }
 
 impl List {
@@ -89,6 +94,53 @@ impl List {
             v => format!("{} (v{v})", self.title),
         }
     }
+
+    /// Short text that's the same for the same checklist, and different once
+    /// anything robot code sends of it has changed: its steps, wording or
+    /// limits. The team's `version` and the commit aren't part of it, so it
+    /// also shows a list that changed while its version didn't. Nor are the
+    /// steps' widgets: they're how it looks, and saved runs don't have them.
+    ///
+    /// ```
+    /// use raptaboard::types::checkout::List;
+    /// let read = |text: &str| serde_json::from_str::<List>(text).unwrap().fingerprint();
+    /// let one = read(r#"{"id": "pit", "title": "Pit", "version": "1"}"#);
+    /// assert_eq!(one.len(), 6);
+    /// assert_eq!(one, read(r#"{"id": "pit", "title": "Pit", "version": "2"}"#));
+    /// assert_ne!(one, read(r#"{"id": "pit", "title": "In the pit", "version": "1"}"#));
+    /// ```
+    pub fn fingerprint(&self) -> String {
+        let bare = List {
+            version: String::new(),
+            code: String::new(),
+            steps: Vec::new(),
+            ..self.clone()
+        };
+        let steps = self.steps.iter().map(|step| {
+            what_is_set(&Step {
+                widgets: Vec::new(),
+                ..step.clone()
+            })
+        });
+        let steps: Vec<Json> = steps.collect();
+        let all = json!([what_is_set(&bare), steps]);
+        let mut hash = sha256_hex(all.to_string().as_bytes());
+        hash.truncate(6);
+        hash
+    }
+}
+
+/// What in `of` isn't as it is when robot code leaves it out, in the order of
+/// the names. So a setting that a later raptaboard adds doesn't change the
+/// fingerprints of lists without it.
+fn what_is_set<T: Default + Serialize>(of: &T) -> Json {
+    let json = |v: &T| serde_json::to_value(v).unwrap_or_default();
+    let (mut all, usual) = (json(of), json(&T::default()));
+    if let Some(map) = all.as_object_mut() {
+        map.retain(|key, value| usual.get(key) != Some(&*value));
+    }
+    all.sort_all_objects();
+    all
 }
 
 /// A page, as robot code publishes it: a tab to show while it's wanted.
@@ -328,6 +380,10 @@ pub struct Step {
     pub skip_reasons: Vec<String>,
     /// The id of a page that goes with it, instead of its list's.
     pub page: String,
+    /// What else robot code says of it, such as a time limit that only the
+    /// robot uses: part of the fingerprint, and saved with a run.
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Json>,
 }
 
 /// Who decides whether a step passed.
@@ -1202,6 +1258,36 @@ mod tests {
     }
 
     /// The plan's example files can be read, whatever else changes.
+    #[test]
+    fn a_fingerprint_changes_with_what_the_robot_sends_only() {
+        let list = json!({"id": "pit", "title": "Pit", "version": "1", "code": "main @ aaa",
+            "steps": [{"id": "volts", "kind": "enter", "title": "Volts", "value": "number", "min": 11.8},
+                {"id": "beam", "kind": "watch", "title": "Block it", "limit_s": 10.0}]});
+        let read = |list: &Json| serde_json::from_value::<List>(list.clone()).unwrap();
+        let first = read(&list).fingerprint();
+        // Not to change: every saved run would look like another checklist.
+        assert_eq!(first, "920538");
+        let saved = serde_json::to_value(read(&list)).unwrap();
+        assert_eq!(read(&saved), read(&list), "as it was before it was saved");
+        let with = |path: &str, value: Json| {
+            let mut list = list.clone();
+            *list.pointer_mut(path).unwrap() = value;
+            read(&list).fingerprint()
+        };
+        for (path, value) in [("/version", json!("2")), ("/code", json!("main @ bbb"))] {
+            assert_eq!(with(path, value), first, "{path}");
+        }
+        for (path, value) in [
+            ("/steps/0/min", json!(12.2)),
+            ("/steps/0/title", json!("Battery")),
+            // Only the robot uses this one.
+            ("/steps/1/limit_s", json!(20.0)),
+            ("/steps", json!([])),
+        ] {
+            assert_ne!(with(path, value), first, "{path}");
+        }
+    }
+
     #[test]
     fn the_schemas_examples_are_read() {
         let folder = concat!(

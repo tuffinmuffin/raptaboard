@@ -208,16 +208,19 @@ impl Run {
         self.lists
             .iter()
             .find_map(|(id, old)| match robots.get(id) {
-                Some(new) if new == old => None,
                 Some(new) if new.code != old.code => Some(codes(old, new)),
                 Some(new) if new.name() != old.name() => Some(format!(
                     "The robot's checklist changed during this run, from {} to {}",
                     old.name(),
                     new.name()
                 )),
-                Some(_) => Some(format!(
-                    "The robot's checklist {} changed during this run",
-                    old.name()
+                Some(new) if new.fingerprint() == old.fingerprint() => None,
+                // The version wasn't changed with it.
+                Some(new) => Some(format!(
+                    "The robot's checklist {} changed during this run. Its fingerprint was {}. Now it's {}",
+                    old.name(),
+                    old.fingerprint(),
+                    new.fingerprint()
                 )),
                 None => {
                     let other = |l: &&List| {

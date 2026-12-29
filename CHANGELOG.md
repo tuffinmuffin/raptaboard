@@ -13,7 +13,7 @@ What changes in each raptaboard release. Newest first.
 - **Checklist results are kept on this computer:** **Past runs** lists every run with what failed or was skipped and why, also with no
   robot (raptaboard menu → **Checklist runs…**). **Open as web page** makes a page to print or send.
   A run can have an event, a match and notes, entered before it starts. **Export** puts all runs, or the ones you tick, on one web page to
-  sort, search and filter, and **Delete** removes them. Every report has the robot code's commit, and the checklist's version if it has one; the Checklists screen shows both too.
+  sort, search and filter, and **Delete** removes them. Every report has the robot code's commit, and the checklist's version if it has one, with a fingerprint that changes when the checklist does; the Checklists screen shows them too. The book has a page on setting versions in robot code.
 - **Pages from robot code:** robot code can build a tab, such as one for zeroing the swerve modules. The new
   **Robot pages** checkbox shows them after your own tabs. They aren't part of your layout; **Keep a copy** adds one. A
   checklist's step can have a button that opens one, and robot code can open one, such as when its test is picked, the same way it switches tabs. A

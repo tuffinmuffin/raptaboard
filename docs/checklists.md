@@ -69,7 +69,7 @@ nothing could be answered while the robot was off. The sim never loses power, wh
 - **Aborted runs are in the report too,** as **Aborted**, with every result up to then: ended by the operator, or cut off by raptaboard closing. Each result is
   saved as it comes, so a run in a file with no end, that isn't the one going on, was aborted.
 - **The robot comes back with different code or lists** (the user, 2026-12-29): the run ends as **Aborted**, saying what changed, so a report is always about
-  one version. `Run::changed` compares the run's lists with the robot's when it connects: their steps, `version` and `code` (the commit). The robot isn't given
+  one version. `Run::changed` compares the run's lists with the robot's when it connects: all that's in them (the fingerprint), `version` and `code` (the commit). The robot isn't given
   the run before that, so new code never starts a check of an old run. The same code after a restart goes on. Uncommitted changes
   have a short hash after the commit, `main @ 4a40603 (uncommitted code 3f2a1b)`, so editing code that was already uncommitted counts too (the user, same day):
   of git's diff in the sim, and of the deployed files on the robot, which has no git.
@@ -123,6 +123,11 @@ The view keeps one small job, because only it can do it: keeping the keyboard sa
 **Which version it is** (the user, 2026-12-29): a list has `code`, the git branch and commit the robot's code came from, which the library finds by itself, and
 says if some changes weren't committed. It can have a `version`, which the team names and changes when the steps or limits do: the commit changes with any code. Both
 are shown before it starts and are in every report. They come with the list, so they're right for a run with the robot off, and for one with an older copy of the lists.
+
+**The fingerprint** (the user, same day: a team's own version can be forgotten, but says something to operators, which hashes don't): raptaboard makes a short hash of
+each list, `List::fingerprint`, and shows it with the version, `1 (3f2a1b)`. It leaves out `version` and `code`, so a list that changed under the same version shows, and the steps' widgets, which saved runs don't have. Keys
+raptaboard doesn't know are kept (`extra`) and count, and a key left out counts the same as one with its usual value, so a newer raptaboard gives an old list the
+same one. A check's target and tolerance aren't in the JSON: only `code` changes with those. For teams: the book's `guide/checklist-versions.md`.
 
 
 `title`, an optional `when` (`match`, `day`, `repair` or `any`, for grouping the menu), an optional `text` shown

@@ -38,12 +38,12 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 40,
-      "description": "The team's own name for this version of the list, shown before it starts and in its reports."
+      "description": "The team's own name for this version of the list, shown before it starts and in its reports. raptaboard adds a fingerprint of the list itself."
     },
     "code": {
       "type": "string",
       "minLength": 1,
-      "description": "Which robot code the list came from, such as a git branch and commit, for its reports."
+      "description": "Which robot code the list came from, such as a git branch and commit, for its reports: the same each time the same code starts, and different for different code, as a run ends when it changes. Uncommitted changes go at its end as (uncommitted code 3f2a1b), different for each build."
     },
     "page": {
       "$ref": "#/$defs/id",

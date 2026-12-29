@@ -624,6 +624,7 @@ mod tests {
     use chrono::TimeDelta;
 
     use super::*;
+    use crate::types::checkout_report::versions;
 
     /// A folder of the test's own, empty.
     fn folder(name: &str) -> PathBuf {
@@ -731,7 +732,14 @@ mod tests {
         assert_eq!(run.report.people, ["Sam", "Alex"]);
         let page = run.web_page();
         assert!(page.contains("<th>Who</th>") && page.contains("<td>Alex</td>"));
-        assert!(page.contains("<dt>Checklist version</dt><dd>3</dd>"));
+        // Saved without the widgets, and still the same checklist.
+        assert!(
+            lists()
+                .values()
+                .any(|l| l.steps.iter().any(|s| !s.widgets.is_empty()))
+        );
+        assert_eq!(run.report.version, versions(&lists(), "after"));
+        assert!(page.contains("<dt>Checklist version</dt><dd>3 ("));
         assert!(page.contains("<dt>Robot code</dt><dd>main @ 4a40603 (uncommitted code)</dd>"));
         let text = std::fs::read_to_string(&run.path).unwrap();
         for not_kept in ["Boolean Box", "Other"] {

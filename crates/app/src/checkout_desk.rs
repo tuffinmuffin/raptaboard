@@ -431,6 +431,16 @@ mod tests {
         };
         let mut limit = pit_list();
         limit["steps"][1]["min"] = json!(12.2);
+        let print = |list: &Json| {
+            let list: crate::types::checkout::List = serde_json::from_value(list.clone()).unwrap();
+            list.fingerprint()
+        };
+        let edited = format!(
+            "The robot's checklist Pit (v1) changed during this run. \
+             Its fingerprint was {}. Now it's {}",
+            print(&pit_list()),
+            print(&limit)
+        );
         let other = json!({"id": "arm", "title": "Arm", "code": "main @ bbb", "steps": []});
         let late = json!({"id": "arm", "title": "Arm", "code": "main @ aaa", "steps": []});
         let code =
@@ -452,11 +462,7 @@ mod tests {
                 with("version", json!("2")),
                 Some("The robot's checklist changed during this run, from Pit (v1) to Pit (v2)"),
             ),
-            (
-                "limit",
-                limit,
-                Some("The robot's checklist Pit (v1) changed during this run"),
-            ),
+            ("limit", limit, Some(&*edited)),
         ];
         for (name, list, why) in cases {
             let dir = folder(&format!("desk-changed-{name}"));
