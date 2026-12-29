@@ -458,14 +458,6 @@ pub struct State {
     pub offer: Option<Offer>,
     /// Names to pick from, the last one used first.
     pub names: Vec<String>,
-    /// Where the run is, such as "Utah Regional". With no run going on, the
-    /// last one entered, for the next run.
-    pub event: String,
-    /// The match it goes with, such as "Q42", kept the same way.
-    #[serde(rename = "match")]
-    pub match_name: String,
-    /// What was written about the whole run.
-    pub notes: String,
     /// The last request the robot answered.
     pub answered: Option<Answered>,
     /// Every result so far, oldest first.

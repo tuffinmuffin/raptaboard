@@ -8,16 +8,21 @@
   const words = runs.map((run) => run.textContent.toLowerCase());
   const search = document.querySelector("#search");
   const count = document.querySelector("#count");
-  const picks = [...document.querySelectorAll(".tools select")];
+  const groups = [...document.querySelectorAll(".tools fieldset")];
   const heads = [...table.tHead.querySelectorAll("button")];
   // Q2 comes before Q10.
   const order = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
   function filter() {
     const wanted = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    // A group with nothing ticked leaves nothing out.
+    const picks = groups.map((group) => {
+      const ticked = [...group.querySelectorAll("input:checked")].map((box) => box.value);
+      return [group.name, ticked];
+    });
     let shown = 0;
     runs.forEach((run, i) => {
-      const fits = picks.every((p) => p.value === "*" || run.dataset[p.name] === p.value.slice(1));
+      const fits = picks.every(([key, ticked]) => !ticked.length || ticked.includes(run.dataset[key]));
       run.hidden = !(fits && wanted.every((word) => words[i].includes(word)));
       shown += run.hidden ? 0 : 1;
     });
@@ -39,12 +44,17 @@
     table.append(...sorted);
   }
 
-  for (const pick of picks) {
-    const values = new Set(runs.map((run) => run.dataset[pick.name]));
+  for (const group of groups) {
+    const values = new Set(runs.map((run) => run.dataset[group.name]));
     for (const value of [...values].sort(order.compare)) {
-      pick.append(new Option(value || "(none)", "=" + value));
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = value;
+      const label = document.createElement("label");
+      label.append(box, " ", value || "(none)");
+      group.append(label, " ");
     }
-    pick.addEventListener("change", filter);
+    group.addEventListener("change", filter);
   }
   search.addEventListener("input", filter);
   heads.forEach((b) => b.addEventListener("click", () => sort(b)));

@@ -90,24 +90,6 @@
       },
       "description": "Names to pick from, the last one used first."
     },
-    "event": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "description": "Where the run is. With no run, the last one entered, for the next to start with."
-    },
-    "match": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "description": "The match the run goes with. With no run, the last one entered."
-    },
-    "notes": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 200,
-      "description": "About the whole run, as entered before it."
-    },
     "answered": {
       "type": "object",
       "required": [

@@ -136,8 +136,7 @@ check in the robot's library. raptaboard shows the step the same way.
 ## A run
 
 `State` has the `run` number, the `path` of lists the operator is in (`["after-match", "flywheel"]`), the
-`step`, its `phase`, a `message` from robot code, and the `results`. It also has what was entered at the start, when it was: `event`,
-`match` and `notes`.
+`step`, its `phase`, a `message` from robot code, and the `results`.
 
 - **Phases:** `waiting` (for the operator, or for a `watch`), `ready` (a `run` step that can start),
   `running`, `judging` (the operator is asked the step's `ask`, or, without one or with `passed`, taps **Next**), `failed` (the operator picks `retry` or `next`), `blocked`
@@ -476,8 +475,9 @@ encoder is connected; the Calibrate button; and the offsets as text with **Copy*
     the next run aren't in it.
   - The main window writes; the checklists' own window only reads. After a restart a run goes on in its file, found by its number, its list and
     the results it has already. A finished run's file doesn't change any more.
-  - **What a run is for** (*built*): `event`, `match` and `notes` are entered on the start page, sent with `begin`, and all optional. The robot
-    keeps the event and match for the next run, over a restart too, as it does names, so any laptop is offered them. Notes are for one run.
+  - **What a run is for** (*built*): an event, a match and notes, entered on the start page, all optional. They're raptaboard's own: the robot
+    has no use for them, so it isn't told, and any robot code will do. `next-run.txt` has the last ones entered and the run they were for. The
+    main window puts them in that run's file, and the start page offers the event and match again. Notes are for one run.
   - **Export** (*built*, `index_page` and `checkout_index.js`): one page, `index.html`, with the ticked runs or all of them, to sort, search and
     filter. The runs are inside it, because browsers don't let a page opened from a folder read the files beside it. So it's as of when
     it was exported.

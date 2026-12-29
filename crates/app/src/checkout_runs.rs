@@ -33,6 +33,8 @@ const INDEX: &str = "index.html";
 /// The runs deleted, a line for each, so the robot's last run isn't saved
 /// again. No names or notes are in it.
 const DELETED: &str = "deleted.txt";
+/// What was entered before the last run started here: see [`About`].
+const NEXT_RUN: &str = "next-run.txt";
 /// The most of those kept: far more than robots still showing them.
 const MOST_DELETED: usize = 500;
 /// The version of the files' format.
@@ -44,6 +46,30 @@ const MOST_LISTED: usize = 200;
 const GOES_ON_WITHIN: TimeDelta = TimeDelta::hours(24);
 /// How long after a file couldn't be written to try again.
 const TRY_AGAIN: Duration = Duration::from_secs(2);
+
+/// What a run is for, as entered before it starts. The robot isn't told: it
+/// has no use for it, so any robot code will do.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct About {
+    /// Where it is, such as "Utah Regional".
+    pub event: String,
+    /// The match it goes with, such as "Q42".
+    #[serde(rename = "match")]
+    pub match_name: String,
+    /// Anything to know about the whole run.
+    pub notes: String,
+}
+
+/// What's in [`NEXT_RUN`].
+#[derive(Debug, Serialize, Deserialize)]
+struct NextRun {
+    about: About,
+    /// The run it was entered for: its number, its list, and when.
+    run: u64,
+    list: String,
+    at: String,
+}
 
 /// A run's file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -59,6 +85,8 @@ struct RunFile {
     /// the run.
     #[serde(default)]
     late: bool,
+    #[serde(default)]
+    about: About,
     /// The lists it used, by id, as the robot sent them, without the widgets.
     lists: BTreeMap<String, Json>,
     /// The robot's state, only what's about this run.
@@ -188,11 +216,6 @@ impl Runs {
         state["run"].as_u64()?;
         state["results"].as_array().filter(|r| !r.is_empty())?;
         let mut keep = json!({"run": state["run"], "path": [top], "results": state["results"]});
-        for key in ["event", "match", "notes"] {
-            if let Some(value) = state.get(key) {
-                keep[key] = value.clone();
-            }
-        }
         if state.get("result").is_some() {
             for key in ["result", "message"] {
                 if let Some(value) = state.get(key) {
@@ -208,6 +231,7 @@ impl Runs {
             started: seen.map_or(now, |s| s.2).to_rfc3339(),
             updated: now.to_rfc3339(),
             late: seen.is_none(),
+            about: About::default(),
             lists: lists_in(robot, top)?,
             state: keep,
         })
@@ -220,6 +244,7 @@ impl Runs {
         let path = match known {
             Some((path, old)) => {
                 (new.started, new.late) = (old.started.clone(), old.late);
+                new.about = old.about.clone();
                 // Over, or nothing new: also when robot code has restarted
                 // with other lists, which this run didn't use.
                 let same = old.state == new.state && old.lists == new.lists;
@@ -232,6 +257,7 @@ impl Runs {
             // Deleted here, and the robot still shows it.
             None if new.finished() && self.deleted().contains(&new.identity()) => return Ok(()),
             None => {
+                new.about = self.entered_for(&new, now);
                 let started = date(&new.started).unwrap_or(now);
                 let name = started.format("%Y-%m-%d_%H-%M-%S");
                 self.dir_path().join(format!("{name}{}", ending(&new)))
@@ -259,6 +285,52 @@ impl Runs {
             let recent = date(&file.updated).is_some_and(|at| now - at < GOES_ON_WITHIN);
             ((file.finished() || recent) && file.goes_on_as(new)).then_some((path, file))
         })
+    }
+
+    fn next_run(&self) -> Option<NextRun> {
+        let text = std::fs::read_to_string(self.dir()?.join(NEXT_RUN)).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+
+    /// The event and match entered last, for the next run to start with. The
+    /// notes were about that run only.
+    pub fn last_about(&self) -> About {
+        let last = self.next_run().map(|n| n.about).unwrap_or_default();
+        About {
+            notes: String::new(),
+            ..last
+        }
+    }
+
+    /// Keep what was entered for the run `run` of `list`, which is about to
+    /// start. In a file, as the checklists' own window starts runs and the
+    /// main one saves them.
+    pub fn starts(
+        &self,
+        about: &About,
+        run: u64,
+        list: &str,
+        now: DateTime<Local>,
+    ) -> std::io::Result<()> {
+        let Some(dir) = self.dir() else { return Ok(()) };
+        let next = NextRun {
+            about: about.clone(),
+            run,
+            list: list.to_owned(),
+            at: now.to_rfc3339(),
+        };
+        std::fs::create_dir_all(dir)?;
+        write(&dir.join(NEXT_RUN), &serde_json::to_string_pretty(&next)?)
+    }
+
+    /// What was entered for `new`, if it was started on this computer.
+    fn entered_for(&self, new: &RunFile, now: DateTime<Local>) -> About {
+        let its = |n: &NextRun| {
+            let recent = date(&n.at).is_some_and(|at| now - at < GOES_ON_WITHIN);
+            recent && new.state["run"] == n.run && new.state["path"][0] == *n.list
+        };
+        let next = self.next_run().filter(its);
+        next.map(|n| n.about).unwrap_or_default()
     }
 
     /// Whether any run is saved.
@@ -357,6 +429,8 @@ pub struct SavedRun {
     pub robot: String,
     /// The robot's number for it.
     pub run: u64,
+    /// What it was for.
+    pub about: About,
     /// How it went.
     pub report: Report,
 }
@@ -373,6 +447,7 @@ impl SavedRun {
             late: file.late,
             robot: file.robot,
             run: state.run?,
+            about: file.about,
             report: report(&lists, &state),
         })
     }
@@ -401,9 +476,9 @@ impl SavedRun {
         let title = text(&report.title);
         let mut facts = vec![("When", self.when())];
         for (name, value) in [
-            ("Event", &report.event),
-            ("Match", &report.match_name),
-            ("Notes", &report.notes),
+            ("Event", &self.about.event),
+            ("Match", &self.about.match_name),
+            ("Notes", &self.about.notes),
         ] {
             if !value.is_empty() {
                 facts.push((name, value.clone()));
@@ -439,7 +514,7 @@ impl SavedRun {
         let report = &self.report;
         let who = text(&report.people.join(", "));
         let [title, event, match_name] =
-            [&report.title, &report.event, &report.match_name].map(|t| text(t));
+            [&report.title, &self.about.event, &self.about.match_name].map(|t| text(t));
         let ended = report.ended();
         let mut rows = format!(
             "<tbody data-when=\"{}\" data-list=\"{title}\" data-event=\"{event}\" \
@@ -450,8 +525,8 @@ impl SavedRun {
             text(&self.when()),
             class(report.result),
         );
-        if !report.notes.is_empty() {
-            let _ = write!(rows, "<p>{}</p>", text(&report.notes));
+        if !self.about.notes.is_empty() {
+            let _ = write!(rows, "<p>{}</p>", text(&self.about.notes));
         }
         let _ = writeln!(
             rows,
@@ -480,7 +555,7 @@ fn index_page(runs: &[SavedRun]) -> String {
     ] {
         let _ = writeln!(
             page,
-            "<label>{label} <select name=\"{name}\"><option value=\"*\">All</option></select></label>"
+            "<fieldset name=\"{name}\"><legend>{label}</legend></fieldset>"
         );
     }
     page.push_str(
@@ -553,6 +628,8 @@ th { color: #555; font-weight: normal; } tr { break-inside: avoid; }
 .pass { color: #1b6e20; } .fail { color: #b71c1c; } .skip, .stopped, .none { color: #8a4b00; }
 .steps td:first-child { font-weight: bold; white-space: nowrap; }
 .tools { display: flex; flex-wrap: wrap; gap: 0.6em 1.2em; align-items: center; margin-bottom: 1em; }
+.tools label { white-space: nowrap; margin-right: 0.8em; }
+fieldset { border: 1px solid #ccc; border-radius: 0.4em; padding: 0.2em 0.6em 0.4em; margin: 0; min-width: 0; } legend { color: #555; }
 .tools[hidden], tbody[hidden] { display: none; }
 .runs > tbody > tr:first-child > td { border-bottom: none; }
 .runs > thead button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
@@ -903,18 +980,54 @@ mod tests {
     }
 
     #[test]
+    fn what_a_run_is_for_stays_with_it() {
+        let dir = folder("about");
+        let mut robot = Robot::new();
+        // As the checklists' own window does it: it starts runs, but the
+        // main window saves them.
+        let mut window = Runs::new(dir.clone());
+        window.read_only();
+        assert_eq!(window.last_about(), About::default());
+        let about = About {
+            event: "Utah".into(),
+            match_name: "Q2".into(),
+            notes: "Hit hard".into(),
+        };
+        window.starts(&about, 7, "after", at(0)).unwrap();
+        let next = window.last_about();
+        assert_eq!((&*next.event, &*next.match_name), ("Utah", "Q2"));
+        assert_eq!(next.notes, "", "only for that run");
+        robot.state(7, json!([look("pass")]), json!({}));
+        Runs::new(dir.clone()).record(&robot.checkout, "", at(1));
+        // The next one is entered before raptaboard sees the end of this one.
+        window.starts(&next, 8, "after", at(2)).unwrap();
+        robot.state(7, json!([look("pass"), turn()]), over());
+        Runs::new(dir.clone()).record(&robot.checkout, "", at(2));
+        assert_eq!(window.saved().0[0].about, about);
+        // One started on another computer isn't what was entered here.
+        robot.state(9, json!([look("pass")]), over());
+        Runs::new(dir.clone()).record(&robot.checkout, "", at(3));
+        assert_eq!(window.saved().0[0].about, About::default());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn the_page_of_many_has_only_those_picked() {
         let dir = folder("many");
         let mut robot = Robot::new();
         let mut runs = Runs::new(dir);
         for run in 1..=3 {
-            let about = json!({"phase": "finished", "result": "fail", "event": "Utah \"R\"",
-                "match": format!("Q{run}"), "notes": "<i>Hit hard</i>"});
-            robot.state(run, json!([look("fail")]), about);
+            let about = About {
+                event: "Utah \"R\"".into(),
+                match_name: format!("Q{run}"),
+                notes: "<i>Hit hard</i>".into(),
+            };
+            runs.starts(&about, run, "after", at(run as i64)).unwrap();
+            robot.state(run, json!([look("fail")]), over());
             runs.record(&robot.checkout, "", at(run as i64));
         }
         let (saved, _) = runs.saved();
-        assert_eq!(saved[0].report.match_name, "Q3");
+        assert_eq!(saved[0].about.match_name, "Q3");
         assert!(saved[0].web_page().contains("<dd>Utah &quot;R&quot;</dd>"));
         let read = |only: &[PathBuf]| std::fs::read_to_string(runs.export(only).unwrap()).unwrap();
         let all = read(&[]);

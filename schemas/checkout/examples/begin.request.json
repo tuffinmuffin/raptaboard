@@ -4,8 +4,5 @@
   "action": "begin",
   "list": "after-match",
   "run": 13,
-  "by": "Sam",
-  "event": "Utah Regional",
-  "match": "Q42",
-  "notes": "Hit hard on the left side"
+  "by": "Sam"
 }

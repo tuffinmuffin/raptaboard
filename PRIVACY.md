@@ -33,10 +33,12 @@ your home folder, and the layouts you save, where you save them. None of it is s
 remove it, delete the `.raptaboard` folder.
 
 If your robot has checklists, the results of each run are kept there too, in
-`.raptaboard/checkouts`: what passed or didn't, the event, match and notes typed in, and the names of the people who
-did it, if they gave one. **Open as web page** and **Export** make files with the same things in that
-folder, to print or send if you choose. All of these also go to your robot, which keeps them in its own
-logs. To remove the ones on this computer, use **Delete** in **Past runs**, or delete that folder.
+`.raptaboard/checkouts`: what passed or didn't, the event, match and notes typed in, and the names
+of the people who did it, if they gave one. **Open as web page** and **Export** make files with
+the same things in that folder, to print or send if you choose. The results, with the names and
+what's typed in a step, are also on your robot, which keeps them in its own logs. The event, match
+and notes entered before a run aren't sent to it. To remove the ones on this computer, use
+**Delete** in **Past runs**, or delete that folder.
 
 ## Microsoft Store
 

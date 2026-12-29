@@ -25,7 +25,7 @@ use serde_json::{Map, Value as Json, json};
 
 use super::DashboardApp;
 use crate::binding::WidgetValues;
-use crate::checkout_runs::{Runs, SavedRun};
+use crate::checkout_runs::{About as RunAbout, Runs, SavedRun};
 use crate::types::checkout::{
     self, Checkout, ControllerButton, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Step, When,
 };
@@ -164,11 +164,9 @@ pub(super) struct Checklists {
     value: Entry,
     /// The name picked for the next run; `None` for the last one used.
     name: Option<String>,
-    /// What's entered about the next run. `None` for the last event and
-    /// match entered, which the robot keeps.
-    event: Option<String>,
-    match_name: Option<String>,
-    notes: String,
+    /// What's entered about the next run. `None` until its start page is
+    /// open, which fills in the last event and match.
+    about: Option<RunAbout>,
     /// The name picked for the run going on, if it was picked here.
     by: Option<(u64, String)>,
     sent: Option<Sent>,
@@ -277,10 +275,7 @@ impl Checklists {
             // Old runs make way for a step to do.
             if state.going() {
                 self.past = None;
-                // The run has them, and the next one starts from it.
-                self.event.take_if(|e| *e == state.event);
-                self.match_name.take_if(|m| *m == state.match_name);
-                self.notes.clear();
+                self.about = None;
             }
             self.web_page = None;
             self.place = Some(place);
@@ -603,18 +598,13 @@ impl Checklists {
                 if !who.is_empty() {
                     request.insert("by".into(), json!(who));
                 }
-                for (which, key) in [
-                    (About::Event, "event"),
-                    (About::Match, "match"),
-                    (About::Notes, "notes"),
-                ] {
-                    let value = self.about(which);
-                    if !value.is_empty() {
-                        request.insert(key.into(), json!(value));
-                    }
-                }
+                let about = self.about.clone().unwrap_or_default();
+                let kept = self.runs.starts(&about, run, &list.id, Local::now());
                 self.by = Some((run, who.clone()));
                 self.send(request);
+                if let Err(why) = kept {
+                    self.problem = Some(format!("What it's for couldn't be saved: {why}"));
+                }
             }
             if ui.add(big("Other lists")).clicked() {
                 self.chosen = None;
@@ -624,12 +614,12 @@ impl Checklists {
     }
 
     /// What's said about the next run.
-    fn about(&self, which: About) -> &str {
-        let state = &self.robot.state;
+    fn about(&mut self, which: About) -> &mut String {
+        let about = self.about.get_or_insert_with(|| self.runs.last_about());
         match which {
-            About::Event => self.event.as_ref().unwrap_or(&state.event),
-            About::Match => self.match_name.as_ref().unwrap_or(&state.match_name),
-            About::Notes => &self.notes,
+            About::Event => &mut about.event,
+            About::Match => &mut about.match_name,
+            About::Notes => &mut about.notes,
         }
     }
 
@@ -657,12 +647,7 @@ impl Checklists {
         self.typing(ui, around, most);
         ui.horizontal(|ui| {
             if ui.add(colored("Save", colors::GREEN)).clicked() {
-                let text = self.typed.text.trim().to_owned();
-                match which {
-                    About::Event => self.event = Some(text),
-                    About::Match => self.match_name = Some(text),
-                    About::Notes => self.notes = text,
-                }
+                *self.about(which) = self.typed.text.trim().to_owned();
                 self.popup = None;
             }
             if ui.add(big("Cancel")).clicked() {
@@ -1091,7 +1076,7 @@ impl Checklists {
         let mut back = false;
         if let Some(run) = past.open.and_then(|i| past.runs.get(i)) {
             self.report_heading(ui, &run.report);
-            let mut about = with_match(&run.report);
+            let mut about = with_match(&run.about);
             about += &run.when();
             if !run.report.people.is_empty() {
                 about += &format!(", by {}", run.report.people.join(", "));
@@ -1101,8 +1086,8 @@ impl Checklists {
                 about += &format!(" at {}", run.robot);
             }
             ui.label(RichText::new(about).size(16.0));
-            if !run.report.notes.is_empty() {
-                ui.label(RichText::new(format!("Notes: {}", run.report.notes)).size(16.0));
+            if !run.about.notes.is_empty() {
+                ui.label(RichText::new(format!("Notes: {}", run.about.notes)).size(16.0));
             }
             if !run.report.message.is_empty() {
                 ui.label(RichText::new(&run.report.message).size(18.0));
@@ -1176,7 +1161,7 @@ impl Checklists {
                             None => ended,
                         });
                     });
-                    let about = with_match(&run.report) + &run.report.notes;
+                    let about = with_match(&run.about) + &run.about.notes;
                     let about = about.trim_end_matches(", ");
                     if !about.is_empty() {
                         ui.indent(("about", i), |ui| {
@@ -1519,8 +1504,8 @@ fn open_in_browser(ctx: &egui::Context, page: std::io::Result<PathBuf>) -> Resul
 }
 
 /// "Utah Regional, Q42, ", as much of it as was entered.
-fn with_match(report: &Report) -> String {
-    let parts = [&report.event, &report.match_name];
+fn with_match(about: &RunAbout) -> String {
+    let parts = [&about.event, &about.match_name];
     let entered = parts.into_iter().filter(|p| !p.is_empty());
     entered.map(|p| format!("{p}, ")).collect()
 }

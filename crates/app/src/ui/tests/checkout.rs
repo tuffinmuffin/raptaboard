@@ -6,6 +6,7 @@
 use super::pop_out::{PipeLaunch, pump, window_harness};
 use super::robot_page::wait_until;
 use super::*;
+use crate::checkout_runs::About;
 use crate::types::checkout::{FORMAT_TOPIC, LISTS, PAGES, REQUEST_TOPIC, STATE_TOPIC};
 use serde_json::Value as Json;
 use std::path::PathBuf;
@@ -827,10 +828,17 @@ fn opened_by(harness: &mut Harness, label: &str) -> String {
 #[test]
 fn event_match_and_notes_go_with_the_run() {
     let robot = Checkouts::start();
-    robot
-        .state
-        .set(json!({"next_run": 5, "names": ["Sam"], "event": "Utah", "match": "Q1"}).to_string());
     let mut harness = screen_harness(&robot);
+    let dir = runs_folder("about");
+    let runs = crate::checkout_runs::Runs::new(dir.clone());
+    let before = About {
+        event: "Utah".into(),
+        match_name: "Q1".into(),
+        notes: "Old".into(),
+    };
+    runs.starts(&before, 4, "after", chrono::Local::now())
+        .unwrap();
+    harness.state_mut().checklists.runs = runs;
     let last = &mut String::new();
     tap(&mut harness, "Checklists");
     tap(&mut harness, "After match");
@@ -849,20 +857,32 @@ fn event_match_and_notes_go_with_the_run() {
     tap(&mut harness, "Save");
     assert!(shows(&harness, "Event…") && shows(&harness, "Notes: Hi"));
     tap(&mut harness, "Start");
+    // The robot isn't told: they're raptaboard's.
     assert_eq!(
         robot.request(&mut harness, last),
-        json!({"action": "begin", "list": "after", "run": 5, "by": "Sam", "match": "Q12",
-            "notes": "Hi"})
+        json!({"action": "begin", "list": "after", "run": 5, "by": "Sam"})
     );
-    // The next run starts with the match, from the robot, and without the note.
-    robot.at(&["after"], "look", "waiting", json!({"match": "Q12"}));
-    wait_for(&mut harness, "Walk round it.");
+    let skipped = json!({"results": [{"path": ["after"], "step": "look", "try": 1,
+        "result": "skip", "reason": "Not enough time"}]});
+    robot.at(&["after"], "volts", "waiting", skipped);
+    wait_until(&mut harness, |h| h.state().checklists.runs.any());
+    let saved = harness.state().checklists.runs.saved().0.remove(0);
+    assert_eq!(
+        (
+            &*saved.about.event,
+            &*saved.about.match_name,
+            &*saved.about.notes
+        ),
+        ("", "Q12", "Hi")
+    );
+    // The next run starts with the match, and without the note.
     robot
         .state
-        .set(json!({"next_run": 6, "names": ["Sam"], "match": "Q13"}).to_string());
+        .set(json!({"next_run": 6, "names": ["Sam"]}).to_string());
     wait_for(&mut harness, "After match");
     tap(&mut harness, "After match");
-    assert!(shows(&harness, "Match: Q13") && shows(&harness, "Notes…"));
+    assert!(shows(&harness, "Match: Q12") && shows(&harness, "Notes…"));
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -872,12 +892,19 @@ fn past_runs_are_exported_and_deleted_together() {
     let dir = runs_folder("many-runs");
     harness.state_mut().checklists.runs = crate::checkout_runs::Runs::new(dir.clone());
     for run in 1..=3 {
+        let about = About {
+            event: "Utah".into(),
+            match_name: format!("Q{run}"),
+            notes: "Hit hard".into(),
+        };
+        let runs = &harness.state().checklists.runs;
+        runs.starts(&about, run as u64, "after", chrono::Local::now())
+            .unwrap();
         robot.at(
             &["after"],
             "who",
             "finished",
-            json!({"run": run, "result": "skip", "event": "Utah", "match": format!("Q{run}"),
-                "notes": "Hit hard", "results": [
+            json!({"run": run, "result": "skip", "results": [
                     {"path": ["after"], "step": "volts", "try": 1, "result": "skip", "reason": "No beak"}]}),
         );
         wait_until(&mut harness, |h| {
@@ -1337,8 +1364,8 @@ fn record_checklist_pictures() {
     wait_for(&mut harness, "Done");
     picture(&mut harness, "checklist-results");
     // Older runs beside it: this one, with only what passed.
-    let saved = std::fs::read_dir(&dir).unwrap().next().unwrap().unwrap();
-    let new: Json = serde_json::from_str(&std::fs::read_to_string(saved.path()).unwrap()).unwrap();
+    let saved = harness.state().checklists.runs.saved().0.remove(0);
+    let new: Json = serde_json::from_str(&std::fs::read_to_string(saved.path).unwrap()).unwrap();
     for (hours, event, name) in [(1, "Utah", "Q10"), (2, "Utah", "Q2"), (30, "Pit", "")] {
         let mut old = new.clone();
         let results = old["state"]["results"].as_array_mut().unwrap();
@@ -1348,8 +1375,7 @@ fn record_checklist_pictures() {
             }
         }
         old["state"]["result"] = json!(if name.is_empty() { "pass" } else { "skip" });
-        (old["state"]["event"], old["state"]["match"]) = (json!(event), json!(name));
-        old["state"]["notes"] = json!("");
+        old["about"] = json!({"event": event, "match": name});
         let at = chrono::Local::now() - chrono::TimeDelta::hours(hours);
         old["started"] = json!(at.to_rfc3339());
         let file = format!("2000-01-01_{:02}.json", 99 - hours);

@@ -26,6 +26,7 @@ that window to the front. Its size and place are remembered.
 3. Pick who is doing it. The last name used is picked already, and **No name** is fine.
 4. If you like, tap **Event…**, **Match…** or **Notes…** to say what it's for. They go with the results. The event and
    match are filled in for the next run, until you change them. Notes start empty each time.
+   raptaboard keeps them on this computer.
 5. Tap **Start**.
 
 ![The start of a checklist: who is doing it, the event, match and notes, and the Start button](../images/window/checklist-start.png)
@@ -128,7 +129,7 @@ left corner → **Checklist runs…**.
 The dates are this computer's. A run that ended before raptaboard was connected says "before".
 
 - **Export all** makes one web page with every run and opens it in your browser. Click a column's name to sort by it. Search,
-  or pick a checklist, an event or a result, to see only those. Click a run's **to look at** line for its steps.
+  or tick checklists, events and results to see only those, such as **Passed** and **Some steps skipped**. With none ticked in a box, all show. Click a run's **to look at** line for its steps.
 - **Delete all…** removes the runs from this computer, after asking. A run that's still going stays.
 - Tick the boxes of some runs first, and the buttons export or delete only those.
 
