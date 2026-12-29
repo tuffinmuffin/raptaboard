@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use serde_json::{Map, Value as Json};
+use serde_json::{Map, Value as Json, json};
 
 use super::checkout::{Kind, List, Outcome, Phase, State, Step, StepResult, Verdict, rows};
 
@@ -199,12 +199,6 @@ impl Run {
             && !matches!(self.phase, Phase::Failed | Phase::Finished)
     }
 
-    /// Whether the operator said yes to what the check asked, for the robot
-    /// to go on.
-    pub fn answered(&self) -> bool {
-        self.answered
-    }
-
     /// Whether the step has passed and only waits for the operator to go on.
     fn waits_for_next(&self) -> bool {
         let step = &self.here().step;
@@ -220,7 +214,9 @@ impl Run {
         let done = self.count(&here.path, &here.step.id);
         let over = matches!(self.phase, Phase::Failed | Phase::Finished);
         State {
+            id: self.id.clone(),
             run: Some(self.number),
+            by: self.by.clone(),
             path: here.path.clone(),
             step: here.step.id.clone(),
             tries: if over && done > 0 { done } else { done + 1 },
@@ -229,8 +225,26 @@ impl Run {
             message: self.message.clone(),
             result: self.result,
             results: self.results.clone(),
-            ..State::default()
         }
+    }
+
+    /// The run as the robot gets it (`schemas/checkout/run.schema.json`).
+    /// `open` is whether the robot has something to do: also once its check is
+    /// done, until the step is decided, for what its sensor reads.
+    pub fn for_robot(&self) -> Json {
+        let here = self.here();
+        let its = matches!(here.step.kind, Kind::Watch | Kind::Run);
+        let over = matches!(self.phase, Phase::Failed | Phase::Finished);
+        let mut run = json!({
+            "id": self.id, "number": self.number, "list": self.row[0].path[0],
+            "path": here.path, "step": here.step.id, "turn": self.turn,
+            "open": its && !over, "answered": self.answered,
+            "by": self.by, "results": self.results,
+        });
+        if let Some(result) = self.result {
+            run["result"] = json!(result);
+        }
+        run
     }
 
     fn count(&self, path: &[String], step: &str) -> u64 {
@@ -714,8 +728,6 @@ impl Run {
 #[cfg(test)]
 mod tests {
     // Tests written by Claude.
-    use serde_json::json;
-
     use super::*;
 
     /// A made-up robot's lists: the battery is read with the robot off.
@@ -832,12 +844,16 @@ mod tests {
         b.says(json!({"phase": "asking", "message": "Saw it break"}));
         assert_eq!(b.is_at(), ("beam", Phase::Judging));
         b.tap("pass", json!({})).unwrap();
-        assert!(b.run.answered());
+        assert_eq!(b.run.for_robot()["answered"], true);
         let turn = b.run.turn;
         b.off();
         b.off();
         assert_eq!(b.run.turn, turn + 1, "once");
-        assert!(!b.run.answered(), "that was about the lost check");
+        assert_eq!(
+            b.run.for_robot()["answered"],
+            false,
+            "that was about the lost check"
+        );
         // What it said before it went away doesn't count.
         let old = StepNow {
             run: "r1".into(),

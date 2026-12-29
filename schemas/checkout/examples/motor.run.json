@@ -1,17 +1,17 @@
 {
-  "$schema": "../state.schema.json",
-  "run": 12,
+  "$schema": "../run.schema.json",
+  "id": "19b6a3f2c10-12",
+  "number": 12,
+  "list": "after-match",
   "path": [
     "after-match",
     "flywheel"
   ],
   "step": "low",
-  "try": 2,
-  "phase": "ready",
-  "message": "Hold A on controller 0 to start",
-  "answered": {
-    "id": "a7-31"
-  },
+  "turn": 6,
+  "open": true,
+  "answered": false,
+  "by": "Sam",
   "results": [
     {
       "path": [

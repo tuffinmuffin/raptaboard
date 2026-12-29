@@ -1,10 +1,10 @@
 # Checklists
 
-Robot code can run checkout checklists: "after a match", "after a repair". raptaboard shows them
-to the pit crew one step at a time. The robot checks what it can with its own sensors, asks about
-the rest, and keeps every result.
+Robot code can bring checkout checklists: "after a match", "after a repair". raptaboard takes the pit
+crew through them one step at a time. The robot checks what it can with its own sensors, you answer
+the rest, and raptaboard keeps every result.
 
-The **Checklists** button is in the top row only while the robot has some. How to write
+The **Checklists** button is in the top row once a robot with checklists has been connected. How to write
 them is at the [end of this page](#writing-checklists).
 
 ![The Checklists screen: one list for after a match, and its two parts alone](../images/window/checklists.png)
@@ -17,7 +17,7 @@ that window to the front. Its size and place are remembered.
 - **Main window**, at its top right, shows them in the main window instead, in place of the tab: for a computer
   with one small screen. **Own window** moves them back out. raptaboard remembers which.
 - Right-clicking **Checklists** has the same choice, for a window left on a screen that isn't connected any more.
-- Closing either window stops nothing: the run stays on the robot.
+- Closing the checklists' window loses nothing: tap **Checklist 5/10** in the top row to carry on. Closing raptaboard ends the run.
 
 ## Starting
 
@@ -33,6 +33,23 @@ that window to the front. Its size and place are remembered.
 
 Robot code can also suggest a list, after a match for example. A small notice asks, with **Open it** and
 **Not now**. Nothing opens by itself.
+
+## With the robot off
+
+raptaboard keeps a copy of the robot's checklists, so you can start one with the robot off, such as to read the battery's
+voltage first. After new robot code, connect once so raptaboard gets the new lists. While the robot is away, the list says
+how old the copy is.
+
+- Steps you answer yourself work at any time.
+- A step that needs the robot says **Turn the robot on and connect to it**. Do that, or skip it. The robot then gets everything done so far.
+- If the robot goes off or restarts partway through a step, your results stay, and that step starts again when it's back.
+  A motor needs a new press.
+- The last steps can be done with the robot off again.
+
+![The last step of a checklist: turn the robot off and change the battery](../images/window/checklist-robot-off.png)
+
+A run lasts as long as raptaboard is open. If you close raptaboard, the run can't be carried on. What was done is in
+**Past runs**, as **Aborted**.
 
 ## A step
 
@@ -93,7 +110,7 @@ it, robot code should make that button work only in Teleop.
 - **Skip…** asks for a reason. Inside a longer list it can also skip the rest of that part, "The rest of Feeder".
 - **Back** goes to the step before. **Keep the last result** moves on again without redoing a step.
 - **Add a note…** keeps a few words with the step's result.
-- **End run…** stops early. What's done stays in the robot's log.
+- **End run…** stops early. What's done is in **Past runs**, as **Aborted**.
 
 For half a second after a step changes its buttons are dim, so the second tap of a double-tap doesn't answer
 a step nobody has read.
@@ -113,7 +130,7 @@ keyboard types too, but only while the robot is disabled.
 ![The results: what failed or was skipped first, then what passed](../images/window/checklist-results.png)
 
 What failed or was skipped comes first. **See the results** on the Checklists screen shows the last run again, until
-the next one starts or robot code restarts.
+the next one starts or raptaboard is closed.
 
 **Open as web page** makes a page of the results and opens it in your browser, to print or send. It's one file that
 needs no internet. It says who did the run, and who did each step if more than one person did.
@@ -128,7 +145,7 @@ left corner → **Checklist runs…**.
 
 A report also says which robot code the checklist came from (its git branch and commit), and the checklist's version if the team gave it one.
 
-The dates are this computer's. A run that ended before raptaboard was connected says "before".
+The dates are this computer's.
 
 - **Export all** makes one web page with every run and opens it in your browser. Click a column's name to sort by it. Search,
   or tick checklists, events and results to see only those, such as **Passed** and **Some steps skipped**. With none ticked in a box, all show. Click a run's **to look at** line for its steps.
@@ -140,9 +157,6 @@ send it or put it on a USB stick. It shows the runs as they were then: export ag
 deleting runs removes it, so copy it somewhere else to keep it.
 
 Deleting doesn't touch the robot, which has its own log of each run.
-
-The robot runs the checklist, not raptaboard. Closing the window, closing raptaboard or changing laptops loses
-nothing: tap **Checklist 5/10** in the top row to carry on.
 
 ## Pages from the robot
 
@@ -240,7 +254,7 @@ and remove them as it goes, such as a menu of tests in Utility mode. To hide the
 ## What it can't do yet
 
 - Run motors from a button on the screen or the Stream Deck: it takes a controller.
-- Carry on with a run after robot code restarts.
+- Carry on with a run after raptaboard is closed.
 - Answer from the Stream Deck.
 
 ## Writing checklists

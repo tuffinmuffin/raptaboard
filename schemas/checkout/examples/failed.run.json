@@ -1,21 +1,17 @@
 {
-  "$schema": "../state.schema.json",
-  "run": 13,
+  "$schema": "../run.schema.json",
+  "id": "19b6a41d7e4-13",
+  "number": 13,
+  "list": "after-match",
   "path": [
     "after-match",
     "feeder-sensors"
   ],
   "step": "beam",
-  "try": 1,
-  "phase": "failed",
-  "message": "It read broken before anyone touched it",
-  "names": [
-    "Sam",
-    "Alex"
-  ],
-  "answered": {
-    "id": "a7-4"
-  },
+  "turn": 4,
+  "open": false,
+  "answered": false,
+  "by": "Sam",
   "results": [
     {
       "path": [

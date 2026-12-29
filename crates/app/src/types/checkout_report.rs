@@ -46,7 +46,7 @@ pub struct Report {
     pub title: String,
     /// How the whole run ended. `None` if it hasn't, as far as is known.
     pub result: Option<Outcome>,
-    /// What the robot said at the end.
+    /// What the run said at the end.
     pub message: String,
     /// What to look at: failed, skipped, stopped or never reached.
     pub wrong: Vec<Line>,

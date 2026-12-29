@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The open step",
+  "description": "What robot code publishes on /Checkout/Step about the watch or run step that's open in /Checkout/Run. An empty object while there's none.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "run": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The run's id. raptaboard ignores anything about another run or turn."
+    },
+    "turn": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The run's turn this is about."
+    },
+    "phase": {
+      "enum": [
+        "waiting",
+        "asking",
+        "blocked",
+        "ready",
+        "running",
+        "done"
+      ],
+      "description": "waiting: it's looking. asking: it needs the operator's yes to go on. blocked: motors can't run now, the message says why. ready: motors wait for their button. running. done: the check is finished."
+    },
+    "message": {
+      "type": "string",
+      "description": "What the operator should do now."
+    },
+    "passed": {
+      "type": "boolean",
+      "description": "Once done: whether the robot is content."
+    },
+    "measured": {
+      "type": "string",
+      "description": "Once done: what it measured."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Once done: why it failed."
+    },
+    "reads": {
+      "type": "string",
+      "description": "What the sensor reads now, such as \"12.4 V\"."
+    }
+  },
+  "dependentRequired": {
+    "run": [
+      "turn",
+      "phase"
+    ],
+    "turn": [
+      "run",
+      "phase"
+    ],
+    "phase": [
+      "run",
+      "turn"
+    ],
+    "passed": [
+      "phase"
+    ]
+  },
+  "if": {
+    "required": [
+      "phase"
+    ],
+    "properties": {
+      "phase": {
+        "const": "done"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "passed"
+    ]
+  }
+}

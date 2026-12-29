@@ -1,0 +1,7 @@
+{
+  "$schema": "../step.schema.json",
+  "run": "19b6a3f2c10-12",
+  "turn": 6,
+  "phase": "ready",
+  "message": "Hold A on controller 0 to start"
+}

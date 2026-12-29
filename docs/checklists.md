@@ -1,15 +1,15 @@
 # Checklists and robot pages: spec
 
-Robot code runs checkout checklists ("after the match", "after a repair"), and raptaboard shows them to
-the pit crew one step at a time. Robot code can also send its own test pages: tabs and Stream Deck tabs
+Robot code brings checkout checklists ("after the match", "after a repair"), and raptaboard takes the
+pit crew through them one step at a time, also while the robot is off. Robot code can also send its own test pages: tabs and Stream Deck tabs
 with the readings and controls for one job, such as zeroing the swerve modules. Planned for 0.8.0.
-Status: **the format, the page builder (robot-2027 #56), the checklist screen (#211), its own window, inputs from the sim, widgets on a step, motor steps, pages from the robot with their controls, Copy as page, and results on the laptop are built. The checklist library (robot-2027 #57) stays open for more changes. Next: the checker and the guide for other teams.**
+Status: **the format, the page builder (robot-2027 #56), the checklist screen (#211), its own window, inputs from the sim, widgets on a step, motor steps, pages from the robot with their controls, Copy as page, results on the laptop, and raptaboard keeping the run are built. The checklist library (robot-2027 #57) stays open for more changes. Next: the checker and the guide for other teams.**
 
 ## Decisions
 
 | Decision | Choice | Date |
 | --- | --- | --- |
-| Who runs a checklist | robot code; raptaboard shows it and sends the operator's answers. The robot has the sensors, limits and motors, a restarted laptop picks up where it was, and it can be tested in the sim. As in model-view-controller: the robot is the model and the controller, raptaboard the view ("Who owns what") | the user, 2026-12-23 |
+| Who runs a checklist | raptaboard has the run, so it goes on while the robot is off; the robot brings the lists, checks the sensors and runs the motors of the step that's open ("raptaboard keeps the run"). Until then robot code had the run (2026-12-23) | the user, 2026-12-29 |
 | Dashboards | one connected to the robot at a time. It's assumed, not enforced, so nothing sorts out two of them | the user, 2026-12-23 |
 | Where it runs | on the Driver Station's computer. Also assumed, not enforced | the user, 2026-12-23 |
 | Who does a checkout | a team of two, with the Driver Station in view, unless a test is written for one person (`sticky`). That's the test's design, not the screen's | the user, 2026-12-23 |
@@ -21,7 +21,7 @@ Status: **the format, the page builder (robot-2027 #56), the checklist screen (#
 | Skip reasons | picked from a list of common ones, as the Driver Station takes Space and Enter while the robot is enabled | the user, 2026-12-23 |
 | Who did it | asked once, at the start of a run, where a stray Space or Enter does the least harm; filled in with the last name used, so nobody has to retype it and stops bothering | the user, 2026-12-23 |
 | Zeroing the swerve modules | the steer motors are in coast while the wheels are turned by hand; the drive motors don't matter | the user, 2026-12-23 |
-| Picking up after an e-stop | wanted, built later; planned for from the start. The robot saves the run and its data itself, and publishes "Resume last test" like any other list; the dashboard doesn't drive it. Not every step can be picked up, so by default it's a subsystem's list that starts again ("Picking up an interrupted run") | the user, 2026-12-23 |
+| Picking up after an e-stop or a reboot | nothing to do: raptaboard still has the run. A run lasts as long as raptaboard is open; one cut off by closing it is in the reports as Aborted | the user, 2026-12-29 |
 | Results | in the robot's log, and in a file on the laptop that can be shown as a web page | the user, 2026-12-23 |
 | Where a checklist shows | in a window of its own, so the dashboard stays usable beside it ("Its own window") | the user, 2026-12-24 |
 | Widgets on a step | a step can bring its own widgets, such as the beam break's status, drawn in an area of the step ("Widgets on a step") | the user, 2026-12-24 |
@@ -32,9 +32,9 @@ Status: **the format, the page builder (robot-2027 #56), the checklist screen (#
 
 ## raptaboard keeps the run
 
-*Agreed with the user, 2026-12-29; being built. It replaces "robot code runs a checklist" below.* A checkout has steps with the robot off, such as reading the
-battery's resting voltage, and may end by turning it off. Today the run is only in robot code's memory, so it's lost with the power, and
-nothing can be answered while the robot is off. The sim never loses power, which hid this (found 2026-12-29).
+*Built (agreed with the user, 2026-12-29).* A checkout has steps with the robot off, such as reading the
+battery's resting voltage, and may end by turning it off. At first the run was only in robot code's memory, so it was lost with the power, and
+nothing could be answered while the robot was off. The sim never loses power, which hid this.
 
 **What has to work** (the user, 2026-12-29):
 
@@ -52,12 +52,7 @@ nothing can be answered while the robot is off. The sim never loses power, which
 | motors, and every safety rule | who did it, the event, match and notes, and the report |
 | suggesting a list | asking the operator, and recording the answer |
 
-**On NetworkTables:** `Request`, `State` and `LastRun` make way for two topics.
-
-| Topic | Who writes | What |
-| --- | --- | --- |
-| `Run` | raptaboard | the whole run: an id of its own, the list, the step that's open, its `turn`, the operator's answer if its check needs one, and every result so far |
-| `Step` | robot | how the open step is going, named by the run's id and `turn`: its phase, its message, and in the end pass or fail with what was measured |
+**How it works** (the topics are in the next section):
 
 - **`turn`** goes up each time a step is opened, also for **Start over** and after the robot was away. The robot starts its check over when it changes, and
   raptaboard ignores anything about an earlier one.
@@ -75,11 +70,11 @@ nothing can be answered while the robot is off. The sim never loses power, which
   saved as it comes, so a run in a file with no end, that isn't the one going on, was aborted.
 - **The lists change during a run** (new code): the run keeps the lists it started with. The robot says if it doesn't have a step any more, which can then be skipped.
 - **The lists are as old as the last connection.** The menu says when that was, and which address they came from, so the sim's aren't taken for the robot's.
-- **An e-stop or a reboot** loses nothing any more, so "Resume last test" isn't needed. What's left of it is a subsystem's list that has to start again, as
-  its motors have lost their positions (`resume`).
+- **An e-stop or a reboot** loses nothing. A subsystem whose motors have lost their positions may need its list from the start: **Back** goes there.
 - **Given up:** changing laptops during a run.
 
-**How it's tested:** the sim's robot program is stopped and started again partway through the sample list, in the automatic tests too.
+**How it's tested:** raptaboard's tests turn a scripted robot off and on around and during a run (`ui/tests/checkout.rs`). By hand, `record_checklist_pictures` goes
+through robot-2027's sample list with the real library, also with its program ended and started again at a sensor's step and at a motor's (2026-12-29).
 
 ## On NetworkTables
 
@@ -88,20 +83,20 @@ Everything is under `/Checkout/`. Values are JSON in string topics, described by
 
 | Topic | Who writes | What |
 | --- | --- | --- |
-| `Format` (int) | robot | this format's version, 1 |
+| `Format` (int) | robot | this format's version, 2. raptaboard and the robot's library need the same one for checklists; pages and the bars haven't changed since 1 |
 | `Lists/<id>` | robot | one checklist: its title and steps |
 | `Pages/<id>` | robot | one page: a tab, and Deck tabs for the decks it supports |
 | `Bar/<id>` | robot | one menu, checkbox or label in the bars at the top of the window |
-| `State` | robot | the run now: the step, what it's waiting for, and every result so far |
-| `LastRun` | robot | the last finished run, for a laptop that missed the end |
+| `Run` | raptaboard | the whole run: its `id`, the step that's open, its `turn`, whether the operator said yes, and every result so far |
+| `Step` | robot | how the open step is going, `{}` with none: the run's `id` and `turn` it's about, its phase and message, and in the end pass or fail with what was measured |
+| `Offer` | robot | the id of a list it suggests starting, a plain string, empty for none |
 | `Readings/<list>/<step>` (boolean or double) | robot | what the check of the step it's at reads now, for the widget the check brings |
-| `Request` | dashboard | one answer or action from the operator |
 | `OpenPage` | dashboard | the id of the page it shows, a plain string, empty for none. Sent only to a robot with a page that has controls |
 | `PageControls` | robot | how that page's controls are doing, if robot code has anything to say ("Pages") |
 | `Hold` | dashboard | "still held", sent over and over (below). *Not used yet* |
 
-The topics' NetworkTables type is `json`, `Request`'s too. WPILib only queues values for a subscriber of the same type, so robot
-code has to subscribe to `Request` as `json` (and as `string` too, for a dashboard that sends plain strings).
+The topics' NetworkTables type is `json`, `Run`'s too, so robot code has to subscribe to it as `json` (and as `string` too, for a
+dashboard that sends plain strings).
 
 Lists and pages are published once and again when they change, so code can adjust one at any time.
 Changing readings aren't in the JSON: a step names ordinary topics (`live`), shown beside it.
@@ -110,15 +105,14 @@ Changing readings aren't in the JSON: a step names ordinary topics (`live`), sho
 
 | Part | Where | What |
 | --- | --- | --- |
-| Model | robot | the lists, the run, every result, the names and skip reasons to offer, and the saved file |
-| Controller | robot | which step is next, whether an answer counts, pass or fail, the limits, and stopping motors |
-| View | raptaboard, or any dashboard | draws what the robot publishes and sends what the operator tapped |
+| Lists, checks and motors | robot | steps, wording, limits, skip reasons, versions; a sensor's pass or fail; everything about motors |
+| Run and reports | raptaboard's main window (`checkout_desk.rs`, `types/checkout_run.rs`) | which step is next, whether an answer counts, tries, results, who did it, what it was for, the saved files |
+| View | raptaboard's checklist screen, in its own window or the main one | draws the run (`Board`) and asks for what the operator tapped |
 
-So the view never works out a result or moves to the next step: it sends a request and waits for `State` to change. Closing it, or
-opening it on another laptop, loses nothing. A new kind of rule goes in the library, not in raptaboard.
+The view never works out a result or moves to the next step: it makes a request and waits for the run to change. So its window can be closed and
+opened again. A rule about a sensor or a motor goes in the robot's library, one about the order of steps or the report in raptaboard.
 
-The view keeps two small jobs, because only it can do them: keeping the keyboard
-safe ("No keyboard needed"), and saving a copy of the results on the laptop. The copy is only for reading; nothing is loaded from it.
+The view keeps one small job, because only it can do it: keeping the keyboard safe ("No keyboard needed").
 
 ## A checklist
 
@@ -128,7 +122,7 @@ are shown before it starts and are in every report. They come with the list, so 
 
 
 `title`, an optional `when` (`match`, `day`, `repair` or `any`, for grouping the menu), an optional `text` shown
-before it starts, an optional `resume` ("Picking up an interrupted run") and its `steps`. Every
+before it starts, and its `steps`. Every
 step has an `id` (unique in its list), a `kind`, a `title`, and optionally `text` (the instructions),
 `live` (topics to show), `widgets` ("Widgets on a step") and `page` (a page to open with it).
 
@@ -170,14 +164,14 @@ the time limit and a disable.
 
 - **By itself:** the step passes as soon as the robot sees what it waits for, such as the Driver Station connecting or the
   robot being disabled. There's nothing more to look at.
-- **`acknowledge`:** the step has passed, and waits in `judging` with `passed` in the state until the operator taps **Next**, so they see that it
+- **`acknowledge`:** the step has passed, and waits until the operator taps **Next**, so they see that it
   did, and can look at the voltage or take their hand out of the beam. Its widgets stay live. **It doesn't work** fails it all the same, and **Start over** tries
   again. The time limit stops once the check passes, and the log has what the check found and what it read at the end.
 
 In the library, every check waits unless told otherwise but `seen`: a beam's step used to go on as the hand came out, and it wasn't
 clear that it had passed. `acknowledge=True` or `False` on a step changes that. A step with a question waits too when there was more
 to do after the answer, as with a beam; when the "yes" was the last thing it needed, there's no second tap. A dashboard shows **Next**
-in place of the question when the state says `passed`, or when the step has no `ask`.
+in place of the question once it's answered, or when the step has no `ask`.
 
 A list asks for the robot to be enabled only right before its first `run`
 step (the user, 2026-12-24), and to be disabled again before anyone goes near it. What to do first is a numbered list of
@@ -191,43 +185,40 @@ check in the robot's library. raptaboard shows the step the same way.
 
 ## A run
 
-`State` has the `run` number, the `path` of lists the operator is in (`["after-match", "flywheel"]`), the
-`step`, its `phase`, a `message` from robot code, and the `results`.
+A run has the `path` of lists the operator is in (`["after-match", "flywheel"]`), the `step`, a phase, a message and the results.
 
-- **Phases:** `waiting` (for the operator, or for a `watch`), `ready` (a `run` step that can start),
-  `running`, `judging` (the operator is asked the step's `ask`, or, without one or with `passed`, taps **Next**), `failed` (the operator picks `retry` or `next`), `blocked`
-  with the reason in `message` ("Enable in Utility mode"), and `finished`, with the whole list's `result`.
+- **Phases on the screen:** `waiting` (for the operator, or for a `watch`), `ready` (a `run` step that can start),
+  `running`, `judging` (the operator is asked the step's `ask`, or taps **Next**), `failed` (the operator picks **Try again** or **Go on**), `blocked`
+  with the reason (such as "Turn the robot on and connect to it"), and `finished`.
+- **Phases from the robot**, in `Step`: `waiting`, `asking` (it needs the operator's yes to go on, as with a hand still in the beam), `blocked`, `ready`, `running` and `done`.
 - **Results:** `pass`, `fail`, `skip` or `stopped` (interrupted, with why in `reason`), with `reason`, `measured`, `value` and a `note`. A step with two checks
   also has what each said, `robot` and `operator`. A failed step can
   be tried again; every try is kept. A sub-list gets a result too, under its `list` step, when it ends.
 - A finished list is `pass` only if everything in it passed. With skips it's `skip`, with any
   step's last try failed it's `fail`, also when the rest of that step's list was skipped afterwards, and ended early it's `stopped`.
-- **A sub-list is a stop of its own** before its first step (the user, 2026-12-24): `State` has the `list` step, `waiting`, in the list
+- **A sub-list is a stop of its own** before its first step (the user, 2026-12-24): the run is at the `list` step, in the list
   around it. The screen shows what the sub-list is for and what's in it, and the operator starts it (`start`) or skips all of it
   (`skip`). `next` passes it by once it has a result, and `back` from its first step comes back here.
 - After a sub-list's last step the run goes on in the list it came from.
 
-`Request` names what it answers: `{"id", "action", "run", "path", "step", "try"}`. The robot ignores one that isn't
-for the current step and try, so a late or doubled click can't pass the next step. `State.answered` has the last
-request's `id`, and why it was refused if it was. Actions: `begin` (with `list`), `pass`, `fail`, `skip`
-(with `reason`), `enter` (with `value`), `start` (a list inside), `note`, `retry`, `next`, `back` and `end`.
+**What the operator does** is a request too, inside raptaboard: from the checklists' own window it goes to the main one (`window_link.rs`). It names the run, the
+step and the try it answers, so a late or doubled click can't pass the next step, and gets an answer: done, or why it was refused. Actions: `begin` (with `list`,
+`by` and `about`), `pass`, `fail`, `skip` (with `reason`), `enter` (with `value`), `start` (a list inside), `note`, `retry`, `next`, `back` and `end`.
 
 - **`next`** moves on from a failed step. It also moves on after `back`, from a step that already has a result, and keeps that result.
 - **`skip` can also name the `list` step the run is inside,** with that step's path, to skip the rest of the sub-list: "Feeder is off the robot".
-- **`begin` sends the state's `next_run` as its `run`.** The dashboard's last request stays on NetworkTables, so it arrives again when
-  robot code restarts. The number is used up by then, so an old `begin` can't start a run by itself.
 
-`run` goes up by one each run and never starts over: the robot keeps the last number in a file. Otherwise the first run after
-a restart would look like an old one, in the laptop's files and to a late request.
+**A run's `id`** is different for every run, also on another laptop, so robot code never mixes two up. Its `number` is for people, and goes up by one each run on
+that computer.
 
 **Name:** starting a list asks who is running it, before its first step, while the robot is still disabled. The last name
 used is already filled in, so it's usually one tap on **Start**. It can be left empty. The skip pop-up doesn't ask again:
 it shows the name, and a tap on it picks another, so a run can change hands halfway. `begin`
-carries the name as `by`, and so does every request after a change; the robot copies it into each result.
+carries the name as `by`, and so does every request after a change; it's in each result.
 
 With the robot enabled, the start screen says to disable it first, and **Start** waits. A sub-list doesn't ask again.
 
-Robot code can **offer** a list (`State.offer`), after a match for example. raptaboard shows a notice with
+Robot code can **offer** a list (`Offer`), after a match for example. raptaboard shows a notice with
 **Open it** and **Not now**, only while the robot is disabled. It never opens one or changes tabs by itself.
 
 ## Its own window
@@ -236,11 +227,12 @@ Robot code can **offer** a list (`State.offer`), after a match for example. rapt
 
 - It works as pop-out tabs do (`docs/spec.md` milestone 7): a program of its own with its own connection to the robot, a taskbar
   button, and its size and place remembered (in the settings file).
-- One window at a time: clicking **Checklists** again brings it to the front. While it's open, the main window sends no
-  checklist requests.
+- One window at a time: clicking **Checklists** again brings it to the front. The main window has the run, and sends
+  the lists and the run to it.
 - **Main window** in its corner moves it into the main window, for a computer with one small screen, and **Own window** back
   out. If a window can't open, the main window shows the list.
-- Closing it leaves the run on the robot as it was. A motor step goes on only while its controller button is held, with or without the window. Closing raptaboard closes it too.
+- Closing it leaves the run as it was. A motor step goes on only while its controller button is held, with or without the window. Closing raptaboard closes it too, and
+  ends the run. The run goes on with the main window minimized (`checklists_while_hidden`).
 - The notice offering a list stays in the main window. Space and Enter press nothing in the checklist's window, but the main
   window has its ordinary keys.
 
@@ -281,58 +273,6 @@ window (the user, 2026-12-24), or by a script while the tunable `/Tunables/DashT
 - The rules' own tests keep plain functions, as they don't import WPILib and take no time to run.
 - Later, a team's own list could be tried the same way: `robotpy test` runs it from start to finish with scripted inputs.
 
-## Picking up an interrupted run
-
-*Planned for, built later (build step 8).* An e-stop partway through a long checkout shouldn't mean starting over.
-
-**What interrupts a run:** an e-stop, or robot code stopping (a crash, a reboot, lost power). Clearing an e-stop can take
-a restart of the robot, so the run has to outlive robot code. Just disabling the robot isn't an interruption: the step stops
-and can be tried again.
-
-**The robot does all of it.** After each result it saves the run to a file of its own. When it finds an unfinished run, after a
-restart or once an e-stop is cleared, it publishes one more list, `resume-last`:
-
-> **Resume last test: After match**
-> E-stopped at "Spin to 2000 rpm". Flywheel starts again. Battery and the look round are kept.
-
-It's with the other checklists, and the robot can offer it (`State.offer`). Starting it is an ordinary `begin`: the robot loads the
-file and carries on with the same `run` number and results. raptaboard needs no Resume button and keeps nothing for this, so any
-dashboard and any laptop can do it. The list goes away when the run ends or a new one begins.
-
-**What's saved:** every result so far; the interrupted step as `stopped`, with the reason ("E-stopped", or "Robot code restarted"
-when it can't know more); and what a list asks to keep, such as offsets measured in an earlier step:
-
-```python
-swerve.keep("offsets", save=lambda: list(offsets), load=set_offsets)   # loaded before the first step
-```
-
-Only keep what's still true after a restart. A motor's position usually isn't, so its list should find it again.
-
-**Where it picks up:** a finished sub-list stays finished. The list that was interrupted says what happens to it with `resume`:
-
-| `resume` | Picks up | For |
-| --- | --- | --- |
-| `list` (default) | at the first step of that list | most subsystems: one step sets up the next, and a restart loses positions and settings |
-| `step` | at the interrupted step | lists whose steps don't need each other, such as looking for loose bolts |
-| `parent` | wherever the list containing it picks up | a sub-list that needs what the list around it set up |
-
-So a list per subsystem makes a good stopping point, and nobody has to mark every step.
-
-**Rules:**
-1. **Nothing moves by itself.** The operator starts `resume-last`, only while the robot is disabled, as for any list. The next `run` step waits as `ready`,
-   with its hold or toggle off, as always.
-2. **It's a choice.** Starting another list, or the same one from the top, closes the old run as `stopped`. The text says why the
-   run stopped and what will be kept, since the fault may be a reason to check a finished subsystem again.
-3. **Changed lists start again.** The file keeps each list as it was. After new code is deployed, a list that isn't the same
-   any more starts from its first step, even if it had finished.
-4. **A match ends it.** Once the robot has been enabled with the FMS connected, the old checks prove nothing, so the run
-   is closed as `stopped`.
-5. **Tries keep counting,** so the log shows the step before and after the interruption.
-
-**What the first version needs for this:** the `stopped` result, run numbers that never start over, `resume` in the lists, and a
-run's whole state kept as plain data that can be saved and loaded (no running command or timer in it). A test saves and loads
-a run at every step. The file and `resume-last` come later, in the robot's library alone.
-
 ## No keyboard needed
 
 raptaboard runs on the Driver Station's computer, and the Driver Station listens to the keyboard even when another window is in front. **Space is the e-stop** (WPILib's
@@ -345,13 +285,13 @@ Station for 2027 listens in the background as well; its keys still need checking
    step's reasons go first, then its list's, then these, and the library publishes the whole list in order as
    `skip_reasons`. raptaboard adds "Other…" last: it asks for a few words (rule 5) and can't be left empty.
    The pop-up has nothing picked at first, so a reason is a choice.
-3. **Names are a list** the robot keeps (`State.names`, the last one used first and already picked), so every laptop has them.
+3. **Names are a list** raptaboard keeps on the computer, the last one used first and already picked.
 4. **Numbers** have a number pad on the screen.
 5. **"Other…", a new name and notes** open a small keyboard on the screen. The real keyboard works in these boxes only
    while the robot is disabled. When it's enabled they say "Robot enabled: use the keys on the screen".
 6. **Space and Enter never press a button** on the checklist screen. Otherwise an e-stop could also press **Pass**.
 7. **A double-tap answers once.** After a step changes, taps don't count for 0.4 s: the request names the step on the
-   screen, so the robot alone can't tell that the second tap was meant for the step before.
+   screen, so the run alone can't tell that the second tap was meant for the step before.
 
 raptaboard can't stop the Driver Station from seeing a key, so rule 5 can't make typing safe by itself. Tapping is
 always the easy way.
@@ -362,7 +302,7 @@ always the easy way.
    mode (Test mode before 2027). The library checks, not each step.
 2. **Not in a match.** With the FMS connected the library refuses to run motors.
 3. **A controller button, not the dashboard** (the user, 2026-12-27; built). Robot code reads the button through the Driver Station, as
-   when driving, so raptaboard freezing or closing can't keep a motor running, and the operator can watch the robot instead of the
+   when driving, so raptaboard freezing or closing can't keep a motor running (closing also takes `Run` away, which ends the step), and the operator can watch the robot instead of the
    screen. The motors stop at the next loop when it's let go, and when the controller is unplugged. Every start needs a new press: after a
    disable, a failed try or a cancelled command, the button has to be let go first.
 4. **The step owns its subsystems** (built). For as long as the step is up, one command of the library's requires them and refuses to be
@@ -523,23 +463,22 @@ encoder is connected; the Calibrate button; and the offsets as text with **Copy*
 
 ## Results
 
-- **Robot:** `State` and `LastRun` go into the `.wpilog`, as every NetworkTables value does in robot-2027.
+- **Robot:** `Run` has every result, and goes into the `.wpilog`, as every NetworkTables value does in robot-2027. A run finished with the robot off is
+  sent when it's back.
 - **Laptop** (*built*, `checkout_runs.rs`): each run is a JSON file in `~/.raptaboard/checkouts/`, written as the run goes and dated by the
   laptop's clock. **Open as web page** makes one HTML file that needs no internet, to print or send (with the names in it). A list of
   runs (**Past runs**, and **Checklist runs…** in the raptaboard menu, also with no robot) shows what failed or was skipped, and why.
-  - A file has the robot's own JSON: the lists the run used (without widgets) and its results, from the first result on. The names offered for
-    the next run aren't in it.
-  - The main window writes; the checklists' own window only reads. After a restart a run goes on in its file, found by its number, its list and
-    the results it has already. A finished run's file doesn't change any more.
+  - A file has the lists the run used (without widgets) and its results, from the first result on.
+  - The main window writes; the checklists' own window only reads. A file with no end that isn't the run going on was cut off by closing raptaboard: it shows as **Aborted**,
+    as does one ended early.
+  - **Kept for the next time:** `robot-lists.txt` has the lists as the robot last sent them, with when and from which address. `next-run.txt` has the names, the last
+    run's number, and the event and match.
   - **What a run is for** (*built*): an event, a match and notes, entered on the start page, all optional. They're raptaboard's own: the robot
-    has no use for them, so it isn't told, and any robot code will do. `next-run.txt` has the last ones entered and the run they were for. The
-    main window puts them in that run's file, and the start page offers the event and match again. Notes are for one run.
+    has no use for them, so it isn't told, and any robot code will do. The start page offers the event and match again. Notes are for one run.
   - **Export** (*built*, `index_page` and `checkout_index.js`): one page, `index.html`, with the ticked runs or all of them, to sort, search and
     filter. The runs are inside it, because browsers don't let a page opened from a folder read the files beside it. So it's as of when
     it was exported.
-  - **Delete** (*built*): the ticked runs or all of them, after asking, except the one going on. The robot still publishes its last run, so
-    `deleted.txt` says which runs not to save again (their number, list and start; no names). The pages made from runs go too.
-  - `LastRun` fills in a run whose end this laptop missed. Its date is when the laptop first saw it, so it reads "before …".
+  - **Delete** (*built*): the ticked runs or all of them, after asking, except the one going on. The pages made from runs go too.
 
 ## Checking a list
 
@@ -578,7 +517,7 @@ between holds, such as one that holds an arm up while its default command is off
 1. **This format**, its schema and examples.
 2. **The page builder** (robot-2027), tried by saving layout files, with raptaboard's widget catalog. *The zeroing page can
    be used from here, opened as a file: it moves nothing. The flywheel page shows its readings, but its motor waits for step 6.*
-3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, requests, the structure check, tests.
+3. **The checklist library** (robot-2027): `confirm`, `watch`, `enter` and `list` steps, the structure check, tests.
 4. **The checklist screen** (raptaboard), the skip pop-up and on-screen keys, and lists in `examples/dashboard-test`.
    - *Then (built):* the checklist in its own window, and the sample list's inputs from the sim.
 5. **Widgets on a step** (both; built). **Pages from the robot** (raptaboard): temporary tabs, the **Robot pages** checkbox and the page's Stream Deck keys (built), menus and labels in the bars (built), pages opened by a step or by robot code (built), and Copy as page (built). *Swerve zeroing is
@@ -586,7 +525,7 @@ between holds, such as one that holds an arm up while its default command is off
 6. **`run` steps:** hold and toggle with a controller button, owning the subsystems, and the flywheel example (built, in the sim; to try
    on a robot). **Page controls** the same way (built, in the sim).
 7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.
-8. **Picking up an interrupted run:** the file on the robot, `resume-last` and `keep`, all in the library. *Can come after 0.8.0.*
+8. **raptaboard keeps the run** (both; built), so a list works with the robot off.
 
 Steps 2 and 3 don't need each other, so they can be done in either order.
 
@@ -609,7 +548,5 @@ tablet, and answers there. The computer still runs NetworkTables and the Driver 
   for the turning step, and back to their normal setting when the step or the run ends, however it ends.
 - **The Driver Station's keys:** try Space and Enter in the 2027 Driver Station, enabled and disabled. If Space also e-stops
   a disabled robot, the real keyboard stays off in these boxes all the time.
-- **Clearing an e-stop in 2027:** whether SystemCore needs a restart, or robot code keeps running. Both are planned for; it decides
-  how often the file is needed.
 - **To measure in steps 3 and 5:** how large a list or page NetworkTables carries without delaying other values, and, if
   the dashboard ever holds, whether 150 ms is long enough on the robot's Wi-Fi not to stop a held step by mistake.

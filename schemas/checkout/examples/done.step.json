@@ -1,0 +1,10 @@
+{
+  "$schema": "../step.schema.json",
+  "run": "19b6a3f2c10-12",
+  "turn": 4,
+  "phase": "done",
+  "message": "",
+  "passed": true,
+  "measured": "moved 0.62 turns",
+  "reads": "0.7 turns"
+}

@@ -182,6 +182,8 @@ impl DashboardApp {
                 }
                 ToWindow::OpenList { list } => self.checklists.open_list(list),
                 ToWindow::OpenRuns => self.checklists.open_past(),
+                ToWindow::ChecklistLists(lists) => self.checklists.board.lists = *lists,
+                ToWindow::ChecklistNow(now) => self.checklists.board.now = *now,
             }
         }
         if self.editing_here() {

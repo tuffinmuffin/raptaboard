@@ -1,0 +1,73 @@
+{
+  "$schema": "../run.schema.json",
+  "id": "19b6a41d7e4-13",
+  "number": 13,
+  "list": "after-match",
+  "path": [
+    "after-match",
+    "feeder-sensors"
+  ],
+  "step": "beam",
+  "turn": 5,
+  "open": false,
+  "answered": false,
+  "by": "Sam",
+  "results": [
+    {
+      "path": [
+        "after-match"
+      ],
+      "step": "battery",
+      "try": 1,
+      "result": "pass",
+      "value": 12.7,
+      "seconds": 18.2,
+      "by": "Sam"
+    },
+    {
+      "path": [
+        "after-match"
+      ],
+      "step": "look",
+      "try": 1,
+      "result": "pass",
+      "seconds": 40.6,
+      "by": "Sam"
+    },
+    {
+      "path": [
+        "after-match"
+      ],
+      "step": "flywheel",
+      "try": 1,
+      "result": "skip",
+      "reason": "Waiting for a repair",
+      "by": "Sam"
+    },
+    {
+      "path": [
+        "after-match",
+        "feeder-sensors"
+      ],
+      "step": "beam",
+      "try": 1,
+      "result": "fail",
+      "reason": "It read broken before anyone touched it",
+      "measured": "broken from the start",
+      "seconds": 0,
+      "robot": "fail",
+      "by": "Sam"
+    },
+    {
+      "path": [
+        "after-match"
+      ],
+      "step": "feeder",
+      "try": 1,
+      "result": "stopped",
+      "reason": "Match soon",
+      "by": "Sam"
+    }
+  ],
+  "result": "stopped"
+}

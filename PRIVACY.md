@@ -32,13 +32,14 @@ Its settings, the content packs you install and what plugins save, in a `.raptab
 your home folder, and the layouts you save, where you save them. None of it is sent anywhere. To
 remove it, delete the `.raptaboard` folder.
 
-If your robot has checklists, the results of each run are kept there too, in
+If your robot has checklists, a copy of them and the results of each run are kept there too, in
 `.raptaboard/checkouts`: what passed or didn't, the event, match and notes typed in, and the names
-of the people who did it, if they gave one. **Open as web page** and **Export** make files with
+of the people who did it, if they gave one. The last names used, the event and the match are kept
+to offer them the next time. **Open as web page** and **Export** make files with
 the same things in that folder, to print or send if you choose. The results, with the names and
-what's typed in a step, are also on your robot, which keeps them in its own logs. The event, match
+what's typed in a step, are also sent to your robot, which may keep them in its own logs. The event, match
 and notes entered before a run aren't sent to it. To remove the ones on this computer, use
-**Delete** in **Past runs**, or delete that folder.
+**Delete** in **Past runs**. To remove the names and the copy of the lists too, delete that folder.
 
 ## Microsoft Store
 

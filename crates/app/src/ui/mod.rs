@@ -710,6 +710,7 @@ impl eframe::App for DashboardApp {
     /// sight.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.deck_tick(ctx);
+        self.checklists_while_hidden(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -777,7 +778,7 @@ impl DashboardApp {
         };
         if let Some(action) = clicked.or(pressed) {
             // A tab was picked: it takes the checklist screen's place. The run
-            // waits on the robot.
+            // waits.
             self.checklists.open = false;
             self.run_tab_action(action);
         }

@@ -66,15 +66,6 @@
         "maxLength": 80
       },
       "description": "Every reason to offer when a step is skipped, in order. A step's replace its list's."
-    },
-    "resume": {
-      "enum": [
-        "list",
-        "step",
-        "parent"
-      ],
-      "default": "list",
-      "description": "Where to pick up after an e-stop or a restart partway through this list: its first step, the interrupted step, or wherever the list containing it does."
     }
   },
   "$defs": {

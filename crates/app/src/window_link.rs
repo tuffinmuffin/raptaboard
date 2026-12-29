@@ -10,7 +10,8 @@
 //! input ends and the window closes too.
 //!
 //! The checklists' window ([`Showing::checklists`]) works the same way, but
-//! shows the robot's checklists rather than a tab.
+//! shows the robot's checklists rather than a tab. The main window keeps the
+//! run, so that window gets a copy and sends back what's tapped.
 //!
 //! No egui here: `ui/pop_out.rs` is the main window's side and
 //! `ui/window_mode.rs` the window's.
@@ -22,6 +23,9 @@ use std::sync::mpsc;
 
 use raptaboard_layout::{ElasticLayout, Tab, TabWindow};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::types::checkout;
 
 /// The word on the command line that starts a tab's window
 /// (`raptaboard window`); not for typing, so not in `--help`.
@@ -56,6 +60,10 @@ pub enum ToWindow {
     },
     /// The checklists' window: show the runs saved on this computer.
     OpenRuns,
+    /// The checklists' window: the lists, again whenever they change.
+    ChecklistLists(Box<checkout::Lists>),
+    /// The checklists' window: the run, again whenever it changes.
+    ChecklistNow(Box<checkout::Now>),
 }
 
 /// What a tab's window shows.
@@ -121,6 +129,12 @@ pub enum FromWindow {
     OpenPage {
         /// The page's id.
         page: String,
+    },
+    /// The checklists' window: do what was tapped there
+    /// ([`checkout::State::request`]). The main window keeps the run.
+    Checklist {
+        /// What to do.
+        request: Map<String, Value>,
     },
 }
 
@@ -276,6 +290,8 @@ mod tests {
             ToWindow::Focus,
             ToWindow::OpenList { list },
             ToWindow::OpenRuns,
+            ToWindow::ChecklistLists(Box::default()),
+            ToWindow::ChecklistNow(Box::default()),
         ] {
             let text = serde_json::to_string(&message).unwrap();
             assert_eq!(serde_json::from_str::<ToWindow>(&text).unwrap(), message);
@@ -288,6 +304,9 @@ mod tests {
             FromWindow::Save,
             FromWindow::Close,
             FromWindow::Dock,
+            FromWindow::Checklist {
+                request: checkout::State::default().request("pass"),
+            },
         ] {
             let text = serde_json::to_string(&message).unwrap();
             assert_eq!(serde_json::from_str::<FromWindow>(&text).unwrap(), message);

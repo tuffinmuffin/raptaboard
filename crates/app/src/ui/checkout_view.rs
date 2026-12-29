@@ -1,10 +1,11 @@
-//! The checklist screen: shows the checkout checklists robot code runs
-//! ([`crate::types::checkout`]), one step at a time, and sends what the
-//! operator taps (`docs/checklists.md`). It's in a window of its own
-//! (`ui/checkout_window.rs`) or in place of the grid.
+//! The checklist screen: shows a checkout checklist one step at a time
+//! ([`Board`]), and asks for what the operator taps (`docs/checklists.md`).
+//! It's in a window of its own (`ui/checkout_window.rs`) or in place of the
+//! grid.
 //!
-//! The robot decides everything. A tap sends a request, and the screen moves
-//! on only when the robot's state does. Everything works by tapping: the
+//! The main window keeps the run ([`crate::checkout_desk`]), so this works
+//! the same in both: a tap makes a request, and the screen moves on only when
+//! the board does. Everything works by tapping: the
 //! Driver Station uses Space and Enter even while this window is in front
 //! (Space is the e-stop), so those two never press a button here, and words
 //! are typed on keys on the screen.
@@ -15,7 +16,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use chrono::Local;
 use eframe::egui::{self, Color32, Event, Key, Rect, RichText, Vec2};
@@ -25,9 +26,11 @@ use serde_json::{Map, Value as Json, json};
 
 use super::DashboardApp;
 use crate::binding::WidgetValues;
-use crate::checkout_runs::{About as RunAbout, Runs, SavedRun};
+use crate::checkout_desk::Desk;
+use crate::checkout_runs::{Runs, SavedRun};
 use crate::types::checkout::{
-    self, Checkout, ControllerButton, FORMAT, Kind, List, Outcome, Phase, REQUEST_TOPIC, Step, When,
+    self, About as RunAbout, Board, Checkout, ControllerButton, FORMAT, FORMAT_TOPIC, Kind, List,
+    OFFER_TOPIC, Outcome, Phase, RUN_TOPIC, STEP_TOPIC, Step, When,
 };
 use crate::types::checkout_report::{self, Report};
 use crate::types::hid::Input;
@@ -36,6 +39,7 @@ use crate::widgets;
 use crate::widgets::builtin::controller;
 use crate::widgets::group::{self, Mapping};
 use crate::widgets::shared::colors;
+use crate::window_link::FromWindow;
 
 /// How often the robot's checklist topics are asked for (seconds).
 pub(super) const PERIOD_S: f64 = 0.05;
@@ -46,7 +50,8 @@ const REDRAW: Duration = Duration::from_millis(50);
 /// How long after the step changes a tap counts: the second tap of a
 /// double-tap must not answer the next step, which the reader hasn't seen.
 const SETTLE: Duration = Duration::from_millis(400);
-/// How long the robot has to answer a tap before the screen says it didn't.
+/// How long the main window has to answer a tap in the checklists' own before
+/// that says it didn't.
 const ANSWER_WAIT: Duration = Duration::from_secs(2);
 /// The most letters in a name, as in the format's schema.
 const NAME_LENGTH: usize = 64;
@@ -91,7 +96,7 @@ enum About {
     Notes,
 }
 
-/// A request waiting for the robot's answer.
+/// A request waiting for its answer.
 struct Sent {
     id: String,
     at: Instant,
@@ -152,6 +157,12 @@ pub(super) struct Checklists {
     pub(super) open: bool,
     /// What robot code publishes.
     pub(super) robot: Checkout,
+    /// What to show.
+    pub(super) board: Board,
+    /// The main window's: the run, and the robot's lists.
+    pub(super) desk: Desk,
+    /// The run as the robot has it: what it was sent last.
+    told: Option<String>,
     /// The list picked in the menu, on its start page.
     chosen: Option<String>,
     /// A run seen while it was going on, so its end is shown.
@@ -240,10 +251,10 @@ impl Checklists {
         });
     }
 
-    /// Take in the robot's `values`, and what changed since the last frame.
-    fn update(&mut self, values: &HashMap<&str, &Value>, now: Instant) {
-        self.robot.update(values);
-        let state = &self.robot.state;
+    /// Take in what changed on the board since the last frame.
+    fn update(&mut self, now: Instant) {
+        let state = &self.board.now.state;
+        state.going_id().clone_into(&mut self.runs.going);
         let place = Place {
             run: state.run,
             path: state.path.clone(),
@@ -291,23 +302,21 @@ impl Checklists {
             self.showing = None;
         }
         if let Some(sent) = &self.sent {
-            let answer = state.answered.as_ref().filter(|a| a.id == sent.id);
+            let answer = self.board.now.answered.as_ref().filter(|a| a.id == sent.id);
             if let Some(answer) = answer {
                 self.problem = answer.refused.clone();
                 self.sent = None;
             } else if now.duration_since(sent.at) >= ANSWER_WAIT {
-                self.problem = Some("The robot didn't answer. Try again.".into());
+                self.problem = Some("raptaboard's main window didn't answer. Try again.".into());
                 self.sent = None;
             }
         }
     }
 
-    /// Whether a tap counts at `now`: connected, the last one answered, and
-    /// the step on the screen long enough to have been read.
-    fn ready(&self, around: &Surroundings, now: Instant) -> bool {
-        around.connected
-            && self.sent.is_none()
-            && self.since.is_none_or(|t| now.duration_since(t) >= SETTLE)
+    /// Whether a tap counts at `now`: the last one answered, and the step on
+    /// the screen long enough to have been read.
+    fn ready(&self, now: Instant) -> bool {
+        self.sent.is_none() && self.since.is_none_or(|t| now.duration_since(t) >= SETTLE)
     }
 
     fn send(&mut self, request: Map<String, Json>) {
@@ -319,14 +328,14 @@ impl Checklists {
 
     /// Send `action` for the step the run is at.
     fn act(&mut self, action: &str) {
-        self.send(self.robot.state.request(action));
+        self.send(self.board.now.state.request(action));
     }
 
     /// The step to do has changed hands, if someone was picked here. Left
-    /// out otherwise: the robot knows who began.
+    /// out otherwise: the run knows who began.
     fn signed(&self, mut request: Map<String, Json>) -> Map<String, Json> {
         if let Some((run, by)) = &self.by
-            && Some(*run) == self.robot.state.run
+            && Some(*run) == self.board.now.state.run
             && request["action"] != "begin"
             && !by.is_empty()
         {
@@ -337,34 +346,17 @@ impl Checklists {
 
     /// Who starts the next run: the name picked, or the last one used.
     fn starter(&self) -> String {
-        let last = || self.robot.state.names.first().cloned();
+        let last = || self.board.now.names.first().cloned();
         self.name.clone().or_else(last).unwrap_or_default()
     }
 
-    /// Who is doing the run that's going on, as far as this screen knows.
+    /// Who is doing the run that's going on.
     fn doer(&self) -> String {
-        let state = &self.robot.state;
+        let state = &self.board.now.state;
         match &self.by {
             Some((run, by)) if Some(*run) == state.run => by.clone(),
-            _ => state
-                .results
-                .last()
-                .map(|r| r.by.clone())
-                .unwrap_or_default(),
+            _ => state.by.clone(),
         }
-    }
-
-    /// The list robot code suggests, if it's there to start.
-    fn offered(&self) -> Option<&List> {
-        let state = &self.robot.state;
-        let offer = state.offer.as_ref().filter(|_| !state.going())?;
-        self.robot.lists.get(&offer.list)
-    }
-
-    /// A list's title, or its id if the robot doesn't have it.
-    fn title(&self, id: &str) -> String {
-        let list = self.robot.lists.get(id).filter(|l| !l.title.is_empty());
-        list.map_or_else(|| id.to_owned(), |l| l.title.clone())
     }
 
     /// Show the runs saved on this computer.
@@ -398,13 +390,6 @@ impl Checklists {
             self.past_page(ui);
             return;
         }
-        if !around.connected {
-            notice(
-                ui,
-                colors::ORANGE,
-                "Not connected to the robot. The checklist is kept there, and carries on once it's back.",
-            );
-        }
         if let Some(topic) = self.robot.unreadable.first() {
             let more = self.robot.unreadable.len() - 1;
             let more = if more > 0 {
@@ -418,33 +403,35 @@ impl Checklists {
                 &format!("Robot code sent something that can't be read: {topic}{more}"),
             );
         }
-        if self.robot.format.is_some_and(|f| f > FORMAT) {
-            notice(
-                ui,
-                colors::ORANGE,
-                "This robot's checklists need a newer raptaboard.",
-            );
-            return;
+        let other = self.robot.format.filter(|f| *f != FORMAT);
+        if let Some(theirs) = other {
+            let which = match theirs > FORMAT {
+                true => "This robot's checklists need a newer raptaboard.",
+                false => {
+                    "The robot's code has an older raptaboard_robot library than this raptaboard needs. Update it to use its checklists."
+                }
+            };
+            notice(ui, colors::ORANGE, which);
         }
-        if self.robot.state.going() {
+        if self.board.now.state.going() {
             self.run_page(ui, around, now);
         } else if self.showing.is_some() {
             self.results_page(ui);
         } else if let Some(list) = self
             .chosen
             .as_ref()
-            .and_then(|id| self.robot.lists.get(id))
+            .and_then(|id| self.board.lists.all.get(id))
             .cloned()
         {
             self.start_page(ui, &list, around, now);
         } else {
-            self.menu_page(ui);
+            self.menu_page(ui, around);
         }
         self.popups(ui.ctx(), around, now);
     }
 
     /// Every list the robot has.
-    fn menu_page(&mut self, ui: &mut egui::Ui) {
+    fn menu_page(&mut self, ui: &mut egui::Ui, around: &Surroundings) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Checklists").size(28.0).strong());
             if self.runs.dir().is_some()
@@ -457,18 +444,19 @@ impl Checklists {
             }
             self.corner_buttons(ui);
         });
-        if self.robot.lists.is_empty() {
+        self.kept_notice(ui, around);
+        if self.board.lists.all.is_empty() {
             ui.label(RichText::new("The robot has no checklists.").size(18.0));
             return;
         }
-        let (whole, parts) = self.robot.menu();
-        let offered = self.offered().map(|l| l.id.clone());
+        let (whole, parts) = self.board.menu();
+        let offered = self.board.offered().map(|l| l.id.clone());
         let (mut picked, mut see) = (None, None);
         let mut group = |ui: &mut egui::Ui, heading: &str, lists: &[&List]| {
             ui.add_space(12.0);
             ui.label(RichText::new(heading).size(18.0).strong());
             for list in lists {
-                let steps = checkout::rows(&self.robot.lists, &list.id);
+                let steps = checkout::rows(&self.board.lists.all, &list.id);
                 let steps = steps.iter().filter(|r| !r.is_heading()).count();
                 ui.horizontal_wrapped(|ui| {
                     let title = RichText::new(&list.title).size(20.0);
@@ -483,7 +471,7 @@ impl Checklists {
                 });
             }
         };
-        let last = self.robot.state.run.zip(self.robot.state.result);
+        let last = self.board.now.state.run.zip(self.board.now.state.result);
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
@@ -499,8 +487,8 @@ impl Checklists {
                 }
                 if let Some((run, result)) = last {
                     ui.add_space(20.0);
-                    let list = self.robot.state.path.first();
-                    let list = list.map(|id| self.title(id)).unwrap_or_default();
+                    let list = self.board.now.state.path.first();
+                    let list = list.map(|id| self.board.title(id)).unwrap_or_default();
                     ui.horizontal(|ui| {
                         ui.label(format!("Last run: {list},"));
                         ui.label(RichText::new(result.run_label()).color(outcome_color(result)));
@@ -519,13 +507,33 @@ impl Checklists {
         }
     }
 
+    /// While the robot doesn't send its lists: how old these are, and whose.
+    fn kept_notice(&self, ui: &mut egui::Ui, around: &Surroundings) {
+        let Some(kept) = &self.board.lists.kept else {
+            return;
+        };
+        let why = match around.connected {
+            true => "This robot isn't sending checklists.",
+            false => "Not connected to the robot.",
+        };
+        let from = match kept.address.is_empty() {
+            true => String::new(),
+            false => format!(" at {}", kept.address),
+        };
+        let when = &kept.when;
+        let text = format!(
+            "{why} These are the ones from {when}{from}. A checklist can start without the robot."
+        );
+        notice(ui, colors::ORANGE, &text);
+    }
+
     /// A list before it starts: what it's for, and who is doing it.
     fn start_page(&mut self, ui: &mut egui::Ui, list: &List, around: &Surroundings, now: Instant) {
         ui.horizontal(|ui| {
             ui.label(RichText::new(&list.title).size(28.0).strong());
             self.corner_buttons(ui);
         });
-        let steps = checkout::rows(&self.robot.lists, &list.id);
+        let steps = checkout::rows(&self.board.lists.all, &list.id);
         let steps = steps.iter().filter(|r| !r.is_heading()).count();
         let mut facts = format!("{steps} step{}", if steps == 1 { "" } else { "s" });
         if !list.made_of().is_empty() {
@@ -535,11 +543,12 @@ impl Checklists {
         if !list.text.is_empty() {
             ui.label(RichText::new(&list.text).size(18.0).strong());
         }
+        self.kept_notice(ui, around);
         ui.add_space(16.0);
         ui.label(RichText::new("Who is doing it?").size(18.0));
         let who = self.starter();
         ui.horizontal_wrapped(|ui| {
-            let mut names = self.robot.state.names.clone();
+            let mut names = self.board.now.names.clone();
             if !who.is_empty() && !names.contains(&who) {
                 names.insert(0, who.clone());
             }
@@ -587,28 +596,21 @@ impl Checklists {
             );
         }
         self.show_problem(ui);
-        let next = self.robot.state.next_run;
         ui.horizontal(|ui| {
-            let can = self.ready(around, now) && !around.enabled && next.is_some();
+            let can = self.ready(now) && !around.enabled;
             if ui
                 .add_enabled(can, colored("Start", colors::GREEN))
                 .clicked()
-                && let Some(run) = next
             {
+                let about = self.about.clone();
+                let about = about.unwrap_or_else(|| self.board.now.about.clone());
                 let mut request = Map::new();
                 request.insert("action".into(), json!("begin"));
                 request.insert("list".into(), json!(list.id));
-                request.insert("run".into(), json!(run));
-                if !who.is_empty() {
-                    request.insert("by".into(), json!(who));
-                }
-                let about = self.about.clone().unwrap_or_default();
-                let kept = self.runs.starts(&about, run, &list.id, Local::now());
-                self.by = Some((run, who.clone()));
+                request.insert("by".into(), json!(who));
+                request.insert("about".into(), json!(about));
+                self.by = None;
                 self.send(request);
-                if let Err(why) = kept {
-                    self.problem = Some(format!("What it's for couldn't be saved: {why}"));
-                }
             }
             if ui.add(big("Other lists")).clicked() {
                 self.chosen = None;
@@ -619,7 +621,9 @@ impl Checklists {
 
     /// What's said about the next run.
     fn about(&mut self, which: About) -> &mut String {
-        let about = self.about.get_or_insert_with(|| self.runs.last_about());
+        let about = self
+            .about
+            .get_or_insert_with(|| self.board.now.about.clone());
         match which {
             About::Event => &mut about.event,
             About::Match => &mut about.match_name,
@@ -662,17 +666,25 @@ impl Checklists {
 
     /// The run going on: its steps at the side, and the one to do.
     fn run_page(&mut self, ui: &mut egui::Ui, around: &Surroundings, now: Instant) {
-        let top = self.robot.state.path.first().cloned().unwrap_or_default();
+        let top = self
+            .board
+            .now
+            .state
+            .path
+            .first()
+            .cloned()
+            .unwrap_or_default();
         ui.horizontal(|ui| {
             let names: Vec<String> = self
-                .robot
+                .board
+                .now
                 .state
                 .path
                 .iter()
-                .map(|id| self.title(id))
+                .map(|id| self.board.title(id))
                 .collect();
             ui.label(RichText::new(names.join(" > ")).size(20.0).strong());
-            if let Some((at, of)) = self.robot.progress() {
+            if let Some((at, of)) = self.board.progress() {
                 ui.label(RichText::new(format!("Step {at} of {of}")).size(16.0));
             }
             let doer = self.doer();
@@ -704,11 +716,11 @@ impl Checklists {
 
     /// Every step of the run, with how each went.
     fn steps_column(&self, ui: &mut egui::Ui, top: &str, scroll: bool) {
-        let state = &self.robot.state;
+        let state = &self.board.now.state;
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
-                for row in checkout::rows(&self.robot.lists, top) {
+                for row in checkout::rows(&self.board.lists.run, top) {
                     let current = row.path == state.path && row.step.id == state.step;
                     let last = state.last(&row.path, &row.step.id).map(|r| r.result);
                     let line = ui
@@ -733,19 +745,19 @@ impl Checklists {
 
     /// The step to do now: what to do, what the robot says, and the answers.
     fn step_card(&mut self, ui: &mut egui::Ui, around: &Surroundings, now: Instant) {
-        let phase = self.robot.state.phase;
-        let message = self.robot.state.message.clone();
-        let step = match self.robot.now() {
+        let phase = self.board.now.state.phase;
+        let message = self.board.now.state.message.clone();
+        let step = match self.board.step() {
             Some((_, step)) => step.clone(),
             // The robot is at a step it didn't publish: show what's known.
             None => Step {
-                title: self.robot.state.step.clone(),
+                title: self.board.now.state.step.clone(),
                 ..Step::default()
             },
         };
         ui.add(egui::Label::new(RichText::new(&step.title).size(30.0).strong()).wrap());
         // In front of a list: what it's for, and what's in it.
-        let list = self.robot.next_list().cloned();
+        let list = self.board.next_list().cloned();
         let text = match &list {
             Some(list) if step.text.is_empty() => &list.text,
             _ => &step.text,
@@ -762,8 +774,8 @@ impl Checklists {
                 });
             }
         }
-        if self.robot.state.tries > 1 {
-            ui.weak(format!("Try {}", self.robot.state.tries));
+        if self.board.now.state.tries > 1 {
+            ui.weak(format!("Try {}", self.board.now.state.tries));
         }
         if !around.live.is_empty() {
             ui.add_space(8.0);
@@ -779,7 +791,7 @@ impl Checklists {
                 });
         }
         // Asks the robot nothing, so it can always be tapped.
-        if let Some(page) = self.robot.page_now() {
+        if let Some(page) = self.board.page(&self.robot.pages) {
             ui.add_space(8.0);
             let button = ui
                 .add(big(&format!("Open page: {}", page.title)))
@@ -822,6 +834,8 @@ impl Checklists {
                 };
                 notice(ui, colors::BLUE, text);
             }
+            // The robot is off, or not connected.
+            (Phase::Blocked, Kind::Watch) => notice(ui, colors::ORANGE, &message),
             (Phase::Blocked | Phase::Ready | Phase::Running, Kind::Run)
                 if step.controller.is_some() =>
             {
@@ -850,7 +864,7 @@ impl Checklists {
         }
         self.show_problem(ui);
         ui.add_space(8.0);
-        let ready = self.ready(around, now);
+        let ready = self.ready(now);
         if phase == Phase::Waiting && step.kind == Kind::Enter {
             self.enter_box(ui, &step, around, ready);
         }
@@ -896,7 +910,7 @@ impl Checklists {
     /// Whether what's being judged only waits for Next: it never had a
     /// question, or that's answered.
     fn passed(&self, step: &Step) -> bool {
-        step.ask.is_empty() || self.robot.state.passed
+        step.ask.is_empty() || self.board.now.state.passed
     }
 
     /// The step's main buttons.
@@ -944,11 +958,11 @@ impl Checklists {
 
     /// The smaller buttons under them: back, skip, a note.
     fn side_actions(&mut self, ui: &mut egui::Ui, phase: Phase) {
-        let first = self.robot.at_start();
+        let first = self.board.at_start();
         if ui.add_enabled(!first, big("Back")).clicked() {
             self.act("back");
         }
-        let state = &self.robot.state;
+        let state = &self.board.now.state;
         let done = state.last(&state.path, &state.step).is_some();
         if done && phase != Phase::Failed && phase != Phase::Judging {
             let keep = ui.add(big("Keep the last result"));
@@ -961,13 +975,13 @@ impl Checklists {
             }
         }
         // In front of a list: it's skipped above, and has nothing to note.
-        if self.robot.next_list().is_some() {
+        if self.board.next_list().is_some() {
             return;
         }
         // A failed step is done, but the rest of its list can be skipped.
-        let inside = self.robot.state.path.len() > 1;
+        let inside = self.board.now.state.path.len() > 1;
         if (phase != Phase::Failed || inside) && ui.add(big("Skip…")).clicked() {
-            let list = (phase == Phase::Failed).then(|| self.robot.state.path.len() - 1);
+            let list = (phase == Phase::Failed).then(|| self.board.now.state.path.len() - 1);
             self.popup = Some(Popup::Skip { list });
         }
         if ui.add(big("Add a note…")).clicked() {
@@ -1021,7 +1035,7 @@ impl Checklists {
             });
         }
         if let Some(value) = entered {
-            let mut request = self.robot.state.request("enter");
+            let mut request = self.board.now.state.request("enter");
             request.insert("value".into(), value);
             self.send(request);
         }
@@ -1029,7 +1043,7 @@ impl Checklists {
 
     /// How the run went, with what didn't pass first.
     fn results_page(&mut self, ui: &mut egui::Ui) {
-        let report = checkout_report::report(&self.robot.lists, &self.robot.state);
+        let report = checkout_report::report(&self.board.lists.run, &self.board.now.state);
         self.report_heading(ui, &report);
         if !report.message.is_empty() {
             ui.label(RichText::new(&report.message).size(18.0));
@@ -1043,17 +1057,17 @@ impl Checklists {
             web = self.runs.dir().is_some() && ui.add(web_button()).clicked();
         });
         if web {
-            let run = self.runs.of_now(&self.robot, Local::now());
+            let run = self.runs.with_id(&self.board.now.state.id);
             self.open_web_page(ui.ctx(), run.as_ref());
         }
         self.show_web_page(ui);
-        if let Some(problem) = &self.runs.problem {
+        if let Some(problem) = &self.board.now.problem {
             notice(ui, colors::ORANGE, problem);
         }
         report_lines(ui, &report);
         if again {
             self.showing = None;
-            self.chosen = self.robot.state.path.first().cloned();
+            self.chosen = self.board.now.state.path.first().cloned();
         }
     }
 
@@ -1228,7 +1242,7 @@ impl Checklists {
         );
         ui.horizontal(|ui| {
             if ui.add(colored("Delete", colors::RED)).clicked() {
-                let done = self.runs.delete(&past.ticked, &self.robot, Local::now());
+                let done = self.runs.delete(&past.ticked);
                 // What's left, also if it stopped halfway.
                 let (runs, older) = self.runs.saved();
                 *past = Past {
@@ -1271,7 +1285,7 @@ impl Checklists {
         let Some(popup) = self.popup.clone() else {
             return;
         };
-        let ready = self.ready(around, now);
+        let ready = self.ready(now);
         let modal = egui::Modal::new(egui::Id::unique("checkout_popup")).show(ctx, |ui| {
             ui.set_width(640.0_f32.min(ctx.content_rect().width() - 48.0));
             match popup {
@@ -1284,7 +1298,7 @@ impl Checklists {
                 Popup::Name { back } => {
                     ui.heading("Who is doing it?");
                     if back.is_some() {
-                        let names = self.robot.state.names.clone();
+                        let names = self.board.now.names.clone();
                         ui.horizontal_wrapped(|ui| {
                             for name in names.iter().take(8) {
                                 if ui.add(big(name)).clicked() {
@@ -1305,7 +1319,7 @@ impl Checklists {
                     ui.weak("It's kept with the step's result.");
                     self.typing(ui, around, TEXT_LENGTH);
                     self.save_or_back(ui, "Save the note", ready, |me, text| {
-                        let mut request = me.robot.state.request("note");
+                        let mut request = me.board.now.state.request("note");
                         request.insert("note".into(), json!(text));
                         me.send(request);
                     });
@@ -1335,13 +1349,13 @@ impl Checklists {
     /// Pick a reason to skip the step, or a list the run is in.
     fn skip_popup(&mut self, ui: &mut egui::Ui, list: Option<usize>, ready: bool) {
         ui.heading("Skip");
-        let step = self.robot.now().map(|(_, s)| s.title.clone());
-        let failed = self.robot.state.phase == Phase::Failed;
-        let path = self.robot.state.path.clone();
+        let step = self.board.step().map(|(_, s)| s.title.clone());
+        let failed = self.board.now.state.phase == Phase::Failed;
+        let path = self.board.now.state.path.clone();
         if path.len() > 1 {
             ui.horizontal_wrapped(|ui| {
                 if !failed {
-                    let which = if self.robot.next_list().is_some() {
+                    let which = if self.board.next_list().is_some() {
                         "All of"
                     } else {
                         "Only"
@@ -1352,7 +1366,7 @@ impl Checklists {
                     }
                 }
                 for depth in (1..path.len()).rev() {
-                    let all = format!("The rest of \"{}\"", self.title(&path[depth]));
+                    let all = format!("The rest of \"{}\"", self.board.title(&path[depth]));
                     if ui.add(big(&all).selected(list == Some(depth))).clicked() {
                         self.popup = Some(Popup::Skip { list: Some(depth) });
                     }
@@ -1375,7 +1389,7 @@ impl Checklists {
         });
         ui.separator();
         ui.label(RichText::new("Pick a reason to skip it:").size(18.0));
-        let reasons = self.robot.skip_reasons().to_vec();
+        let reasons = self.board.skip_reasons().to_vec();
         ui.add_enabled_ui(ready, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for reason in &reasons {
@@ -1399,8 +1413,8 @@ impl Checklists {
 
     fn skip(&mut self, list: Option<usize>, reason: String) {
         let request = match list {
-            None => Some(self.robot.state.request("skip")),
-            Some(depth) => self.robot.state.skip_list(&self.robot.lists, depth),
+            None => Some(self.board.now.state.request("skip")),
+            Some(depth) => self.board.now.state.skip_list(&self.board.lists.run, depth),
         };
         match request {
             Some(mut request) => {
@@ -1409,8 +1423,7 @@ impl Checklists {
             }
             None => {
                 self.popup = None;
-                self.problem =
-                    Some("The robot didn't send that list, so it can't be skipped".into());
+                self.problem = Some("That list isn't known, so it can't be skipped".into());
             }
         }
     }
@@ -1418,7 +1431,7 @@ impl Checklists {
     /// Use `name` for the next run, or for the one going on (`back` is the
     /// skip pop-up it was asked from).
     fn set_name(&mut self, name: String, back: Option<Option<usize>>) {
-        match (back, self.robot.state.run) {
+        match (back, self.board.now.state.run) {
             (Some(list), Some(run)) => {
                 self.by = Some((run, name));
                 self.popup = Some(Popup::Skip { list });
@@ -1478,14 +1491,14 @@ impl Checklists {
         );
         let (hint, home, label, what) = if self.own_window {
             (
-                "Close this window. The lists, and a run going on, stay on the robot.",
+                "Close this window. A run going on stays, as long as raptaboard is open.",
                 Home::Main,
                 "Main window",
                 "Show the checklists in the main window, in place of the tab",
             )
         } else {
             (
-                "Back to the tab. The lists, and a run going on, stay on the robot.",
+                "Back to the tab. A run going on stays, as long as raptaboard is open.",
                 Home::Window,
                 "Own window",
                 "Show the checklists in a window of their own, beside the dashboard",
@@ -1806,28 +1819,54 @@ impl DashboardApp {
         values: &HashMap<&str, &Value>,
         now: Instant,
     ) {
-        self.checklists.update(values, now);
-        let address = self.server_host.as_deref().unwrap_or_default();
+        let own_window = self.is_checklist_window();
+        let connected = self.nt_connected();
+        let address = self.server_host.clone().unwrap_or_default();
         let screen = &mut self.checklists;
-        screen.runs.record(&screen.robot, address, Local::now());
-        if self.checklists.open {
+        screen.robot.update(values);
+        if !own_window {
+            let (board, runs) = (&mut screen.board, &mut screen.runs);
+            let robot = &screen.robot;
+            screen
+                .desk
+                .follow(board, runs, robot, connected, &address, Local::now());
+        }
+        screen.update(now);
+        if screen.open || screen.desk.waits_for_robot() {
             ctx.request_repaint_after(REDRAW);
         }
-        // Another robot, or none with checklists: back to the tab.
-        if self.nt_connected() && !self.has_checklists() && !self.checklists.robot.state.going() {
-            let any = |t: &str| Checkout::wants(t);
-            let announced = self.nt.client().is_some_and(|c| {
-                let topics = c.topics();
-                topics.iter().any(|t| any(&t.name))
-            });
-            self.checklists.open &=
-                announced || self.checklists.past.is_some() || self.is_checklist_window();
+        if !own_window {
+            self.tell_robot(connected);
+            let past = self.checklists.past.is_some();
+            self.checklists.open &= past || self.has_checklists();
         }
     }
 
-    /// Whether robot code has checklists.
+    /// Give the robot the run, when it changed or the robot is back.
+    fn tell_robot(&mut self, connected: bool) {
+        if !connected {
+            self.checklists.told = None;
+        }
+        let run = self.checklists.desk.for_robot();
+        if run.is_none() || run == self.checklists.told {
+            return;
+        }
+        let value = Value::String(run.clone().unwrap_or_default());
+        if self
+            .nt
+            .write_or_publish(RUN_TOPIC, value, NtType::Json)
+            .is_ok()
+        {
+            self.checklists.told = run;
+        }
+    }
+
+    /// Whether there are checklists: the robot's, or those kept from it.
     pub(super) fn has_checklists(&self) -> bool {
-        self.checklists.robot.format.is_some() || !self.checklists.robot.lists.is_empty()
+        let screen = &self.checklists;
+        screen.robot.format.is_some()
+            || !screen.board.lists.all.is_empty()
+            || screen.board.now.state.run.is_some()
     }
 
     /// The top bar's button, there only if robot code has checklists. While a
@@ -1836,13 +1875,14 @@ impl DashboardApp {
         // A robot with only pages or menus has no checklists to open.
         let robot = &self.checklists.robot;
         if !self.has_checklists()
-            || (robot.lists.is_empty() && !(robot.pages.is_empty() && robot.bar.is_empty()))
+            || (self.checklists.board.lists.all.is_empty()
+                && !(robot.pages.is_empty() && robot.bar.is_empty()))
         {
             return;
         }
         let screen = &self.checklists;
-        let text = match screen.robot.progress() {
-            Some((at, of)) if screen.robot.state.going() => {
+        let text = match screen.board.progress() {
+            Some((at, of)) if screen.board.now.state.going() => {
                 RichText::new(format!("Checklist {at}/{of}")).strong()
             }
             _ => RichText::new("Checklists"),
@@ -1874,9 +1914,16 @@ impl DashboardApp {
     pub(super) fn checkout_topics(&self, topics: &[Topic]) -> Vec<String> {
         let ours = topics.iter().filter(|t| Checkout::wants(&t.name));
         let mut wanted: Vec<String> = ours.map(|t| t.name.to_string()).collect();
+        // Asked for before the robot has them, so they come at once when it's
+        // back, also while this window is hidden and asks for nothing new.
+        for name in [FORMAT_TOPIC, STEP_TOPIC, OFFER_TOPIC] {
+            if !wanted.iter().any(|w| w == name) {
+                wanted.push(name.to_owned());
+            }
+        }
         wanted.extend(self.robot_bar_topics());
         if self.checklists.open
-            && let Some((_, step)) = self.checklists.robot.now()
+            && let Some((_, step)) = self.checklists.board.step()
         {
             wanted.extend(step.live.iter().cloned());
         }
@@ -1885,14 +1932,14 @@ impl DashboardApp {
 
     /// The widgets of the step on the screen, while it's open.
     pub(super) fn step_widgets(&self) -> &[WidgetContainer] {
-        let robot = &self.checklists.robot;
-        match robot.now() {
-            Some((_, step)) if self.checklists.open && robot.state.going() => &step.widgets,
+        let board = &self.checklists.board;
+        match board.step() {
+            Some((_, step)) if self.checklists.open && board.now.state.going() => &step.widgets,
             _ => &[],
         }
     }
 
-    /// Draw the screen, and send what was tapped.
+    /// Draw the screen, and do what was tapped.
     pub(super) fn checkout_screen(
         &mut self,
         ui: &mut egui::Ui,
@@ -1900,7 +1947,7 @@ impl DashboardApp {
         values: &HashMap<&str, &Value>,
         now: Instant,
     ) {
-        let live = match self.checklists.robot.now() {
+        let live = match self.checklists.board.step() {
             Some((_, step)) => step
                 .live
                 .iter()
@@ -1925,7 +1972,7 @@ impl DashboardApp {
             structs: self.nt.structs(),
             units: self.nt.units(),
         };
-        let state = &self.checklists.robot.state;
+        let state = &self.checklists.board.now.state;
         // A graph paused on one try is live again on the next.
         let try_ = (state.run, state.tries);
         let key = egui::Id::unique(("checkout_widgets", &state.path, &state.step, try_));
@@ -1970,21 +2017,30 @@ impl DashboardApp {
         for request in std::mem::take(&mut self.checklists.outbox) {
             let mut request = self.checklists.signed(request);
             self.checklists.count += 1;
-            // Different from every other, also after raptaboard restarts.
-            let ms = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_millis());
-            let id = format!("{ms:x}-{}", self.checklists.count);
+            // Different from every other, also from a window's that was closed.
+            let id = format!(
+                "{:x}-{}",
+                Local::now().timestamp_millis(),
+                self.checklists.count
+            );
             request.insert("id".into(), json!(id));
-            let text = Json::Object(request).to_string();
-            let sent = self
-                .nt
-                .write_or_publish(REQUEST_TOPIC, Value::String(text), NtType::Json);
-            match sent {
-                Ok(()) => self.checklists.sent = Some(Sent { id, at: now }),
-                Err(why) => self.checklists.problem = Some(why.to_string()),
+            self.checklists.sent = Some(Sent { id, at: now });
+            if self.is_checklist_window() {
+                self.tell_main(&FromWindow::Checklist { request });
+            } else {
+                self.checklist_request(&request);
+                self.checklists.update(now);
             }
         }
+    }
+
+    /// The main window's: do what was tapped here or in the checklists' own
+    /// window.
+    pub(super) fn checklist_request(&mut self, request: &Map<String, Json>) {
+        let screen = &mut self.checklists;
+        let (board, runs) = (&mut screen.board, &mut screen.runs);
+        screen.desk.act(board, runs, request, Local::now());
+        self.tell_robot(self.nt_connected());
     }
 
     /// A live topic's value in words, with its unit.
@@ -2029,12 +2085,12 @@ impl DashboardApp {
         if self.checklists.open || self.robot.enabled() || !self.nt_connected() {
             return;
         }
-        let next = self.checklists.robot.state.next_run;
-        let Some(list) = self.checklists.offered() else {
+        let last = self.checklists.board.now.state.run;
+        let Some(list) = self.checklists.board.offered() else {
             return;
         };
         let (id, title) = (list.id.clone(), list.title.clone());
-        if self.checklists.declined == Some((id.clone(), next)) {
+        if self.checklists.declined == Some((id.clone(), last)) {
             return;
         }
         egui::Area::new(egui::Id::unique("checkout_offer"))
@@ -2049,12 +2105,12 @@ impl DashboardApp {
                             if ui.add(big("Open it")).clicked() {
                                 // Answered: its window has it now.
                                 if self.checklist_window.own {
-                                    self.checklists.declined = Some((id.clone(), next));
+                                    self.checklists.declined = Some((id.clone(), last));
                                 }
                                 self.open_checklists(ctx, Some(id.clone()));
                             }
                             if ui.add(big("Not now")).clicked() {
-                                self.checklists.declined = Some((id.clone(), next));
+                                self.checklists.declined = Some((id.clone(), last));
                             }
                         });
                     });

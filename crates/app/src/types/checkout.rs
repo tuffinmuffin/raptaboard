@@ -1,11 +1,11 @@
-//! Checkout checklists: what robot code publishes under `/Checkout/`, and the
-//! operator's answers to it. The format is in `docs/checklists.md`, with
-//! schemas in `schemas/checkout/`.
+//! Checkout checklists: what robot code publishes under `/Checkout/`
+//! ([`Checkout`]), and what the screen shows ([`Board`]). The format is in
+//! `docs/checklists.md`, with schemas in `schemas/checkout/`.
 //!
-//! The robot runs the checklist and makes every decision. So this only reads
-//! what it says ([`Checkout`]), works out what to list on the screen
-//! ([`rows`]), and writes requests ([`State::request`]). No egui here;
-//! `ui/checkout_view.rs` draws it.
+//! The robot has the lists, and says how the step that's open is going.
+//! raptaboard keeps the run ([`super::checkout_run`], in
+//! [`crate::checkout_desk`]). No egui here; `ui/checkout_view.rs` draws it,
+//! and asks for changes with requests ([`State::request`]).
 //!
 //! Written by Claude.
 
@@ -16,15 +16,19 @@ use raptaboard_layout::{GROUP_CELL, GROUP_MAX_CELLS, Tab, WidgetContainer};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value as Json, json};
 
+use super::checkout_run::StepNow;
+
 /// The format's version this raptaboard knows.
-pub const FORMAT: i64 = 1;
+pub const FORMAT: i64 = 2;
 /// The robot's topic for the format's version (int).
 pub const FORMAT_TOPIC: &str = "/Checkout/Format";
-/// The robot's topic for the run going on ([`State`], as JSON).
-pub const STATE_TOPIC: &str = "/Checkout/State";
-/// The robot's topic for the last finished run ([`State`], as JSON), for a
-/// dashboard that wasn't there when it ended.
-pub const LAST_RUN_TOPIC: &str = "/Checkout/LastRun";
+/// The robot's topic for how the open step is going ([`StepNow`], as JSON).
+pub const STEP_TOPIC: &str = "/Checkout/Step";
+/// The robot's topic for the id of a list it suggests, empty for none.
+pub const OFFER_TOPIC: &str = "/Checkout/Offer";
+/// raptaboard's topic for the run it keeps, as JSON: the robot reads which
+/// step is open, and has every result so far.
+pub const RUN_TOPIC: &str = "/Checkout/Run";
 /// Before each checklist's id, the robot's topics for the lists ([`List`]).
 pub const LISTS: &str = "/Checkout/Lists/";
 /// Before each page's id, the robot's topics for its pages ([`Page`]).
@@ -40,8 +44,6 @@ pub const CONTROLS_TOPIC: &str = "/Checkout/PageControls";
 pub const BAR: &str = "/Checkout/Bar/";
 /// The most items shown in the robot's own row, and in each of the others.
 pub const BAR_MOST: [usize; 2] = [6, 2];
-/// The dashboard's topic for the operator's answers.
-pub const REQUEST_TOPIC: &str = "/Checkout/Request";
 
 /// How deep lists inside lists are followed: past this, robot code has a
 /// mistake (a list that contains itself).
@@ -50,7 +52,7 @@ const DEEPEST: usize = 16;
 const MOST_ROWS: usize = 2000;
 
 /// One checklist, as robot code publishes it.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct List {
     /// Its short name, the last part of its topic.
@@ -196,7 +198,7 @@ impl BarItem {
 }
 
 /// When a checklist is for, to group the menu.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum When {
     /// After a match.
@@ -224,7 +226,7 @@ impl When {
 }
 
 /// What kind of step it is.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     /// The operator says whether it's right.
@@ -246,7 +248,7 @@ pub enum Kind {
 /// A button, stick or trigger on a controller, such as the one that lets a
 /// `run` step's motors run. It goes from
 /// the Driver Station to the robot: the dashboard only shows which it is.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct ControllerButton {
     /// The controller's number in the Driver Station, if robot code gave it.
@@ -280,7 +282,7 @@ impl ControllerButton {
 }
 
 /// One step of a checklist.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Step {
     /// Its short name, used once in its list.
@@ -325,7 +327,7 @@ pub struct Step {
 }
 
 /// Who decides whether a step passed.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Verdict {
     /// The robot's check.
@@ -407,7 +409,7 @@ impl Outcome {
     pub fn run_label(self) -> &'static str {
         match self {
             Outcome::Skip => "Some steps skipped",
-            Outcome::Stopped => "Ended early",
+            Outcome::Stopped => "Aborted",
             _ => self.label(),
         }
     }
@@ -461,21 +463,31 @@ pub struct Answered {
     pub refused: Option<String>,
 }
 
-/// A list the robot suggests starting.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+/// What a run is for, as entered before it starts. It's for the reports: the
+/// robot isn't told.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Offer {
-    /// The list's id.
-    pub list: String,
+pub struct About {
+    /// Where it is, such as "Utah Regional".
+    pub event: String,
+    /// The match it goes with, such as "Q42".
+    #[serde(rename = "match")]
+    pub match_name: String,
+    /// Anything to know about the whole run.
+    pub notes: String,
 }
 
-/// The run going on, or the last one, as robot code publishes it.
+/// The run going on, or the last one.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct State {
+    /// The run's id, different for every run.
+    pub id: String,
     /// The run's number, or `None` if there hasn't been one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run: Option<u64>,
+    /// Who is doing it now.
+    pub by: String,
     /// The lists the operator is in, the outermost first.
     pub path: Vec<String>,
     /// The step's id.
@@ -488,30 +500,75 @@ pub struct State {
     /// While judging: the step has passed, with nothing left to ask, and only
     /// waits for the operator to go on.
     pub passed: bool,
-    /// What the robot tells the operator.
+    /// What the operator should do now, as the robot says it.
     pub message: String,
     /// How the whole run ended, once it has.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<Outcome>,
-    /// The number the next run will have, while none is going on.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_run: Option<u64>,
-    /// A list the robot suggests.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub offer: Option<Offer>,
-    /// Names to pick from, the last one used first.
-    pub names: Vec<String>,
-    /// The last request the robot answered.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub answered: Option<Answered>,
     /// Every result so far, oldest first.
     pub results: Vec<StepResult>,
+}
+
+/// Where the lists are from, while the robot isn't connected.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct KeptFrom {
+    /// The address the robot (or simulator) had.
+    pub address: String,
+    /// When it was last connected, for people.
+    pub when: String,
+}
+
+/// The lists the screen shows.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Lists {
+    /// Those to start, by id: the robot's, or the ones it had the last time
+    /// it was connected.
+    pub all: BTreeMap<String, List>,
+    /// Those of the run, as they were when it started.
+    pub run: BTreeMap<String, List>,
+    /// Set while the robot isn't connected.
+    pub kept: Option<KeptFrom>,
+}
+
+/// What the screen shows besides the lists: this part changes often.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Now {
+    /// The run.
+    pub state: State,
+    /// Names to pick from, the last one used first.
+    pub names: Vec<String>,
+    /// The last event and match, for the next run to start with.
+    pub about: About,
+    /// The id of a list the robot suggests, empty for none.
+    pub offer: String,
+    /// The last request that was answered.
+    pub answered: Option<Answered>,
+    /// Why something couldn't be saved on this computer.
+    pub problem: Option<String>,
+}
+
+/// Everything the checklist screen shows. The main window works it out
+/// ([`crate::checkout_desk`]), and sends it to the checklists' own window.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Board {
+    /// The lists.
+    pub lists: Lists,
+    /// The run, and what goes with it.
+    pub now: Now,
 }
 
 impl State {
     /// Whether a run is going on.
     pub fn going(&self) -> bool {
         self.run.is_some() && self.phase != Phase::Finished
+    }
+
+    /// The id of the run while it's going on, else empty.
+    pub fn going_id(&self) -> &str {
+        if self.going() { &self.id } else { "" }
     }
 
     /// The last result of `step` in the lists `path`, if it has one.
@@ -630,8 +687,10 @@ pub struct Checkout {
     pub controls: ControlsState,
     /// Every item for the bars, by id.
     pub bar: BTreeMap<String, BarItem>,
-    /// The run.
-    pub state: State,
+    /// How the open step is going.
+    pub step: StepNow,
+    /// The id of a list it suggests, empty for none.
+    pub offer: String,
     /// Topics whose JSON can't be read, for a message.
     pub unreadable: Vec<String>,
     /// The texts these were read from, by topic.
@@ -644,8 +703,8 @@ impl Checkout {
     /// Whether `topic` is one of the robot's, to ask for its values.
     pub fn wants(topic: &str) -> bool {
         topic == FORMAT_TOPIC
-            || topic == STATE_TOPIC
-            || topic == LAST_RUN_TOPIC
+            || topic == STEP_TOPIC
+            || topic == OFFER_TOPIC
             || topic == CONTROLS_TOPIC
             || topic.starts_with(LISTS)
             || topic.starts_with(PAGES)
@@ -691,8 +750,11 @@ impl Checkout {
         self.bar
             .retain(|id, _| ours.contains_key(format!("{BAR}{id}").as_str()));
         self.unreadable.retain(|t| ours.contains_key(t.as_str()));
-        if !ours.contains_key(STATE_TOPIC) {
-            self.state = State::default();
+        if !ours.contains_key(STEP_TOPIC) {
+            self.step = StepNow::default();
+        }
+        if !ours.contains_key(OFFER_TOPIC) {
+            self.offer.clear();
         }
         if !ours.contains_key(CONTROLS_TOPIC) {
             self.controls = ControlsState::default();
@@ -719,11 +781,12 @@ impl Checkout {
                 })
             } else if *topic == CONTROLS_TOPIC {
                 serde_json::from_str(text).map(|state| self.controls = state)
-            } else if *topic == LAST_RUN_TOPIC {
-                // Only kept as it is, for the runs saved on this computer.
-                serde_json::from_str::<State>(text).map(drop)
+            } else if *topic == OFFER_TOPIC {
+                // An id, not JSON.
+                (*text).clone_into(&mut self.offer);
+                Ok(())
             } else {
-                serde_json::from_str(text).map(|state| self.state = state)
+                serde_json::from_str(text).map(|step| self.step = step)
             };
             if read.is_err() {
                 self.unreadable.push((*topic).to_owned());
@@ -747,15 +810,30 @@ impl Checkout {
         let rest = shown.split_off(most.min(shown.len()));
         (shown, rest)
     }
+}
+
+impl Board {
+    /// The list the robot suggests, if it's there to start and no run is
+    /// going on.
+    pub fn offered(&self) -> Option<&List> {
+        let offer = (!self.now.state.going()).then_some(&self.now.offer)?;
+        self.lists.all.get(offer)
+    }
+
+    /// The title of the run's list `id`, or the id if it isn't known.
+    pub fn title(&self, id: &str) -> String {
+        let list = self.lists.run.get(id).filter(|l| !l.title.is_empty());
+        list.map_or_else(|| id.to_owned(), |l| l.title.clone())
+    }
 
     /// The lists for the menu, by title: those to start from, grouped by
     /// when they're for, and those that are part of another.
     pub fn menu(&self) -> (Vec<&List>, Vec<&List>) {
         let inside = |id: &str| {
-            let mut others = self.lists.iter().filter(|(other, _)| *other != id);
+            let mut others = self.lists.all.iter().filter(|(other, _)| *other != id);
             others.any(|(_, l)| holder(l, id).is_some())
         };
-        let mut sorted: Vec<(&String, &List)> = self.lists.iter().collect();
+        let mut sorted: Vec<(&String, &List)> = self.lists.all.iter().collect();
         sorted.sort_by_key(|(_, l)| (l.when, l.title.to_lowercase()));
         let (mut whole, mut parts) = (Vec::new(), Vec::new());
         for (id, list) in sorted {
@@ -773,30 +851,30 @@ impl Checkout {
     }
 
     /// The step the run is at, and the list it's in.
-    pub fn now(&self) -> Option<(&List, &Step)> {
-        let list = self.lists.get(self.state.path.last()?)?;
-        let step = list.steps.iter().find(|s| s.id == self.state.step)?;
+    pub fn step(&self) -> Option<(&List, &Step)> {
+        let list = self.lists.run.get(self.now.state.path.last()?)?;
+        let step = list.steps.iter().find(|s| s.id == self.now.state.step)?;
         Some((list, step))
     }
 
-    /// The page that goes with the step the run is at, if the robot has it:
-    /// the step's own, or its list's.
-    pub fn page_now(&self) -> Option<&Page> {
-        let (list, step) = self.now()?;
+    /// The page that goes with the step the run is at, if it's one of the
+    /// robot's `pages`: the step's own, or its list's.
+    pub fn page<'a>(&self, pages: &'a BTreeMap<String, Page>) -> Option<&'a Page> {
+        let (list, step) = self.step()?;
         let own = Some(&step.page).filter(|id| !id.is_empty());
-        self.pages.get(own.unwrap_or(&list.page))
+        pages.get(own.unwrap_or(&list.page))
     }
 
     /// The list the run has stopped in front of, before its first step.
     pub fn next_list(&self) -> Option<&List> {
-        let (_, step) = self.now().filter(|(_, s)| s.kind == Kind::List)?;
-        self.lists.get(&step.list)
+        let (_, step) = self.step().filter(|(_, s)| s.kind == Kind::List)?;
+        self.lists.run.get(&step.list)
     }
 
     /// Whether the run is at its very first stop, with nothing to go back to.
     pub fn at_start(&self) -> bool {
-        let state = &self.state;
-        let first = state.path.first().and_then(|id| self.lists.get(id));
+        let state = &self.now.state;
+        let first = state.path.first().and_then(|id| self.lists.run.get(id));
         state.path.len() == 1
             && first
                 .and_then(|l| l.steps.first())
@@ -806,10 +884,10 @@ impl Checkout {
     /// Where the run is among its steps, from 1, and how many there are. In
     /// front of a list, it's at that list's first step.
     pub fn progress(&self) -> Option<(usize, usize)> {
-        let rows = rows(&self.lists, self.state.path.first()?);
+        let rows = rows(&self.lists.run, self.now.state.path.first()?);
         let here = rows
             .iter()
-            .position(|r| r.path == self.state.path && r.step.id == self.state.step)?;
+            .position(|r| r.path == self.now.state.path && r.step.id == self.now.state.step)?;
         let steps = |rows: &[Row]| rows.iter().filter(|r| !r.is_heading()).count();
         Some((steps(&rows[..here]) + 1, steps(&rows)))
     }
@@ -817,7 +895,7 @@ impl Checkout {
     /// Reasons to offer for skipping the step the run is at: its own, or its
     /// list's.
     pub fn skip_reasons(&self) -> &[String] {
-        match self.now() {
+        match self.step() {
             Some((_, step)) if !step.skip_reasons.is_empty() => &step.skip_reasons,
             Some((list, _)) => &list.skip_reasons,
             None => &[],
@@ -835,6 +913,22 @@ mod tests {
         let values = topics.iter().map(|(name, value)| (*name, value)).collect();
         checkout.update(&values);
         checkout
+    }
+
+    /// The screen, with the robot's lists and a run of them.
+    fn board(topics: &[(&str, Value)], state: Json) -> Board {
+        let lists = read(topics).lists;
+        Board {
+            lists: Lists {
+                all: lists.clone(),
+                run: lists,
+                kept: None,
+            },
+            now: Now {
+                state: serde_json::from_value(state).unwrap(),
+                ..Now::default()
+            },
+        }
     }
 
     fn text(json: Json) -> Value {
@@ -931,13 +1025,20 @@ mod tests {
             ),
         ]);
         assert_eq!(rows(&checkout.lists, "a").len(), 3);
-        assert_eq!(checkout.menu().0.len(), 2, "neither is hidden");
+        let board = Board {
+            lists: Lists {
+                all: checkout.lists,
+                ..Lists::default()
+            },
+            ..Board::default()
+        };
+        assert_eq!(board.menu().0.len(), 2, "neither is hidden");
     }
 
     #[test]
     fn the_menu_keeps_parts_apart() {
-        let checkout = read(&lists());
-        let (whole, parts) = checkout.menu();
+        let board = board(&lists(), json!({}));
+        let (whole, parts) = board.menu();
         let titles = |l: Vec<&List>| l.iter().map(|l| l.title.clone()).collect::<Vec<_>>();
         assert_eq!(titles(whole), ["After"]);
         assert_eq!(titles(parts), ["Arm", "Hand"], "by when they're for");
@@ -945,21 +1046,17 @@ mod tests {
 
     #[test]
     fn requests_name_the_step_or_the_list_around_it() {
-        let mut topics = lists();
-        topics.push((
-            STATE_TOPIC,
-            text(
-                json!({"run": 7, "path": ["after", "arm", "hand"], "step": "grip", "try": 2,
+        let board = board(
+            &lists(),
+            json!({"run": 7, "path": ["after", "arm", "hand"], "step": "grip", "try": 2,
                 "phase": "waiting", "results": [
                     {"path": ["after"], "step": "arm", "try": 1, "result": "skip", "reason": "x"},
                     {"path": ["after", "arm", "hand"], "step": "grip", "try": 1, "result": "fail"}]}),
-            ),
-        ));
-        let checkout = read(&topics);
-        let (state, all) = (&checkout.state, &checkout.lists);
+        );
+        let (state, all) = (&board.now.state, &board.lists.run);
         assert!(state.going());
-        assert_eq!(checkout.progress(), Some((3, 4)));
-        assert_eq!(checkout.skip_reasons(), ["No hand"]);
+        assert_eq!(board.progress(), Some((3, 4)));
+        assert_eq!(board.skip_reasons(), ["No hand"]);
         assert_eq!(
             state.last(&state.path, "grip").map(|r| r.result),
             Some(Outcome::Fail)
@@ -980,28 +1077,24 @@ mod tests {
 
     #[test]
     fn the_run_stops_in_front_of_a_list() {
-        let mut topics = lists();
         let at = |path: Json, step: &str| {
             let state = json!({"run": 7, "path": path, "step": step, "try": 1, "phase": "waiting"});
-            (STATE_TOPIC, text(state))
+            board(&lists(), state)
         };
-        topics.push(at(json!(["after"]), "arm"));
-        let checkout = read(&topics);
-        assert_eq!(checkout.next_list().unwrap().title, "Arm");
-        assert_eq!(checkout.progress(), Some((2, 4)), "as its first step");
-        assert!(!checkout.at_start());
-        *topics.last_mut().unwrap() = at(json!(["after", "arm"]), "turn");
-        let checkout = read(&topics);
-        assert!(checkout.next_list().is_none());
-        assert_eq!(checkout.progress(), Some((2, 4)));
-        *topics.last_mut().unwrap() = at(json!(["after"]), "look");
-        assert!(read(&topics).at_start());
+        let board = at(json!(["after"]), "arm");
+        assert_eq!(board.next_list().unwrap().title, "Arm");
+        assert_eq!(board.progress(), Some((2, 4)), "as its first step");
+        assert!(!board.at_start());
+        let board = at(json!(["after", "arm"]), "turn");
+        assert!(board.next_list().is_none());
+        assert_eq!(board.progress(), Some((2, 4)));
+        assert!(at(json!(["after"]), "look").at_start());
     }
 
     #[test]
     fn what_a_later_format_adds_is_not_an_error() {
         let state: State = serde_json::from_value(json!({"run": 1, "path": ["a"], "step": "b",
-            "try": 1, "phase": "floating", "result": "exploded", "new": 5, "offer": {"page": "p"}}))
+            "try": 1, "phase": "floating", "result": "exploded", "new": 5}))
         .unwrap();
         assert_eq!(
             (state.phase, state.result),
@@ -1036,6 +1129,34 @@ mod tests {
     }
 
     #[test]
+    fn a_list_is_the_same_after_it_was_kept() {
+        let mut list: List = serde_json::from_value(json!({"id": "a", "title": "A",
+            "when": "match", "steps": [{"id": "x", "kind": "run", "verdict": "both", "min": 0,
+            "controller": {"port": 0, "button": "face_down"}, "new": 1, "widgets": [
+                {"title": "Beam", "type": "Boolean Box", "x": 0.0, "y": 0.0, "width": 128.0,
+                    "height": 128.0, "properties": {"topic": "/Beam"}}]},
+            {"id": "y", "kind": "dance"}]}))
+        .unwrap();
+        list.version = "2".into();
+        let kept = serde_json::to_string(&list).unwrap();
+        assert_eq!(serde_json::from_str::<List>(&kept).unwrap(), list);
+    }
+
+    #[test]
+    fn what_the_robot_says_about_the_step_and_what_it_suggests() {
+        let step = text(json!({"run": "r", "turn": 3, "phase": "done", "passed": true}));
+        let mut topics = lists();
+        topics.push((STEP_TOPIC, step));
+        topics.push((OFFER_TOPIC, Value::String("after".into())));
+        let mut robot = read(&topics);
+        assert_eq!((robot.step.turn, robot.step.passed), (3, true));
+        assert_eq!(robot.offer, "after");
+        topics.truncate(4);
+        robot.update(&topics.iter().map(|(n, v)| (*n, v)).collect());
+        assert_eq!((robot.step.turn, &*robot.offer), (0, ""));
+    }
+
+    #[test]
     fn changes_are_read_and_mistakes_are_named() {
         let mut topics = lists();
         topics.push(("/Checkout/Lists/bad", Value::String("{oops".into())));
@@ -1062,7 +1183,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../schemas/checkout/examples"
         );
-        let (mut lists, mut states, mut bar) = (0, 0, 0);
+        let (mut lists, mut steps, mut bar) = (0, 0, 0);
         for file in std::fs::read_dir(folder).unwrap() {
             let path = file.unwrap().path();
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
@@ -1074,16 +1195,17 @@ mod tests {
                     "{name}: {list:?}"
                 );
                 lists += 1;
-            } else if name.ends_with(".state.json") {
-                serde_json::from_str::<State>(&text).expect(&name);
-                states += 1;
+            } else if name.ends_with(".step.json") {
+                let step: StepNow = serde_json::from_str(&text).expect(&name);
+                assert!(!step.run.is_empty() && step.turn > 0, "{name}");
+                steps += 1;
             } else if name.ends_with(".bar.json") {
                 let item: BarItem = serde_json::from_str(&text).expect(&name);
                 assert_ne!(item.kind, BarKind::Other, "{name}");
                 bar += 1;
             }
         }
-        assert!(lists >= 5 && states >= 2, "{lists} lists, {states} states");
+        assert!(lists >= 5 && steps >= 3, "{lists} lists, {steps} steps");
         assert!(bar >= 2, "{bar} for the bars");
     }
 }

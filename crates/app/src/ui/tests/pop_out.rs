@@ -44,7 +44,7 @@ type WindowEnds = (String, std::io::PipeReader, std::io::PipeWriter);
 /// Starts windows as pipes, keeping the window's ends for the test to make
 /// a window from ([`window_harness`]).
 #[derive(Clone, Default)]
-pub(super) struct PipeLaunch(Arc<Mutex<Vec<WindowEnds>>>);
+pub(super) struct PipeLaunch(pub(super) Arc<Mutex<Vec<WindowEnds>>>);
 
 impl Launch for PipeLaunch {
     fn launch(&self, tab: &str) -> std::io::Result<Launched> {
@@ -80,10 +80,9 @@ fn main_harness(robot: &Robot) -> (Harness, PipeLaunch) {
     (harness, launch)
 }
 
-/// A tab's own window: the app as `raptaboard window` runs it, for the
-/// window the main window started last, connected to the robot. The flag
-/// turns true when the main window has gone (its input ended).
-pub(super) fn window_harness(launch: &PipeLaunch) -> (Harness, Arc<AtomicBool>) {
+/// The window that `launch` last started, not drawn yet, and whether the main
+/// one has closed it.
+pub(super) fn window_app(launch: &PipeLaunch) -> (DashboardApp, Arc<AtomicBool>) {
     let (_, input, output) = launch.0.lock().unwrap().pop().expect("a window started");
     let mut input = std::io::BufReader::new(input);
     let showing = window_link::first_showing(&mut input).expect("told what to show");
@@ -98,6 +97,14 @@ pub(super) fn window_harness(launch: &PipeLaunch) -> (Harness, Arc<AtomicBool>) 
         DashboardApp::new_window(StartupOptions::default(), showing, Box::new(output), from)
             .expect("the window starts");
     app.sound = crate::sound::Sound::silent();
+    (app, gone)
+}
+
+/// A tab's own window: the app as `raptaboard window` runs it, for the
+/// window the main window started last, connected to the robot. The flag
+/// turns true when the main window has gone (its input ended).
+pub(super) fn window_harness(launch: &PipeLaunch) -> (Harness, Arc<AtomicBool>) {
+    let (app, gone) = window_app(launch);
     let mut harness = egui_kittest::Harness::builder()
         .with_size(egui::vec2(1000.0, 700.0))
         .allow_missing_glyphs()

@@ -27,7 +27,7 @@ converts Elastic layouts into it (one way). raptaboard-only widget settings, wid
 welcome. Keep Elastic's names (`.type` strings, `/Elastic/` topics) where
 robot code depends on them.
 
-Planned for 0.8.0: checkout checklists that robot code runs, and tabs that robot code builds and sends. Read `docs/checklists.md` (the
+Planned for 0.8.0: checkout checklists from robot code, and tabs that robot code builds and sends. Read `docs/checklists.md` (the
 decisions, the NetworkTables format, safety and build order) and `schemas/checkout/` before working on them.
 
 ## Commands
@@ -213,15 +213,17 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   server: the widget is bound to `--topic`. `ui/tests/sandbox.rs` runs it with `topic-test` and `table-test`.
 - Checkout checklists (`docs/checklists.md` has the plan, the format and the build order): `types/checkout.rs` (no egui) reads
   what robot code publishes on `/Checkout/` (`Checkout::update`, parsed again only when a text changes), lays lists inside
-  lists out as `rows`, and writes requests; `ui/checkout_window.rs` opens it in a window of its own (`raptaboard window` with
+  lists out as `rows`, and has the `Board` the screen draws (the lists and the run); `ui/checkout_window.rs` opens it in a window of its own (`raptaboard window` with
   `Showing::checklists` set; `open_checklists`, `move_checklists`, and the window's own frame, `show_checklist_window`), or in
   the grid's place if set so or no window can open; `ui/checkout_view.rs` is the screen itself (`Checklists`:
   `show`'s menu, start, run and results pages and the pop-ups; `take_keys` keeps Space and Enter from pressing buttons
   and feeds the on-screen keys' boxes; `ready` is when a tap counts), its top-bar button and the notice for an offered
-  list. `checkout_runs.rs` (no egui) saves each run in `~/.raptaboard/checkouts/` as it goes (`Runs::record`, from `follow_checkout`;
-  only the main window writes, tests have nowhere to save) and makes its web page (`SavedRun::web_page`; everything goes through its `text`, which escapes it), and one sortable page of many (`Runs::export`, with `checkout_index.js` inside; a run's event, match and notes are raptaboard's, `About`, never the robot's: `Runs::starts` writes them to `next-run.txt`; `Runs::delete` keeps a list of deleted runs, as the robot's `LastRun` would bring one back);
-  `types/checkout_report.rs` is a run in words, for the results, past runs and that page alike. Until the change in `docs/checklists.md` "raptaboard keeps the run" is wired in, the robot has the run: `types/checkout_run.rs` (`Run`, tested, not used yet) is raptaboard's, with the rules moved from robot-2027's `run.py`. A sensor's pass or fail and anything about motors always stays the robot's. The robot's side is robot-2027's
-  `raptaboard_robot/`. A step's `widgets` are drawn by `group::show_scaled`, only to look at: input goes only to types whose `WidgetType::input_only_changes_view` is true, such as a graph's pause (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the deck's are). In `judging`, a step with no `ask`, or with `passed` in the state, shows Next instead of Yes and No (`acknowledge`). A `run` step's motors run while a person holds a *controller* button, which robot code reads from the Driver Station: this only shows which (`button_picture`, `controller::draw_button`) and must never start one. `ui/tests/checkout.rs` has a scripted robot; `record_checklist_pictures` (ignored) goes through
+  list. raptaboard keeps the run, so it goes on while the robot is off: `types/checkout_run.rs` (`Run`, no clock or egui) has the rules, and `checkout_desk.rs` (`Desk`,
+  only in the main window) keeps it and the robot's lists, does what's tapped (`act`), and gives the robot its copy (`for_robot`, sent on `/Checkout/Run` by `tell_robot`). The checklists' own window gets the
+  `Board` over `window_link.rs` and sends its taps back; `checklists_while_hidden` keeps this going with the main window minimized. `checkout_runs.rs` (no egui) saves each run in `~/.raptaboard/checkouts/` as it goes (`Runs::record`;
+  only the main window writes, tests have nowhere to save), and the lists and names for the next time, and makes its web page (`SavedRun::web_page`; everything goes through its `text`, which escapes it), and one sortable page of many (`Runs::export`, with `checkout_index.js` inside; a run's event, match and notes are raptaboard's, `About`, never the robot's);
+  `types/checkout_report.rs` is a run in words, for the results, past runs and that page alike. A sensor's pass or fail and anything about motors always stays the robot's. The robot's side is robot-2027's
+  `raptaboard_robot/`. A step's `widgets` are drawn by `group::show_scaled`, only to look at: input goes only to types whose `WidgetType::input_only_changes_view` is true, such as a graph's pause (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the deck's are). In `judging`, a step with no `ask`, or one that's `passed`, shows Next instead of Yes and No (`acknowledge`). A `run` step's motors run while a person holds a *controller* button, which robot code reads from the Driver Station: this only shows which (`button_picture`, `controller::draw_button`) and must never start one. `ui/tests/checkout.rs` has a scripted robot, which can go away and come back; `record_checklist_pictures` (ignored) goes through
   robot-2027's `examples/dashboard-test/sample_checklists.py` with the real library and takes the book's pictures.
 - Pages from the robot (`docs/checklists.md` "Pages"): `types/checkout.rs` reads them (`Page`, `/Checkout/Pages/<id>`), and
   `ui/robot_page.rs` has the **Robot pages** checkbox (all of them or none, `robot_pages`), their tabs after the layout's, and **Keep a copy**; a tab's menu has **Copy as page** (`copy_as_page`), a layout file with that tab for the library's `Page.from_file`. Pages aren't in the layout:
