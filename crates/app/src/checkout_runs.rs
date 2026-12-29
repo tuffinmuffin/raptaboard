@@ -7,8 +7,9 @@
 //! and its results, with this computer's date. It's only for reading. Nothing
 //! here goes back to the robot, which has its own log.
 //!
-//! Only the main window writes. The checklists' own window, a program of its
-//! own, reads the same folder ([`Runs::read_only`]). No egui here;
+//! Only the main window saves runs. The checklists' own window, a program of
+//! its own, lists the same folder ([`Runs::read_only`]), and can make the web
+//! pages and delete runs there. No egui here;
 //! `ui/checkout_view.rs` shows the runs.
 //!
 //! Written by Claude.
@@ -27,6 +28,13 @@ use crate::types::checkout_report::{Line, Report, report};
 
 /// The folder in `~/.raptaboard` the runs are kept in.
 pub const DIR_NAME: &str = "checkouts";
+/// The page of many runs, in that folder.
+const INDEX: &str = "index.html";
+/// The runs deleted, a line for each, so the robot's last run isn't saved
+/// again. No names or notes are in it.
+const DELETED: &str = "deleted.txt";
+/// The most of those kept: far more than robots still showing them.
+const MOST_DELETED: usize = 500;
 /// The version of the files' format.
 const FORMAT: u32 = 1;
 /// The most runs listed; older ones are still in the folder.
@@ -66,17 +74,30 @@ impl RunFile {
         self.state["results"].as_array().map_or(&[], Vec::as_slice)
     }
 
+    /// What tells this run from others, from its first result on.
+    fn identity(&self) -> String {
+        let first = self.results().first().map(result_key);
+        json!([self.state["run"], self.state["path"], first]).to_string()
+    }
+
     /// Whether `new` is this run, seen again or further on.
     fn goes_on_as(&self, new: &RunFile) -> bool {
         let same = |key: &str| self.state[key] == new.state[key];
-        // What a try can't change any more. Others may be the robot's
-        // wording, which newer code may say differently.
-        let key = |r: &Json| ["path", "step", "try", "result", "seconds"].map(|k| r[k].clone());
         let (old, now) = (self.results(), new.results());
-        let starts = old.len() <= now.len() && old.iter().zip(now).all(|(a, b)| key(a) == key(b));
+        let starts = old.len() <= now.len()
+            && old
+                .iter()
+                .zip(now)
+                .all(|(a, b)| result_key(a) == result_key(b));
         let more = !self.finished() || (new.finished() && old.len() == now.len());
         same("run") && same("path") && starts && more
     }
+}
+
+/// What a try can't change any more. The rest may be the robot's wording,
+/// which newer code may say differently.
+fn result_key(r: &Json) -> [Json; 5] {
+    ["path", "step", "try", "result", "seconds"].map(|k| r[k].clone())
 }
 
 /// Following the robot's runs, and the folder they're saved in.
@@ -167,6 +188,11 @@ impl Runs {
         state["run"].as_u64()?;
         state["results"].as_array().filter(|r| !r.is_empty())?;
         let mut keep = json!({"run": state["run"], "path": [top], "results": state["results"]});
+        for key in ["event", "match", "notes"] {
+            if let Some(value) = state.get(key) {
+                keep[key] = value.clone();
+            }
+        }
         if state.get("result").is_some() {
             for key in ["result", "message"] {
                 if let Some(value) = state.get(key) {
@@ -203,6 +229,8 @@ impl Runs {
                 }
                 path
             }
+            // Deleted here, and the robot still shows it.
+            None if new.finished() && self.deleted().contains(&new.identity()) => return Ok(()),
             None => {
                 let started = date(&new.started).unwrap_or(now);
                 let name = started.format("%Y-%m-%d_%H-%M-%S");
@@ -248,6 +276,63 @@ impl Runs {
             .filter_map(|name| SavedRun::open(self.dir_path().join(name)))
             .collect();
         (runs, older)
+    }
+
+    fn deleted(&self) -> Vec<String> {
+        let lines = std::fs::read_to_string(self.dir_path().join(DELETED)).unwrap_or_default();
+        lines.lines().map(str::to_owned).collect()
+    }
+
+    /// The files of `only`, or of every run if it's empty.
+    fn files(&self, only: &[PathBuf]) -> Vec<PathBuf> {
+        if !only.is_empty() {
+            return only.to_vec();
+        }
+        let names = names(self.dir_path()).into_iter().rev();
+        names.map(|name| self.dir_path().join(name)).collect()
+    }
+
+    /// Write one web page with the runs in the files `only`, or all of them
+    /// if it's empty, and say where it is. It replaces the last one.
+    pub fn export(&self, only: &[PathBuf]) -> std::io::Result<PathBuf> {
+        let runs: Vec<SavedRun> = self
+            .files(only)
+            .into_iter()
+            .filter_map(SavedRun::open)
+            .collect();
+        let path = self.dir_path().join(INDEX);
+        write(&path, &index_page(&runs))?;
+        Ok(path)
+    }
+
+    /// Delete the runs in the files `only`, or all of them if it's empty,
+    /// with their web pages and the page of many, which may have them. A run
+    /// `robot` is still in is kept. Says how many were deleted.
+    pub fn delete(
+        &self,
+        only: &[PathBuf],
+        robot: &Checkout,
+        now: DateTime<Local>,
+    ) -> std::io::Result<usize> {
+        let going = parse(robot, STATE_TOPIC).filter(|s| s.get("result").is_none());
+        let going = going.and_then(|s| self.find(&self.file_for(robot, &s, "", now)?, now));
+        let mut files = self.files(only);
+        files.retain(|path| going.as_ref().is_none_or(|(kept, _)| kept != path));
+        let mut deleted = self.deleted();
+        deleted.extend(files.iter().filter_map(|p| Some(read(p)?.identity())));
+        let from = deleted.len().saturating_sub(MOST_DELETED);
+        // First, so none comes back if this stops halfway.
+        write(&self.dir_path().join(DELETED), &deleted[from..].join("\n"))?;
+        let gone = |path: &Path| match std::fs::remove_file(path) {
+            Err(why) if why.kind() != std::io::ErrorKind::NotFound => Err(why),
+            _ => Ok(()),
+        };
+        gone(&self.dir_path().join(INDEX))?;
+        for path in &files {
+            gone(&path.with_extension("html"))?;
+            gone(path)?;
+        }
+        Ok(files.len())
     }
 
     /// The saved file of the run the robot shows now, once it has one.
@@ -315,6 +400,15 @@ impl SavedRun {
         let report = &self.report;
         let title = text(&report.title);
         let mut facts = vec![("When", self.when())];
+        for (name, value) in [
+            ("Event", &report.event),
+            ("Match", &report.match_name),
+            ("Notes", &report.notes),
+        ] {
+            if !value.is_empty() {
+                facts.push((name, value.clone()));
+            }
+        }
         if !report.people.is_empty() {
             facts.push(("Who", report.people.join(", ")));
         }
@@ -325,12 +419,10 @@ impl SavedRun {
         if !report.message.is_empty() {
             facts.push(("The robot said", report.message.clone()));
         }
-        let mut page = format!(
-            "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
-             <meta name=\"viewport\" content=\"width=device-width\">\n\
-             <title>{title}, {}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n\
-             <h1>{title}: <span class=\"{}\">{}</span></h1>\n<dl>\n",
-            text(&self.when()),
+        let mut page = head(&format!("{title}, {}", text(&self.when())));
+        let _ = write!(
+            page,
+            "<h1>{title}: <span class=\"{}\">{}</span></h1>\n<dl>\n",
             class(report.result),
             report.ended(),
         );
@@ -338,18 +430,115 @@ impl SavedRun {
             let _ = writeln!(page, "<dt>{name}</dt><dd>{}</dd>", text(&value));
         }
         page.push_str("</dl>\n");
-        for (heading, lines) in [("Look at these", &report.wrong), ("Passed", &report.right)] {
-            if !lines.is_empty() {
-                table(&mut page, heading, lines);
-            }
+        tables(&mut page, report);
+        page + &foot("")
+    }
+
+    /// Its rows in the page of many runs.
+    fn index_rows(&self) -> String {
+        let report = &self.report;
+        let who = text(&report.people.join(", "));
+        let [title, event, match_name] =
+            [&report.title, &report.event, &report.match_name].map(|t| text(t));
+        let ended = report.ended();
+        let mut rows = format!(
+            "<tbody data-when=\"{}\" data-list=\"{title}\" data-event=\"{event}\" \
+             data-match=\"{match_name}\" data-result=\"{ended}\" data-who=\"{who}\">\n\
+             <tr><td>{}</td><td>{title}</td><td>{event}</td><td>{match_name}</td>\
+             <td class=\"{}\">{ended}</td><td>{who}</td></tr>\n<tr class=\"more\"><td colspan=\"6\">",
+            self.started.timestamp(),
+            text(&self.when()),
+            class(report.result),
+        );
+        if !report.notes.is_empty() {
+            let _ = write!(rows, "<p>{}</p>", text(&report.notes));
         }
         let _ = writeln!(
-            page,
-            "<footer>Made by raptaboard {} from what the robot reported. The time is this \
-             computer's.</footer>\n</body>\n</html>",
-            env!("CARGO_PKG_VERSION")
+            rows,
+            "<details><summary>{} to look at, {} passed</summary>",
+            report.wrong.len(),
+            report.right.len()
         );
-        page
+        tables(&mut rows, report);
+        rows + "</details></td></tr>\n</tbody>\n"
+    }
+}
+
+/// One page with every one of `runs`, to sort and filter. Like a run's own
+/// page it needs nothing else: a browser doesn't let a page read the files
+/// beside it.
+fn index_page(runs: &[SavedRun]) -> String {
+    let mut page = head("Checklist runs");
+    page.push_str(
+        "<h1>Checklist runs</h1>\n<div class=\"tools\" hidden>\n\
+         <label>Search <input id=\"search\" type=\"search\"></label>\n",
+    );
+    for (name, label) in [
+        ("list", "Checklist"),
+        ("event", "Event"),
+        ("result", "Result"),
+    ] {
+        let _ = writeln!(
+            page,
+            "<label>{label} <select name=\"{name}\"><option value=\"*\">All</option></select></label>"
+        );
+    }
+    page.push_str(
+        "<button id=\"details\" type=\"button\">Open all details</button>\n\
+         <span id=\"count\" role=\"status\"></span>\n</div>\n<table class=\"runs\">\n<thead><tr>",
+    );
+    for (name, label) in [
+        ("when", "When"),
+        ("list", "Checklist"),
+        ("event", "Event"),
+        ("match", "Match"),
+        ("result", "Result"),
+        ("who", "Who"),
+    ] {
+        // The newest first, as they come.
+        let sorted = match name {
+            "when" => " aria-sort=\"descending\"",
+            _ => "",
+        };
+        let _ = write!(
+            page,
+            "<th{sorted}><button type=\"button\" name=\"{name}\">{label}</button></th>"
+        );
+    }
+    page.push_str("</tr></thead>\n");
+    for run in runs {
+        page.push_str(&run.index_rows());
+    }
+    page.push_str("</table>\n");
+    page + &foot(concat!(
+        "<script>\n",
+        include_str!("checkout_index.js"),
+        "</script>\n"
+    ))
+}
+
+/// A page's start. `title` is safe already.
+fn head(title: &str) -> String {
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+         <meta name=\"viewport\" content=\"width=device-width\">\n\
+         <title>{title}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n"
+    )
+}
+
+fn foot(script: &str) -> String {
+    format!(
+        "<footer>Made by raptaboard {} from what the robot reported. Times are from the computer \
+         that saved it.</footer>\n{script}</body>\n</html>\n",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+fn tables(page: &mut String, report: &Report) {
+    for (heading, lines) in [("Look at these", &report.wrong), ("Passed", &report.right)] {
+        if !lines.is_empty() {
+            table(page, heading, lines, report.people.len() > 1);
+        }
     }
 }
 
@@ -362,15 +551,25 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; vertical-align: top; padding: 0.4em 0.6em; border-bottom: 1px solid #ccc; overflow-wrap: break-word; }
 th { color: #555; font-weight: normal; } tr { break-inside: avoid; }
 .pass { color: #1b6e20; } .fail { color: #b71c1c; } .skip, .stopped, .none { color: #8a4b00; }
-td:first-child { font-weight: bold; white-space: nowrap; }
+.steps td:first-child { font-weight: bold; white-space: nowrap; }
+.tools { display: flex; flex-wrap: wrap; gap: 0.6em 1.2em; align-items: center; margin-bottom: 1em; }
+.tools[hidden], tbody[hidden] { display: none; }
+.runs > tbody > tr:first-child > td { border-bottom: none; }
+.runs > thead button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+.runs > thead [aria-sort=ascending] button::after { content: ' ↑'; }
+.runs > thead [aria-sort=descending] button::after { content: ' ↓'; }
+.more > td { padding-top: 0; } .more p { margin: 0 0 0.3em; white-space: pre-wrap; } summary { cursor: pointer; color: #555; }
 .try { color: #555; } footer { margin-top: 2em; color: #555; font-size: 0.85em; }
-@media print { body { margin: 0; max-width: none; } }
+@media print { body { margin: 0; max-width: none; } .tools { display: none; } }
 ";
 
-fn table(page: &mut String, heading: &str, lines: &[Line]) {
+/// `who`: say who did each step, for a run that changed hands. Otherwise the
+/// run's own name says it.
+fn table(page: &mut String, heading: &str, lines: &[Line], who: bool) {
+    let head = if who { "<th>Who</th>" } else { "" };
     let _ = writeln!(
         page,
-        "<h2>{heading}</h2>\n<table>\n<tr><th>Result</th><th>Step</th><th>Details</th><th>Who</th></tr>"
+        "<h2>{heading}</h2>\n<table class=\"steps\">\n<tr><th>Result</th><th>Step</th><th>Details</th>{head}</tr>"
     );
     for line in lines {
         let result = line.result.map_or("Not reached", Outcome::label);
@@ -384,12 +583,16 @@ fn table(page: &mut String, heading: &str, lines: &[Line]) {
                 text(earlier)
             );
         }
+        let by = if who {
+            format!("<td>{}</td>", text(&line.by))
+        } else {
+            String::new()
+        };
         let _ = writeln!(
             page,
-            "<tr><td class=\"{}\">{result}</td><td>{}</td><td>{details}</td><td>{}</td></tr>",
+            "<tr><td class=\"{}\">{result}</td><td>{}</td><td>{details}</td>{by}</tr>",
             class(line.result),
             text(&line.place),
-            text(&line.by),
         );
     }
     page.push_str("</table>\n");
@@ -606,6 +809,8 @@ mod tests {
         assert_eq!(run.report.title, "After <b>match</b>");
         assert_eq!(run.report.ended(), "Failed");
         assert_eq!(run.report.people, ["Sam", "Alex"]);
+        let page = run.web_page();
+        assert!(page.contains("<th>Who</th>") && page.contains("<td>Alex</td>"));
         let text = std::fs::read_to_string(&run.path).unwrap();
         for not_kept in ["Somebody else", "widgets", "Other"] {
             assert!(!text.contains(not_kept), "{not_kept}");
@@ -667,6 +872,64 @@ mod tests {
         Runs::new(dir.clone()).record(&robot.checkout, "", at(0));
         std::fs::write(dir.join("2027-notes.json"), "{}").unwrap();
         assert_eq!(window.saved().0.len(), 1);
+    }
+
+    #[test]
+    fn deleted_runs_stay_deleted_and_the_one_going_on_stays() {
+        let dir = folder("deleted");
+        let mut robot = Robot::new();
+        let mut runs = Runs::new(dir.clone());
+        robot.state(7, json!([look("pass")]), over());
+        runs.record(&robot.checkout, "", at(0));
+        robot.says(LAST_RUN_TOPIC, state(7, json!([look("pass")]), over()));
+        robot.state(8, json!([look("fail")]), json!({}));
+        runs.record(&robot.checkout, "", at(1));
+        let first = runs.saved().0.into_iter().find(|r| r.run == 7).unwrap();
+        let pages = [first.save_web_page().unwrap(), runs.export(&[]).unwrap()];
+        assert_eq!(runs.delete(&[], &robot.checkout, at(1)).unwrap(), 1);
+        assert!(pages.iter().all(|p| !p.exists()), "they had it too");
+        // The robot still says how it went, also to raptaboard started again.
+        robot.state(8, json!([look("fail"), turn()]), over());
+        runs.record(&robot.checkout, "", at(2));
+        Runs::new(dir.clone()).record(&robot.checkout, "", at(3));
+        let left: Vec<u64> = runs.saved().0.iter().map(|r| r.run).collect();
+        assert_eq!(left, [8]);
+        let list = std::fs::read_to_string(dir.join(DELETED)).unwrap();
+        assert!(!list.contains("Sam"), "{list}");
+        let last = runs.saved().0[0].path.clone();
+        assert_eq!(runs.delete(&[last], &robot.checkout, at(3)).unwrap(), 1);
+        Runs::new(dir).record(&robot.checkout, "", at(4));
+        assert!(!runs.any());
+    }
+
+    #[test]
+    fn the_page_of_many_has_only_those_picked() {
+        let dir = folder("many");
+        let mut robot = Robot::new();
+        let mut runs = Runs::new(dir);
+        for run in 1..=3 {
+            let about = json!({"phase": "finished", "result": "fail", "event": "Utah \"R\"",
+                "match": format!("Q{run}"), "notes": "<i>Hit hard</i>"});
+            robot.state(run, json!([look("fail")]), about);
+            runs.record(&robot.checkout, "", at(run as i64));
+        }
+        let (saved, _) = runs.saved();
+        assert_eq!(saved[0].report.match_name, "Q3");
+        assert!(saved[0].web_page().contains("<dd>Utah &quot;R&quot;</dd>"));
+        let read = |only: &[PathBuf]| std::fs::read_to_string(runs.export(only).unwrap()).unwrap();
+        let all = read(&[]);
+        assert_eq!(all.matches("<tbody").count(), 3);
+        for has in [
+            "data-event=\"Utah &quot;R&quot;\" data-match=\"Q2\"",
+            "<p>&lt;i&gt;Hit hard&lt;/i&gt;</p>",
+        ] {
+            assert!(all.contains(has), "{has} in {all}");
+        }
+        assert!(!all.contains("http"), "it needs no internet");
+        assert!(!all.contains("<th>Who</th>"), "one person did each run");
+        let one = read(&[saved[1].path.clone()]);
+        assert!(one.contains("data-match=\"Q2\"") && !one.contains("Q3"));
+        assert_eq!(runs.saved().0.len(), 3, "the page isn't taken for a run");
     }
 
     #[test]

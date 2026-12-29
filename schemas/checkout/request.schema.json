@@ -77,6 +77,24 @@
       "minLength": 1,
       "maxLength": 64,
       "description": "Who did it, as typed in the Name box; left out if empty."
+    },
+    "event": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "With begin: where it is, such as Utah Regional. Left out if empty."
+    },
+    "match": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "With begin: the match it goes with, such as Q42. Left out if empty."
+    },
+    "notes": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "With begin: anything about the whole run. Left out if empty."
     }
   },
   "allOf": [

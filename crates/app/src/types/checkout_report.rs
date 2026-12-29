@@ -52,6 +52,12 @@ pub struct Report {
     pub wrong: Vec<Line>,
     /// What passed.
     pub right: Vec<Line>,
+    /// Where it was, if entered.
+    pub event: String,
+    /// The match it goes with, if entered.
+    pub match_name: String,
+    /// What was written about the whole run.
+    pub notes: String,
     /// Everyone who did a step, in the order they started.
     pub people: Vec<String>,
 }
@@ -128,6 +134,9 @@ pub fn report(lists: &BTreeMap<String, List>, state: &State) -> Report {
         title: title(&top),
         result: state.result,
         message: state.message.clone(),
+        event: state.event.clone(),
+        match_name: state.match_name.clone(),
+        notes: state.notes.clone(),
         wrong,
         right,
         people,

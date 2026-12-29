@@ -24,7 +24,11 @@ that window to the front. Its size and place are remembered.
 1. Disable the robot. A checklist can't start while it's enabled.
 2. Tap **Checklists**, then a list. The parts of a longer list can be done alone too.
 3. Pick who is doing it. The last name used is picked already, and **No name** is fine.
-4. Tap **Start**.
+4. If you like, tap **Event…**, **Match…** or **Notes…** to say what it's for. They go with the results. The event and
+   match are filled in for the next run, until you change them. Notes start empty each time.
+5. Tap **Start**.
+
+![The start of a checklist: who is doing it, the event, match and notes, and the Start button](../images/window/checklist-start.png)
 
 Robot code can also suggest a list, after a match for example. A small notice asks, with **Open it** and
 **Not now**. Nothing opens by itself.
@@ -111,7 +115,7 @@ What failed or was skipped comes first. **See the results** on the Checklists sc
 the next one starts or robot code restarts.
 
 **Open as web page** makes a page of the results and opens it in your browser, to print or send. It's one file that
-needs no internet, and it has the names in it.
+needs no internet. It says who did the run, and who did each step if more than one person did.
 
 ### Past runs
 
@@ -119,10 +123,20 @@ raptaboard keeps every run on this computer, from its first result on. **Past ru
 first, with what failed or was skipped and why. Tap one for all of it. With no robot connected, use **raptaboard** in the top
 left corner → **Checklist runs…**.
 
-![Past runs: two runs of a list, each with how it ended and why some steps didn't pass](../images/window/checklist-past-runs.png)
+![Past runs: each run of a list with a box to tick, how it ended, and why some steps didn't pass](../images/window/checklist-past-runs.png)
 
-The dates are this computer's. A run that ended before raptaboard was connected says "before". The files are in
-`.raptaboard/checkouts` in your home folder; delete one there to remove it. The robot has its own log of each run.
+The dates are this computer's. A run that ended before raptaboard was connected says "before".
+
+- **Export all** makes one web page with every run and opens it in your browser. Click a column's name to sort by it. Search,
+  or pick a checklist, an event or a result, to see only those. Click a run's **to look at** line for its steps.
+- **Delete all…** removes the runs from this computer, after asking. A run that's still going stays.
+- Tick the boxes of some runs first, and the buttons export or delete only those.
+
+The exported page is `index.html` in `.raptaboard/checkouts` in your home folder. It's one file with the runs in it, so you can
+send it or put it on a USB stick. It shows the runs as they were then: export again for newer ones. The next export replaces it, and
+deleting runs removes it, so copy it somewhere else to keep it.
+
+Deleting doesn't touch the robot, which has its own log of each run.
 
 The robot runs the checklist, not raptaboard. Closing the window, closing raptaboard or changing laptops loses
 nothing: tap **Checklist 5/10** in the top row to carry on.

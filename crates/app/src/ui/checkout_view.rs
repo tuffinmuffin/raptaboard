@@ -14,6 +14,7 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::Local;
@@ -76,8 +77,18 @@ enum Popup {
     Name { back: Option<Option<usize>> },
     /// Write a note about the step.
     Note,
+    /// Type something about the next run.
+    About(About),
     /// Really end the run?
     End,
+}
+
+/// What can be said about a run before it starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum About {
+    Event,
+    Match,
+    Notes,
 }
 
 /// A request waiting for the robot's answer.
@@ -119,6 +130,10 @@ struct Past {
     older: usize,
     /// The place in `runs` of the one shown.
     open: Option<usize>,
+    /// The files of those ticked.
+    ticked: Vec<PathBuf>,
+    /// "Delete…" was tapped: it asks first.
+    deleting: bool,
 }
 
 /// Where the screen's corner buttons say to show it.
@@ -149,6 +164,11 @@ pub(super) struct Checklists {
     value: Entry,
     /// The name picked for the next run; `None` for the last one used.
     name: Option<String>,
+    /// What's entered about the next run. `None` for the last event and
+    /// match entered, which the robot keeps.
+    event: Option<String>,
+    match_name: Option<String>,
+    notes: String,
     /// The name picked for the run going on, if it was picked here.
     by: Option<(u64, String)>,
     sent: Option<Sent>,
@@ -257,6 +277,10 @@ impl Checklists {
             // Old runs make way for a step to do.
             if state.going() {
                 self.past = None;
+                // The run has them, and the next one starts from it.
+                self.event.take_if(|e| *e == state.event);
+                self.match_name.take_if(|m| *m == state.match_name);
+                self.notes.clear();
             }
             self.web_page = None;
             self.place = Some(place);
@@ -355,7 +379,7 @@ impl Checklists {
         self.past = Some(Past {
             runs,
             older,
-            open: None,
+            ..Past::default()
         });
     }
 
@@ -533,6 +557,28 @@ impl Checklists {
                 self.name = Some(String::new());
             }
         });
+        ui.add_space(16.0);
+        ui.label(RichText::new("What is it for?").size(18.0));
+        ui.horizontal_wrapped(|ui| {
+            for (which, label) in [
+                (About::Event, "Event"),
+                (About::Match, "Match"),
+                (About::Notes, "Notes"),
+            ] {
+                let now = self.about(which).to_owned();
+                let text = match now.is_empty() {
+                    true => format!("{label}…"),
+                    false => format!("{label}: {now}"),
+                };
+                if ui.add(big(&text).selected(!now.is_empty())).clicked() {
+                    self.typed = Entry {
+                        text: now,
+                        shift: false,
+                    };
+                    self.popup = Some(Popup::About(which));
+                }
+            }
+        });
         ui.add_space(20.0);
         if around.enabled {
             notice(
@@ -557,12 +603,70 @@ impl Checklists {
                 if !who.is_empty() {
                     request.insert("by".into(), json!(who));
                 }
+                for (which, key) in [
+                    (About::Event, "event"),
+                    (About::Match, "match"),
+                    (About::Notes, "notes"),
+                ] {
+                    let value = self.about(which);
+                    if !value.is_empty() {
+                        request.insert(key.into(), json!(value));
+                    }
+                }
                 self.by = Some((run, who.clone()));
                 self.send(request);
             }
             if ui.add(big("Other lists")).clicked() {
                 self.chosen = None;
                 self.problem = None;
+            }
+        });
+    }
+
+    /// What's said about the next run.
+    fn about(&self, which: About) -> &str {
+        let state = &self.robot.state;
+        match which {
+            About::Event => self.event.as_ref().unwrap_or(&state.event),
+            About::Match => self.match_name.as_ref().unwrap_or(&state.match_name),
+            About::Notes => &self.notes,
+        }
+    }
+
+    /// Type the event, the match or the notes. Saving nothing clears it.
+    fn about_popup(&mut self, ui: &mut egui::Ui, around: &Surroundings, which: About) {
+        let (heading, hint, most) = match which {
+            About::Event => (
+                "Which event?",
+                "Kept for the next runs, until you change it.",
+                NAME_LENGTH,
+            ),
+            About::Match => (
+                "Which match?",
+                "Such as Q42. Kept for the next runs, until you change it.",
+                NAME_LENGTH,
+            ),
+            About::Notes => (
+                "Notes about this run",
+                "Such as why it's done. Only for this run.",
+                TEXT_LENGTH,
+            ),
+        };
+        ui.heading(heading);
+        ui.weak(hint);
+        self.typing(ui, around, most);
+        ui.horizontal(|ui| {
+            if ui.add(colored("Save", colors::GREEN)).clicked() {
+                let text = self.typed.text.trim().to_owned();
+                match which {
+                    About::Event => self.event = Some(text),
+                    About::Match => self.match_name = Some(text),
+                    About::Notes => self.notes = text,
+                }
+                self.popup = None;
+            }
+            if ui.add(big("Cancel")).clicked() {
+                self.popup = None;
             }
         });
     }
@@ -987,7 +1091,8 @@ impl Checklists {
         let mut back = false;
         if let Some(run) = past.open.and_then(|i| past.runs.get(i)) {
             self.report_heading(ui, &run.report);
-            let mut about = run.when();
+            let mut about = with_match(&run.report);
+            about += &run.when();
             if !run.report.people.is_empty() {
                 about += &format!(", by {}", run.report.people.join(", "));
             }
@@ -996,6 +1101,9 @@ impl Checklists {
                 about += &format!(" at {}", run.robot);
             }
             ui.label(RichText::new(about).size(16.0));
+            if !run.report.notes.is_empty() {
+                ui.label(RichText::new(format!("Notes: {}", run.report.notes)).size(16.0));
+            }
             if !run.report.message.is_empty() {
                 ui.label(RichText::new(&run.report.message).size(18.0));
             }
@@ -1018,7 +1126,34 @@ impl Checklists {
             ui.label(RichText::new("Past runs").size(28.0).strong());
             self.corner_buttons(ui);
         });
-        ui.horizontal(|ui| back = ui.add(big("Back")).clicked());
+        if past.deleting {
+            self.ask_to_delete(ui, &mut past);
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                back = ui.add(big("Back")).clicked();
+                if past.runs.is_empty() {
+                    return;
+                }
+                let some = past.ticked.len();
+                let which = |all: &str| match some {
+                    0 => all.to_owned(),
+                    n => format!("{n} ticked"),
+                };
+                let export = format!("Export {}", which("all"));
+                let hint = "One web page with these runs, to sort, filter, print or send";
+                if ui.add(big(&export)).on_hover_text(hint).clicked() {
+                    self.web_page = Some(open_in_browser(ui.ctx(), self.runs.export(&past.ticked)));
+                }
+                if ui.add(big(&format!("Delete {}…", which("all")))).clicked() {
+                    past.deleting = true;
+                    self.web_page = None;
+                }
+                if some > 0 && ui.add(big("Untick all")).clicked() {
+                    past.ticked.clear();
+                }
+            });
+        }
+        self.show_web_page(ui);
         ui.add_space(8.0);
         egui::ScrollArea::vertical()
             .auto_shrink(false)
@@ -1028,6 +1163,7 @@ impl Checklists {
                 }
                 for (i, run) in past.runs.iter().enumerate() {
                     ui.horizontal(|ui| {
+                        tick_box(ui, &mut past.ticked, run);
                         mark(ui, run.report.result, false);
                         let title = RichText::new(format!("{}, {}", run.report.title, run.when()));
                         let button = egui::Button::new(title.size(18.0));
@@ -1040,6 +1176,13 @@ impl Checklists {
                             None => ended,
                         });
                     });
+                    let about = with_match(&run.report) + &run.report.notes;
+                    let about = about.trim_end_matches(", ");
+                    if !about.is_empty() {
+                        ui.indent(("about", i), |ui| {
+                            ui.label(RichText::new(about).size(15.0));
+                        });
+                    }
                     // What failed, stopped or was skipped, and why: not all
                     // of it may fit, so the failed ones first.
                     let wrong = run.report.wrong.iter();
@@ -1073,15 +1216,48 @@ impl Checklists {
         }
     }
 
+    /// In place of the buttons over the past runs: really delete them?
+    fn ask_to_delete(&mut self, ui: &mut egui::Ui, past: &mut Past) {
+        let what = match past.ticked.len() {
+            0 => match past.runs.len() + past.older {
+                1 => "the only run".to_owned(),
+                n => format!("all {n} runs"),
+            },
+            1 => "1 run".to_owned(),
+            n => format!("{n} runs"),
+        };
+        ui.label(
+            RichText::new(format!("Delete {what} from this computer?"))
+                .size(20.0)
+                .strong(),
+        );
+        ui.label(
+            "It can't be undone. Their web pages here go too. The robot's own log isn't changed.",
+        );
+        ui.horizontal(|ui| {
+            if ui.add(colored("Delete", colors::RED)).clicked() {
+                let done = self.runs.delete(&past.ticked, &self.robot, Local::now());
+                // What's left, also if it stopped halfway.
+                let (runs, older) = self.runs.saved();
+                *past = Past {
+                    runs,
+                    older,
+                    ..Past::default()
+                };
+                if let Err(why) = done {
+                    self.web_page = Some(Err(format!("Not all of them could be deleted: {why}")));
+                }
+            }
+            if ui.add(big("Keep them")).clicked() {
+                past.deleting = false;
+            }
+        });
+    }
+
     /// Write `run`'s web page and open it in the browser.
     fn open_web_page(&mut self, ctx: &egui::Context, run: Option<&SavedRun>) {
-        self.web_page = Some(match run.map(SavedRun::save_web_page) {
-            Some(Ok(path)) => {
-                let path = path.display().to_string();
-                ctx.open_url(egui::OpenUrl::new_tab(&path));
-                Ok(path)
-            }
-            Some(Err(why)) => Err(format!("The web page couldn't be saved: {why}")),
+        self.web_page = Some(match run {
+            Some(run) => open_in_browser(ctx, run.save_web_page()),
             None => Err("The run isn't saved on this computer yet. Try again in a moment.".into()),
         });
     }
@@ -1142,6 +1318,7 @@ impl Checklists {
                         me.send(request);
                     });
                 }
+                Popup::About(which) => self.about_popup(ui, around, which),
                 Popup::End => {
                     ui.heading("End this run?");
                     ui.label("What's done so far stays in the log. The rest isn't checked.");
@@ -1330,6 +1507,40 @@ impl Checklists {
         if other.on_hover_text(what).clicked() {
             self.move_to = Some(home);
         }
+    }
+}
+
+/// Open the web page just written. Gives where it is, or why it isn't.
+fn open_in_browser(ctx: &egui::Context, page: std::io::Result<PathBuf>) -> Result<String, String> {
+    let path = page.map_err(|why| format!("The web page couldn't be saved: {why}"))?;
+    let path = path.display().to_string();
+    ctx.open_url(egui::OpenUrl::new_tab(&path));
+    Ok(path)
+}
+
+/// "Utah Regional, Q42, ", as much of it as was entered.
+fn with_match(report: &Report) -> String {
+    let parts = [&report.event, &report.match_name];
+    let entered = parts.into_iter().filter(|p| !p.is_empty());
+    entered.map(|p| format!("{p}, ")).collect()
+}
+
+/// A box to pick `run`, large enough for a thumb.
+fn tick_box(ui: &mut egui::Ui, ticked: &mut Vec<PathBuf>, run: &SavedRun) {
+    let was = ticked.contains(&run.path);
+    let mut on = was;
+    ui.scope(|ui| {
+        ui.spacing_mut().icon_width = 28.0;
+        ui.spacing_mut().interact_size.y = 40.0;
+        let name = format!("Pick {}, {}", run.report.title, run.when());
+        ui.checkbox(&mut on, ()).widget_info(|| {
+            egui::WidgetInfo::selected(egui::accesskit::Role::CheckBox, true, on, name.as_str())
+        });
+    });
+    if on && !was {
+        ticked.push(run.path.clone());
+    } else if was && !on {
+        ticked.retain(|p| *p != run.path);
     }
 }
 
