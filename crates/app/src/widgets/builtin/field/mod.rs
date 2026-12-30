@@ -31,6 +31,9 @@
 //! other objects, as robots, or as paths when they have more than 8 poses
 //! or a name with "traj" or "path" in it (`show_other_objects`,
 //! `show_trajectories`).
+//!
+//! Behind the robot, with `trail_time` set, a line shows where it has been
+//! while enabled ([`crate::trails`]), in `trail_color`.
 
 use crate::widgets::shared::colors;
 use std::collections::HashMap;
@@ -42,10 +45,12 @@ use raptaboard_layout::WidgetContainer;
 use serde_json::{Map, Value as Json};
 
 use crate::fields::{self, FieldEntry};
+use crate::traces::SeriesKey;
 use crate::tree::DraggedTopic;
 use crate::types::field::{FieldInfo, FieldPose, Origin};
+use crate::widgets::builtin::xy_graph::{MAX_TRAIL, TRAIL_TIME, fade_runs};
 use crate::widgets::shared::{card, props};
-use crate::widgets::{Live, Server, ValueInfo, WidgetType};
+use crate::widgets::{Live, Reset, Server, ValueInfo, WidgetType};
 
 pub mod attachments;
 pub mod layers;
@@ -70,7 +75,10 @@ pub const ROBOT_COLOR: &str = "robot_color";
 /// (Elastic).
 pub const FIELD_ROTATION: &str = "field_rotation";
 
-const KEYS: [&str; 14] = [
+/// The trail's color; the robot's unless set (raptaboard).
+pub const TRAIL_COLOR: &str = "trail_color";
+
+const KEYS: [&str; 16] = [
     FIELD,
     FIELD_GAME,
     ORIGIN,
@@ -78,6 +86,8 @@ const KEYS: [&str; 14] = [
     ROBOT_WIDTH,
     ROBOT_COLOR,
     FIELD_ROTATION,
+    TRAIL_TIME,
+    TRAIL_COLOR,
     layers::LAYERS,
     layers::SHOW_TAGS,
     layers::SHOW_OTHER_OBJECTS,
@@ -459,6 +469,61 @@ fn robot_poses(widget: &WidgetContainer, live: &Live<'_>, size: (f64, f64)) -> V
         .collect()
 }
 
+/// How many seconds of trail to draw behind the robot: 0, none, unless set.
+fn trail_time(p: &Map<String, Json>) -> f64 {
+    props::number(p, TRAIL_TIME, 0.0).clamp(0.0, MAX_TRAIL)
+}
+
+/// The topic (and the part of it) `widget`'s robot comes from, as its trail
+/// is kept.
+fn robot_key(widget: &WidgetContainer) -> Option<SeriesKey> {
+    let mut key = SeriesKey::of(widget)?;
+    if is_table(widget) {
+        key.topic = format!("{}/{FIELD2D_ROBOT}", key.topic.trim_end_matches('/'));
+    }
+    Some(key)
+}
+
+/// Draw where the robot has been, faded with age and broken where its pose
+/// jumped. Returns the line's length in meters.
+fn draw_trail(
+    painter: &egui::Painter,
+    view: &FieldView,
+    widget: &WidgetContainer,
+    live: &Live<'_>,
+    color: Color32,
+) -> f64 {
+    let seconds = trail_time(&widget.properties);
+    let Some(key) = robot_key(widget).filter(|_| seconds > 0.0) else {
+        return 0.0;
+    };
+    let origin = props::text(&widget.properties, ORIGIN, Origin::Center.key());
+    let origin = Origin::from_key(origin);
+    let points = live.frame.traces.trails.points(&key, seconds);
+    let mut length = 0.0;
+    for run in points.chunk_by(|_, next| !next.jumped) {
+        let places: Vec<[f64; 2]> = run.iter().map(|p| [p.x, p.y]).collect();
+        let ages: Vec<f64> = run.iter().map(|p| p.age).collect();
+        length += places
+            .windows(2)
+            .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+            .sum::<f64>();
+        for (alpha, line) in fade_runs(&places, &ages, seconds) {
+            let on_screen = |[x, y]: [f64; 2]| {
+                let there = FieldPose { x, y, heading: 0.0 };
+                let there = origin.to_center(there, view.size.0, view.size.1);
+                view.to_screen(there.x, there.y)
+            };
+            let line = line.into_iter().map(on_screen).collect();
+            painter.add(Shape::line(
+                line,
+                Stroke::new(3.0, color.gamma_multiply(alpha)),
+            ));
+        }
+    }
+    length
+}
+
 /// `n` rounded to `places` decimals, never `-0` (a value a hair below 0
 /// reads as 0).
 fn rounded(n: f64, places: usize) -> String {
@@ -524,12 +589,14 @@ impl FieldWidget {
         };
         let table = is_table(widget).then(|| widget.topic()).flatten();
         let drawn = overlay.draw(&painter, p, table);
+        let color = props::color_property(p, ROBOT_COLOR).unwrap_or(DEFAULT_ROBOT_COLOR);
+        let trail_color = props::color_property(p, TRAIL_COLOR).unwrap_or(color);
+        let trail_m = draw_trail(&painter, &view, widget, live, trail_color);
         // Cameras' views and parts, under the robot.
         let fixed = match poses.first() {
             Some(robot) => attachments::draw(&painter, &view, p, *robot, live.frame.others),
             None => attachments::Drawn::default(),
         };
-        let color = props::color_property(p, ROBOT_COLOR).unwrap_or(DEFAULT_ROBOT_COLOR);
         // A pose array's others are drawn fainter, under the first.
         for other in poses.iter().skip(1) {
             draw_robot(
@@ -594,6 +661,9 @@ impl FieldWidget {
                 if drawn.paths == 1 { "" } else { "s" }
             );
         }
+        if trail_m > 0.0 {
+            summary += &format!("; trail {trail_m:.1} m long");
+        }
         if !drawn.seen.is_empty() {
             let ids: Vec<String> = drawn.seen.iter().map(u32::to_string).collect();
             summary += &format!("; tags seen {}", ids.join(", "));
@@ -632,6 +702,19 @@ impl WidgetType for FieldWidget {
             wanted.extend(layers::table_topics(topic, server.topics));
         }
         wanted
+    }
+    fn trail(&self, widget: &WidgetContainer) -> Option<(SeriesKey, f64)> {
+        let seconds = trail_time(&widget.properties);
+        robot_key(widget)
+            .filter(|_| seconds > 0.0)
+            .map(|key| (key, seconds))
+    }
+    fn resettable(&self, widget: &WidgetContainer) -> Option<Reset> {
+        self.trail(widget).map(|(key, _)| Reset {
+            label: "Clear trail",
+            hover: "Start the robot's trail again from where it is now",
+            series: vec![key],
+        })
     }
     fn takes_topics(&self) -> bool {
         true
@@ -790,6 +873,14 @@ impl WidgetType for FieldWidget {
             0.05..=5.0,
         );
         props::color_row(ui, p, "Robot color", ROBOT_COLOR, DEFAULT_ROBOT_COLOR);
+        props::number_row(ui, p, "Trail (s, 0: off)", TRAIL_TIME, 0.0, 0.0..=MAX_TRAIL);
+        if trail_time(p) > 0.0 {
+            let robot = props::color_property(p, ROBOT_COLOR).unwrap_or(DEFAULT_ROBOT_COLOR);
+            props::color_row(ui, p, "Trail color", TRAIL_COLOR, robot);
+            ui.label("");
+            ui.weak("Where the robot has been while enabled. It starts again at the next enable.");
+            ui.end_row();
+        }
         props::flag_row(
             ui,
             p,

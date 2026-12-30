@@ -18,6 +18,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use crate::trails::Trails;
 use crate::types::units::Conversion;
 
 /// One line on a graph: a topic, or one number field of a struct topic.
@@ -70,6 +71,8 @@ pub struct Traces {
     ranges: HashMap<SeriesKey, (f64, f64)>,
     /// Lowest, highest and average since the last reset or reconnect.
     since: HashMap<SeriesKey, Stats>,
+    /// Where the robot has been, for Fields.
+    pub trails: Trails,
     /// Whether the server was connected at the last [`Traces::connected`].
     was_connected: bool,
 }

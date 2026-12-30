@@ -197,7 +197,9 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `robot_length`, `robot_width` (Elastic) | `builtin/field/mod.rs` | Field | the robot's size, meters | 0.85, 0.85 |
 | `robot_color` (Elastic) | `builtin/field/mod.rs` | Field | the robot's color | red |
 | `field_rotation` (Elastic) | `builtin/field/mod.rs` | Field | the field turned clockwise, degrees (0, 90, 180, 270; 180 is the red side's view) | 0 |
-| `layers` | `builtin/field/layers.rs` | Field | layers drawn over the field, each `{"kind", "topic", "data_type", "color"}`: `robots` (poses as robot outlines), `path` (poses joined by a line), `seen_tags` (AprilTag IDs as `int[]`, or seen tags' `Pose3d[]`, lit on the field), `objects` (game pieces: poses or translations, drawn as `marker` `circle`, `ring`, `x` or `square`, `size` meters across, on the field or with `robot_relative` from the robot's pose, as a camera finds them); a topic dropped on the field adds one (objects for a name with a game piece's word in it) | none |
+| `trail_time` | `builtin/field/mod.rs` (key from `builtin/xy_graph.rs`) | Field | seconds of trail behind the robot (0–60; 0: none): where it has been while enabled, kept after a disable and started again at the next enable (or from the right-click menu's "Clear trail"); recorded with its tab hidden too (`trails.rs`) | 0 |
+| `trail_color` | `builtin/field/mod.rs` | Field | the trail's color | the robot's |
+| `layers` | `builtin/field/layers.rs` | Field | layers drawn over the field, each `{"kind", "topic", "data_type", "color"}`: `robots` (poses as robot outlines), `path` (poses joined by a line, `line` `solid`, `dashed` or `dotted`, `width` points wide, 2.5), `seen_tags` (AprilTag IDs as `int[]`, or seen tags' `Pose3d[]`, lit on the field), `objects` (game pieces: poses or translations, drawn as `marker` `circle`, `ring`, `x` or `square`, `size` meters across, on the field or with `robot_relative` from the robot's pose, as a camera finds them); a topic dropped on the field adds one (objects for a name with a game piece's word in it) | none |
 | `attachments` | `builtin/field/attachments.rs` | Field | things fixed to the robot, each placed `x` m forward and `y` m left of its center, facing `yaw` degrees: `{"kind": "camera", "fov", "bands"}` (its field of view, shaded in three range bands, meters, default 4, 6, 8) or `{"kind": "part", "length", "width", "shown_by", "length_topic", "scale", "color"}` (a rectangle reaching out from its base: drawn while the `shown_by` boolean is true, its length from `length_topic` times `scale` meters) | none |
 | `click_target`, `target_topic` | `builtin/field/target.rs` | Field | a click on the field publishes a `Pose2d` target (in the widget's `origin`; a drag sets its heading, right-click or a tap on the target clears it) to `target_topic`, with a boolean `<topic>_set` beside it; drawn as a green X from the topic | false, `/raptaboard/target` |
 | `show_tags` | `builtin/field/layers.rs` | Field | draw the field's AprilTags | true |
@@ -1551,15 +1553,12 @@ raptaboard is meant to rest in, apart from feature requests.
    system", "Order").
 5. Robot hooks and the rest (**started**): ElasticLib hooks (**done**), layout download, remaining widgets, MJPEG
    cameras (**done**: Camera Stream, see "Cameras"; Mechanism2d was done in milestone 3).
-   Low priority, after the other features (asked for by the user 2026-11-20), both for the Field:
-   - Path files as layers: load a PathWeaver `.wpilib.json` trajectory (or a PathPlanner `.path`)
-     straight into a path layer, so planned paths show without robot code publishing them. Today
-     a trajectory shows only once robot code publishes it (`Field2d.getObject(..).setTrajectory`, or
-     a `Pose2d[]` such as PathPlanner's `/PathPlanner/activePath`).
-   - Limelight's `botpose` arrays: a layer reading for its `double[]` (`botpose_wpiblue` and the
-     like: x, y, z, roll, pitch, yaw, latency, ...). Today a `double[]` is read as x, y, degrees
-     triples, which draws a botpose wrong; until then robot code republishes it as a `Pose2d` or
-     `Pose3d`.
+   The Field's trail and path layers (**done**, 2026-12-30): our own robot's trail (`trail_time`, `trails.rs`), and
+   **Add PathPlanner's path**, which adds layers for `/PathPlanner/activePath` and `targetPose`, the topics its
+   library publishes (their RobotPy 2027 build isn't out, so it was tried with pretend ones in robot-2027's sim).
+   On hold (the user, 2026-12-30), as the 2027 tools are still changing: reading path files (PathPlanner's `.path`,
+   Choreo's `.traj`), Limelight's `botpose` arrays, and an origin for each layer. Limelight's 2027 firmware sends
+   those arrays only when asked to, and its library publishes `Pose2d[]` topics, which layers already take.
 6. Competition hardening: DS docking, WHEP cameras (**built**, to be tried on a real SystemCore), crash reports (**built**, below), Windows installer, plugins from
    the robot. **Started**: the Windows installer (and the Microsoft Store package) is done, and a message box says
    why when raptaboard can't start (`startup_error.rs`).

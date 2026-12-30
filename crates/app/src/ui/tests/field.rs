@@ -561,3 +561,152 @@ fn a_tap_on_the_target_clears_it() {
         settle(&mut harness);
     }
 }
+
+/// A Field on `/Sim/Pose` with a 10 s trail, on a first tab, and an empty
+/// second tab, which is open.
+fn trail_harness(robot: &Robot) -> Harness {
+    let mut field = widget("Field", "/Sim/Pose", "struct:Pose2d", ZERO_RECT);
+    field.properties.insert("trail_time".into(), json!(10.0));
+    let mut harness = field_harness(robot, field);
+    let app = harness.state_mut();
+    app.layout.tabs.push(Tab::new("Other"));
+    app.current_tab = 1;
+    settle(&mut harness);
+    harness
+}
+
+#[test]
+fn the_robots_trail_is_there_after_auto_and_starts_again_at_the_next_enable() {
+    let robot = Robot::start();
+    let ty = robot._server.publish::<String>("/FMSInfo/.type");
+    ty.set("FMSInfo".into());
+    let bits = robot._server.publish::<i64>("/FMSInfo/FMSControlData");
+    let pose = robot._server.publish_generic(
+        "/Sim/Pose",
+        "struct:Pose2d".parse().unwrap(),
+        nt4::Properties::new(),
+    );
+    let mut harness = trail_harness(&robot);
+    let turn = |harness: &mut Harness, on: bool| {
+        // With a DS attached; enabled is teleop.
+        bits.set(if on { 0x21 } else { 0x20 });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while harness.state().robot.mode.map(|m| m.is_enabled()) != Some(on) {
+            assert!(Instant::now() < deadline, "enabled never became {on}");
+            settle(harness);
+        }
+        settle(harness);
+    };
+    let go = |harness: &mut Harness, x: f64, y: f64| {
+        let there = pose_array(&[[x, y, 0.0]]);
+        pose.set(there.clone()).unwrap();
+        dashboard_has(harness, "/Sim/Pose", there);
+        // Longer than a trail's poses are apart.
+        std::thread::sleep(Duration::from_millis(60));
+        settle(harness);
+    };
+    let at = |x: f64, y: f64| format!("Field: robot at x {x:.2} m, y {y:.2} m, facing 0°");
+
+    // Disabled: carried about, no trail. Then enabled, with its tab hidden.
+    turn(&mut harness, false);
+    go(&mut harness, -1.0, 0.0);
+    go(&mut harness, 0.0, 0.0);
+    turn(&mut harness, true);
+    for x in [0.5, 1.0, 1.5] {
+        go(&mut harness, x, 0.0);
+    }
+    harness.state_mut().current_tab = 0;
+    labelled_soon(&mut harness, &format!("{}; trail 1.5 m long", at(1.5, 0.0)));
+    // A reset pose isn't a line across the field.
+    go(&mut harness, -6.0, 2.0);
+    labelled_soon(
+        &mut harness,
+        &format!("{}; trail 1.5 m long", at(-6.0, 2.0)),
+    );
+    // It stays after a disable, and starts again when enabled.
+    turn(&mut harness, false);
+    go(&mut harness, -5.5, 2.0);
+    labelled_soon(
+        &mut harness,
+        &format!("{}; trail 1.5 m long", at(-5.5, 2.0)),
+    );
+    turn(&mut harness, true);
+    labelled_soon(&mut harness, &at(-5.5, 2.0));
+    go(&mut harness, -5.0, 2.0);
+    labelled_soon(
+        &mut harness,
+        &format!("{}; trail 0.5 m long", at(-5.0, 2.0)),
+    );
+    // And from its menu.
+    menu_of(&mut harness, 0);
+    harness.get_by_label("Clear trail").click();
+    labelled_soon(&mut harness, &at(-5.0, 2.0));
+}
+
+#[test]
+fn a_field2d_tables_robot_has_a_trail_too() {
+    let robot = Robot::start();
+    let ty = robot._server.publish::<String>("/Sim/Field/.type");
+    ty.set("Field2d".into());
+    let pose = robot._server.publish::<Vec<f64>>("/Sim/Field/Robot");
+    pose.set(vec![1.0, 0.0, 0.0]);
+    let mut table = widget("Field", "/Sim/Field", "", ZERO_RECT);
+    table.properties.remove("data_type");
+    table.properties.insert("trail_time".into(), json!(10.0));
+    let mut harness = field_harness(&robot, table);
+    labelled_soon(
+        &mut harness,
+        "Field: robot at x 1.00 m, y 0.00 m, facing 0°",
+    );
+    // No Driver Station to say it's enabled: always recorded.
+    pose.set(vec![1.5, 0.0, 0.0]);
+    labelled_soon(
+        &mut harness,
+        "Field: robot at x 1.50 m, y 0.00 m, facing 0°; trail 0.5 m long",
+    );
+}
+
+#[test]
+fn pathplanners_path_is_added_with_a_button_before_its_there() {
+    use crate::widgets::builtin::field::layers::{LayerKind, layers};
+    let robot = Robot::start();
+    let mut harness = field_harness(&robot, pose_field());
+    let original = harness.state().layout.tabs[0].grid_layout.containers[0].clone();
+    harness.state_mut().editing = Some(Editing::Widget {
+        tab: 0,
+        index: 0,
+        original,
+        new: false,
+    });
+    settle(&mut harness);
+    harness.get_by_label("Add PathPlanner's path").click();
+    settle(&mut harness);
+    let of = |harness: &Harness| {
+        let field = &harness.state().layout.tabs[0].grid_layout.containers[0];
+        layers(&field.properties)
+    };
+    let kinds: Vec<LayerKind> = of(&harness).iter().map(|l| l.kind).collect();
+    assert_eq!(kinds, [LayerKind::Path, LayerKind::Robots]);
+    // Once is enough.
+    harness.get_by_label("Add PathPlanner's path").click();
+    settle(&mut harness);
+    assert_eq!(of(&harness).len(), 2);
+    assert!(harness.query_by_label("Layer 1 line").is_some());
+
+    // As PathPlanner's library sends them, once a path starts.
+    let publish = |topic: &str, ty: &str| {
+        let ty = ty.parse().unwrap();
+        robot
+            ._server
+            .publish_generic(topic, ty, nt4::Properties::new())
+    };
+    let path = publish("/PathPlanner/activePath", "struct:Pose2d[]");
+    path.set(pose_array(&[[0.0, 0.0, 0.0], [2.0, 1.0, 0.0]]))
+        .unwrap();
+    let target = publish("/PathPlanner/targetPose", "struct:Pose2d");
+    target.set(pose_array(&[[0.5, 0.2, 0.0]])).unwrap();
+    labelled_soon(
+        &mut harness,
+        "Field: robot at x 1.50 m, y 2.50 m, facing 43°; 1 more robot; 1 path",
+    );
+}

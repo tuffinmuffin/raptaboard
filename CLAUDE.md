@@ -357,7 +357,7 @@ Tests have no log. `RAPTABOARD_CRASH=1` makes raptaboard crash on purpose.
   WPILib `fields` JSONs from the repo's `fields/` folder (2026 built in) or one picked with a file dialog;
   poses read by `types/field.rs` in the 2027 centered frame, `origin` for the old one; `layers.rs` the
   overlays: AprilTags, and layers of other robots, paths, the tags seen and objects (markers, on the field or
-  robot-relative), each from a topic; `attachments.rs` cameras' views and parts fixed to the robot; `target.rs` click to publish a target,
+  robot-relative), each from a topic; `attachments.rs` cameras' views and parts fixed to the robot; the robot's trail comes from `trails.rs` (no egui; `Traces::trails`, recorded by `ui/live.rs` for every tab through `WidgetType::trail`, only while enabled); `target.rs` click to publish a target,
   through `Effect::PublishStruct` and `NtConnection::publish_struct`), Gyro (`builtin/gyro.rs`: a Rotation2d or Rotation3d struct topic, a number of
   degrees or a WPILib `Gyro` table, read by `types/angle.rs`; a Rotation3d's yaw too), SwerveDrive (`builtin/swerve.rs`: a `SwerveModuleState[]` with
   requested states, the whole robot's `ChassisSpeeds` (measured and requested) and a heading from other topics, or Elastic's `SwerveDrive` table, read by `types/swerve.rs`), Chassis Speeds (`builtin/chassis_speeds.rs`: a
@@ -462,7 +462,7 @@ are converted as they're drawn), `stats.rs` (min, max and average under a number
   `/Telemetry/DashTest/Lift` (an elevator rising and falling with an arm swinging on top). Its Field tab has Fields on `OrbitPose` (WPILib 2027's centered frame),
   one with layers for `Fleet`, `OrbitPath`, `SeenTags` (the tags Robot-2026's cameras would see), `Fuel` (balls,
   field positions) and `SeenFuel` (the balls ahead, robot-relative: each ring should land on a ball), with Robot-2026's two
-  cameras and an intake (on `IntakeDeployed`, reaching `IntakeExtensionIn` inches) attached to the robot. Below the red-side one, "Field2d table (2027)" on robot-2027's `/Telemetry/DashTest/Field` (a WPILib Field2d: `Robot` on `OrbitPose` and the `Fleet`, each a `struct:Pose2d[]`). Below them, two Gyros: one on `OrbitHeading` (a Rotation2d) and one on the `Gyro` table (degrees,
+  cameras and an intake (on `IntakeDeployed`, reaching `IntakeExtensionIn` inches) attached to the robot. Below the red-side one, "Field2d table (2027)" on robot-2027's `/Telemetry/DashTest/Field` (a WPILib Field2d: `Robot` on `OrbitPose` and the `Fleet`, each a `struct:Pose2d[]`). "Path and trail", below them, has a robot that strays from its path (`/DashTest/PathRobot`, with a 5 s trail, which needs the sim enabled) and the topics PathPlanner publishes, which robot-2027 pretends until its library is out for 2027. Two Gyros: one on `OrbitHeading` (a Rotation2d) and one on the `Gyro` table (degrees,
   clockwise), which should read the same, and two swerve views: `ModuleStates` (spinning) and robot-2027's
   drivetrain, `/Telemetry/Drive/MeasuredStates` against `SetpointStates` with `MeasuredSpeeds` against
   `CommandedSpeeds`, turned by `Pose` (the main robot's sim, not the example). Beside the red-side Field, a Chassis Speeds on `/Telemetry/Drive/MeasuredSpeeds` against

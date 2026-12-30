@@ -2139,6 +2139,36 @@
               "period": 0.02,
               "data_type": "struct:Pose3d"
             }
+          },
+          {
+            "title": "Path and trail",
+            "x": 256.0,
+            "y": 768.0,
+            "width": 768.0,
+            "height": 384.0,
+            "type": "Field",
+            "properties": {
+              "topic": "/DashTest/PathRobot",
+              "data_type": "struct:Pose2d",
+              "period": 0.05,
+              "trail_time": 5.0,
+              "show_tags": false,
+              "layers": [
+                {
+                  "kind": "path",
+                  "topic": "/PathPlanner/activePath",
+                  "data_type": "struct:Pose2d[]",
+                  "color": 4294951175,
+                  "line": "dashed",
+                  "width": 3.0
+                },
+                {
+                  "kind": "robots",
+                  "topic": "/PathPlanner/targetPose",
+                  "data_type": "struct:Pose2d"
+                }
+              ]
+            }
           }
         ]
       }

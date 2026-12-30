@@ -47,6 +47,7 @@ pub mod state_sounds;
 pub mod tabler;
 pub mod tabs;
 pub mod traces;
+pub mod trails;
 pub mod tree;
 pub mod types;
 pub mod ui;

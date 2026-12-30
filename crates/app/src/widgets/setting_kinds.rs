@@ -169,6 +169,7 @@ const KINDS: [(SettingKind, &[&str]); 7] = [
             "stripe_color",
             "tint_default",
             "title_color",
+            "trail_color",
             "true_color",
             "true_image_tint",
             "true_text_color",
