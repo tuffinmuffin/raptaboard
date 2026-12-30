@@ -63,7 +63,7 @@ While the robot is off:
 
 ![The last step of a checklist: turn the robot off and change the battery](../images/window/checklist-robot-off.png)
 
-A run lasts as long as raptaboard is open. If you close raptaboard, the run can't be carried on. What was done is in
+A run lasts as long as raptaboard is open. If you close raptaboard, it asks first, as the run can't be carried on. What was done is in
 **Past runs**, as **Aborted**.
 
 ## A step
@@ -186,7 +186,7 @@ tab: buttons and sliders send their values. It's locked, and it isn't part of yo
 
 Robot code can open one of its pages, such as a test's when you pick that test. The page then has a tab even with **Robot
 pages** unticked. When robot code takes it back, you're back where you were. To stop robot code from changing tabs, untick **Robot code can switch
-tabs** in ⚙ Settings, under **Robot code**.
+tabs** in **⚙ Settings → Robot code**.
 
 A checklist's step can have a page too, such as a large graph or a control. Tap **Open page: …** on the step: the page opens in
 the main window, and the checklist stays where it was.
@@ -265,7 +265,7 @@ Robot code can put a few things at the top of the window, where they stay whatev
 
 They have a row of their own, under the other two, or go at the end of one of those. The robot can add
 and remove them as it goes, such as a menu of tests in Utility mode. To hide them all, untick **Robot menus** in
-⚙ Settings, under **Top bar**.
+**⚙ Settings → Window**.
 
 ## What it can't do yet
 

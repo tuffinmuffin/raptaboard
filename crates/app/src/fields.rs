@@ -1,14 +1,17 @@
 //! The fields raptaboard can show: 2026 REBUILT, built into the program,
-//! and any in a `fields/` folder (WPILib `fields` JSONs and their images;
+//! those of installed content packs, and any in a `fields/` folder (WPILib `fields` JSONs and their images;
 //! see the repo's `fields/README.md`). No drawing here: the Field widget
 //! turns the image into a texture.
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::types::field::FieldInfo;
 
-/// The field a Field widget shows when none is set.
+/// The field a Field widget shows when none is set and no installed pack has
+/// a newer season's ([`newest`]).
 pub const DEFAULT_ID: &str = "2026-rebuilt-welded";
 
 /// The image every built-in field uses.
@@ -25,6 +28,11 @@ const BUILT_IN: [(&str, &str); 2] = [
         include_str!("../../../fields/frc/2026-rebuilt-andymark.json"),
     ),
 ];
+
+/// The installed content packs' fields ([`use_packs`]).
+static PACKS: RwLock<Vec<FieldEntry>> = RwLock::new(Vec::new());
+/// Goes up each time [`use_packs`] runs.
+static PACKS_READ: AtomicU64 = AtomicU64::new(0);
 
 /// How deep into a fields folder's subfolders to look.
 const MAX_DEPTH: usize = 3;
@@ -85,6 +93,72 @@ pub fn built_in() -> Vec<FieldEntry> {
         .collect()
 }
 
+/// Use the fields in the JSON files `jsons`, from the content packs
+/// installed in the folder `store` (the newest install first), in place of
+/// those it had the last time. Returns what's wrong with those that can't be read.
+pub fn use_packs(store: &Path, jsons: &[PathBuf]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut fields: Vec<FieldEntry> = Vec::new();
+    for path in jsons {
+        match read(path) {
+            Ok(mut field) => {
+                // A pack's files are all in its folder.
+                let image = field.info.image.as_ref();
+                if image.is_some_and(|i| !crate::content::is_file_name(&i.path)) {
+                    field.info.image = None;
+                }
+                if !fields.iter().any(|f| f.id == field.id) {
+                    fields.push(field);
+                }
+            }
+            Err(e) => problems.push(format!("{}: {e}", path.display())),
+        }
+    }
+    let mut packs = PACKS.write().unwrap_or_else(|e| e.into_inner());
+    // Another store's stay: tests have one each.
+    let others = packs.drain(..).filter(|f| match &f.source {
+        FieldSource::File(path) => !path.starts_with(store),
+        FieldSource::BuiltIn => false,
+    });
+    fields.extend(others);
+    *packs = fields;
+    drop(packs);
+    PACKS_READ.fetch_add(1, Ordering::Release);
+    problems
+}
+
+/// The fields of the installed content packs, as [`use_packs`] read them.
+pub fn from_packs() -> Vec<FieldEntry> {
+    PACKS.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Goes up each time the packs' fields are read again, so what's kept from
+/// them can be too.
+pub fn packs_read() -> u64 {
+    PACKS_READ.load(Ordering::Acquire)
+}
+
+/// The id of the field for widgets with none set: the newest season's, of
+/// the built-in ones and `packs`. A pack with next season's field changes it,
+/// and one with old fields doesn't. Seasons that aren't a year don't count.
+///
+/// ```
+/// use raptaboard::fields::{newest, DEFAULT_ID};
+/// assert_eq!(newest(&[]), DEFAULT_ID);
+/// ```
+pub fn newest(packs: &[FieldEntry]) -> String {
+    let season = |f: &FieldEntry| f.info.season.trim().parse::<u32>().ok();
+    let built_in = built_in();
+    let first = built_in.iter().find(|f| f.id == DEFAULT_ID);
+    let mut best = (first.and_then(season), DEFAULT_ID);
+    for f in packs {
+        if season(f) > best.0 {
+            best = (season(f), &f.id);
+        }
+    }
+    best.1.to_owned()
+}
+
 /// The folders fields are looked for in: `fields/` in `start` (the folder
 /// raptaboard was started in), beside the program `exe`, and in `home`'s
 /// `.raptaboard/`.
@@ -142,19 +216,32 @@ fn find_jsons(folder: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 /// The field in the JSON file at `path`, if it reads as one. Its id is the
 /// file name without `.json`.
 pub fn from_file(path: &Path) -> Option<FieldEntry> {
-    let text = std::fs::read_to_string(path).ok()?;
-    let info = FieldInfo::parse(&text).ok()?;
-    Some(FieldEntry {
-        id: path.file_stem()?.to_string_lossy().into_owned(),
+    read(path).ok()
+}
+
+/// The field in the JSON file at `path`, or why it can't be read.
+fn read(path: &Path) -> Result<FieldEntry, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("can't read: {e}"))?;
+    let info = FieldInfo::parse(&text)?;
+    let id = path.file_stem().unwrap_or_default().to_string_lossy();
+    Ok(FieldEntry {
+        id: id.into_owned(),
         info,
         source: FieldSource::File(path.to_owned()),
     })
 }
 
-/// Every field that can be shown: the built-in ones, then those in
-/// `folders` whose id isn't already listed.
-pub fn available(folders: &[PathBuf]) -> Vec<FieldEntry> {
+/// Every field that can be shown: the built-in ones, then `packs`' (one with
+/// a built-in field's id takes its place, so a pack can correct it), then
+/// those in `folders` whose id isn't already listed.
+pub fn available(packs: &[FieldEntry], folders: &[PathBuf]) -> Vec<FieldEntry> {
     let mut all = built_in();
+    for f in packs {
+        match all.iter_mut().find(|a| a.id == f.id) {
+            Some(same) => *same = f.clone(),
+            None => all.push(f.clone()),
+        }
+    }
     for f in scan(folders) {
         if !all.iter().any(|a| a.id == f.id) {
             all.push(f);
@@ -174,13 +261,13 @@ pub fn default_folders() -> Vec<PathBuf> {
 
 /// The field a widget names with `key`: an id from [`available`], or the
 /// path of a field JSON (one picked with a file dialog).
-pub fn find(key: &str, folders: &[PathBuf]) -> Option<FieldEntry> {
+pub fn find(key: &str, packs: &[FieldEntry], folders: &[PathBuf]) -> Option<FieldEntry> {
     if key.ends_with(".json") && Path::new(key).is_file() {
         let mut entry = from_file(Path::new(key))?;
         entry.id = key.to_owned();
         return Some(entry);
     }
-    available(folders).into_iter().find(|f| f.id == key)
+    available(packs, folders).into_iter().find(|f| f.id == key)
 }
 
 /// A field image decoded to RGBA pixels.
@@ -235,7 +322,7 @@ mod tests {
         // Same id as a built-in field: the built-in one is used.
         std::fs::write(sub.join("2026-rebuilt-welded.json"), field).unwrap();
         let folders = vec![dir.clone()];
-        let all = available(&folders);
+        let all = available(&[], &folders);
         let ids: Vec<&str> = all.iter().map(|f| f.id.as_str()).collect();
         assert_eq!(
             ids,
@@ -243,14 +330,14 @@ mod tests {
         );
         assert_eq!(all[0].source, FieldSource::BuiltIn);
         // Found by id, or by the JSON's path; its image is beside it.
-        let practice = find("practice", &folders).unwrap();
+        let practice = find("practice", &[], &folders).unwrap();
         assert_eq!(practice.info.length_m, 10.0);
         assert!(practice.image_bytes().is_none(), "no image file yet");
         std::fs::write(sub.join("practice.png"), [1, 2, 3]).unwrap();
         assert_eq!(practice.image_bytes().as_deref(), Some(&[1u8, 2, 3][..]));
         let path = sub.join("practice.json").display().to_string();
-        assert_eq!(find(&path, &[]).unwrap().id, path);
-        assert!(find("nowhere", &folders).is_none());
+        assert_eq!(find(&path, &[], &[]).unwrap().id, path);
+        assert!(find("nowhere", &[], &folders).is_none());
         std::fs::remove_dir_all(&dir).ok();
         // The three places looked, without repeats.
         let here = Path::new("/a");
@@ -258,6 +345,35 @@ mod tests {
             folders_of(Some(here), Some(Path::new("/a/raptaboard")), None),
             [PathBuf::from("/a/fields")]
         );
+    }
+
+    #[test]
+    fn a_packs_field_corrects_a_built_in_one_and_a_newer_season_is_the_default() {
+        let field = |id: &str, season: &str| FieldEntry {
+            id: id.into(),
+            info: FieldInfo {
+                name: format!("From the pack {season}"),
+                season: season.into(),
+                ..built_in().remove(0).info
+            },
+            source: FieldSource::File(PathBuf::from("/packs/field.json")),
+        };
+        let packs = [
+            field("2025-reefscape", "2025"),
+            field("2026-rebuilt-andymark", "2026"),
+            field("2027-new-welded", "2027"),
+            field("2027-new-andymark", "2027"),
+            field("ftc", "2027-2028"),
+        ];
+        let all = available(&packs, &[]);
+        let ids: Vec<&str> = all.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(ids[..2], ["2026-rebuilt-welded", "2026-rebuilt-andymark"]);
+        assert_eq!(all.len(), 6, "{ids:?}");
+        assert_eq!(all[1].info.name, "From the pack 2026");
+        // The first of the newest season's.
+        assert_eq!(newest(&packs), "2027-new-welded");
+        assert_eq!(newest(&packs[..2]), DEFAULT_ID);
+        assert_eq!(newest(&packs[4..]), DEFAULT_ID, "not a year");
     }
 
     fn folders_of(a: Option<&Path>, b: Option<&Path>, c: Option<&Path>) -> Vec<PathBuf> {

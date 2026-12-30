@@ -44,7 +44,23 @@ What it holds is its sections, mixed as needed:
 | `[[plugin]]` | A plugin: its `.wasm` as `file`, and its `plugin.toml` beside it renamed for it (`alerts.wasm` and `alerts.toml`). |
 | `files` | Other files its plugins read, such as a game's data: a plugin sees its pack's files in `/pack`. |
 | `[[decoder]]` | A video decoder: its `name` (`h264`, for WebRTC cameras) and its library as `file`, one for each kind of computer. Only Cisco's OpenH264 files are loaded. |
-| `[[image]]`, `[[field]]`, `[[layout]]` | Accepted, for what comes next; raptaboard doesn't use them yet. |
+| `[[field]]` | A field for the Field widget: its WPILib field `.json` as `file`. The image it names goes in the pack beside it. |
+| `[[image]]`, `[[layout]]` | Accepted, for what comes next; raptaboard doesn't use them yet. |
+
+## A field
+
+```toml
+min_app = "0.8.0"                # the first raptaboard that uses fields from packs
+
+[[field]]
+file = "2027-game-welded.json"   # the image it names, such as 2027-game.png, is beside it
+```
+
+The files are WPILib's own, from allwpilib's `fields` folder: the size, the image and where the field's edges are
+in it, and the AprilTags. The JSON's file name without `.json` is the field's id, which layouts save. A field with a
+built-in one's id, such as `2026-rebuilt-welded`, takes its place while the pack is installed. A Field with no field
+picked shows the one with the highest `season`, the first in the pack if several have it. If two packs have the same id,
+the newest install is used.
 
 ## Taking files from a release
 

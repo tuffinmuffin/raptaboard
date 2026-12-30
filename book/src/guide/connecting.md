@@ -3,7 +3,7 @@
 raptaboard talks to the robot over NetworkTables 4, as a client: the robot code (or the
 simulator) runs the server, on port 5810.
 
-Open **⚙ Settings** in the top bar. Under **Robot connection**:
+Open **⚙ Settings** in the top bar. On its **Connection** tab:
 
 ![The Settings window: team 3200, Server set to Team Number, port 5810, while connecting](../images/window/settings.png)
 

@@ -287,7 +287,7 @@ fn packs_settled(harness: &mut Harness) {
     loop {
         settle(harness);
         let content = harness.state().content.as_ref().unwrap();
-        if content.idle() && !content.plugins_changed {
+        if content.idle() && !content.packs_changed {
             return;
         }
         assert!(Instant::now() < deadline, "the packs didn't settle");
@@ -344,6 +344,51 @@ fn a_packs_plugin_is_used_while_its_installed() {
     assert!(crate::plugins::find("plugin:pack-number").is_none());
     assert!(!crate::plugins::has_worker(&harness.ctx.clone(), &packed));
     assert!(harness.query_by_label("Packed: 1.5").is_none());
+}
+
+#[test]
+fn a_packs_field_is_used_while_its_installed() {
+    use crate::fields;
+    let id = "pack-practice-field";
+    let dir = crate::content::tests::folder(id);
+    // The repo's own field and image, under another name.
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fields/frc");
+    let json = std::fs::read_to_string(repo.join("2026-rebuilt-welded.json")).unwrap();
+    let json = json.replace("2026 FRC Rebuilt Welded", "Practice field");
+    std::fs::write(dir.join(format!("{id}.json")), json).unwrap();
+    std::fs::copy(repo.join("2026-rebuilt.png"), dir.join("2026-rebuilt.png")).unwrap();
+    let toml = format!(
+        "id = \"{id}\"\nname = \"Practice\"\nversion = \"1.0.0\"\nmin_app = \"0.1.0\"\n\
+         summary = \"A field.\"\nlicense = \"BSD\"\ncredits = \"WPILib.\"\n\n\
+         [[field]]\nfile = \"{id}.json\"\n"
+    );
+    std::fs::write(dir.join("pack.toml"), toml).unwrap();
+    let pack = crate::pack_folder::load(&dir).unwrap();
+
+    let robot = Robot::start();
+    let mut shown = widget("Field", "/Pose", "struct:Pose2d", at(0.0));
+    shown.properties.insert("field".into(), id.into());
+    let mut harness = harness_with(&robot, vec![shown]);
+    let store = crate::content::tests::folder("pack-field-store");
+    let app = harness.state_mut();
+    app.content = Some(crate::content::Content::with_fetch(
+        &store,
+        app.sound.files(),
+        vec![],
+        Box::new(crate::pack_folder::read_file),
+    ));
+    packs_settled(&mut harness);
+    let found = || fields::find(id, &fields::from_packs(), &[]);
+    assert!(found().is_none());
+    let content = harness.state_mut().content.as_mut().unwrap();
+    content.install("local", &pack);
+    packs_settled(&mut harness);
+    let field = found().expect("the pack's field");
+    assert_eq!(field.info.name, "Practice field");
+    assert!(field.image_bytes().is_some());
+    harness.state_mut().content.as_mut().unwrap().remove(id);
+    packs_settled(&mut harness);
+    assert!(found().is_none());
 }
 
 #[test]

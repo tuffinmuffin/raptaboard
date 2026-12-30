@@ -95,6 +95,7 @@ fn the_border_is_set_in_the_layout_from_the_settings_window_and_undo_leaves_it()
     settle(&mut harness);
     harness.get_by_label("⚙").click();
     settle(&mut harness);
+    settings_page(&mut harness, "Window");
     // Clear of the bar, so its buttons still work while it's open.
     let window = harness.get_by_label("Settings").rect();
     let bar = harness.get_by_label("Undo").rect();

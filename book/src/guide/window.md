@@ -16,7 +16,7 @@ From the top:
 | Button | What it does |
 | --- | --- |
 | **raptaboard ▾** | A menu: **Open…**, **Save** and **Save as…** for [layout files](layouts.md) (Elastic's JSON layouts open too), **NetworkTables tree** to show or hide the tree, **Save a problem report…** for [when something goes wrong](troubleshooting.md#reporting-a-problem), **Settings…** (the same as ⚙), **About and licenses…** and **Exit**. |
-| **⚙** | Settings: the robot connection, sound, the robot's state on the window's border, what robot code may do, checklists, content packs, and About and licenses. |
+| **⚙** | Settings, in tabs: **Connection** (where the robot is), **Window** (sound, the top bar, the robot's state on the window's border), **Robot code** (what it may do, and checklists), **Stream Deck** and **Content packs**. **About and licenses…** is under all of them. |
 | **Undo** / **Redo** | For changes to the layout, while it's unlocked. |
 | **Alerts** | Shows or hides the alert history: every alert the robot raised since connecting. With alerts active, it shows how many and the worst one's sign. |
 | **Checklists** | The robot's [checkout checklists](checklists.md). There only if the robot has some. During one it says how far it is, such as **Checklist 5/10**. |
@@ -43,7 +43,7 @@ hover to read all of it.
 ## Making them shorter
 
 What doesn't fit goes on another row. To make the bars shorter, untick what you don't need in
-⚙ Settings, under **Top bar**:
+**⚙ Settings → Window**, under **Top bar**:
 
 - **Address and topics while connected**: off, only the green dot shows while connected. Point at
   it for the rest. When it isn't connected, the bar still says why.
@@ -170,7 +170,7 @@ Locked, the window is as a driver sees it:
 
 The window's border can show the robot's state from any tab: a color for autonomous, teleop, test,
 e-stop and no robot or no Driver Station (disabled has none unless you pick one), a red flash for 3 s when the robot is
-disabled, and a pop-up over the whole window when it's e-stopped. Set them in ⚙ Settings, under
+disabled, and a pop-up over the whole window when it's e-stopped. Set them in **⚙ Settings → Window**, under
 **Robot state**. They're kept in the layout file, so save the layout to keep them.
 
 ## Robot code's tabs and notifications
@@ -225,7 +225,7 @@ Call them once, when something happens (the climb starts, the battery gets low),
   seconds.
 
 To turn either off, untick **Robot code can switch tabs** or **Show robot code's notifications**
-in ⚙ Settings, under **Robot code**. They're kept in the layout file, so save the layout to keep
+in **⚙ Settings → Robot code**. They're kept in the layout file, so save the layout to keep
 them.
 
 Without the library, publish the topics yourself: `/Elastic/SelectedTab` is a string, the tab's

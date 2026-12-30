@@ -169,6 +169,7 @@ fn both_can_be_turned_off_in_the_settings() {
     let mut harness = three_tabs(&robot);
     harness.get_by_label("⚙").click();
     settle(&mut harness);
+    settings_page(&mut harness, "Robot code");
     for row in [
         "Robot code can switch tabs",
         "Show robot code's notifications",

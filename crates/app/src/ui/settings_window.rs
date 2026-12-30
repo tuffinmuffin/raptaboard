@@ -1,6 +1,6 @@
-//! The ⚙ Settings window (robot connection, sound, what the top bar shows, the robot state's
-//! border and e-stop pop-up, the Stream Deck's refresh and brightness,
-//! content packs) and the "About and
+//! The ⚙ Settings window (on pages, [`SettingsPage`]: robot connection; sound, what the top
+//! bar shows, the robot state's border and e-stop pop-up; what robot code may do; the Stream
+//! Deck's refresh and brightness; content packs) and the "About and
 //! licenses" window it opens: raptaboard's version and license, where the
 //! built-in sounds, images and fields came from, and every Rust crate it's
 //! built from with its license (from [`crate::credits`]).
@@ -42,11 +42,51 @@ pub(super) enum AboutPage {
     Texts,
 }
 
+/// A page of the Settings window, picked by the tabs along its top.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum SettingsPage {
+    /// Where the robot is.
+    #[default]
+    Connection,
+    /// The sound, the top bar, and the robot's state around the window.
+    Window,
+    /// What robot code may do, and its checklists.
+    RobotCode,
+    /// The Stream Deck's refresh, brightness and tab.
+    StreamDeck,
+    /// Content packs.
+    Packs,
+}
+
+impl SettingsPage {
+    /// Every page, in the tabs' order.
+    const ALL: [SettingsPage; 5] = [
+        SettingsPage::Connection,
+        SettingsPage::Window,
+        SettingsPage::RobotCode,
+        SettingsPage::StreamDeck,
+        SettingsPage::Packs,
+    ];
+
+    /// Its tab's name.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            SettingsPage::Connection => "Connection",
+            SettingsPage::Window => "Window",
+            SettingsPage::RobotCode => "Robot code",
+            SettingsPage::StreamDeck => "Stream Deck",
+            SettingsPage::Packs => "Content packs",
+        }
+    }
+}
+
 /// The gear's windows: which are open, and what's picked in them.
 #[derive(Default)]
 pub(super) struct GearWindows {
     /// The Settings window is open.
     pub settings: bool,
+    /// The Settings window's page, which stays picked for this run.
+    pub settings_page: SettingsPage,
     /// The About and licenses window is open.
     pub about: bool,
     /// The About window's page.
@@ -59,8 +99,9 @@ pub(super) struct GearWindows {
 /// bar and the tab bar.
 pub(super) const SETTINGS_TOP: f32 = 96.0;
 
-/// The Settings window's title and edges, in points, around its contents.
-const SETTINGS_FRAME: f32 = 56.0;
+/// The Settings window's title, edges, tabs and last row, in points, around
+/// its page.
+const SETTINGS_FRAME: f32 = 124.0;
 
 /// The full license texts, a line at a time, for drawing only the lines shown.
 static TEXT_LINES: LazyLock<Vec<&'static str>> =
@@ -71,7 +112,9 @@ impl DashboardApp {
     pub(super) fn gear_button(&mut self, ui: &mut egui::Ui) {
         if ui
             .selectable_label(self.gear.settings, "⚙")
-            .on_hover_text("Settings: robot connection, sound, about and licenses")
+            .on_hover_text(
+                "Settings: robot connection, window, Stream Deck, content packs, licenses",
+            )
             .clicked()
         {
             self.gear.settings = !self.gear.settings;
@@ -92,13 +135,23 @@ impl DashboardApp {
             .resizable(false)
             .collapsible(false)
             .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    for page in SettingsPage::ALL {
+                        ui.selectable_value(&mut self.gear.settings_page, page, page.name());
+                    }
+                });
+                ui.separator();
                 // Scrolls when the window is short, as above the Driver Station.
                 let room = ctx.content_rect().height() - SETTINGS_TOP - SETTINGS_FRAME;
                 egui::ScrollArea::vertical()
                     // It would stop short of its contents otherwise.
                     .min_scrolled_height(room.max(120.0))
                     .max_height(room.max(120.0))
-                    .show(ui, |ui| self.settings_contents(ui));
+                    .show(ui, |ui| self.settings_page(ui));
+                ui.separator();
+                if ui.button("About and licenses…").clicked() {
+                    self.gear.about = true;
+                }
             });
         self.gear.settings &= open;
         let mut open = self.gear.about;
@@ -111,8 +164,19 @@ impl DashboardApp {
         self.gear.about &= open;
     }
 
-    fn settings_contents(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Robot connection");
+    /// The open page of the Settings window.
+    fn settings_page(&mut self, ui: &mut egui::Ui) {
+        match self.gear.settings_page {
+            SettingsPage::Connection => self.connection_settings(ui),
+            SettingsPage::Window => self.look_settings(ui),
+            SettingsPage::RobotCode => self.robot_code_settings(ui),
+            SettingsPage::StreamDeck => self.stream_deck_settings(ui),
+            SettingsPage::Packs => self.pack_settings(ui),
+        }
+    }
+
+    /// Where the robot is.
+    fn connection_settings(&mut self, ui: &mut egui::Ui) {
         egui::Grid::new("connection_settings")
             .num_columns(2)
             .spacing([12.0, 6.0])
@@ -209,7 +273,10 @@ impl DashboardApp {
                 ));
                 ui.end_row();
             });
-        ui.separator();
+    }
+
+    /// The sound, the top bar, and the robot's state around the window.
+    fn look_settings(&mut self, ui: &mut egui::Ui) {
         ui.strong("Sound");
         ui.checkbox(&mut self.alert_sound, "Play tones and clips")
             .on_hover_text(
@@ -244,11 +311,27 @@ impl DashboardApp {
                 .set_everywhere(&mut self.layout, |l| look.write_to(l));
             self.robot.look = look;
         }
-        ui.separator();
-        ui.strong("Robot code");
+    }
+
+    /// What robot code may do, and its checklists.
+    fn robot_code_settings(&mut self, ui: &mut egui::Ui) {
+        ui.strong("Tabs and notifications");
         self.robot_code_rows(ui);
         ui.separator();
-        ui.strong("Stream Deck");
+        ui.strong("Checklists");
+        ui.checkbox(
+            &mut self.checklists.desk.check_fingerprint,
+            "End a run when the checklist's fingerprint changes",
+        )
+        .on_hover_text(
+            "The fingerprint changes when anything in the checklist does. Turn this off if your \
+             robot code puts text in it that's different each time, such as a time. A run \
+             still ends when the checklist's version or the robot's code changes.",
+        );
+    }
+
+    /// The Stream Deck's refresh, brightness and tab.
+    fn stream_deck_settings(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label("Refresh at least every");
             ui.add(
@@ -287,19 +370,10 @@ impl DashboardApp {
         // On a row of its own: beside the refresh, egui squeezed it against
         // the window's edge on a small screen.
         self.deck_topic_row(ui);
-        ui.separator();
-        ui.strong("Checklists");
-        ui.checkbox(
-            &mut self.checklists.desk.check_fingerprint,
-            "End a run when the checklist's fingerprint changes",
-        )
-        .on_hover_text(
-            "The fingerprint changes when anything in the checklist does. Turn this off if your \
-             robot code puts text in it that's different each time, such as a time. A run \
-             still ends when the checklist's version or the robot's code changes.",
-        );
-        ui.separator();
-        ui.strong("Content packs");
+    }
+
+    /// Content packs: the check for updates, and their window.
+    fn pack_settings(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label("Check for updates every");
             ui.add(
@@ -329,9 +403,6 @@ impl DashboardApp {
                 .clicked()
             {
                 self.packs.open = true;
-            }
-            if ui.button("About and licenses…").clicked() {
-                self.gear.about = true;
             }
         });
     }

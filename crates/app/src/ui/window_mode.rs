@@ -316,16 +316,16 @@ impl DashboardApp {
         ctx.request_repaint_after(wait);
     }
 
-    /// Content packs' plugins, loaded at the first frame and whenever the
+    /// Content packs' plugins and fields, loaded at the first frame and whenever the
     /// packs change (no update checks or offers here: the main window's).
     fn window_plugins(&mut self, ctx: &egui::Context) {
         let Some(content) = &mut self.content else {
             return;
         };
         content.poll();
-        if std::mem::take(&mut content.plugins_changed) {
-            for p in crate::plugins::use_packs(content.dir(), &content.plugins()) {
-                crate::run_log::note(format!("plugin not loaded: {p}"));
+        if let Some(problems) = content.use_changed() {
+            for p in &problems {
+                crate::run_log::note(p);
             }
             ctx.request_repaint();
         }

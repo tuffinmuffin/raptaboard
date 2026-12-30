@@ -99,7 +99,7 @@ about an eighth of the traffic at the same quality. SystemCore's built-in vision
 > [tell us](https://github.com/tuffinmuffin/raptaboard/issues), with what the widget says.
 
 WebRTC needs a video decoder, which isn't built into raptaboard. Install it once, with internet, **before
-an event**: ⚙ Settings → **Content packs…** → **WebRTC camera decoder (OpenH264)**. It's downloaded from
+an event**: ⚙ Settings → **Content packs** → **Content packs…** → **WebRTC camera decoder (OpenH264)**. It's downloaded from
 Cisco, which makes it. **Use it for WebRTC cameras**, in the same window, turns it off and on.
 
 **Stream**, in the widget's settings, picks the kind:

@@ -160,6 +160,9 @@ pub fn load(folder: &Path) -> Result<Pack, String> {
         (section, named)
     });
     listed.extend(plugins.iter().map(PackPlugin::manifest));
+    for field in &t.field {
+        listed.extend(field_image(folder, &where_, &field.file)?);
+    }
     for ((section, list), (_, types)) in sections.iter().zip(SECTIONS) {
         let mut names = HashSet::new();
         for (name, file) in list {
@@ -307,6 +310,19 @@ fn plugins(folder: &Path, where_: &str, items: &[PackItem]) -> Result<Vec<PackPl
     Ok(out)
 }
 
+/// The image the field JSON `file` names, which goes in the pack with it.
+fn field_image(folder: &Path, where_: &str, file: &str) -> Result<Option<String>, String> {
+    let path = folder.join(file);
+    if !file.ends_with(".json") || !path.is_file() {
+        // Its section's check says what's wrong.
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let field = crate::types::field::FieldInfo::parse(&text)
+        .map_err(|e| format!("{where_}: {file} isn't a field: {e}"))?;
+    Ok(field.image.map(|i| i.path))
+}
+
 /// A catalog holding only the pack in `folder`.
 pub fn catalog(folder: &Path) -> Result<Catalog, String> {
     Ok(Catalog {
@@ -412,6 +428,24 @@ credits = "Made by us."
             )
             .contains("arm.toml")
         );
+    }
+
+    #[test]
+    fn a_fields_image_goes_with_it() {
+        let toml = format!("{HEAD}\n[[field]]\nfile = \"2027.json\"\n");
+        let json = br#"{"name": "New", "season": "2027", "game": "New",
+            "field-dimensions": {"length": 17, "width": 8},
+            "field-image": {"path": "2027.png", "top": 0, "left": 0, "bottom": 8, "right": 17}}"#;
+        let files: &[(&str, &[u8])] = &[("2027.json", json), ("2027.png", b"png")];
+        let pack = load(&pack_folder("pack-field", &toml, files)).unwrap();
+        assert_eq!(pack.contents(), "1 field");
+        assert!(pack.files.iter().any(|f| f.path == "2027.png"));
+        let error = |files: &[(&str, &[u8])]| {
+            load(&pack_folder("pack-field-bad", &toml, files)).unwrap_err()
+        };
+        assert!(error(&files[..1]).contains("aren't there: [\"2027.png\"]"));
+        assert!(error(&[]).contains("aren't there: [\"2027.json\"]"));
+        assert!(error(&[("2027.json", b"{}")]).contains("isn't a field"));
     }
 
     #[test]

@@ -85,7 +85,7 @@ show as cards with their type and topic, and keep their settings.
 
 **The tab changes by itself.** Robot code asked for it (see
 [Robot code's tabs and notifications](window.md#robot-codes-tabs-and-notifications)). To stop it, untick
-**Robot code can switch tabs** in ⚙ Settings.
+**Robot code can switch tabs** in **⚙ Settings → Robot code**.
 
 ## Sound
 

@@ -84,6 +84,12 @@ impl Desk {
         self.lists_changed
     }
 
+    /// Whether a run is going on, which closing raptaboard would end.
+    pub fn going(&self) -> bool {
+        let going = self.going.as_ref();
+        going.is_some_and(|g| g.run.state().going())
+    }
+
     /// Whether the robot has something to do on the open step, so what it
     /// says should be looked at often.
     pub fn waits_for_robot(&self) -> bool {

@@ -240,19 +240,21 @@ struct Cache(Arc<Mutex<CacheInner>>);
 
 #[derive(Default)]
 struct CacheInner {
+    /// The [`fields::packs_read`] these are from.
+    packs_read: u64,
     entries: HashMap<String, Option<FieldEntry>>,
     images: HashMap<String, Image>,
 }
 
 /// The key naming the field a widget with settings `p` shows: its
 /// `field`, else Elastic's `field_game` as `game:Rebuilt`, else the
-/// default field.
+/// newest season's field.
 fn field_key(p: &Map<String, Json>) -> String {
     if let Some(key) = p.get(FIELD).and_then(Json::as_str) {
         return key.to_owned();
     }
     match props::text(p, FIELD_GAME, "") {
-        "" => fields::DEFAULT_ID.to_owned(),
+        "" => fields::newest(&fields::from_packs()),
         game => format!("game:{game}"),
     }
 }
@@ -260,21 +262,31 @@ fn field_key(p: &Map<String, Json>) -> String {
 /// The field `key` names (see [`field_key`]): a game's first field, or one
 /// by id or path.
 fn find_field(key: &str) -> Option<FieldEntry> {
-    let folders = fields::default_folders();
+    let (packs, folders) = (fields::from_packs(), fields::default_folders());
     match key.strip_prefix("game:") {
-        Some(game) => fields::available(&folders)
+        Some(game) => fields::available(&packs, &folders)
             .into_iter()
             .find(|f| f.info.game.eq_ignore_ascii_case(game)),
-        None => fields::find(key, &folders),
+        None => fields::find(key, &packs, &folders),
     }
 }
 
-/// The window's [`Cache`].
+/// The window's [`Cache`], emptied if the content packs changed.
 fn cache(ctx: &egui::Context) -> Cache {
-    ctx.data_mut(|d| {
+    let cache = ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<Cache>(egui::Id::unique("fields"))
             .clone()
-    })
+    });
+    let now = fields::packs_read();
+    let mut inner = cache.0.lock().unwrap_or_else(|e| e.into_inner());
+    if inner.packs_read != now {
+        *inner = CacheInner {
+            packs_read: now,
+            ..CacheInner::default()
+        };
+    }
+    drop(inner);
+    cache
 }
 
 /// The field named `key`, found once per window.
@@ -674,22 +686,29 @@ impl WidgetType for FieldWidget {
         draw_field(painter, visuals, &view, &field.info, None);
     }
     fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<'_>) {
-        let found = fields::available(&fields::default_folders());
-        // The field shown now, by id (Elastic's game name finds one).
-        let key = entry(ui.ctx(), &field_key(p)).map_or_else(|| field_key(p), |f| f.id);
+        let packs = fields::from_packs();
+        let found = fields::available(&packs, &fields::default_folders());
+        // The field picked, by id (Elastic's game name finds one), or `None`
+        // for the newest season's.
+        let set = p.contains_key(FIELD) || !props::text(p, FIELD_GAME, "").is_empty();
+        let key = field_key(p);
+        let key = set.then(|| entry(ui.ctx(), &key).map_or(key, |f| f.id));
+        let name = |id: &str| {
+            let named = found.iter().find(|f| f.id == id);
+            named.map_or_else(|| id.to_owned(), |f| f.info.name.clone())
+        };
+        let newest = format!("Newest season ({})", name(&fields::newest(&packs)));
         let row_name = ui.label("Field").id;
         ui.horizontal(|ui| {
-            let shown = found
-                .iter()
-                .find(|f| f.id == key)
-                .map(|f| f.info.name.clone())
-                .unwrap_or_else(|| key.clone());
+            let shown = key.as_deref().map_or_else(|| newest.clone(), name);
             let mut picked = key.clone();
             egui::ComboBox::from_id_salt(FIELD)
                 .selected_text(shown)
                 .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut picked, None, &newest)
+                        .on_hover_text("Changes by itself when a newer season's field is here");
                     for f in &found {
-                        ui.selectable_value(&mut picked, f.id.clone(), &f.info.name);
+                        ui.selectable_value(&mut picked, Some(f.id.clone()), &f.info.name);
                     }
                 })
                 .response
@@ -702,14 +721,10 @@ impl WidgetType for FieldWidget {
                     .add_filter("Field", &["json"])
                     .pick_file()
             {
-                picked = path.display().to_string();
+                picked = Some(path.display().to_string());
             }
             if picked != key {
-                props::set_property(
-                    p,
-                    FIELD,
-                    (picked != fields::DEFAULT_ID).then(|| picked.into()),
-                );
+                props::set_property(p, FIELD, picked.map(Into::into));
                 props::set_property(p, FIELD_GAME, None);
             }
         });
@@ -945,6 +960,28 @@ mod tests {
             "2026 FRC Rebuilt AndyMark"
         );
         assert_eq!(field_key(&Map::new()), fields::DEFAULT_ID);
+    }
+
+    #[test]
+    fn a_window_finds_a_packs_field_once_its_there() {
+        let store = crate::content::tests::folder("field-cache");
+        let json = store.join("cached-field.json");
+        let text = r#"{"name": "Old", "field-dimensions": {"length": 10, "width": 5}}"#;
+        std::fs::write(&json, text).unwrap();
+        let ctx = egui::Context::default();
+        let name = || entry(&ctx, "cached-field").map(|f| f.info.name);
+        assert_eq!(name(), None);
+        let files = [json.clone()];
+        assert!(fields::use_packs(&store, &files).is_empty());
+        assert_eq!(name().as_deref(), Some("Old"));
+        // An update of the pack.
+        std::fs::write(&json, text.replace("Old", "New")).unwrap();
+        fields::use_packs(&store, &files);
+        assert_eq!(name().as_deref(), Some("New"));
+        std::fs::write(&json, "{}").unwrap();
+        let problems = fields::use_packs(&store, &files);
+        assert!(problems[0].contains("cached-field.json"), "{problems:?}");
+        assert_eq!(name(), None);
     }
 
     #[test]

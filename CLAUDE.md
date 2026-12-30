@@ -112,7 +112,7 @@ after an upgrade (`content::State`: `last_version`, `offer_pending`, `shown`). `
 for a new version's first start: add any migration there. The background check (`content_check_minutes`, hourly by
 default, only while the robot isn't enabled: `content::CheckTimer`) feeds `Content::news`, the bar's dismissible
 "📦 Content: …" notice (`content_notice`). A pack holds sections
-(`[[sound]]`, `[[image]]`, `[[field]]`, `[[plugin]]`, `[[layout]]`, `[[decoder]]`; sounds, plugins and decoders are used so far; `[[download]]` is a file that comes from its maker's server, such as Cisco's H.264 decoder: a `[[plugin]]` is its `.wasm` with its manifest beside it,
+(`[[sound]]`, `[[image]]`, `[[field]]`, `[[plugin]]`, `[[layout]]`, `[[decoder]]`; sounds, plugins, fields and decoders are used so far; a `[[field]]` is a WPILib field JSON with its image beside it, `fields::use_packs`, and one from a newer season becomes the default field, `fields::newest`; `[[download]]` is a file that comes from its maker's server, such as Cisco's H.264 decoder: a `[[plugin]]` is its `.wasm` with its manifest beside it,
 `alerts.toml` for `alerts.wasm`, the catalog giving its name and permissions, `content::PackPlugin`). A pack's sound may be new or use a
 built-in name to replace it, the newest install winning (`sound::SoundLayers`, `installed_at`); a setting picks
 `fire 1`, `pack:<id>/fire 1` or `builtin:fire 1` (`sound::SoundRef`), from the shared sound picker
@@ -315,7 +315,7 @@ Tests have no log. `RAPTABOARD_CRASH=1` makes raptaboard crash on purpose.
   `credits.rs` licenses and credits (no egui: raptaboard's license, `MEDIA` for every built-in clip, image and
   field, and the crate list and license texts from `licenses/`, made by `scripts/crate_licenses.py`; rerun it after
   dependency changes, a test checks it against `Cargo.lock`; a new built-in clip or image needs a `MEDIA` entry,
-  a test checks that too), `ui/settings_window.rs` the ⚙ Settings window (connection, sound, what the top bar shows (`settings::BarParts`), robot state) and the About and
+  a test checks that too), `ui/settings_window.rs` the ⚙ Settings window (on pages, `SettingsPage`: connection, sound, what the top bar shows (`settings::BarParts`), robot state; tests switch with `settings_page` too) and the About and
   licenses window, `ui/robot_state_view.rs` the robot's state for the whole window (`RobotView`: a border colored by
   state (none while disabled or with no robot unless set), a red flash after a disable (its own option), and the
   e-stop pop-up; the state from the first Driver Station widget's table or the

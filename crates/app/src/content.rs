@@ -120,7 +120,8 @@ pub struct Pack {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<PackItem>,
     /// Its fields (WPILib field JSON files, each naming its image, also in
-    /// the pack). Not used yet.
+    /// the pack), for the Field widget while it's installed
+    /// ([`crate::fields::use_packs`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<PackItem>,
     /// Its widget plugins (`.wasm` components, each with its manifest
@@ -993,6 +994,17 @@ impl Store {
         out
     }
 
+    /// The installed packs' field files, the newest install first.
+    pub fn fields(&self) -> Vec<PathBuf> {
+        let mut installed = self.installed();
+        installed.sort_by_key(|i| std::cmp::Reverse(i.installed_at));
+        let files = installed.iter().flat_map(|i| {
+            let dir = self.pack_dir(&i.pack.id);
+            i.pack.fields.iter().map(move |f| dir.join(&f.file))
+        });
+        files.collect()
+    }
+
     /// The installed H.264 decoder for this computer, from the pack
     /// installed last, and that pack's id.
     fn decoder(&self) -> Option<(String, PathBuf)> {
@@ -1431,7 +1443,7 @@ pub struct Content {
     sounds: SoundFiles,
     /// What's installed changed since the window last loaded the packs'
     /// plugins (true at first, so it loads them).
-    pub plugins_changed: bool,
+    pub packs_changed: bool,
     /// The installed video decoder and its pack, and whether it's to be used.
     decoder: Option<(String, PathBuf)>,
     decoder_on: bool,
@@ -1495,7 +1507,7 @@ impl Content {
             outcomes: Vec::new(),
             news: Vec::new(),
             sounds,
-            plugins_changed: true,
+            packs_changed: true,
             decoder: None,
             decoder_on: true,
         };
@@ -1557,9 +1569,23 @@ impl Content {
         self.store.plugins()
     }
 
+    /// Use the installed packs' plugins and fields, if the packs changed since
+    /// the last time (or this is the first): `None` if they didn't, else
+    /// what's wrong with those that can't be used.
+    pub fn use_changed(&mut self) -> Option<Vec<String>> {
+        if !std::mem::take(&mut self.packs_changed) {
+            return None;
+        }
+        let plugins = crate::plugins::use_packs(self.dir(), &self.plugins());
+        let fields = crate::fields::use_packs(self.dir(), &self.store.fields());
+        let plugins = plugins.iter().map(|p| format!("Plugin not loaded: {p}"));
+        let fields = fields.iter().map(|p| format!("Field not loaded: {p}"));
+        Some(plugins.chain(fields).collect())
+    }
+
     /// Read what's installed again, and share its sounds.
     fn refresh(&mut self) {
-        self.plugins_changed = true;
+        self.packs_changed = true;
         self.installed = self.store.installed();
         if let Ok(mut sounds) = self.sounds.write() {
             *sounds = self.store.sounds();

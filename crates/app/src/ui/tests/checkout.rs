@@ -677,6 +677,64 @@ fn a_robot_back_with_different_code_ends_the_run() {
     assert!(state(&harness).going());
 }
 
+/// Whether the window asked to close, or not to after all, in the frames
+/// after the close button's click.
+fn close_window(harness: &mut Harness) -> (bool, bool) {
+    let id = egui::ViewportId::ROOT;
+    let input = harness.input_mut();
+    let window = input.viewports.entry(id).or_default();
+    window.events.push(egui::ViewportEvent::Close);
+    harness.step();
+    after_close(harness)
+}
+
+/// The window's `Close` and `CancelClose` commands from the last frame.
+fn after_close(harness: &Harness) -> (bool, bool) {
+    let windows = harness.output().viewport_output.values();
+    let commands: Vec<_> = windows.flat_map(|w| &w.commands).collect();
+    let has = |c: egui::ViewportCommand| commands.iter().any(|x| **x == c);
+    (
+        has(egui::ViewportCommand::Close),
+        has(egui::ViewportCommand::CancelClose),
+    )
+}
+
+#[test]
+fn closing_during_a_run_asks_first() {
+    const ASKS: &str = "Close during a checklist?";
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    // Nothing going on: it closes.
+    assert_eq!(close_window(&mut harness), (false, false));
+    begin(&mut harness, "feeder");
+    settle(&mut harness);
+    assert_eq!(close_window(&mut harness), (false, true));
+    settle(&mut harness);
+    harness.get_by_label(ASKS);
+    harness.get_by_label("Keep going").click();
+    settle(&mut harness);
+    assert!(harness.query_by_label(ASKS).is_none());
+    assert!(state(&harness).going());
+    // Asked again the next time.
+    assert_eq!(close_window(&mut harness), (false, true));
+    settle(&mut harness);
+    harness.get_by_label("End it and close").click();
+    let mut closes = false;
+    for _ in 0..5 {
+        harness.step();
+        closes |= after_close(&harness).0;
+    }
+    assert!(closes);
+    // That close goes through, unless the layout has changes to save.
+    assert_eq!(close_window(&mut harness), (false, false));
+    harness.state_mut().file.end_run = true;
+    harness.state_mut().layout.tabs.pop();
+    assert_eq!(close_window(&mut harness), (false, true));
+    settle(&mut harness);
+    harness.get_by_label_contains("Save changes to");
+    assert!(harness.query_by_label(ASKS).is_none());
+}
+
 #[test]
 fn the_fingerprint_check_is_turned_off_in_the_settings_window() {
     let robot = Checkouts::start();
@@ -684,6 +742,7 @@ fn the_fingerprint_check_is_turned_off_in_the_settings_window() {
     let kept = |h: &Harness| h.state().current_settings(None).checklist_fingerprint;
     assert_eq!(kept(&harness), Some(true));
     tap(&mut harness, "⚙");
+    tap(&mut harness, "Robot code");
     tap_box(
         &mut harness,
         "End a run when the checklist's fingerprint changes",
