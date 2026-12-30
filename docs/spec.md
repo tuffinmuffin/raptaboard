@@ -919,7 +919,8 @@ raptaboard is meant to rest in, apart from feature requests.
    the topic or field. Settings at their default are left out of
    the file. Next:
    - **Edit values** (asked for by the user 2026-12-29, as older dashboards have it): a checkbox above the NT tree, off at each start and not
-     saved. Booleans become checkboxes; a number or text opens a box, sent with Enter (`tree/edit.rs`). Not tied to the lock, which is about the
+     saved. Booleans become checkboxes; choosers, and text or an int with its names in a string[] topic beside it (found as the Enum Dropdown does, `enums::guess`), become dropdowns; any other
+     number or text opens a box, sent with Enter (`tree/edit.rs`). Not tied to the lock, which is about the
      layout. No arrays, structs, `.type` or `$` topics.
    - NT tree rows (topics and struct fields that can be widgets) can be picked: click one,
      Ctrl+click (Cmd on macOS) to add or remove, Shift+click for a range. Picked rows are shaded;

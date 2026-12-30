@@ -140,8 +140,10 @@ topic, so they aren't topics of their own in the tree. Every
 list of topics in a widget's settings has the same **Filter topics** box at its top: type part
 of a name, then click the topic, or press Enter for the first one listed.
 
-To change a value here, such as a boolean while testing, tick **Edit values**. Booleans become checkboxes.
-Click a number or text to type a new one: Enter sends it, Escape doesn't. It works locked or unlocked, and
+To change a value here, such as a boolean while testing, tick **Edit values**. Booleans become checkboxes,
+and choosers become dropdowns. So does text or a whole number with a list of its names beside it, such as `mode` with
+`modeOptions` or `modeNames`; **Type another…** is there for a value that isn't listed.
+Click any other number or text to type a new one: Enter sends it, Escape doesn't. It works locked or unlocked, and
 it's off again the next time raptaboard starts. Arrays and structs can't be changed this way. Robot code sees the change only if it
 reads that topic, such as a tunable. A value robot code sends itself goes back at its next update.
 

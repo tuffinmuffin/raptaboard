@@ -440,11 +440,93 @@ fn values_change_in_the_tree_only_with_edit_values_ticked() {
     );
 }
 
+/// Pick `choice` in the dropdown for `topic`.
+fn pick(harness: &mut Harness, topic: &str, choice: &str) {
+    change(harness, topic);
+    settle(harness);
+    // The popup's: widgets on the grid may have a button for it too.
+    let at = harness
+        .query_all_by_label(choice)
+        .map(|node| node.rect().center())
+        .min_by(|a, b| a.x.total_cmp(&b.x));
+    let at = at.expect("in the popup");
+    click_at(harness, at, egui::PointerButton::Primary, Modifiers::NONE);
+}
+
+/// Draw until `seen` gives `wanted`.
+fn until<T: PartialEq + std::fmt::Debug>(
+    harness: &mut Harness,
+    seen: impl Fn() -> Option<T>,
+    wanted: T,
+) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while seen().as_ref() != Some(&wanted) {
+        assert!(Instant::now() < deadline, "{:?}, not {wanted:?}", seen());
+        settle(harness);
+    }
+}
+
+#[test]
+fn a_topic_with_its_names_beside_it_is_a_dropdown_to_change() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    open(&mut harness, "Test  (");
+    row_soon(&mut harness, "mode", 0);
+    harness.get_by_label("Edit values").click();
+    settle(&mut harness);
+    pick(&mut harness, "/Test/mode", "Shooting");
+    until(&mut harness, || robot.seen_mode.get(), "Shooting".into());
+    assert!(picked(&harness).is_empty(), "the row wasn't clicked");
+    // One that isn't listed can still be typed.
+    pick(&mut harness, "/Test/mode", "Type another…");
+    harness.event(Event::Text("Climbing".into()));
+    settle(&mut harness);
+    key(&mut harness, Key::Enter);
+    until(&mut harness, || robot.seen_mode.get(), "Climbing".into());
+
+    // An int is shown with its name, and its number is sent.
+    let level = robot._server.publish::<Vec<String>>("/Test/levelNames");
+    level.set(vec!["Low".into(), "High".into()]);
+    let until_there = Instant::now() + Duration::from_secs(10);
+    while harness
+        .state()
+        .nt
+        .topics()
+        .iter()
+        .all(|t| &*t.name != "/Test/levelNames")
+    {
+        assert!(Instant::now() < until_there);
+        settle(&mut harness);
+    }
+    settle(&mut harness);
+    settle(&mut harness);
+    pick(&mut harness, "/Test/level", "High (1)");
+    until(&mut harness, || robot.seen_level.get(), 1);
+}
+
+#[test]
+fn a_chooser_is_a_dropdown_to_change() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    open(&mut harness, "Test  (");
+    row_soon(&mut harness, "Auto", 0);
+    assert!(!can_change(&harness, "/Test/Auto"));
+    harness.get_by_label("Edit values").click();
+    settle(&mut harness);
+    // Nobody has published where the pick goes yet.
+    pick(&mut harness, "/Test/Auto", "Right");
+    until(&mut harness, || robot.seen_selected.get(), "Right".into());
+}
+
 #[test]
 fn a_change_that_cannot_be_sent_says_why() {
     let robot = Robot::start();
     let mut harness = harness_for(&robot);
-    let unsent = (String::from("/Test/nobody"), nt4::Value::Boolean(true));
+    let unsent = crate::tree::edit::Change {
+        topic: "/Test/nobody".into(),
+        value: nt4::Value::Boolean(true),
+        publish: None,
+    };
     harness.state_mut().tree.selection.edits.send.push(unsent);
     settle(&mut harness);
     let status = &harness.state().status;

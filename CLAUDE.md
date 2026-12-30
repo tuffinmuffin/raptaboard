@@ -336,7 +336,7 @@ Tests have no log. `RAPTABOARD_CRASH=1` makes raptaboard crash on purpose.
   fields are, imported into `~/.raptaboard/images/`, or built in (`BUILT_IN`: the repo's `images/*.svg`, our own
   CC0 icons; credits for any outside image go in `images/README.md`; and Tabler Icons, `tabler.rs`, named
   `tabler/…`, packed into `media/tabler/` by `scripts/tabler_icons.py`), with a texture cache; `alert_history.rs` the alert history (every
-  group from connect, count-based; its panel and top-bar button are `ui/alert_history_panel.rs`), `tree/` the NT tree (read-only unless **Edit values** is ticked: `edit.rs`, for booleans, numbers and text, off at each start; `mod.rs` building it, `selection.rs` row picking in
+  group from connect, count-based; its panel and top-bar button are `ui/alert_history_panel.rs`), `tree/` the NT tree (read-only unless **Edit values** is ticked: `edit.rs`, for booleans, numbers, text, choosers and enums (`enums::guess`), off at each start; `mod.rs` building it, `selection.rs` row picking in
   `TreeSelection` and the drag payload `DraggedTopics`, `view.rs` drawing and the right-click menu (Add to grid, Add as ▸
   any type that shows the row via `widgets::types_showing`, Add to list), `format.rs` short value text;
   values only for topics in open folders, via `NtConnection::watch_values`),

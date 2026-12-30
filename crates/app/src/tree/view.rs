@@ -1,7 +1,7 @@
 //! Drawing the tree: folders, topic rows, struct fields and their hover
 //! text, and dragging rows out.
 
-use super::edit::Edits;
+use super::edit::{Edits, Table};
 use super::format::shorten;
 use super::*;
 
@@ -232,17 +232,25 @@ impl Folder {
                     ui.make_persistent_id(("table", &folder_path)),
                     expand_all,
                 );
+                let table = Table::of(&folder_path, ty, &parts);
                 state
                     .show_header(ui, |ui| {
+                        let edits = std::mem::take(&mut sel.edits);
+                        let mut room = None;
                         selectable_row(ui, sel, row, draggable, &hover, |ui| {
                             ui.horizontal(|ui| {
                                 ui.label(name);
-                                if let Some(active) = active {
+                                room = edits.chooser_room(ui, &table);
+                                if room.is_none()
+                                    && let Some(active) = active
+                                {
                                     ui.monospace(format_value(active));
                                 }
                                 ui.weak(ty);
                             });
-                        })
+                        });
+                        sel.edits = edits;
+                        sel.edits.chooser_control(ui, room, &table);
                     })
                     .body(|ui| {
                         for (key, topic) in &parts {

@@ -37,8 +37,8 @@ What changes in each raptaboard release. Newest first.
   longer leaves a message about it.
 - **Text Display** shows text of several lines as lines, and can have a **Copy button**, such as for offsets to paste into
   robot code.
-- **Edit values in the tree:** tick **Edit values** above the NetworkTables tree to tick booleans there, and to click a
-  number or text and type a new one. It's off each time raptaboard starts.
+- **Edit values in the tree:** tick **Edit values** above the NetworkTables tree to tick booleans there, pick from
+  choosers and named states (enums), and click a number or text to type a new one. It's off each time raptaboard starts.
 - **Logs and problem reports:** raptaboard keeps a log of its last runs, and what went wrong if it crashes. The next start
   says so in the bar. **Save a problem report…** in the raptaboard menu puts the logs in a zip file, to look at and
   send to whoever helps you. raptaboard never sends anything by itself.
