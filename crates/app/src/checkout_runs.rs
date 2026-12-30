@@ -29,6 +29,7 @@ pub use crate::types::checkout::About;
 use crate::types::checkout::{List, Outcome, State};
 use crate::types::checkout_report::{Line, Report, report};
 use crate::types::checkout_run::Run;
+use crate::whole_file::write;
 
 /// The folder in `~/.raptaboard` the runs are kept in.
 pub const DIR_NAME: &str = "checkouts";
@@ -145,7 +146,7 @@ impl Runs {
             return Ok(());
         };
         std::fs::create_dir_all(dir)?;
-        write(&dir.join(name), &serde_json::to_string_pretty(content)?)
+        write(&dir.join(name), serde_json::to_string_pretty(content)?)
     }
 
     fn kept<T: serde::de::DeserializeOwned>(&self, name: &str) -> Option<T> {
@@ -264,7 +265,7 @@ impl Runs {
         let files = self.files(only).into_iter();
         let runs: Vec<SavedRun> = files.filter_map(|path| self.open(path)).collect();
         let path = self.dir_path().join(INDEX);
-        write(&path, &index_page(&runs))?;
+        write(&path, index_page(&runs))?;
         Ok(path)
     }
 
@@ -327,7 +328,7 @@ impl SavedRun {
     /// Write its web page beside its file, and say where that is.
     pub fn save_web_page(&self) -> std::io::Result<PathBuf> {
         let path = self.path.with_extension("html");
-        write(&path, &self.web_page())?;
+        write(&path, self.web_page())?;
         Ok(path)
     }
 
@@ -606,16 +607,6 @@ fn read(path: &Path) -> Option<RunFile> {
 fn date(written: &str) -> Option<DateTime<Local>> {
     let at = DateTime::parse_from_rfc3339(written).ok()?;
     Some(at.with_timezone(&Local))
-}
-
-/// Write a whole file or none of it, also with two raptaboards at once.
-fn write(path: &Path, content: &str) -> std::io::Result<()> {
-    let temp = path.with_extension(format!("{}.saving", std::process::id()));
-    std::fs::write(&temp, content)
-        .and_then(|()| std::fs::rename(&temp, path))
-        .inspect_err(|_| {
-            let _ = std::fs::remove_file(&temp);
-        })
 }
 
 #[cfg(test)]

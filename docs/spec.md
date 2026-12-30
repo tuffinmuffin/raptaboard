@@ -1057,7 +1057,8 @@ raptaboard is meant to rest in, apart from feature requests.
      (`group::place`, `grid::widget_into_group`, `child_into_group`, `widgets_into_group`); its
      children move and resize inside (the list-child drag with a `resize` mode,
      `grid::resize_in_group`) and drag out onto the grid or into a list; their menu has Edit,
-     Edit group and Remove from group. Groups overlap like anything else with Alt (decided with
+     Edit group and Remove from group (onto the grid, in the nearest free space:
+     `grid::child_beside_group`). Groups overlap like anything else with Alt (decided with
      the user 2026-11-27: a list and a group should behave alike; at first nothing could overlap a
      group, as its widgets' layer sat above the whole grid). The grid draws front to back
      (`grid::draw_order`): a group's card where it falls, its widgets on a layer of its own, and

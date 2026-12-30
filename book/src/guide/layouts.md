@@ -129,8 +129,8 @@ is drawn as a shrunk copy, text too, so resizing the Group grows or shrinks what
   ![The same Groups unlocked: each widget inside has its own resize corner, and so does each
   Group](../images/window/group-editing.png)
 
-- **Right-click** a widget inside for **Edit…**, **Edit group…** and **Remove from group**;
-  double-click it for its settings.
+- **Right-click** a widget inside for **Edit…**, **Edit group…** and **Remove from group**, which puts
+  it on the grid in the nearest free space; double-click it for its settings.
 - Its cells are square. **Rows** (in its settings, 2 unless set) sets how tall they are: the
   Group's height divided by the rows. As many columns as fit go across, so a wider Group has
   more columns, and a taller one bigger cells. The cells show as faint lines; **Grid lines** in

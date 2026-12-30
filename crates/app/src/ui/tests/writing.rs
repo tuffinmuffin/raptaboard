@@ -613,3 +613,67 @@ fn look_at_the_copy_button() {
     let image = harness.render().expect("render");
     super::clips::save_png(&image, &format!("{folder}/copy.png"));
 }
+
+/// "Remove from group" puts the widget on the grid, and with no room for it
+/// there it stays in the group: it's never deleted.
+#[test]
+fn remove_from_group_puts_the_widget_on_the_grid() {
+    use crate::widgets::group;
+    let robot = Robot::start();
+    let mut harness = writing_harness(&robot);
+    harness.state_mut().locked = false;
+    let at = |x: f64, y: f64, width: f64, height: f64| LayoutRect {
+        x,
+        y,
+        width,
+        height,
+    };
+    let cell = f64::from(harness.state().layout.grid_size());
+    let mut g = group::new_group(at(0.0, 0.0, 4.0 * cell, 2.0 * cell));
+    let mut inside = widget(
+        "Text Display",
+        "/Test/number",
+        "double",
+        at(0.0, 0.0, 2.0 * group::INNER_CELL, group::INNER_CELL),
+    );
+    inside.title = "Inside".into();
+    g.children = vec![inside];
+    let grid = &mut harness.state_mut().layout.tabs[0].grid_layout;
+    grid.containers.clear();
+    grid.layouts = vec![g.clone()];
+    settle(&mut harness);
+    let remove = |harness: &mut Harness| {
+        let card = harness.state().grid.area.min + egui::vec2(60.0, 60.0);
+        click_at(
+            harness,
+            card,
+            egui::PointerButton::Secondary,
+            Modifiers::NONE,
+        );
+        harness.get_by_label("Remove from group").click();
+        settle(harness);
+    };
+    remove(&mut harness);
+    let grid = harness.state().layout.tabs[0].grid_layout.clone();
+    assert!(grid.layouts[0].children.is_empty(), "out of the group");
+    assert_eq!(grid.containers.len(), 1);
+    assert_eq!(grid.containers[0].title, "Inside");
+    assert!(
+        !grid.containers[0].rect.overlaps(&grid.layouts[0].rect),
+        "beside the group"
+    );
+    assert_eq!(harness.state().selected, Some(Item::Widget(0)));
+
+    // The group covers the whole grid: nowhere to go.
+    let mut full = g;
+    full.rect = at(0.0, 0.0, 100.0 * cell, 100.0 * cell);
+    let grid = &mut harness.state_mut().layout.tabs[0].grid_layout;
+    grid.containers.clear();
+    grid.layouts = vec![full];
+    settle(&mut harness);
+    remove(&mut harness);
+    let grid = &harness.state().layout.tabs[0].grid_layout;
+    assert_eq!(grid.layouts[0].children.len(), 1, "still in the group");
+    assert!(grid.containers.is_empty());
+    assert_eq!(harness.state().status, "No free space on the grid for it");
+}

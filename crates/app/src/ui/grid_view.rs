@@ -977,7 +977,11 @@ impl DashboardApp {
                         {
                             requests.menu_action = Some((item, EditAction::Edit));
                         }
-                        if ui.button("Remove from group").clicked() {
+                        if ui
+                            .button("Remove from group")
+                            .on_hover_text("Put it on the grid, in the nearest free space")
+                            .clicked()
+                        {
                             requests.remove_child = Some((index, c));
                         }
                         edit_radio_button(ui, tab, radio_topic_of(Some(child)), requests);
@@ -1597,11 +1601,11 @@ impl DashboardApp {
         }
         if let Some((g, c)) = remove_child
             && let Some(tab) = self.layout.tabs.get_mut(self.current_tab)
-            && let Some(l) = tab.grid_layout.layouts.get_mut(g)
-            && c < l.children.len()
         {
-            l.children.remove(c);
-            self.selected = Some(Item::List(g));
+            match grid::child_beside_group(&mut tab.grid_layout, g, c, view.cell, view.room) {
+                Some(w) => self.selected = Some(Item::Widget(w)),
+                None => self.status = "No free space on the grid for it".to_owned(),
+            }
         }
         if new_label && let Some(tab) = self.layout.tabs.get_mut(self.current_tab) {
             // On a Deck tab, on the keys (`grid.room`), not in the parking.

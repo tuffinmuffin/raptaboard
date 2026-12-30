@@ -428,6 +428,43 @@ pub fn child_out_of_list(
     Some(grid.containers.len() - 1)
 }
 
+/// Take child `child` out of the group `layouts[group]` and put it on the
+/// grid as a widget, in the free spot nearest the group within `area` (the
+/// visible grid's width and height in pixels), as many cells big as it was
+/// in the group. Returns its index in `containers`, or `None` (changing
+/// nothing) if there's no such child or no room.
+///
+/// ```
+/// use raptaboard::grid::{add_group, add_label, child_beside_group, widget_into_group};
+/// use raptaboard::widgets::group::INNER_CELL;
+/// use raptaboard_layout::{GridLayout, Rect};
+/// let mut grid = GridLayout::default();
+/// let area = (1024.0, 512.0);
+/// add_label(&mut grid, (900.0, 0.0), 128.0, area).unwrap();
+/// let g = add_group(&mut grid, (0.0, 0.0), 128.0, area).unwrap();
+/// let first = Rect { x: 0.0, y: 0.0, width: INNER_CELL, height: INNER_CELL };
+/// widget_into_group(&mut grid, 0, g, first).unwrap();
+/// assert_eq!(child_beside_group(&mut grid, g, 0, 128.0, area), Some(0));
+/// assert!(grid.layouts[g].children.is_empty());
+/// assert_eq!((grid.containers[0].rect.width, grid.containers[0].rect.height), (128.0, 128.0));
+/// ```
+pub fn child_beside_group(
+    grid: &mut GridLayout,
+    group: usize,
+    child: usize,
+    cell: f64,
+    area: (f64, f64),
+) -> Option<usize> {
+    let from = grid.layouts.get(group)?;
+    let want = Rect {
+        x: from.rect.x,
+        y: from.rect.y,
+        ..snap_resize(from.children.get(child)?.rect, cell)
+    };
+    let to = free_spot_near(grid, want, cell, area)?;
+    child_out_of_list(grid, group, child, to)
+}
+
 /// Add an empty List Layout ([`NEW_LIST_CELLS`] cells each way) in the
 /// free spot nearest the cell at (`x`, `y`) grid pixels, within `area` (the
 /// visible grid's width and height in pixels). Returns its index in
