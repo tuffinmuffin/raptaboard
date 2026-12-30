@@ -16,11 +16,14 @@ mod panels;
 mod plugin_tab;
 pub mod pop_out;
 mod radio_wizard;
+mod report_window;
 mod robot_bar;
 mod robot_page;
 mod robot_requests;
 pub mod robot_state_view;
+mod run_notes;
 mod sandbox_panel;
+mod scrolling;
 mod settings_window;
 mod state;
 mod style;
@@ -160,6 +163,8 @@ pub struct DashboardApp {
     sends: Sends,
     /// Pointer events held back after a touchscreen tap (see [`taps`]).
     taps: taps::TapHold,
+    /// Keeps a scroll going one way (see [`scrolling`]).
+    one_way: scrolling::OneWay,
     /// The ⚙ Settings and About windows.
     gear: settings_window::GearWindows,
     /// The robot's state for the whole window: the border and the e-stop
@@ -205,6 +210,10 @@ pub struct DashboardApp {
     pages: robot_page::RobotPages,
     /// The window that checks what robot code sends.
     check: check_window::CheckWindow,
+    /// The window that saves a problem report, and the notice after a crash.
+    report: report_window::ReportWindow,
+    /// What this run's log was last told.
+    notes: run_notes::RunNotes,
 }
 
 impl DashboardApp {
@@ -263,6 +272,7 @@ impl DashboardApp {
             },
             sends: Sends::default(),
             taps: taps::TapHold::default(),
+            one_way: scrolling::OneWay::default(),
             gear: Default::default(),
             robot: robot_state_view::RobotView::default(),
             content: None,
@@ -292,6 +302,8 @@ impl DashboardApp {
             ),
             pages: robot_page::RobotPages::new(options.robot_pages),
             check: Default::default(),
+            report: report_window::ReportWindow::new(options.logs_dir, options.cut_short),
+            notes: Default::default(),
         };
         app.checklists.desk.check_fingerprint = options.checklist_fingerprint;
         if let Some(dir) = options.checkouts_dir {
@@ -708,6 +720,8 @@ impl eframe::App for DashboardApp {
     /// the mouse waits a frame, so the tap lands where it was (see `ui/taps.rs`).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         taps::hold_after_taps(&mut self.taps, ctx, raw_input);
+        let time = raw_input.time.unwrap_or_else(|| ctx.input(|i| i.time));
+        self.one_way.apply(&mut raw_input.events, time);
     }
 
     /// Before each frame, and while the window is hidden (minimized, or
@@ -715,13 +729,23 @@ impl eframe::App for DashboardApp {
     /// presses and pictures, so it keeps working with the window out of
     /// sight.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let _busy = run_notes::Busy::now();
         self.deck_tick(ctx);
         self.checklists_while_hidden(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let _busy = run_notes::Busy::now();
         self.show(ui);
+        self.note_changes();
         crate::startup_error::window_drawn();
+        crate::crash::if_asked();
+    }
+
+    /// The window closed, or the system is ending the program (on a Mac, Quit
+    /// in the Dock's menu does, without going back to `main`).
+    fn on_exit(&mut self) {
+        crate::run_log::end();
     }
 }
 
@@ -731,6 +755,7 @@ impl DashboardApp {
     /// [`eframe::App::ui`] so tests can run frames without an
     /// [`eframe::Frame`].
     fn show(&mut self, ui: &mut egui::Ui) {
+        scrolling::stop_at_ends(ui.ctx());
         // Before anything reads the keyboard: Space and Enter don't press
         // buttons on the checklist screen.
         self.checkout_keys(ui.ctx());
@@ -813,6 +838,7 @@ impl DashboardApp {
         self.gear_windows(&ctx);
         self.content_windows(&ctx);
         self.check_window(&ctx, &topics);
+        self.report_window(&ctx);
         let title = format!(
             "{}{} - raptaboard",
             layout_file::display_name(self.file.path.as_deref()),

@@ -15,7 +15,7 @@ From the top:
 
 | Button | What it does |
 | --- | --- |
-| **raptaboard ▾** | A menu: **Open…**, **Save** and **Save as…** for [layout files](layouts.md) (Elastic's JSON layouts open too), **NetworkTables tree** to show or hide the tree, **Settings…** (the same as ⚙), **About and licenses…** and **Exit**. |
+| **raptaboard ▾** | A menu: **Open…**, **Save** and **Save as…** for [layout files](layouts.md) (Elastic's JSON layouts open too), **NetworkTables tree** to show or hide the tree, **Save a problem report…** for [when something goes wrong](troubleshooting.md#reporting-a-problem), **Settings…** (the same as ⚙), **About and licenses…** and **Exit**. |
 | **⚙** | Settings: the robot connection, sound, the robot's state on the window's border, what robot code may do, checklists, content packs, and About and licenses. |
 | **Undo** / **Redo** | For changes to the layout, while it's unlocked. |
 | **Alerts** | Shows or hides the alert history: every alert the robot raised since connecting. With alerts active, it shows how many and the worst one's sign. |
@@ -139,6 +139,15 @@ properties (`unit`, `persistent`, `retained` and any others robot code sets): th
 topic, so they aren't topics of their own in the tree. Every
 list of topics in a widget's settings has the same **Filter topics** box at its top: type part
 of a name, then click the topic, or press Enter for the first one listed.
+
+To change a value here, such as a boolean while testing, tick **Edit values**. Booleans become checkboxes,
+and choosers become dropdowns. So does text or a whole number with a list of its names beside it, such as `mode` with
+`modeOptions` or `modeNames`; **Type another…** is there for a value that isn't listed.
+Click any other number or text to type a new one: Enter sends it, Escape doesn't. It works locked or unlocked, and
+it's off again the next time raptaboard starts. Arrays and structs can't be changed this way. Robot code sees the change only if it
+reads that topic, such as a tunable. A value robot code sends itself goes back at its next update.
+
+![The tree with Edit values ticked: checkboxes for the booleans, and a box open to type a number in](../images/window/edit-values.png)
 
 Drag a topic onto the grid to make a widget for it, or right-click it for **Add to grid**, **Add
 as** (any widget type that can show it), **Add to list** and **Add to group**. [Widgets](widgets.md) has the rest.

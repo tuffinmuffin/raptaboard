@@ -585,8 +585,10 @@ pub fn frame_started(
                 .ok();
             if modified.is_some() && modified != loaded.modified {
                 match load(&loaded.files.folder) {
-                    Ok(_) => eprintln!("raptaboard: plugin {} loaded again", ty.name),
-                    Err(e) => eprintln!("raptaboard: plugin {} not loaded again: {e}", ty.name),
+                    Ok(_) => crate::run_log::note(format!("plugin {} loaded again", ty.name)),
+                    Err(e) => {
+                        crate::run_log::note(format!("plugin {} not loaded again: {e}", ty.name))
+                    }
                 }
                 ctx.request_repaint();
             }

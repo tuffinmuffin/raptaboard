@@ -360,3 +360,195 @@ fn with_alt_topics_go_over_widgets_and_lists_not_into_them() {
     assert_eq!(at("/Test/count"), (0.0, 256.0));
     assert_eq!(grid.overlap_problem(), None);
 }
+
+/// Whether the tree has a control to change `topic`.
+fn can_change(harness: &Harness, topic: &str) -> bool {
+    harness.query_by_label(&format!("Change {topic}")).is_some()
+}
+
+/// Click the control for `topic`'s value.
+fn change(harness: &mut Harness, topic: &str) {
+    let at = harness.get_by_label(&format!("Change {topic}")).rect();
+    let primary = egui::PointerButton::Primary;
+    click_at(harness, at.center(), primary, Modifiers::NONE);
+}
+
+fn key(harness: &mut Harness, key: Key) {
+    harness.key_press(key);
+    settle(harness);
+}
+
+#[test]
+fn values_change_in_the_tree_only_with_edit_values_ticked() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    harness.state_mut().locked = true;
+    open(&mut harness, "Test  (");
+    row_soon(&mut harness, "enabled", 0);
+    assert!(!can_change(&harness, "/Test/enabled"));
+    harness.get_by_label("Edit values").click();
+    settle(&mut harness);
+
+    // A boolean, there and back.
+    change(&mut harness, "/Test/enabled");
+    server_sees(&mut harness, &robot, true);
+    change(&mut harness, "/Test/enabled");
+    server_sees(&mut harness, &robot, false);
+    // The row under it wasn't clicked.
+    assert!(picked(&harness).is_empty());
+
+    // A number: typed over the old one, sent with Enter.
+    let setpoint = |harness: &mut Harness, wanted: f64| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while robot.seen_setpoint.get() != Some(wanted) {
+            assert!(Instant::now() < deadline, "{:?}", robot.seen_setpoint.get());
+            settle(harness);
+        }
+    };
+    let typed = |harness: &mut Harness, text: &str| {
+        harness.event(Event::Text(text.into()));
+        settle(harness);
+    };
+    change(&mut harness, "/Test/setpoint");
+    typed(&mut harness, "12.5");
+    key(&mut harness, Key::Enter);
+    setpoint(&mut harness, 12.5);
+    // Escape sends nothing, and neither does something that isn't a number.
+    change(&mut harness, "/Test/setpoint");
+    typed(&mut harness, "99");
+    key(&mut harness, Key::Escape);
+    assert!(can_change(&harness, "/Test/setpoint"), "the box closed");
+    change(&mut harness, "/Test/setpoint");
+    typed(&mut harness, "lots");
+    key(&mut harness, Key::Enter);
+    assert!(
+        !can_change(&harness, "/Test/setpoint"),
+        "still open, to fix"
+    );
+    setpoint(&mut harness, 12.5);
+
+    // Lists can't be changed, and unticked nothing can.
+    assert!(!can_change(&harness, "/Test/numbers"));
+    harness.get_by_label("Edit values").click();
+    settle(&mut harness);
+    assert!(!can_change(&harness, "/Test/enabled"));
+    harness.get_by_label("Edit values").click();
+    settle(&mut harness);
+    assert!(
+        can_change(&harness, "/Test/setpoint"),
+        "the box didn't stay"
+    );
+}
+
+/// Pick `choice` in the dropdown for `topic`.
+fn pick(harness: &mut Harness, topic: &str, choice: &str) {
+    change(harness, topic);
+    settle(harness);
+    // The popup's: widgets on the grid may have a button for it too.
+    let at = harness
+        .query_all_by_label(choice)
+        .map(|node| node.rect().center())
+        .min_by(|a, b| a.x.total_cmp(&b.x));
+    let at = at.expect("in the popup");
+    click_at(harness, at, egui::PointerButton::Primary, Modifiers::NONE);
+}
+
+/// Draw until `seen` gives `wanted`.
+fn until<T: PartialEq + std::fmt::Debug>(
+    harness: &mut Harness,
+    seen: impl Fn() -> Option<T>,
+    wanted: T,
+) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while seen().as_ref() != Some(&wanted) {
+        assert!(Instant::now() < deadline, "{:?}, not {wanted:?}", seen());
+        settle(harness);
+    }
+}
+
+#[test]
+fn a_topic_with_its_names_beside_it_is_a_dropdown_to_change() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    open(&mut harness, "Test  (");
+    row_soon(&mut harness, "mode", 0);
+    harness.get_by_label("Edit values").click();
+    settle(&mut harness);
+    pick(&mut harness, "/Test/mode", "Shooting");
+    until(&mut harness, || robot.seen_mode.get(), "Shooting".into());
+    assert!(picked(&harness).is_empty(), "the row wasn't clicked");
+    // One that isn't listed can still be typed.
+    pick(&mut harness, "/Test/mode", "Type another…");
+    harness.event(Event::Text("Climbing".into()));
+    settle(&mut harness);
+    key(&mut harness, Key::Enter);
+    until(&mut harness, || robot.seen_mode.get(), "Climbing".into());
+
+    // An int is shown with its name, and its number is sent.
+    let level = robot._server.publish::<Vec<String>>("/Test/levelNames");
+    level.set(vec!["Low".into(), "High".into()]);
+    let until_there = Instant::now() + Duration::from_secs(10);
+    while harness
+        .state()
+        .nt
+        .topics()
+        .iter()
+        .all(|t| &*t.name != "/Test/levelNames")
+    {
+        assert!(Instant::now() < until_there);
+        settle(&mut harness);
+    }
+    settle(&mut harness);
+    settle(&mut harness);
+    pick(&mut harness, "/Test/level", "High (1)");
+    until(&mut harness, || robot.seen_level.get(), 1);
+}
+
+#[test]
+fn a_chooser_is_a_dropdown_to_change() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    open(&mut harness, "Test  (");
+    row_soon(&mut harness, "Auto", 0);
+    assert!(!can_change(&harness, "/Test/Auto"));
+    harness.get_by_label("Edit values").click();
+    settle(&mut harness);
+    // Nobody has published where the pick goes yet.
+    pick(&mut harness, "/Test/Auto", "Right");
+    until(&mut harness, || robot.seen_selected.get(), "Right".into());
+}
+
+#[test]
+fn a_change_that_cannot_be_sent_says_why() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    let unsent = crate::tree::edit::Change {
+        topic: "/Test/nobody".into(),
+        value: nt4::Value::Boolean(true),
+        publish: None,
+    };
+    harness.state_mut().tree.selection.edits.send.push(unsent);
+    settle(&mut harness);
+    let status = &harness.state().status;
+    assert!(status.contains("/Test/nobody"), "{status}");
+    assert_eq!(harness.state().sound.played(), 1);
+}
+
+/// The book's picture: `book/src/images/window/edit-values.png`.
+#[test]
+#[ignore = "saves a picture; needs a GPU"]
+fn record_edit_values_picture() {
+    let robot = Robot::start();
+    let app = app_for(&robot);
+    let mut harness = super::clips::drawn_harness(app, egui::vec2(760.0, 560.0), 1.0);
+    open(&mut harness, "Test  (");
+    harness.get_by_label("Edit values").click();
+    settle(&mut harness);
+    row_soon(&mut harness, "number", 0);
+    change(&mut harness, "/Test/number");
+    harness.event(Event::Text("12.5".into()));
+    harness.hover_at(egui::pos2(600.0, 60.0));
+    settle(&mut harness);
+    let image = harness.render().expect("drawn");
+    super::clips::save_png(&image, "book/src/images/window/edit-values.png");
+}

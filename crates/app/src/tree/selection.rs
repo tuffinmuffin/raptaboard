@@ -112,6 +112,8 @@ pub struct TreeSelection {
     /// to show (`/Arm/angle` or `/Drive/pose → translation.x`), for the
     /// window to say so.
     pub not_found: Option<String>,
+    /// Changing values in the tree.
+    pub edits: super::edit::Edits,
 }
 
 /// A row the tree should show: a topic, and the field path for a struct

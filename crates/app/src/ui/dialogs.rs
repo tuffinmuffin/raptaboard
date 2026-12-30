@@ -129,7 +129,7 @@ pub(super) fn show_settings(
                 .show(ui, |ui| {
                     // Solid bars, shown whenever there's more to scroll to,
                     // not only once the pointer is over the settings.
-                    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+                    ui.spacing_mut().scroll = super::scrolling::solid_bars();
                     egui::ScrollArea::both()
                         .id_salt(part("body"))
                         .auto_shrink(false)

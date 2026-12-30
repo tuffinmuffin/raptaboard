@@ -279,6 +279,7 @@ impl DashboardApp {
                 self.open_past_runs(&ctx);
             }
             self.check_menu_item(ui);
+            self.report_menu_item(ui);
             ui.separator();
             // The ⚙ beside the menu does this too.
             if ui.button("Settings…").clicked() {
@@ -470,6 +471,7 @@ impl DashboardApp {
             }
             self.deck_choice_bar(ui);
             self.robot_bar_items(ui, values, 2);
+            self.cut_short_notice(ui);
             self.content_notice(ui);
             // Last, as it takes what's left of the row.
             message(ui, &self.status);

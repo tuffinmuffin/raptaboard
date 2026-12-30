@@ -460,7 +460,7 @@ impl DashboardApp {
         let out = ui
             .scope(|ui| {
                 // Solid bars, so a grid that runs off screen shows it.
-                ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
+                ui.style_mut().spacing.scroll = super::scrolling::solid_bars();
                 scroll.show(ui, |ui| self.grid_content(ui, values, now, content))
             })
             .inner;
@@ -1697,9 +1697,19 @@ impl DashboardApp {
             Ok(WriteTarget::Publish(topic, ty)) => self.nt.write_or_publish(&topic, value, ty),
             Err(why) => Err(why),
         };
+        let key = (self.current_tab, sender);
+        match &result {
+            Ok(()) => _ = self.sends.failed.remove(&key),
+            Err(_) => _ = self.sends.failed.insert(key, Instant::now()),
+        }
+        self.sent(result);
+    }
+
+    /// After sending a value, from a widget or the tree: if it couldn't be
+    /// sent, says why in the status line and plays the alert tone.
+    pub(super) fn sent(&mut self, result: Result<(), crate::nt::WriteError>) {
         match result {
             Ok(()) => {
-                self.sends.failed.remove(&(self.current_tab, sender));
                 // A failure's message is out of date once a send works
                 // (unless something else has said something since).
                 if self
@@ -1714,9 +1724,6 @@ impl DashboardApp {
             Err(why) => {
                 self.status = why.to_string();
                 self.sends.last_failure = Some(self.status.clone());
-                self.sends
-                    .failed
-                    .insert((self.current_tab, sender), Instant::now());
                 if self.alert_sound {
                     self.sound.play();
                 }

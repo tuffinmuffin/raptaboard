@@ -95,6 +95,14 @@ pub enum Command {
     /// it what to show on its input): not for typing.
     #[command(hide = true)]
     Window,
+    /// Print a crash file with the names of the functions in it. Needs the
+    /// debug file of the same build beside the program (`crate::crash`).
+    #[command(hide = true)]
+    ReadCrash {
+        /// The crash file, from `.raptaboard/logs` or a problem report.
+        #[arg(value_name = "FILE")]
+        file: PathBuf,
+    },
 }
 
 /// Runs `deck`: prints the Stream Decks plugged in. Returns the exit code:
@@ -241,6 +249,10 @@ pub struct StartupOptions {
     /// Where checklist runs are saved (`~/.raptaboard/checkouts`); `None`
     /// keeps none, as in tests.
     pub checkouts_dir: Option<std::path::PathBuf>,
+    /// Where the runs' logs are (`~/.raptaboard/logs`); `None` for none.
+    pub logs_dir: Option<std::path::PathBuf>,
+    /// The earlier runs that were cut short, to tell about.
+    pub cut_short: Vec<crate::run_log::CutShort>,
     /// The settings file changes go to.
     pub store: settings::Store,
     /// Things to tell the user at startup, such as a settings file that
@@ -309,6 +321,8 @@ impl From<Loaded> for StartupOptions {
             // main.rs sets it: the settings files don't say where.
             content_dir: None,
             checkouts_dir: None,
+            logs_dir: None,
+            cut_short: Vec::new(),
             store: loaded.store,
             notes: loaded.notes,
         }

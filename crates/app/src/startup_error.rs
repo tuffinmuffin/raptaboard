@@ -10,7 +10,6 @@
 //! A missing DLL can't be told this way, as Windows then never starts
 //! raptaboard: `scripts/windows_dlls.py` checks each release for that.
 
-use std::panic::PanicHookInfo;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Where to report a problem.
@@ -71,9 +70,13 @@ fn message(problem: &str, graphics: bool, started: bool) -> String {
     } else {
         "Restart the computer and try again, or install the newest raptaboard."
     };
+    let log = match crate::run_log::path() {
+        Some(log) => format!("\n\nMore about it is in {}", log.display()),
+        None => String::new(),
+    };
     format!(
         "{what}\n\nThe problem: {}\n\n{fix} If it keeps happening, report it with a picture \
-         of this message:\n{ISSUES_URL}\n\nraptaboard {} on {} ({})",
+         of this message:\n{ISSUES_URL}{log}\n\nraptaboard {} on {} ({})",
         problem.trim(),
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
@@ -81,27 +84,18 @@ fn message(problem: &str, graphics: bool, started: bool) -> String {
     )
 }
 
-/// A panic as a problem to show: its message and where in the code.
-fn panic_problem(info: &PanicHookInfo) -> String {
-    let said = info
-        .payload_as_str()
-        .unwrap_or("an error with no description");
-    match info.location() {
-        Some(at) => format!("{said} ({}:{})", at.file(), at.line()),
-        None => said.to_owned(),
-    }
-}
-
-/// From now on, a panic before the window is up shows a message box. Later
-/// ones don't: a box waiting for a click isn't wanted in a match.
+/// From now on, a panic is kept in the run's crash file, and one before the
+/// window is up shows a message box. Later ones don't: a box waiting for a
+/// click isn't wanted in a match. The next start tells about those.
 pub fn catch_panics() {
     let print = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         print(info);
+        crate::crash::keep(info);
         // Only Windows can show a box from any thread.
         let can_show = cfg!(windows) || std::thread::current().name() == Some("main");
         if can_show && !STARTED.load(Ordering::Relaxed) {
-            show(&message(&panic_problem(info), false, false));
+            show(&message(&crate::crash::problem(info), false, false));
         }
     }));
 }

@@ -67,6 +67,11 @@ fn main() {
             2
         }
         // Started only by the main window.
+        Command::ReadCrash { .. } => {
+            // It's raptaboard that crashed, so its addresses are what count.
+            eprintln!("raptaboard-cli: use raptaboard itself: raptaboard read-crash <file>");
+            2
+        }
         Command::Window => {
             eprintln!("raptaboard-cli: tabs' windows are started by raptaboard");
             2

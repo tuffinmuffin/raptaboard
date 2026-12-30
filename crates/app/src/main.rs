@@ -19,15 +19,21 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use raptaboard::cli::{self, StartupOptions};
+use raptaboard::run_log::{self, Kind};
 use raptaboard::{packs_cli, settings, startup_error};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
     match start() {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => {
+            run_log::end();
+            ExitCode::SUCCESS
+        }
         Err(e) => {
             let message = startup_error::for_error(&e);
-            eprintln!("{message}");
+            run_log::note(format!("couldn't go on: {e}"));
+            // It says so itself: nothing more to tell at the next start.
+            run_log::end();
             startup_error::show(&message);
             ExitCode::FAILURE
         }
@@ -58,8 +64,21 @@ fn start() -> eframe::Result {
     let start = std::env::current_dir().ok();
     let home = std::env::home_dir();
     let loaded = settings::load(given, start.as_deref(), home.as_deref());
+    // A run with a window keeps a log. The sandbox is for plugin writers, who
+    // see it all on the terminal.
+    let logs_dir = home
+        .as_deref()
+        .map(|h| h.join(settings::DIR_NAME).join(run_log::DIR_NAME));
+    let cut_short = match (&logs_dir, &command) {
+        (Some(dir), None) => run_log::start(dir, Kind::Main),
+        (Some(dir), Some(cli::Command::Window)) => run_log::start(dir, Kind::Window),
+        _ => Vec::new(),
+    };
     for note in &loaded.notes {
-        eprintln!("raptaboard: {note}");
+        run_log::note(note);
+    }
+    if let Some(cli::Command::ReadCrash { file }) = &command {
+        std::process::exit(raptaboard::crash::read_file(file));
     }
     if let Some(cli::Command::Deck) = command {
         std::process::exit(cli::run_deck("raptaboard"));
@@ -108,8 +127,8 @@ fn start() -> eframe::Result {
     };
     for folder in &plugins {
         match raptaboard::plugins::load(folder) {
-            Ok(name) => eprintln!("raptaboard: loaded {name} from {}", folder.display()),
-            Err(e) => eprintln!("raptaboard: plugin not loaded: {e}"),
+            Ok(name) => run_log::note(format!("loaded {name} from {}", folder.display())),
+            Err(e) => run_log::note(format!("plugin not loaded: {e}")),
         }
     }
     let window = loaded.settings.window;
@@ -119,12 +138,15 @@ fn start() -> eframe::Result {
             .join(raptaboard::content::DIR_NAME)
     });
     options.checkouts_dir = checkouts_dir(home.as_deref());
+    options.logs_dir = logs_dir;
+    options.cut_short = cut_short;
     if sandbox.is_some() {
         // The sandbox changes the address and the layout: none of it is saved,
         // and no packs are offered or loaded.
         options.store.file = None;
         options.content_dir = None;
         options.checkouts_dir = None;
+        options.logs_dir = None;
         options.layout_path = None;
     }
 
@@ -145,6 +167,7 @@ fn start() -> eframe::Result {
         "raptaboard",
         native,
         Box::new(move |cc| {
+            note_graphics(cc);
             let mut app = raptaboard::ui::DashboardApp::new(options)?;
             match sandbox {
                 Some(sandbox) => app.open_sandbox(sandbox),
@@ -161,6 +184,18 @@ fn start() -> eframe::Result {
             Ok(Box::new(app))
         }),
     )
+}
+
+/// Which graphics the window is drawn with, for the log: a driver is a likely
+/// cause of a crash.
+fn note_graphics(cc: &eframe::CreationContext) {
+    if let Some(state) = &cc.wgpu_render_state {
+        let info = state.adapter.get_info();
+        run_log::note(format!(
+            "graphics: {} ({:?}, {:?}) {} {}",
+            info.name, info.backend, info.device_type, info.driver, info.driver_info
+        ));
+    }
 }
 
 /// Where checklist runs are saved.
@@ -193,6 +228,7 @@ fn run_window(options: StartupOptions) -> eframe::Result {
     let mut input = std::io::BufReader::new(std::io::stdin());
     let Ok(showing) = window_link::first_showing(&mut input) else {
         eprintln!("raptaboard: `raptaboard window` is started by the main window");
+        run_log::end();
         std::process::exit(2);
     };
     // Its own button on the Windows taskbar, apart from the main window's.
@@ -205,12 +241,18 @@ fn run_window(options: StartupOptions) -> eframe::Result {
         "raptaboard window",
         native,
         Box::new(move |cc| {
+            note_graphics(cc);
+            // The log ends well also when the terminal's Ctrl+C ends it.
+            raptaboard::quit::when_told_to(|| {});
             let wake = cc.egui_ctx.clone();
             let from = window_link::receive(
                 Box::new(input),
                 Box::new(move || wake.request_repaint()),
                 // The main window is gone: so is this one.
-                Box::new(|| std::process::exit(0)),
+                Box::new(|| {
+                    run_log::end();
+                    std::process::exit(0)
+                }),
             );
             let app = raptaboard::ui::DashboardApp::new_window(
                 options,
@@ -273,6 +315,7 @@ fn prints(args: &[String]) -> bool {
                 | "deck"
                 | "widgets"
                 | "checkout"
+                | "read-crash"
                 | "--help"
                 | "-h"
                 | "help"

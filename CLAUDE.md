@@ -137,6 +137,13 @@ coverage report on each PR, compared with the base branch, via `scripts/coverage
 (one comment, edited each push; its first line links the commit measured and gives the time).
 Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|benches)/' --html`.
 
+Logs and crash reports (`docs/spec.md`, milestone 6): use `run_log::note` for anything worth knowing after a problem, never `eprintln!` in the
+window's code, and nothing typed by people in checklists (a line in the log can end up in a public issue). The bar's messages
+(`DashboardApp::status`) are logged by themselves (`ui/run_notes.rs`), so keep names out of those too. `run_log.rs` keeps the log and
+notices runs that were cut short, `crash.rs` writes and reads crash files, `problem_report.rs` makes the zip, `ui/report_window.rs` has the
+notice and the window. Any new way for the program to exit must call `run_log::end`, or the next start says it didn't close normally.
+Tests have no log. `RAPTABOARD_CRASH=1` makes raptaboard crash on purpose.
+
 ## Layout
 
 - NetworkTables: the `nt4` crate from crates.io (`nt4::Client`, typed subscribers, `nt4::proto` for
@@ -280,7 +287,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   scrolling it, `edge_push`; `grid` draws `grid_scrolled` at the tab's scale (`docs/spec.md` "Tab scale") on a layer with a transform, so inside it
   everything is in the grid's own points: turn anything read straight from the pointer into them with `GridState::in_grid`, or `pointer::in_layer` in a
   widget, and test it at another scale, `ui/tests/scale.rs`); `drag.rs` drag and drop (the drag
-  types, drop targets, previews and drops); `dialogs.rs` the settings dialogs (`show_settings`: resizable,
+  types, drop targets, previews and drops); `scrolling.rs` how scrolling feels (no bounce at the ends, one way at a time; use its `solid_bars`, not `ScrollStyle::solid`, which bounces); `dialogs.rs` the settings dialogs (`show_settings`: resizable,
   never larger than the window, its `Part::Body` scrolling between the pinned `Top` and `Bottom`; a
   widget's on pages, `Page`: General, Colors (the rule sections, `widget_settings::colors`) and, on Deck
   tabs, Deck key; the page picked kept for the run; tests switch with `ui/tests` `settings_page`); `live.rs`
@@ -329,7 +336,7 @@ Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|be
   fields are, imported into `~/.raptaboard/images/`, or built in (`BUILT_IN`: the repo's `images/*.svg`, our own
   CC0 icons; credits for any outside image go in `images/README.md`; and Tabler Icons, `tabler.rs`, named
   `tabler/…`, packed into `media/tabler/` by `scripts/tabler_icons.py`), with a texture cache; `alert_history.rs` the alert history (every
-  group from connect, count-based; its panel and top-bar button are `ui/alert_history_panel.rs`), `tree/` the read-only NT tree (`mod.rs` building it, `selection.rs` row picking in
+  group from connect, count-based; its panel and top-bar button are `ui/alert_history_panel.rs`), `tree/` the NT tree (read-only unless **Edit values** is ticked: `edit.rs`, for booleans, numbers, text, choosers and enums (`enums::guess`), off at each start; `mod.rs` building it, `selection.rs` row picking in
   `TreeSelection` and the drag payload `DraggedTopics`, `view.rs` drawing and the right-click menu (Add to grid, Add as ▸
   any type that shows the row via `widgets::types_showing`, Add to list), `format.rs` short value text;
   values only for topics in open folders, via `NtConnection::watch_values`),

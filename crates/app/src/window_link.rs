@@ -222,14 +222,14 @@ where
                     }
                     wake();
                 } else if !line.trim().is_empty() {
-                    eprintln!("raptaboard: not a window message: {line}");
+                    crate::run_log::note(format!("not a window message ({} bytes)", line.len()));
                 }
             }
             ended();
             drop(tx);
         });
     if spawned.is_err() {
-        eprintln!("raptaboard: the window link's thread didn't start");
+        crate::run_log::note("the window link's thread didn't start");
     }
     rx
 }

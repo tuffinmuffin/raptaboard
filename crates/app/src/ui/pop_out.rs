@@ -255,7 +255,13 @@ impl Drop for PopOut {
         if let Some(mut child) = self.child.take() {
             let _ = std::thread::Builder::new()
                 .name("raptaboard-window-wait".into())
-                .spawn(move || child.wait());
+                .spawn(move || {
+                    if let Ok(how) = child.wait()
+                        && !how.success()
+                    {
+                        crate::run_log::note(format!("a window's program ended with {how}"));
+                    }
+                });
         }
     }
 }

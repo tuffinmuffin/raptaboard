@@ -1065,6 +1065,8 @@ fn the_check_window_lists_mistakes_and_tints_them_until_it_is_closed() {
     });
     robot.arm.set(arm_with_mistakes());
     wait_until(&mut harness, |h| count(h, MISTAKE) == 1);
+    // The window has just grown to fit the list, so its buttons moved.
+    settle(&mut harness);
     click(&mut harness, "Show");
     wait_until(&mut harness, |h| count(h, MISTAKE) == 2);
     // Closed, nothing is left of it.
