@@ -72,11 +72,27 @@ fn known<'n>(db: &StructDatabase, name: &'n str) -> &'n str {
 }
 
 /// The other version's name for the field `field` of the struct `of`: 2026's
-/// swerve modules have a `speed`, 2027's a `velocity`.
+/// swerve modules have a `speed`, 2027's a `velocity`, and a few settings are
+/// spelled differently.
 fn other_field(of: &str, field: &str) -> Option<&'static str> {
     match (of, field) {
         ("SwerveModuleVelocity", "speed") => Some("velocity"),
         ("SwerveModuleState", "velocity") => Some("speed"),
+        ("DifferentialDriveKinematics", "track_width") => Some("trackwidth"),
+        ("DifferentialDriveKinematics", "trackwidth") => Some("track_width"),
+        ("DifferentialDriveFeedforward", _) => {
+            const NAMES: [[&str; 2]; 4] = [
+                ["kVLinear", "kvLinear"],
+                ["kALinear", "kaLinear"],
+                ["kVAngular", "kvAngular"],
+                ["kAAngular", "kaAngular"],
+            ];
+            NAMES.iter().find_map(|&[old, new]| match field {
+                _ if field == old => Some(new),
+                _ if field == new => Some(old),
+                _ => None,
+            })
+        }
         _ => None,
     }
 }
@@ -692,6 +708,22 @@ mod tests {
             assert_eq!(summary, format!("{sent}[2]"));
         }
         let mut db = StructDatabase::new();
+        for (name, schema, saved) in [
+            (
+                "DifferentialDriveKinematics",
+                "double trackwidth",
+                "track_width",
+            ),
+            (
+                "DifferentialDriveFeedforward",
+                "double kvLinear",
+                "kVLinear",
+            ),
+        ] {
+            db.add(name, schema).unwrap();
+            let value = field_value(&db, name, &raw(&[0.6]), &path(&[saved]));
+            assert_eq!(value, Some(Value::Double(0.6)), "{name}");
+        }
         db.add("Arm", "double velocity").unwrap();
         let speed = path(&["speed"]);
         assert!(field_value(&db, "Arm", &raw(&[1.0]), &speed).is_none());
