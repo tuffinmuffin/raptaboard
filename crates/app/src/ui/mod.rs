@@ -1,6 +1,7 @@
 //! The main window: settings bar, tab bar and the widget grid.
 
 mod alert_history_panel;
+mod check_window;
 mod checkout_view;
 mod checkout_window;
 mod content_window;
@@ -16,7 +17,6 @@ mod plugin_tab;
 pub mod pop_out;
 mod radio_wizard;
 mod robot_bar;
-mod robot_check;
 mod robot_page;
 mod robot_requests;
 pub mod robot_state_view;
@@ -204,7 +204,7 @@ pub struct DashboardApp {
     /// The robot's page that's open, beside the layout's tabs.
     pages: robot_page::RobotPages,
     /// The window that checks what robot code sends.
-    check: robot_check::RobotCheck,
+    check: check_window::CheckWindow,
 }
 
 impl DashboardApp {

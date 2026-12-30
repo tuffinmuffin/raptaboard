@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use nt4::{Topic, Value};
 use raptaboard_layout::overlap::{Piece, Problem, problems};
-use raptaboard_layout::{GridLayout, Tab, WidgetContainer};
+use raptaboard_layout::{ElasticLayout, GridLayout, Tab, WidgetContainer};
 use serde_json::{Map, Value as Json};
 
 use crate::connection::{AddressMode, resolve};
@@ -35,6 +35,7 @@ use crate::types::checkout::{
     BAR, BAR_MOST, CONTROLS_TOPIC, Checkout, FORMAT, FORMAT_TOPIC, LISTS, OFFER_TOPIC, PAGES,
     STEP_TOPIC,
 };
+use crate::widgets::setting_kinds::kind_of;
 use crate::widgets::{self, builtin::field::target::TARGET_TOPIC, catalog, group, list_layout};
 
 /// Where the library puts a step's own light or number: there only while
@@ -125,13 +126,15 @@ pub struct Finding {
     pub says: String,
     /// Certainly wrong. Otherwise it may be meant that way.
     pub mistake: bool,
-    /// The widgets on a page it's about, to point them out there.
+    /// The widgets on a page or tab it's about, to point them out there.
     pub widgets: Vec<OnPage>,
 }
 
-/// One widget, Group or List Layout on a page.
+/// One widget, Group or List Layout on a page, or on a layout's tab.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct OnPage {
+    /// The layout's tab it's on, counted from 0; `None` on a robot's page.
+    pub tab: Option<usize>,
     /// The deck model, if it's on the page's Stream Deck keys.
     pub deck: Option<String>,
     /// Its place in [`GridLayout::pieces`]: widgets, then lists.
@@ -143,6 +146,8 @@ pub struct OnPage {
 struct Place {
     /// From the outside in: `["deck \"mk2\"", "Label \"Off\""]`.
     names: Vec<String>,
+    /// The layout's tab, inside a layout.
+    tab: Option<usize>,
     /// The deck model, inside a page's keys.
     deck: Option<String>,
     /// The widget on a page this is in.
@@ -157,11 +162,19 @@ impl Place {
         place
     }
 
+    /// The `piece`th thing on this tab, to point it out.
+    fn piece(&self, piece: usize) -> OnPage {
+        OnPage {
+            tab: self.tab,
+            deck: self.deck.clone(),
+            piece,
+        }
+    }
+
     /// The `piece`th thing on this tab, called `name`.
     fn on_tab(&self, piece: usize, name: impl Into<String>) -> Place {
-        let deck = self.deck.clone();
         Place {
-            widget: Some(OnPage { deck, piece }),
+            widget: Some(self.piece(piece)),
             ..self.inside(name)
         }
     }
@@ -298,8 +311,32 @@ struct Known<'a> {
     /// The server's topics and their types, if there's a server.
     topics: Option<BTreeMap<&'a str, String>>,
     /// Each widget's and container's settings, by every name it has.
-    settings: HashMap<String, BTreeSet<String>>,
+    settings: &'static HashMap<String, BTreeSet<String>>,
 }
+
+/// Each widget's and container's settings from the catalog, made once: the
+/// window checks every second.
+static SETTINGS: LazyLock<HashMap<String, BTreeSet<String>>> = LazyLock::new(|| {
+    let catalog = catalog::catalog();
+    let strings = |list: &Json| -> Vec<String> {
+        let list = list.as_array().into_iter().flatten();
+        list.filter_map(Json::as_str).map(str::to_owned).collect()
+    };
+    let mut settings = HashMap::new();
+    for each in ["widgets", "containers"]
+        .iter()
+        .flat_map(|k| list(&catalog, k))
+    {
+        let mut keys: BTreeSet<String> = strings(&each["settings"]).into_iter().collect();
+        keys.extend(strings(&catalog["common_settings"]));
+        keys.extend(strings(&catalog["deck"]["settings"]));
+        let name = text(each, "name").unwrap_or_default().to_owned();
+        for name in std::iter::once(name).chain(strings(&each["also"])) {
+            settings.insert(name, keys.clone());
+        }
+    }
+    settings
+});
 
 impl<'a> Known<'a> {
     fn new(items: &'a [Item], topics: Option<&'a [Topic]>) -> Known<'a> {
@@ -309,29 +346,11 @@ impl<'a> Known<'a> {
                 .filter_map(|i| i.topic_id.as_deref().or_else(|| text(&i.json, "id")))
                 .collect()
         };
-        let catalog = catalog::catalog();
-        let strings = |list: &Json| -> Vec<String> {
-            let list = list.as_array().into_iter().flatten();
-            list.filter_map(Json::as_str).map(str::to_owned).collect()
-        };
-        let mut settings = HashMap::new();
-        for each in ["widgets", "containers"]
-            .iter()
-            .flat_map(|k| list(&catalog, k))
-        {
-            let mut keys: BTreeSet<String> = strings(&each["settings"]).into_iter().collect();
-            keys.extend(strings(&catalog["common_settings"]));
-            keys.extend(strings(&catalog["deck"]["settings"]));
-            let name = text(each, "name").unwrap_or_default().to_owned();
-            for name in std::iter::once(name).chain(strings(&each["also"])) {
-                settings.insert(name, keys.clone());
-            }
-        }
         Known {
             lists: ids(Kind::List),
             pages: ids(Kind::Page),
             topics: topics.map(|t| t.iter().map(|t| (&*t.name, t.ty.to_string())).collect()),
-            settings,
+            settings: &SETTINGS,
         }
     }
 
@@ -424,9 +443,23 @@ fn check_page(report: &mut Report, item: &Item, known: &Known) {
 }
 
 fn check_layout(report: &mut Report, item: &Item, known: &Known) {
-    for tab in list(&item.json, "tabs") {
+    // raptaboard opens no other version, whatever else is right in it.
+    let says = match item.json.get("version") {
+        None => Some("it has no \"version\": it has to be 1.0".to_owned()),
+        Some(version) => {
+            let opens = version.as_f64().is_some_and(|v| (1.0..2.0).contains(&v));
+            (!opens).then(|| format!("raptaboard can't open version {version}, only 1.0"))
+        }
+    };
+    if let Some(says) = says {
+        report.mistake(&item.from, &Place::default(), says);
+    }
+    for (i, tab) in list(&item.json, "tabs").iter().enumerate() {
         let name = text(tab, "name").unwrap_or("?");
-        let place = Place::default().inside(format!("tab {name:?}"));
+        let place = Place {
+            tab: Some(i),
+            ..Place::default().inside(format!("tab {name:?}"))
+        };
         check_tab(report, &item.from, &place, tab, known);
     }
 }
@@ -542,10 +575,7 @@ fn check_overlaps(
         };
         // In a Group, or on a step, `place` says where already.
         for piece in which {
-            let widget = place.widget.clone().or_else(|| {
-                let deck = place.deck.clone();
-                on_tab.then_some(OnPage { deck, piece })
-            });
+            let widget = (place.widget.clone()).or_else(|| on_tab.then(|| place.piece(piece)));
             let place = Place {
                 widget,
                 ..place.clone()
@@ -592,6 +622,16 @@ fn check_widget(
     }
 }
 
+/// `value` as JSON, cut off if it's long.
+fn short(value: &Json) -> String {
+    const MOST: usize = 40;
+    let text = value.to_string();
+    match text.char_indices().nth(MOST) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text,
+    }
+}
+
 fn check_settings(
     report: &mut Report,
     from: &str,
@@ -603,8 +643,17 @@ fn check_settings(
     let Some(settings) = known.settings.get(name) else {
         return;
     };
-    for key in properties.keys().filter(|k| !settings.contains(*k)) {
-        report.mistake(from, place, format!("a {name} has no setting {key:?}"));
+    for (key, value) in properties {
+        if !settings.contains(key) {
+            report.mistake(from, place, format!("a {name} has no setting {key:?}"));
+        } else if let Some(kind) = kind_of(key).filter(|k| !k.fits(value)) {
+            let says = format!(
+                "{key:?} has to be {}, and is {}",
+                kind.words(),
+                short(value)
+            );
+            report.mistake(from, place, says);
+        }
     }
 }
 
@@ -823,6 +872,16 @@ pub fn from_topics(topics: &[Topic]) -> (Vec<Item>, Vec<Finding>) {
         }
     }
     (items, report.findings)
+}
+
+/// The open `layout` as an item, called `from`.
+pub fn from_layout(from: String, layout: &ElasticLayout) -> Item {
+    Item {
+        from,
+        kind: Kind::Layout,
+        topic_id: None,
+        json: serde_json::to_value(layout).unwrap_or_default(),
+    }
 }
 
 /// Every topic of the server at `host`, with the values of robot code's
@@ -1209,6 +1268,74 @@ mod tests {
         assert!(found(&[page.clone()], None)[0].contains("the page has no widgets"));
         page.json["tab"]["grid_layout"]["containers"] = json!([{"title": "x"}]);
         assert!(found(&[page], None)[0].contains("its tab can't be read"));
+    }
+
+    #[test]
+    fn values_of_the_wrong_kind_are_mistakes() {
+        let page = page(
+            "drive",
+            json!([
+                widget(
+                    "Graph",
+                    "G",
+                    0,
+                    json!({"topic": "/S", "period": "fast", "series": {}})
+                ),
+                widget("Label", "L", 256, json!({"font_color": -1, "topic": null})),
+                widget(
+                    "Text Display",
+                    "T",
+                    512,
+                    json!({"decimal_places": 1.5, "unit": "V",
+                    "editable": "yes, but only once it has been unlocked by hand"})
+                ),
+            ]),
+        );
+        assert_eq!(
+            found(&[page], None),
+            [
+                r#"!Graph "G": "period" has to be a number, and is "fast""#,
+                r#"!Graph "G": "series" has to be a list, and is {}"#,
+                r#"!Label "L": "font_color" has to be a color as a number, such as 4283215696, and is -1"#,
+                r#"!Text Display "T": "decimal_places" has to be a whole number, 0 or more, and is 1.5"#,
+                r#"!Text Display "T": "editable" has to be true or false, and is "yes, but only once it has been unlocked…"#,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_layout_is_checked_tab_by_tab() {
+        let tab = |name: &str, w: Json| json!({"name": name, "grid_layout": {"layouts": [], "containers": [w]}});
+        let graph = |topic: &str| widget("Graph", "G", 0, json!({"topic": topic}));
+        let mut json =
+            json!({"version": 1.0, "tabs": [tab("A", graph("/here")), tab("B", graph("/old"))]});
+        let topics = [topic("/here", "double", None)];
+        let findings = check(&[item(Kind::Layout, json.clone())], Some(&topics));
+        assert_eq!(findings.len(), 1);
+        assert_eq!(
+            findings[0].says,
+            r#"nothing publishes "/old", for tab "B", Graph "G""#
+        );
+        let on_b = OnPage {
+            tab: Some(1),
+            deck: None,
+            piece: 0,
+        };
+        assert_eq!(findings[0].widgets, [on_b]);
+
+        for (version, says) in [
+            (json!(2.0), "raptaboard can't open version 2.0, only 1.0"),
+            (json!("1"), r#"raptaboard can't open version "1", only 1.0"#),
+        ] {
+            json["version"] = version;
+            assert_eq!(
+                found(&[item(Kind::Layout, json.clone())], None),
+                [format!("!{says}")]
+            );
+        }
+        json.as_object_mut().unwrap().remove("version");
+        let says = r#"!it has no "version": it has to be 1.0"#;
+        assert_eq!(found(&[item(Kind::Layout, json)], None), [says]);
     }
 
     #[test]

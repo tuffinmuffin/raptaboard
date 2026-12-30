@@ -9,6 +9,9 @@ use eframe::egui::{self, Color32};
 use raptaboard_layout::WidgetContainer;
 use serde_json::{Map, Value as Json};
 
+#[cfg(test)]
+use crate::widgets::setting_kinds;
+
 /// Update period in seconds (Elastic).
 pub const PERIOD: &str = "period";
 /// The NT type of the value shown, such as `"double"` (Elastic).
@@ -184,6 +187,8 @@ pub fn is_controlled(ui: &egui::Ui, key: &str) -> bool {
 /// assert_eq!(number(props, "min_value", -1.0), -1.0);
 /// ```
 pub fn number(props: &Map<String, Json>, key: &str, default: f64) -> f64 {
+    #[cfg(test)]
+    setting_kinds::read_as(key, setting_kinds::SettingKind::Number);
     props
         .get(key)
         .and_then(Json::as_f64)
@@ -193,11 +198,15 @@ pub fn number(props: &Map<String, Json>, key: &str, default: f64) -> f64 {
 
 /// A yes/no setting, or `default` if it's not set or not a boolean.
 pub fn flag(props: &Map<String, Json>, key: &str, default: bool) -> bool {
+    #[cfg(test)]
+    setting_kinds::read_as(key, setting_kinds::SettingKind::Flag);
     props.get(key).and_then(Json::as_bool).unwrap_or(default)
 }
 
 /// A text setting, or `default` if it's not set or not text.
 pub fn text<'a>(props: &'a Map<String, Json>, key: &str, default: &'a str) -> &'a str {
+    #[cfg(test)]
+    setting_kinds::read_as(key, setting_kinds::SettingKind::Text);
     props.get(key).and_then(Json::as_str).unwrap_or(default)
 }
 
@@ -456,6 +465,8 @@ pub fn topic_menu(
 /// assert_eq!(color_property(props, "false_color"), None);
 /// ```
 pub fn color_property(props: &Map<String, Json>, key: &str) -> Option<Color32> {
+    #[cfg(test)]
+    setting_kinds::read_as(key, setting_kinds::SettingKind::Color);
     let argb = u32::try_from(props.get(key)?.as_u64()?).ok()?;
     let [a, r, g, b] = argb.to_be_bytes();
     Some(Color32::from_rgba_unmultiplied(r, g, b, a))

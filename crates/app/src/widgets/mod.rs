@@ -40,6 +40,7 @@ pub mod builtin;
 pub mod catalog;
 pub mod group;
 pub mod list_layout;
+pub mod setting_kinds;
 pub mod shared;
 
 use std::cell::RefCell;

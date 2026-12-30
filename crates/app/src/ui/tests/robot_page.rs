@@ -1033,7 +1033,7 @@ fn the_check_window_lists_mistakes_and_tints_them_until_it_is_closed() {
     open_arm(&mut harness);
     assert_eq!(count(&harness, MISTAKE), 0, "only when asked");
     click(&mut harness, crate::ui::panels::APP_MENU);
-    click(&mut harness, "Check robot's checklists and pages…");
+    click(&mut harness, "Check layout and robot pages…");
     // Once in the window, and once over the widget.
     wait_until(&mut harness, |h| count(h, MISTAKE) == 2);
     assert_eq!((count(&harness, GONE), count(&harness, KEY)), (2, 1));
@@ -1055,9 +1055,9 @@ fn the_check_window_lists_mistakes_and_tints_them_until_it_is_closed() {
     assert_eq!((count(&harness, MISTAKE), count(&harness, KEY)), (1, 2));
 
     // Without the tint only the list is left.
-    click(&mut harness, "Tint them on the pages");
+    click(&mut harness, "Tint the widgets");
     assert_eq!(count(&harness, KEY), 1);
-    click(&mut harness, "Tint them on the pages");
+    click(&mut harness, "Tint the widgets");
     // Robot code is fixed: it clears by itself.
     robot.arm.set(arm(&[SWITCH, NUMBER]));
     wait_until(&mut harness, |h| {
@@ -1072,6 +1072,90 @@ fn the_check_window_lists_mistakes_and_tints_them_until_it_is_closed() {
     settle(&mut harness);
     assert_eq!(count(&harness, MISTAKE), 0);
     assert_eq!(harness.state().check.of_tab("arm", false), None);
+}
+
+#[test]
+fn the_check_window_checks_the_layout_too_with_no_robot_as_well() {
+    let robot = Pages::start();
+    let mut harness = page_harness(&robot);
+    let app = harness.state_mut();
+    let pit: Tab = serde_json::from_value(json!({"name": "Pit", "grid_layout": {"layouts": [],
+        "containers": [
+            {"title": "Slow", "type": "Graph", "x": 0, "y": 0, "width": 256, "height": 256,
+             "properties": {"topic": "/Old", "period": "fast"}},
+            {"title": "Fine", "type": "Label", "x": 256, "y": 0, "width": 128, "height": 128,
+             "properties": {}}]}}))
+    .unwrap();
+    app.layout.tabs[1] = pit;
+    app.file.saved = app.layout.clone();
+    app.file.fixes = vec!["tab \"Pit\" was fixed".into()];
+    const MISTAKE: &str = r#"tab "Pit": Graph "Slow": "period" has to be a number, and is "fast""#;
+    const GONE: &str = r#"nothing publishes "/Old", for tab "Pit", Graph "Slow""#;
+    const FIXED: &str = r#"tab "Pit" was fixed. Save the layout to keep this fix"#;
+    let count = |h: &Harness, label: &str| h.query_all_by_label(label).count();
+    click(&mut harness, crate::ui::panels::APP_MENU);
+    click(&mut harness, "Check layout and robot pages…");
+    wait_until(&mut harness, |h| shows(h, GONE));
+    assert_eq!(harness.state().current_tab, 0);
+    assert_eq!((count(&harness, MISTAKE), count(&harness, FIXED)), (1, 1));
+    let said = harness.state().check.of_layout_tab(1);
+    assert_eq!(said, Some((true, format!("{MISTAKE}\n{GONE}"))));
+    assert_eq!(harness.state().check.of_layout_tab(0), None);
+
+    // Shown, the widget says both.
+    let show = harness.query_all_by_label("Show tab").next().unwrap();
+    show.click();
+    settle(&mut harness);
+    settle(&mut harness);
+    assert_eq!(harness.state().current_tab, 1);
+    let both = format!("{MISTAKE}\n{GONE}");
+    assert_eq!(count(&harness, &both), 1);
+    // A page of the robot's in its place isn't tinted for it.
+    open_arm(&mut harness);
+    assert_eq!(count(&harness, &both), 0);
+
+    // Only the robot's.
+    click(&mut harness, "This layout");
+    settle(&mut harness);
+    assert_eq!(count(&harness, MISTAKE), 0);
+    click(&mut harness, "This layout");
+    settle(&mut harness);
+    // With the server gone, it's checked against the topics it had.
+    drop(robot);
+    wait_until(&mut harness, |h| !h.state().nt_connected());
+    settle(&mut harness);
+    assert_eq!((count(&harness, MISTAKE), count(&harness, GONE)), (1, 1));
+    // An edit counts at once.
+    let slow = &mut harness.state_mut().layout.tabs[1].grid_layout.containers[0];
+    slow.properties.remove("period");
+    settle(&mut harness);
+    assert_eq!((count(&harness, MISTAKE), count(&harness, GONE)), (0, 1));
+
+    // Opened with no server there yet, topics aren't checked.
+    click(&mut harness, crate::ui::panels::APP_MENU);
+    click(&mut harness, "Check layout and robot pages…");
+    wait_until(&mut harness, |h| {
+        shows(h, "Not connected, so topics aren't checked.")
+    });
+    assert_eq!((count(&harness, GONE), count(&harness, FIXED)), (0, 1));
+}
+
+#[test]
+fn checking_a_big_layout_is_quick() {
+    let layout = include_str!("../../../../../layouts/robot2027_sim.json");
+    let layout = ElasticLayout::from_json(layout).unwrap();
+    let begun = Instant::now();
+    for _ in 0..5 {
+        let item = crate::checkout_check::from_layout("sim".into(), &layout);
+        assert!(
+            !crate::checkout_check::check(&[item], None)
+                .iter()
+                .any(|f| f.mistake)
+        );
+    }
+    eprintln!("{:?} each", begun.elapsed() / 5);
+    // Once a second, on the window's own thread.
+    assert!(begun.elapsed() < Duration::from_secs(2));
 }
 
 /// The book's picture of the check: `book/src/images/window/robot-check.png`.
@@ -1103,7 +1187,7 @@ fn record_robot_check_picture() {
     let mut harness = super::clips::drawn_harness(app, egui::vec2(1100.0, 640.0), 1.0);
     open_arm(&mut harness);
     click(&mut harness, crate::ui::panels::APP_MENU);
-    click(&mut harness, "Check robot's checklists and pages…");
+    click(&mut harness, "Check layout and robot pages…");
     let begun = Instant::now();
     wait_until(&mut harness, |_| {
         let t = begun.elapsed().as_secs_f64();

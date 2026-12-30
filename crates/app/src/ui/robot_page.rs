@@ -23,7 +23,6 @@ use raptaboard_layout::{ElasticLayout, SCALE_KEY, Tab, TabScale};
 use super::DashboardApp;
 use super::checkout_view::button_picture_sized;
 use super::panels::{deck_tab_label, together};
-use super::style::OUTLINE_WIDTH;
 use crate::deck::model::{self, DeckModel};
 use crate::types::checkout::{OPEN_PAGE_TOPIC, PAGES, Page, PageControl, Phase};
 use crate::widgets::shared::colors;
@@ -541,11 +540,7 @@ impl DashboardApp {
                 let hint = found.as_ref().map_or(hint, |(_, says)| says);
                 let button = ui.selectable_label(is_shown, label).on_hover_text(hint);
                 if let Some((mistake, _)) = found {
-                    // Not the name's color: it couldn't be read on the open tab.
-                    let color = super::robot_check::color(ui.visuals(), mistake);
-                    let stroke = egui::Stroke::new(OUTLINE_WIDTH, color);
-                    let inside = egui::StrokeKind::Inside;
-                    ui.painter().rect_stroke(button.rect, 4.0, stroke, inside);
+                    super::check_window::outline_tab(ui, button.rect, mistake);
                 }
                 if button.clicked() {
                     show = Some(tab);

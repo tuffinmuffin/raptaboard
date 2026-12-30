@@ -154,12 +154,13 @@ It can't know which topics exist, or what's on them. For that, use raptaboard's 
 
 ### In raptaboard
 
-Start the simulator and connect. Then pick **Check robot's checklists and pages…** in the raptaboard menu:
+Start the simulator and connect. Then pick **Check layout and robot pages…** in the raptaboard menu:
 
 ![The check's window under a page: a gauge tinted red, as its topic is text, and a text display tinted orange, as nothing publishes its topic](../images/window/robot-check.png)
 
-- **On a page,** the widgets it's about are tinted: red for mistakes, orange for things to look at. Point at one to read why. A page's tab gets an outline in
-  the same color, and **Show** opens the page.
+- **It checks** what robot code sends, and [the layout you have open](layouts.md#check-a-layout). Untick either at the top.
+- **The widgets it's about** are tinted: red for mistakes, orange for things to look at. Point at one to read why. Their tabs get an outline in the same color, and
+  **Show** opens the page.
 - **It checks again every second.** Fix the robot code, start the simulator again, and the tint goes.
 - **Copy** copies everything it found, to send to whoever writes the code.
 - **Closing the window** takes the tint away. It never opens by itself, so the pit crew won't see it.

@@ -44,6 +44,20 @@ If a file has places or sizes raptaboard can't use, such as a widget of zero siz
 each other, raptaboard fixes them as it opens the file and the top row says **⚠ fixed N
 problems**; see [Troubleshooting](troubleshooting.md#layouts).
 
+## Check a layout
+
+After editing a layout file by hand, or when robot code has changed, pick **Check layout and robot pages…** in the raptaboard menu. It finds:
+
+- settings and widgets raptaboard doesn't have, such as a misspelled one, and values of the wrong kind, such as text for a number;
+- topics nothing publishes, as robot code may have renamed them. Some only come later, such as in Utility mode;
+- widgets that can't show their topic's type;
+- what raptaboard fixed when it opened the file, such as widgets on top of each other. Save the layout to keep that.
+
+The widgets it's about are tinted until you close the window: red for mistakes, orange for things to look at. **Show tab** opens the tab one is on. It works with no robot too, but
+then it can't check topics.
+
+From a terminal, `raptaboard-cli checkout check my-layout.json` checks a file, without its topics.
+
 ## Tabs
 
 Each tab is a page of widgets: add, rename, move and close them as [The window](window.md#tabs)

@@ -593,9 +593,17 @@ impl DashboardApp {
                         hint.push_str("\nOn the Stream Deck");
                     }
                 }
+                // While the layout is being checked.
+                let found = self.check.of_layout_tab(i);
+                if let Some((_, says)) = &found {
+                    hint = format!("{hint}\n\n{says}");
+                }
                 let tab = ui
                     .selectable_label(self.current_tab == i && !self.page_shown(), label)
                     .on_hover_text(hint);
+                if let Some((mistake, _)) = found {
+                    super::check_window::outline_tab(ui, tab.rect, mistake);
+                }
                 rects.push(tab.rect);
                 if let Some(level) = alert {
                     alert_sign::draw_badge(ui.painter(), level, tab.rect, 4.0);
