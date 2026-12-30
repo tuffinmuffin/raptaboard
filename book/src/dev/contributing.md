@@ -38,5 +38,5 @@ raptaboard is read by students who are new to programming, so:
 
 ## Using Claude Code
 
-`CLAUDE.md` at the repo's root has the same rules, plus where everything is, for Claude Code. Keep it
-up to date along with `docs/spec.md`, so the next session can pick up from the repo alone.
+`CLAUDE.md` at the repo's root has the same rules for Claude Code, and `docs/code-map.md` says where
+everything is and how it works. Keep them up to date along with `docs/spec.md`, so the next session can pick up from the repo alone.

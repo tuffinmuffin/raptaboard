@@ -149,7 +149,7 @@ sure a test goes red, then put it back. A test that passes whatever the code doe
   `RAPTABOARD_SHOTS` limits it to the pictures named: leave the others as they are, since the
   sim's values move and every retaken picture changes a little.
 - Add a line to `CHANGELOG.md` under the version being built, and update `docs/spec.md` and
-  `CLAUDE.md` where they list widgets.
+  `docs/code-map.md` where they list widgets.
 
 ```sh
 RAPTABOARD_SHOTS=battery cargo test -p raptaboard --lib record_docs_screenshots -- --ignored
