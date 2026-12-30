@@ -60,6 +60,11 @@ pub(super) struct RobotPages {
     /// The page robot code was last told is shown, empty for none. `None`
     /// until it has been told since connecting.
     told: Option<String>,
+    /// Whether the layout is locked, while [`DashboardApp::with_page`] locks
+    /// the page itself.
+    layout_locked: bool,
+    /// Keep a copy was picked in the page's own right-click menu.
+    keep: bool,
 }
 
 /// The size of the controller beside each of a page's controls, points.
@@ -201,11 +206,29 @@ fn keys(from: &Tab, cell: f64) -> Option<Tab> {
     layout.tabs.pop()
 }
 
+/// The Keep a copy of a page's right-click menus: whether it was picked. While
+/// the layout is `locked` it's greyed out and says why.
+fn keep_a_copy(ui: &mut egui::Ui, locked: bool) -> bool {
+    let picked = ui
+        .add_enabled(!locked, egui::Button::new("Keep a copy"))
+        .on_hover_text("Add this page to your layout as an ordinary tab, to change as you like")
+        .clicked();
+    if locked {
+        ui.weak("Unlock the layout first");
+    }
+    picked
+}
+
 impl DashboardApp {
     /// The tab the window shows, if it's one of a page's.
     fn shown_tab(&self) -> Option<&Tab> {
-        let page = self.pages.shown()?;
-        if self.pages.shown.as_ref()?.keys {
+        self.page_tab(self.pages.shown.as_ref()?)
+    }
+
+    /// One of the pages' tabs, ready to draw.
+    fn page_tab(&self, tab: &Shown) -> Option<&Tab> {
+        let page = self.pages.open.get(&tab.id)?;
+        if tab.keys {
             page.keys_tab(self.deck_out.keys)
         } else {
             Some(&page.tab)
@@ -310,6 +333,7 @@ impl DashboardApp {
         let last = self.layout.tabs.len() - 1;
         let was = std::mem::replace(&mut self.current_tab, last);
         let locked = std::mem::replace(&mut self.locked, true);
+        self.pages.layout_locked = locked;
         let selected = self.selected.take();
         let done = work(self);
         self.layout.tabs.pop();
@@ -506,7 +530,7 @@ impl DashboardApp {
             .collect();
         let on_deck = self.page_on_deck();
         let mut show = None;
-        let mut keep = false;
+        let mut keep = None;
         let last = tabs.len().saturating_sub(1);
         for (i, (tab, name)) in tabs.into_iter().enumerate() {
             let is_shown = shown.as_ref() == Some(&tab);
@@ -542,35 +566,65 @@ impl DashboardApp {
                 if let Some((mistake, _)) = found {
                     super::check_window::outline_tab(ui, button.rect, mistake);
                 }
+                button.context_menu(|ui| {
+                    if keep_a_copy(ui, self.locked) {
+                        keep = Some(tab.clone());
+                    }
+                });
                 if button.clicked() {
                     show = Some(tab);
                 }
-                if i == last && shown.is_some() {
-                    keep = ui
+                if i == last
+                    && shown.is_some()
+                    && ui
                         .add_enabled(!self.locked, egui::Button::new("Keep a copy").small())
                         .on_hover_text("Add the open page to your layout as an ordinary tab")
                         .on_disabled_hover_text(
                             "Unlock to add the open page to your layout as an ordinary tab",
                         )
-                        .clicked();
+                        .clicked()
+                {
+                    keep = shown.clone();
                 }
             });
         }
         if let Some(tab) = show {
             self.show_page(tab);
         }
-        if keep {
-            self.keep_page();
+        if let Some(tab) = keep {
+            self.keep_page(&tab);
         }
     }
 
-    /// Makes an ordinary tab of the shown page (or Deck tab of its keys), after the open tab, and shows
-    /// that instead. The robot's own stays.
-    fn keep_page(&mut self) {
-        let Some(open) = self.pages.shown() else {
+    /// A right-click on the shown page, where no widget takes it. Not on its
+    /// Stream Deck keys, where that's a long press.
+    pub(super) fn page_menu(&mut self, page: &egui::Response) {
+        if !self.page_shown() || self.deck_model().is_some() {
+            return;
+        }
+        page.context_menu(|ui| {
+            if keep_a_copy(ui, self.pages.layout_locked) {
+                self.pages.keep = true;
+            }
+        });
+    }
+
+    /// After drawing the page: does what its menu asked for.
+    pub(super) fn keep_if_asked(&mut self) {
+        if std::mem::take(&mut self.pages.keep)
+            && let Some(shown) = self.pages.shown.clone()
+        {
+            self.keep_page(&shown);
+        }
+    }
+
+    /// Makes an ordinary tab of `page` (or a Deck tab of its keys), after the
+    /// open tab, and shows that. The robot's own stays.
+    fn keep_page(&mut self, page: &Shown) {
+        let Some(open) = self.pages.open.get(&page.id) else {
             return;
         };
-        let Some(mut tab) = self.shown_tab().cloned() else {
+        let Some(mut tab) = self.page_tab(page).cloned() else {
             return;
         };
         tab.name = self.layout.unused_tab_name(&open.source.title);

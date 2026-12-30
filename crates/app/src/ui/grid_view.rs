@@ -846,6 +846,7 @@ impl DashboardApp {
             self.selected = None;
             self.tree.selection.clear();
         }
+        self.page_menu(response);
         if self.locked {
             return;
         }

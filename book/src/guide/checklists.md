@@ -191,7 +191,8 @@ tabs** in ⚙ Settings, under **Robot code**.
 A checklist's step can have a page too, such as a large graph or a control. Tap **Open page: …** on the step: the page opens in
 the main window, and the checklist stays where it was.
 
-- **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first.
+- **Keep a copy** makes an ordinary tab of it, to change and save. Unlock first. It's after the robot's tabs, and in the
+  menu when you right-click the page or its tab.
 - If robot code changes the page while it's open, it changes here too. If it takes the page back, as when
   a test ends, its tabs go, and you're back on your own tab.
 - A page too big for the window is drawn smaller, so all of it shows.

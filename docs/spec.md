@@ -283,7 +283,9 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `may_overlap` | `crates/layout/src/overlap.rs` | all, List Layouts and Groups too | `true`: may overlap others (set by an Alt drop over them; removed when it overlaps nothing) | off |
 | `z` | `crates/layout/src/overlap.rs` | all, List Layouts and Groups too | its place front to back, higher in front (Bring to front, Send to back) | 0 |
 | `rows` | `group.rs` | Group | the inner grid's rows, which set its square cells' size (1–24; columns: as many as fit) | 2 |
-| `grid_lines` | `group.rs` | Group | `false`: its cells' faint lines hidden | shown |
+| `grid_lines` | `group.rs`, `builtin/table.rs` | Group, Table | a Group's cells' faint lines; a Table's lines between its cells | Group shown, Table hidden |
+| `stripe_rows`, `stripe_columns` | `builtin/table.rs` | Table | every other row, or column, on `stripe_color` | true, false |
+| `stripe_color` | `builtin/table.rs` | Table | the stripes' color (ARGB number) | a see-through grey |
 | `keys` | `group.rs` | Group | `true` on a Deck tab: its inner cells are the keys under it, `rows` its height in keys, no title (set by the app: `deck::model::fit_key_groups`) | unset |
 | `border_rules` | `shared/border.rs` | any widget | border rules, checked in order: `{"when": "true"/"false"/"equals"/"not_equals"/"less_than"/"at_most"/"greater_than"/"at_least"/"between", "value" (a number for the comparisons), "min", "max", "topic" (else its own value), "color" (ARGB), "blink"}`; the first that passes colors the border | none |
 | `border_default` | `shared/border.rs` | any widget | the border's color when no rule passes (ARGB) | no border |

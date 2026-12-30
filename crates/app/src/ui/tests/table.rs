@@ -4,6 +4,7 @@
 // Tests written by Claude.
 
 use super::*;
+use crate::widgets::shared::props;
 
 /// Every module's offset, as robot code might send it.
 const OFFSETS: &str = "Module,Offset (rot),Last (rot),Result\n\
@@ -156,6 +157,44 @@ fn text_and_struct_arrays_can_be_added_as_a_table() {
     assert_ne!(widgets::type_for_topic("struct:ArmState[]"), Some("Table"));
 }
 
+/// How many filled boxes of `color`, and how many lines, the window draws.
+fn boxes_and_lines(harness: &Harness, color: egui::Color32) -> (usize, usize) {
+    let shapes = harness.output().shapes.iter();
+    shapes.fold((0, 0), |(boxes, lines), s| match &s.shape {
+        egui::Shape::Rect(r) if r.fill == color => (boxes + 1, lines),
+        egui::Shape::LineSegment { .. } => (boxes, lines + 1),
+        _ => (boxes, lines),
+    })
+}
+
+#[test]
+fn rows_and_columns_can_be_striped_with_lines_between() {
+    let robot = Robot::start();
+    let csv = robot._server.publish::<String>("/Test/offsets");
+    csv.set(OFFSETS.into());
+    let mut harness = table_harness(&robot, "/Test/offsets", "string", (512.0, 256.0));
+    harness.state_mut().locked = true;
+    drawn_soon(&mut harness, "Front left");
+    let color = egui::Color32::from_rgb(1, 2, 3);
+    let set = |harness: &mut Harness, rows: bool, columns: bool, grid: bool| {
+        let app = harness.state_mut();
+        let props = &mut app.layout.tabs[0].grid_layout.containers[0].properties;
+        props.insert("stripe_color".into(), props::color_json(color));
+        props.insert("stripe_rows".into(), rows.into());
+        props.insert("stripe_columns".into(), columns.into());
+        props.insert("grid_lines".into(), grid.into());
+        settle(harness);
+        boxes_and_lines(harness, color)
+    };
+    // Four rows of four columns.
+    let (none, plain) = set(&mut harness, false, false, false);
+    assert_eq!(none, 0);
+    assert_eq!(set(&mut harness, true, false, false), (2, plain));
+    assert_eq!(set(&mut harness, false, true, false), (8, plain));
+    // One under each row, and four across the names and each row.
+    assert_eq!(set(&mut harness, false, false, true), (0, plain + 4 + 20));
+}
+
 /// The book's picture: `book/src/images/widgets/table.png`.
 #[test]
 #[ignore = "saves a picture; needs a GPU"]
@@ -168,6 +207,7 @@ fn record_table_picture() {
     let mut harness = super::clips::drawn_harness(app, egui::vec2(620.0, 420.0), 1.0);
     put_table(&mut harness, "/Test/offsets", "string", (512.0, 256.0));
     harness.state_mut().locked = true;
+    settle(&mut harness);
     drawn_soon(&mut harness, "Front left");
     let image = harness.render().expect("drawn");
     let area = harness.state().grid.area.min;

@@ -5,7 +5,7 @@
 //!
 //! Written by Claude.
 
-use eframe::egui::{self, Align2, Rect, Sense, vec2};
+use eframe::egui::{self, Align2, Color32, Rect, Sense, vec2};
 use nt4::Value;
 use raptaboard_layout::WidgetContainer;
 use serde_json::{Map, Value as Json};
@@ -16,7 +16,19 @@ use crate::widgets::shared::text_style::{self, Family, TextStyle};
 use crate::widgets::shared::{card, props};
 use crate::widgets::{Live, ValueInfo, WidgetType};
 
-const KEYS: [&str; 5] = [
+/// Lines between the cells.
+const GRID_LINES: &str = "grid_lines";
+/// Every other row, and every other column, on another color.
+const STRIPE_ROWS: &str = "stripe_rows";
+const STRIPE_COLUMNS: &str = "stripe_columns";
+/// That color.
+const STRIPE_COLOR: &str = "stripe_color";
+
+const KEYS: [&str; 9] = [
+    GRID_LINES,
+    STRIPE_ROWS,
+    STRIPE_COLUMNS,
+    STRIPE_COLOR,
     props::FONT_SIZE,
     text_style::VALUE_STYLE_KEYS[0],
     text_style::VALUE_STYLE_KEYS[1],
@@ -58,6 +70,12 @@ fn read(widget: &WidgetContainer, live: &Live<'_>) -> Result<Table, &'static str
         return Err("empty");
     }
     Ok(table)
+}
+
+/// The stripes' color when `stripe_color` isn't set: grey that lets the card's
+/// own color through, on a dark or a light one.
+fn default_stripe() -> Color32 {
+    Color32::from_rgba_unmultiplied(128, 128, 128, 50)
 }
 
 /// A cell on one line, as a row is one line high.
@@ -142,7 +160,18 @@ fn draw(ui: &mut egui::Ui, rect: Rect, widget: &WidgetContainer, table: &Table) 
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body));
     child.set_clip_rect(body.intersect(ui.clip_rect()));
     child.spacing_mut().item_spacing.y = 0.0;
-    let stripe = child.visuals().faint_bg_color;
+    let props = &widget.properties;
+    let stripe = props::color_property(props, STRIPE_COLOR).unwrap_or(default_stripe());
+    let stripe_rows = props::flag(props, STRIPE_ROWS, true);
+    let stripe_columns = props::flag(props, STRIPE_COLUMNS, false);
+    let grid = props::flag(props, GRID_LINES, false);
+    let thin = ui.visuals().widgets.noninteractive.bg_stroke;
+    // The line at each column's right, for a row or the names.
+    let between = |painter: &egui::Painter, row: Rect| {
+        for (left, wide) in &columns {
+            painter.vline(row.left() + left + wide, row.y_range(), thin);
+        }
+    };
     let out = egui::ScrollArea::both()
         .id_salt(child.scope_id().with("table rows"))
         .auto_shrink([false, false])
@@ -150,18 +179,32 @@ fn draw(ui: &mut egui::Ui, rect: Rect, widget: &WidgetContainer, table: &Table) 
             let wide = end.max(ui.available_width());
             for i in shown {
                 let (_, row) = ui.allocate_space(vec2(wide, row_height));
-                if i % 2 == 1 {
+                if stripe_rows && i % 2 == 1 {
                     ui.painter().rect_filled(row, 0.0, stripe);
                 }
+                if stripe_columns {
+                    for (left, wide) in columns.iter().skip(1).step_by(2) {
+                        let at = row.min + vec2(*left, 0.0);
+                        let cell = Rect::from_min_size(at, vec2(*wide, row_height));
+                        ui.painter().rect_filled(cell, 0.0, stripe);
+                    }
+                }
                 line(ui.painter(), row.min, &table.rows[i], &font, color);
+                if grid {
+                    between(ui.painter(), row);
+                    let across = row.left()..=row.left() + end;
+                    ui.painter().hline(across, row.bottom() - 0.5, thin);
+                }
             }
         });
     // The names go sideways with the rows, and not up.
     let painter = ui.painter().with_clip_rect(names.intersect(ui.clip_rect()));
     let at = names.min - vec2(out.state.clamped_offset().x, 0.0);
     line(&painter, at, &table.columns, &name_font, weak);
-    let under = ui.visuals().widgets.noninteractive.bg_stroke;
-    painter.hline(names.x_range(), names.bottom() - 0.5, under);
+    if grid {
+        between(&painter, Rect::from_min_size(at, names.size()));
+    }
+    painter.hline(names.x_range(), names.bottom() - 0.5, thin);
 }
 
 impl WidgetType for TableView {
@@ -219,6 +262,19 @@ impl WidgetType for TableView {
 
     fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
         text_style::text_row(ui, p, Some(DEFAULT_TEXT_SIZE), Family::Mono, true);
+        props::flag_row(ui, p, "Grid", "Lines between the cells", GRID_LINES, false);
+        props::flag_row(ui, p, "Rows", "Color every other one", STRIPE_ROWS, true);
+        props::flag_row(
+            ui,
+            p,
+            "Columns",
+            "Color every other one",
+            STRIPE_COLUMNS,
+            false,
+        );
+        if props::flag(p, STRIPE_ROWS, true) || props::flag(p, STRIPE_COLUMNS, false) {
+            props::color_row(ui, p, "Their color", STRIPE_COLOR, default_stripe());
+        }
     }
 
     fn setting_keys(&self) -> &'static [&'static str] {

@@ -158,6 +158,9 @@ Rows and columns, for results such as every swerve module's offset. raptaboard's
 - **An array of structs**: a row for each one, numbered from 0 as in robot code, and a column for each field.
 
 Columns of numbers line up at the right. The names stay at the top while the rows scroll, also while the layout is locked.
+Every other row is grey, to read along it. In the settings, turn that off or on for the rows and for the columns, pick another
+color, or turn on **Grid** for lines between the cells.
+
 The table is only for looking at. The cells' text can be [styled](../widgets.md#text-style) (Mono unless set).
 
 In robot code, send the whole table as one piece of text whenever it changes:

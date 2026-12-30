@@ -40,7 +40,7 @@ What changes in each raptaboard release. Newest first.
 - **Edit values in the tree:** tick **Edit values** above the NetworkTables tree to tick booleans there, pick from
   choosers and named states (enums), and click a number or text to type a new one. It's off each time raptaboard starts.
 - **Table widget:** shows CSV text, or an array of structs, as rows and columns, such as every swerve module's offset. Right-click
-  a topic → **Add as** → **Table**. Also for a checklist's step or a page from robot code.
+  a topic → **Add as** → **Table**. Stripes for its rows or columns and lines between its cells are settings. Also for a checklist's step or a page from robot code.
 - **Typed values have a ✓ button** that sends them: in a Text Display, a Number Slider, a PIDController and the tree. Enter
   still does, but the Driver Station also takes it, to disable the robot.
 - **Logs and problem reports:** raptaboard keeps a log of its last runs, and what went wrong if it crashes. The next start
