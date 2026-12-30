@@ -91,8 +91,8 @@ text size. `Large Text Display` is also a name `find` knows for Text Display.
 | Radial Gauge | Radial Gauge / Simple Dial | number | no |
 | Graph | Graph | number | no |
 | Match Time | Match Time | number | no |
-| Single Color View | Single Color View | string | no |
-| Multi Color View | Multi Color View | string[] | no |
+| Single Color View | Single Color View | string (raptaboard: also `struct:Color`, `struct:Color8Bit`) | no |
+| Multi Color View | Multi Color View | string[] (raptaboard: also arrays of those) | no |
 | Dropdown Chooser | Dropdown Chooser / Selectable, ComboBox Chooser, String Chooser | options, default, selected/tune, selected/value | yes |
 | Split Button Chooser | Split Button Chooser | same | yes |
 | Alerts | Alerts | errors, warnings, infos | no |

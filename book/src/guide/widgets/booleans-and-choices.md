@@ -69,3 +69,6 @@ A value that isn't a listed state shows as `unnamed (7)` (or its text), with not
 A color sent as hex text: Single Color View fills with one color from a string such as `#FF8800`
 (or `#80FF8800`, with see-through); Multi Color View takes a string array and blends its colors
 left to right, for an LED strip. Neither has settings.
+
+Both also take WPILib 2027's `Color` and `Color8Bit`, as robot code sends with `telemetry.log("LED", Color.ORANGE)`, and arrays of
+them for Multi Color View: right-click the topic in the tree, then **Add as**.
