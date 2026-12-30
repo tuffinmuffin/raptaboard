@@ -40,6 +40,7 @@ mod stats;
 mod struct_view;
 mod swerve;
 mod systemcore;
+mod table;
 mod tree;
 mod units;
 mod window;

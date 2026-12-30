@@ -33,7 +33,7 @@ Station laptop.
 
 raptaboard opens Elastic's layout files, and saves files Elastic can open again. Widgets with the
 same names work the same way. What raptaboard adds, Elastic doesn't know: its own widgets (Battery,
-Chassis Speeds, 3D Pose, Struct, X/Y Graph, Polar Graph), Groups, and raptaboard's extra settings,
+Chassis Speeds, 3D Pose, Struct, Table, X/Y Graph, Polar Graph), Groups, and raptaboard's extra settings,
 which Elastic ignores. The other way round, an Elastic widget raptaboard doesn't have shows as a
 card with its type and topic, and keeps its settings.
 

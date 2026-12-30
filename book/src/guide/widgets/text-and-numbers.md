@@ -145,3 +145,24 @@ to 60 s, yellow and then red near the end.
 | --- | --- |
 | **Show** | Minutes and Seconds (`1:05`) or Seconds Only (`65`). |
 | **Yellow from (s)**, **Red from (s)** | When the color changes (30 and 20 s). |
+
+## Table
+
+![A Table of every swerve module's offset](../../images/widgets/table.png)
+
+Rows and columns, for results such as every swerve module's offset. raptaboard's own. Right-click a topic in the tree →
+**Add as** → **Table**. It shows two kinds of topic:
+
+- **Text as CSV**, as a spreadsheet saves it: the first line names the columns, and each line after it is a row. Put `"`
+  round a cell that has a comma in it.
+- **An array of structs**: a row for each one, numbered from 0 as in robot code, and a column for each field.
+
+Columns of numbers line up at the right. The names stay at the top while the rows scroll, also while the layout is locked.
+The table is only for looking at. The cells' text can be [styled](../widgets.md#text-style) (Mono unless set).
+
+In robot code, send the whole table as one piece of text whenever it changes:
+
+```python
+rows = [f"{name},{offset:.4f}" for name, offset in offsets.items()]
+telemetry.log("Offsets", "\n".join(["Module,Offset (rot)", *rows]))
+```

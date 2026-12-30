@@ -15,7 +15,7 @@ use crate::deck::{action, model, tint};
 
 /// The NetworkTables types asked about: every single type, and the structs
 /// raptaboard's own widgets are for.
-const NT_TYPES: [&str; 29] = [
+const NT_TYPES: [&str; 30] = [
     "boolean",
     "int",
     "float",
@@ -45,9 +45,12 @@ const NT_TYPES: [&str; 29] = [
     "struct:SwerveModuleVelocity[]",
     "struct:SwerveModulePosition[]",
     ANY_STRUCT,
+    ANY_STRUCT_ARRAY,
 ];
 /// Stands for every struct, a team's own included.
 const ANY_STRUCT: &str = "struct:*";
+/// Stands for an array of any struct.
+const ANY_STRUCT_ARRAY: &str = "struct:*[]";
 
 /// The settings every widget has.
 fn common() -> Vec<&'static str> {
@@ -258,6 +261,8 @@ mod tests {
             all.iter().find(|w| w["name"] == name).unwrap().clone()
         };
         assert!(strings(&of("Struct")["topic_types"]).contains(ANY_STRUCT));
+        let table = strings(&of("Table")["topic_types"]).clone();
+        assert!(table.contains(ANY_STRUCT_ARRAY) && !table.contains(ANY_STRUCT));
         assert!(!strings(&of("Radial Gauge")["topic_types"]).contains("string"));
         assert_eq!(of("Label")["needs_topic"], false);
         assert!(!strings(&of("PIDController")["table_types"]).is_empty());

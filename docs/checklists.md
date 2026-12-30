@@ -390,8 +390,8 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
 Nearly every widget is there already (graphs, PIDController, Radio and step keys, toggles). Added for the offsets to paste
 into the config: a Text Display's **Copy button** (`copy_button`), and text of several lines shown as lines. *Built.*
 
-**Later, a Table widget** (the user's idea, 2026-12-23): CSV text, its first line the column names, or a struct array, shown as a
-table, for results such as every module's offsets.
+**A Table widget** (the user's idea, 2026-12-23): CSV text, its first line the column names, or a struct array, shown as a
+table, for results such as every module's offsets. *Built* (`widgets/builtin/table.rs`): only to look at, no sorting or editing.
 
 ## In the bars
 

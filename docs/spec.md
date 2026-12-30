@@ -166,9 +166,9 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | --- | --- | --- | --- | --- |
 | `period` (Elastic) | `shared/props.rs` | all | update period, seconds (0.01–5) | 0.06 |
 | `font_size` | `shared/props.rs` | Text Display; Boolean Box text | points, 8–96 | 16 |
-| `font_family` | `shared/text_style.rs` | Text Display, Boolean Box text, Struct values | `"sans"`, `"mono"`, `"serif"`, `"narrow"` or `"digital"` | the widget's own (Text Display and Struct Mono, Boolean Box Sans) |
-| `font_color` | `shared/text_style.rs` | Text Display, Struct values | ARGB color; beats a color-by-value background's black or white | the theme's |
-| `font_bold`, `font_italic` | `shared/text_style.rs` | Text Display, Boolean Box text, Struct values | true or false | false |
+| `font_family` | `shared/text_style.rs` | Text Display, Boolean Box text, Struct and Table values | `"sans"`, `"mono"`, `"serif"`, `"narrow"` or `"digital"` | the widget's own (Text Display and Struct Mono, Boolean Box Sans) |
+| `font_color` | `shared/text_style.rs` | Text Display, Struct and Table values | ARGB color; beats a color-by-value background's black or white | the theme's |
+| `font_bold`, `font_italic` | `shared/text_style.rs` | Text Display, Boolean Box text, Struct and Table values | true or false | false |
 | `title_font_family`, `title_color`, `title_bold`, `title_italic` | `shared/text_style.rs` | all, List Layouts too | as the value text's | Sans, the theme's color, plain |
 | `title_font_size` | `shared/text_style.rs` | all, List Layouts too | points, 8–48; at most 20 in the top bar (its height), larger inside the card (`title_place`) | 14 |
 | `title_place` | `shared/card.rs` | all card widgets | where the title goes: absent for the top bar, `"inside_top"`, `"inside_bottom"` (small text over the body, which gets the whole card) or `"hidden"`; while the layout is unlocked the bar stays, to drag by | the top bar |

@@ -501,6 +501,7 @@ pub static TYPES: &[&dyn WidgetType] = &[
     &builtin::pose3d::Pose3dView,
     &builtin::mechanism::Mechanism2d,
     &builtin::label::Label,
+    &builtin::table::TableView,
     // Last: any struct no widget above is made for.
     &builtin::struct_view::StructView,
 ];
