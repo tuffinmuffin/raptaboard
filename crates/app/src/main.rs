@@ -67,6 +67,9 @@ fn start() -> eframe::Result {
     if let Some(cli::Command::Widgets { json }) = command {
         std::process::exit(cli::run_widgets(json));
     }
+    if let Some(cli::Command::Checkout(checkout)) = &command {
+        std::process::exit(cli::run_checkout(checkout, &loaded.settings));
+    }
     if let Some(cli::Command::Packs(packs)) = command {
         let sources = loaded.settings.content_sources.clone().unwrap_or_default();
         let prereleases = loaded.settings.content_prereleases.unwrap_or(false);
@@ -266,7 +269,15 @@ fn prints(args: &[String]) -> bool {
     args.iter().any(|a| {
         matches!(
             a.as_str(),
-            "packs" | "deck" | "widgets" | "--help" | "-h" | "help" | "--version" | "-V"
+            "packs"
+                | "deck"
+                | "widgets"
+                | "checkout"
+                | "--help"
+                | "-h"
+                | "help"
+                | "--version"
+                | "-V"
         )
     })
 }

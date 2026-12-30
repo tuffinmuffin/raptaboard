@@ -42,6 +42,8 @@ What changes in each raptaboard release. Newest first.
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
 - **`raptaboard-cli widgets`** lists every widget and its settings (`--json` for programs that write layouts, such
   as robot code building its own pages).
+- **`raptaboard-cli checkout check`** finds mistakes in checklists and pages from robot code, in files or on a running robot or simulator, such as a
+  topic nothing publishes. The book has a new page on writing checklists, in Python or any other language.
 - **About:** has raptaboard's icon, and links to [raptacon.org](https://raptacon.org) and [Raptacon on GitHub](https://github.com/Raptacon).
 
 ## 0.7.0

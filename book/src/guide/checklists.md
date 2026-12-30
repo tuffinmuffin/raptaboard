@@ -4,8 +4,8 @@ Robot code can bring checkout checklists: "after a match", "after a repair". rap
 crew through them one step at a time. The robot checks what it can with its own sensors, you answer
 the rest, and raptaboard keeps every result.
 
-The **Checklists** button is in the top row once a robot with checklists has been connected. How to write
-them is at the [end of this page](#writing-checklists).
+The **Checklists** button is in the top row once a robot with checklists has been connected. To write
+them, see [Writing checklists, in robot code](writing-checklists.md).
 
 ![The Checklists screen: one list for after a match, and its two parts alone](../images/window/checklists.png)
 
@@ -274,55 +274,5 @@ and remove them as it goes, such as a menu of tests in Utility mode. To hide the
 
 ## Writing checklists
 
-A checklist is Python in the robot's code, with the `raptaboard_robot` folder from
-[robot-2027](https://github.com/Raptacon/robot-2027):
-
-```python
-feeder = Checklist("feeder", "Feeder", when="repair")
-feeder.watch("beam", "Block the feeder's beam", beam_break(feed.beam_broken),
-             ask="Is your hand in the beam, and does the light say broken?")
-
-after_match = Checklist("after-match", "After match", when="match")
-after_match.enter("battery", "Battery's resting voltage", unit="V", low=0, high=15)
-after_match.confirm("loose", "Nothing loose or bent")
-after_match.sublist(feeder)
-```
-
-`beam_break` and `pressed` bring their light, and `moved` and `within` a number, with no topic to publish. For anything
-else, give the step its own: `widgets=[graph("/Telemetry/Feeder/rollerTurns")]`.
-A graph on a step shows at least as long as the step's `limit_s`, so all of it can be gone over at the end.
-
-A step can run one of your commands while a controller button is held:
-
-```python
-flywheel = Checklist("flywheel", "Flywheel", when="repair")
-flywheel.watch("enable", "Enable the robot in Utility mode", seen(RobotState.is_utility_enabled))
-flywheel.run("spin", "Spin to 2000 rpm", shooter.spin_at(2000),
-             button=controller_button(0, "face_down"),  # A on an Xbox controller
-             check=within(shooter.rpm, 2000, tolerance=50, for_s=1.0, unit="rpm"), limit_s=10,
-             ask="Did the graph settle without swinging?")
-```
-
-Ending the command has to stop the motor. While the step is up it owns the command's subsystems, so their normal
-buttons and default commands do nothing, with no change to your code. A few things are still yours:
-
-- **Other subsystems' buttons still work.** Give the step `also_own=[drivetrain]` to keep the sticks from driving, or let
-  a button work only in Teleop: `controller.a().and_(Trigger(RobotState.is_teleop)).while_true(intake)`.
-- **An arm that its default command holds up will drop.** Give the step an `idle` command that holds it.
-- **Code that sets a motor without a command** isn't stopped by this.
-
-A page is made the same way, and published once from `robot.py`:
-
-```python
-page = Page("flywheel", "Flywheel")
-page.row(graph("/Telemetry/Flywheel/rpm", title="Speed", size=(6, 3)),
-         slider("/Tunables/Flywheel/setpoint", 0, 6000))
-page.publish()
-```
-
-`page.show()` opens it in raptaboard. ElasticLib's `selectTab("Flywheel")` does too, with the page's title. To put it on a step's **Open page** button, give the step
-`page=page`; the checklist publishes it. `Checklist(…, page=page)` does that for all of a list's steps.
-
-Its `examples/dashboard-test` has a sample with sensors you set in the sim's window and a flywheel to spin, to try this screen in the simulator. Robot
-code in another language can publish the same topics: the format is in
-[docs/checklists.md](https://github.com/tuffinmuffin/raptaboard/blob/main/docs/checklists.md).
+Checklists and pages are part of the robot's code. [Writing checklists, in robot code](writing-checklists.md) starts with a first list in Python, and has
+what other languages need. `raptaboard-cli checkout check` finds mistakes in them.

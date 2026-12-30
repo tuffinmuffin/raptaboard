@@ -492,11 +492,16 @@ encoder is connected; the Calibrate button; and the offsets as text with **Copy*
 
 ## Checking a list
 
+*Built (2026-12-29):* `checkout_check.rs`, with `json_schema.rs` for the schemas. The guide for other teams is the book's `guide/writing-checklists.md`.
+
 - **Structure** (the schema, plus what it can't say: ids used twice, lists that don't exist or contain
   themselves): the library checks when a list is made, so `robotpy test` catches it, and
   `raptaboard-cli checkout check <files>` checks saved ones.
 - **Against a robot or the sim:** `raptaboard-cli checkout check --address sim` also reports topics in `live` and
-  on pages that nothing publishes, and widgets that overlap or don't exist.
+  on pages that nothing publishes, and widgets that can't show their topic's type. Files and robots alike are checked for widgets that overlap or don't exist, and settings
+  that don't exist.
+- **Mistakes, and things to look at:** a topic nothing publishes may only come later, such as in Utility mode, so it's reported without failing the check, unless `--strict`. A widget from a plugin isn't checked,
+  as the command line loads none.
 
 ## The checklist library
 
@@ -534,7 +539,7 @@ between holds, such as one that holds an arm up while its default command is off
    guided from here.*
 6. **`run` steps:** hold and toggle with a controller button, owning the subsystems, and the flywheel example (built, in the sim; to try
    on a robot). **Page controls** the same way (built, in the sim).
-7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.
+7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams (all built).
 8. **raptaboard keeps the run** (both; built), so a list works with the robot off.
 
 Steps 2 and 3 don't need each other, so they can be done in either order.

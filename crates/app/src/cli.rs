@@ -7,6 +7,7 @@
 //! raptaboard --help
 //! raptaboard packs list|install|update|remove|sources …   (see crate::packs_cli)
 //! raptaboard plugin dev <folder> [--topic <path>]       (see crate::sandbox)
+//! raptaboard checkout check <files> | --address sim     (see crate::checkout_check)
 //! ```
 
 use std::path::PathBuf;
@@ -87,6 +88,9 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Check the checklists and pages robot code makes.
+    #[command(subcommand)]
+    Checkout(CheckoutCommand),
     /// A popped-out tab's window, started by the main window (which sends
     /// it what to show on its input): not for typing.
     #[command(hide = true)]
@@ -117,6 +121,25 @@ pub fn run_widgets(json: bool) -> i32 {
         print!("{}", crate::widgets::catalog::listing());
     }
     0
+}
+
+/// `raptaboard checkout …`: for whoever writes checklists in robot code.
+#[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
+pub enum CheckoutCommand {
+    /// Find mistakes in checklists, pages and menus from robot code: in
+    /// JSON files, or on a running robot or sim (--address sim), where it
+    /// also finds topics nothing publishes. Exits with 1 if there are any.
+    Check(crate::checkout_check::Check),
+}
+
+/// Runs `checkout …`, printing what it finds. `settings` has the team and
+/// port to use if none are given. Returns the exit code
+/// ([`crate::checkout_check::run`]).
+pub fn run_checkout(command: &CheckoutCommand, settings: &Settings) -> i32 {
+    let CheckoutCommand::Check(check) = command;
+    let (said, code) = crate::checkout_check::run(check, settings.team, settings.port);
+    print!("{said}");
+    code
 }
 
 /// `raptaboard plugin …`: for developing widget plugins.
@@ -374,6 +397,36 @@ mod tests {
         let (_, command) = parse_command(args(&["deck"])).unwrap();
         assert_eq!(command, Some(Command::Deck));
         assert!(parse_command(args(&["deck", "mk2"])).is_err());
+    }
+
+    #[test]
+    fn checkout_check_takes_files_or_an_address() {
+        let check = |rest: &[&str]| {
+            let all = [&["checkout", "check"], rest].concat();
+            parse_command(args(&all)).map(|(_, command)| command)
+        };
+        let Ok(Some(Command::Checkout(CheckoutCommand::Check(c)))) = check(&["a.json", "lists"])
+        else {
+            panic!("not read");
+        };
+        assert_eq!(c.files, [PathBuf::from("a.json"), "lists".into()]);
+        let Ok(Some(Command::Checkout(CheckoutCommand::Check(c)))) =
+            check(&["--address", "team", "--team", "3200", "--strict"])
+        else {
+            panic!("not read");
+        };
+        assert_eq!(
+            (c.address.as_deref(), c.team, c.strict),
+            (Some("team"), Some(3200), true)
+        );
+        // One or the other.
+        for wrong in [
+            &[][..],
+            &["a.json", "--address", "sim"],
+            &["a.json", "--port", "1"],
+        ] {
+            assert!(check(wrong).is_err(), "{wrong:?}");
+        }
     }
 
     #[test]

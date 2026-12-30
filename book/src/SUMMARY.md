@@ -19,6 +19,7 @@
 - [Layouts](guide/layouts.md)
 - [Stream Deck](guide/stream-deck.md)
 - [Checklists](guide/checklists.md)
+  - [Writing checklists, in robot code](guide/writing-checklists.md)
   - [Versions, for robot code](guide/checklist-versions.md)
 - [Content packs and plugins](guide/content-packs.md)
 - [Troubleshooting](guide/troubleshooting.md)
