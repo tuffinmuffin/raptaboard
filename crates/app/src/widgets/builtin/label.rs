@@ -22,7 +22,7 @@ use crate::widgets::shared::card::{self, TITLE_PLACE};
 use crate::widgets::shared::image_pick;
 use crate::widgets::shared::props;
 use crate::widgets::shared::text_style::{self, Family, TextStyle};
-use crate::widgets::{ValueInfo, WidgetType};
+use crate::widgets::{Live, ValueInfo, WidgetType};
 
 /// The type name a Label is saved as.
 pub const TYPE_NAME: &str = "Label";
@@ -190,6 +190,17 @@ impl WidgetType for Label {
                 );
             }
         });
+    }
+
+    fn show(
+        &self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        widget: &WidgetContainer,
+        live: &Live<'_>,
+    ) -> Option<Value> {
+        self.draw(ui.painter(), ui.visuals(), rect, widget, live.value);
+        None
     }
 
     fn draw_body(

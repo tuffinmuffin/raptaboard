@@ -28,7 +28,7 @@ use serde_json::{Map, Value as Json};
 use crate::sound::{self, Clip, Tone};
 use crate::types::alerts::{self, ActiveAlert, AlertWatch, Freshness, Level};
 use crate::widgets::shared::alert_sign::{self, draw_sign};
-use crate::widgets::shared::{card, props, sound_pick};
+use crate::widgets::shared::{props, sound_pick};
 use crate::widgets::{Effect, Live, Server, ValueInfo, WidgetType};
 
 /// Every alert group on the server, not just the widget's `topic`.
@@ -420,15 +420,6 @@ impl WidgetType for AlertsWidget {
             .filter(|a| a.level <= min_level(&widget.properties))
             .collect();
         alerts::highest(&shown).filter(|l| *l != Level::Info)
-    }
-    fn show(
-        &self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        widget: &WidgetContainer,
-        live: &Live<'_>,
-    ) -> Option<Value> {
-        card::show_body_in_card(self, ui, rect, widget, live)
     }
     fn show_body(
         &self,

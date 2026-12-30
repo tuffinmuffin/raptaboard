@@ -111,15 +111,12 @@ const POLAR_KEYS: [&str; 9] = [
     CLOCKWISE,
 ];
 
-/// The X/Y Graph widget (raptaboard's own `"X/Y Graph"`).
-pub struct XyGraph;
-/// The Polar Graph widget (raptaboard's own `"Polar Graph"`).
-pub struct PolarGraph;
-
-/// Which of the two a widget is.
+/// The two widgets: the same, but for what a pair's values mean.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub enum Kind {
+    /// The X/Y Graph (raptaboard's own `"X/Y Graph"`).
     Xy,
+    /// The Polar Graph (raptaboard's own `"Polar Graph"`).
     Polar,
 }
 
@@ -865,13 +862,7 @@ fn show(kind: Kind, ui: &mut egui::Ui, rect: Rect, widget: &WidgetContainer, liv
         let galley = ui.painter().layout_job(job);
         let size = galley.size();
         let at = egui::pos2(body.max.x - size.x - 4.0, body.max.y - size.y - 4.0);
-        let back = Rect::from_min_size(at, size).expand(3.0);
-        ui.painter().rect_filled(
-            back,
-            egui::CornerRadius::same(3),
-            ui.visuals().extreme_bg_color.gamma_multiply(0.85),
-        );
-        ui.painter().galley(at, galley, ui.visuals().text_color());
+        card::draw_backed(ui.painter(), ui.visuals(), at, galley);
     }
 
     // The pause button, top right.
@@ -1129,85 +1120,29 @@ fn range_row(ui: &mut egui::Ui, p: &mut Map<String, Json>, label: &str, low: &st
     ui.end_row();
 }
 
-impl WidgetType for XyGraph {
+impl WidgetType for Kind {
     fn input_only_changes_view(&self) -> bool {
         true
     }
 
     fn names(&self) -> &'static [&'static str] {
-        &["X/Y Graph"]
+        match self {
+            Kind::Xy => &["X/Y Graph"],
+            Kind::Polar => &["Polar Graph"],
+        }
     }
     fn accepts(&self, _: &str) -> bool {
         false
     }
     fn shows(&self, nt_type: &str) -> bool {
-        is_number(nt_type) || known_pair(nt_type).is_some()
-    }
-    fn show(
-        &self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        widget: &WidgetContainer,
-        live: &Live<'_>,
-    ) -> Option<Value> {
-        show(Kind::Xy, ui, rect, widget, live);
-        None
-    }
-    fn draw_body(
-        &self,
-        painter: &egui::Painter,
-        visuals: &egui::Visuals,
-        rect: Rect,
-        _: &Map<String, Json>,
-        value: Option<&Value>,
-    ) {
-        draw_body(painter, visuals, rect, value);
-    }
-    fn default_period(&self) -> f64 {
-        graph::DEFAULT_PERIOD_S
-    }
-    fn extra_topics(&self, props: &Map<String, Json>, _: Server<'_>) -> Vec<String> {
-        extra_topics(props)
-    }
-    fn traced(&self, widget: &WidgetContainer) -> Vec<(SeriesKey, f64)> {
-        traced(widget)
-    }
-    fn takes_topics(&self) -> bool {
-        true
-    }
-    fn add_topics(&self, widget: &mut WidgetContainer, topics: &[DraggedTopic]) -> String {
-        add_topics(Kind::Xy, widget, topics)
-    }
-    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
-        settings(Kind::Xy, ui, p);
-    }
-    fn kept_keys(&self) -> &'static [&'static str] {
-        &[PAIRS]
-    }
-
-    fn setting_keys(&self) -> &'static [&'static str] {
-        // Not the pairs: Reset settings keeps what's shown.
-        &XY_KEYS
-    }
-}
-
-impl WidgetType for PolarGraph {
-    fn input_only_changes_view(&self) -> bool {
-        true
-    }
-
-    fn names(&self) -> &'static [&'static str] {
-        &["Polar Graph"]
-    }
-    fn accepts(&self, _: &str) -> bool {
-        false
-    }
-    fn shows(&self, nt_type: &str) -> bool {
-        is_number(nt_type)
+        is_number(nt_type) || (*self == Kind::Xy && known_pair(nt_type).is_some())
     }
     /// A Rotation2d's angle is in radians, so a polar graph made for one
     /// reads radians unless it already says.
     fn chosen(&self, props: &mut Map<String, Json>, value: ValueInfo<'_>) {
+        if *self == Kind::Xy {
+            return;
+        }
         let nt_type = value
             .nt_type
             .or(props.get(DATA_TYPE).and_then(Json::as_str));
@@ -1222,7 +1157,7 @@ impl WidgetType for PolarGraph {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        show(Kind::Polar, ui, rect, widget, live);
+        show(*self, ui, rect, widget, live);
         None
     }
     fn draw_body(
@@ -1248,17 +1183,21 @@ impl WidgetType for PolarGraph {
         true
     }
     fn add_topics(&self, widget: &mut WidgetContainer, topics: &[DraggedTopic]) -> String {
-        add_topics(Kind::Polar, widget, topics)
+        add_topics(*self, widget, topics)
     }
     fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
-        settings(Kind::Polar, ui, p);
+        settings(*self, ui, p);
     }
     fn kept_keys(&self) -> &'static [&'static str] {
         &[PAIRS]
     }
 
     fn setting_keys(&self) -> &'static [&'static str] {
-        &POLAR_KEYS
+        // Not the pairs: Reset settings keeps what's shown.
+        match self {
+            Kind::Xy => &XY_KEYS,
+            Kind::Polar => &POLAR_KEYS,
+        }
     }
 }
 
@@ -1308,7 +1247,7 @@ mod tests {
         assert!(first[0].y.is_none());
         assert!(traced(&w).is_empty(), "nothing to record until it's a pair");
 
-        let said = XyGraph.add_topics(&mut w, &[dragged("/Stick/y", "double")]);
+        let said = Kind::Xy.add_topics(&mut w, &[dragged("/Stick/y", "double")]);
         assert_eq!(said, "Added 1 value to \"x\"");
         let now = pairs(&w.properties);
         assert_eq!(now[0].label(), "Stick");
@@ -1317,7 +1256,7 @@ mod tests {
         assert_eq!(traced(&w).len(), 2);
 
         // A Pose2d is a whole pair; the next number starts another.
-        XyGraph.add_topics(
+        Kind::Xy.add_topics(
             &mut w,
             &[
                 dragged("/Drive/pose", "struct:Pose2d"),
@@ -1340,9 +1279,9 @@ mod tests {
 
         // A polar graph takes numbers only.
         let mut polar = widget("/Turret/angle", "double", "Polar Graph");
-        let said = PolarGraph.add_topics(&mut polar, &[dragged("/Drive/pose", "struct:Pose2d")]);
+        let said = Kind::Polar.add_topics(&mut polar, &[dragged("/Drive/pose", "struct:Pose2d")]);
         assert!(said.starts_with("Nothing"), "{said}");
-        PolarGraph.add_topics(&mut polar, &[dragged("/Turret/range", "double")]);
+        Kind::Polar.add_topics(&mut polar, &[dragged("/Turret/range", "double")]);
         assert_eq!(pairs(&polar.properties)[0].label(), "Turret");
     }
 
@@ -1370,14 +1309,14 @@ mod tests {
             unit: None,
             units: None,
         };
-        PolarGraph.chosen(&mut w.properties, info);
+        Kind::Polar.chosen(&mut w.properties, info);
         assert_eq!(w.properties[ANGLE_UNIT], "radians");
         let first = &pairs(&w.properties)[0];
         assert_eq!(first.x.field.as_ref().unwrap().path, ["value"]);
         assert_eq!(first.label(), "heading");
         // A unit already chosen stays.
         w.properties.insert(ANGLE_UNIT.into(), "degrees".into());
-        PolarGraph.chosen(&mut w.properties, info);
+        Kind::Polar.chosen(&mut w.properties, info);
         assert_eq!(w.properties[ANGLE_UNIT], "degrees");
         // A number isn't changed.
         let mut n = widget("/Turret/angle", "double", "Polar Graph");
@@ -1385,7 +1324,7 @@ mod tests {
             nt_type: Some("double"),
             ..info
         };
-        PolarGraph.chosen(&mut n.properties, number);
+        Kind::Polar.chosen(&mut n.properties, number);
         assert!(!n.properties.contains_key(ANGLE_UNIT));
     }
 
@@ -1543,8 +1482,8 @@ mod tests {
             "{texts:?}"
         );
 
-        XyGraph.add_topics(&mut w, &[dragged("/Stick/y", "double")]);
-        XyGraph.add_topics(
+        Kind::Xy.add_topics(&mut w, &[dragged("/Stick/y", "double")]);
+        Kind::Xy.add_topics(
             &mut w,
             &[dragged("/A/x", "double"), dragged("/A/y", "double")],
         );
@@ -1576,7 +1515,7 @@ mod tests {
     #[test]
     fn a_polar_graph_draws_rings_spokes_and_its_point() {
         let mut w = widget("/Turret/angle", "double", "Polar Graph");
-        PolarGraph.add_topics(&mut w, &[dragged("/Turret/range", "double")]);
+        Kind::Polar.add_topics(&mut w, &[dragged("/Turret/range", "double")]);
         let mut traces = crate::traces::Traces::default();
         record(&mut traces, &w, 0, 50);
         let ctx = egui::Context::default();

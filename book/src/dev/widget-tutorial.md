@@ -75,7 +75,7 @@ A widget can be drawn in three places, so `WidgetType` has three drawing methods
 
 | Method | Where | What Battery does |
 | --- | --- | --- |
-| `show` | On the grid, with a full `egui::Ui`. | Draws the card (`card::draw_card`: background and styled title), then the battery in the card's body. |
+| `show` | On the grid, with a full `egui::Ui`. | Nothing: the default draws the card (background and styled title) with `show_body` inside. |
 | `show_body` | As a row of a List Layout, without a card. | The battery alone. |
 | `draw_body` | With only a painter: while the widget is being dragged, or as a preview. | A plain battery, 70% full. |
 

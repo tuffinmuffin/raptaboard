@@ -495,22 +495,7 @@ pub fn color_row(
     default: Color32,
 ) {
     ui.label(label);
-    ui.horizontal(|ui| {
-        let mut color = color_property(props, key).unwrap_or(default);
-        let picked = egui::color_picker::color_edit_button_srgba(
-            ui,
-            &mut color,
-            egui::color_picker::Alpha::Opaque,
-        )
-        .changed();
-        if picked {
-            set_property(props, key, Some(color_json(color)));
-        }
-        let custom = color_property(props, key).is_some_and(|c| c != default);
-        if ui.add_enabled(custom, egui::Button::new("Reset")).clicked() {
-            set_property(props, key, None);
-        }
-    });
+    ui.horizontal(|ui| color_controls(ui, props, key, default));
     ui.end_row();
 }
 
@@ -526,20 +511,7 @@ pub fn color_row_clearable(
 ) {
     ui.label(label);
     ui.horizontal(|ui| {
-        let mut color = color_property(props, key).unwrap_or(default);
-        let picked = egui::color_picker::color_edit_button_srgba(
-            ui,
-            &mut color,
-            egui::color_picker::Alpha::Opaque,
-        )
-        .changed();
-        if picked {
-            set_property(props, key, Some(color_json(color)));
-        }
-        let custom = color_property(props, key).is_some_and(|c| c != default);
-        if ui.add_enabled(custom, egui::Button::new("Reset")).clicked() {
-            set_property(props, key, None);
-        }
+        color_controls(ui, props, key, default);
         let clear = color_property(props, key).is_some_and(|c| c.a() == 0);
         if ui
             .add_enabled(!clear, egui::Button::new("Clear"))
@@ -550,6 +522,24 @@ pub fn color_row_clearable(
         }
     });
     ui.end_row();
+}
+
+/// A color row's color button and Reset button.
+fn color_controls(ui: &mut egui::Ui, props: &mut Map<String, Json>, key: &str, default: Color32) {
+    let mut color = color_property(props, key).unwrap_or(default);
+    let picked = egui::color_picker::color_edit_button_srgba(
+        ui,
+        &mut color,
+        egui::color_picker::Alpha::Opaque,
+    )
+    .changed();
+    if picked {
+        set_property(props, key, Some(color_json(color)));
+    }
+    let custom = color_property(props, key).is_some_and(|c| c != default);
+    if ui.add_enabled(custom, egui::Button::new("Reset")).clicked() {
+        set_property(props, key, None);
+    }
 }
 
 /// Black or white, whichever is easier to read on `background`.

@@ -223,8 +223,9 @@ impl ValueInfo<'_> {
 }
 
 /// One kind of widget: how it's named in layouts, which topics become it,
-/// how it draws, and its settings. Built-in widgets are unit structs listed
-/// in [`TYPES`].
+/// how it draws, and its settings. Built-in widgets are listed in
+/// [`TYPES`]: a unit struct each, or an enum for two that are nearly the
+/// same ([`builtin::chooser::ChooserWidget`]).
 pub trait WidgetType: Sync {
     /// The `type` names this widget is saved under. The first is the one
     /// raptaboard writes; the rest are Elastic's other names for it.
@@ -244,7 +245,8 @@ pub trait WidgetType: Sync {
     }
 
     /// Draw the whole widget in `rect` (its grid cells, less a small gap),
-    /// for the newest `value` of its topic, if any.
+    /// for the newest `value` of its topic, if any, where it can't be used:
+    /// while it's dragged. [`show`](Self::show) is the widget in use.
     ///
     /// The default is the standard card: a rounded box with the title on
     /// top and [`draw_body`](Self::draw_body) inside. Override it for a
@@ -264,9 +266,13 @@ pub trait WidgetType: Sync {
         });
     }
 
-    /// Draw the widget in `rect` with a full [`egui::Ui`], for widgets that
-    /// need more than a painter (a plot, say), the values over time in
-    /// `live`, or input. The default is [`draw`](Self::draw).
+    /// Show the widget on the grid in `rect` with a full [`egui::Ui`], the
+    /// values over time in `live`, and input. The default is the standard
+    /// card with [`show_body`](Self::show_body) inside
+    /// ([`card::show_body_in_card`]), so a widget is the same on the grid
+    /// and in a list. Override it for a widget that needs a different frame
+    /// or takes input outside its body; one that overrides
+    /// [`draw`](Self::draw) must override this too.
     ///
     /// Widgets that change their value (a toggle, a slider) return the new
     /// value when the user changes it, and the app sends it to the widget's
@@ -281,17 +287,15 @@ pub trait WidgetType: Sync {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        self.draw(ui.painter(), ui.visuals(), rect, widget, live.value);
-        None
+        card::show_body_in_card(self, ui, rect, widget, live)
     }
 
     /// Show just the widget's body (no card or title) in `rect` with a
     /// full [`egui::Ui`], as List Layout children are shown, and return a
     /// value to send if the user changed it. Widgets that take input
-    /// override this (and build their [`show`](Self::show) on it, so they
-    /// work the same in a list and on the grid: most such `show`s are just
-    /// [`card::show_body_in_card`]); the default is
-    /// [`draw_body`](Self::draw_body).
+    /// override this, and so do ones that need more than a painter (a plot,
+    /// say); the default is [`draw_body`](Self::draw_body), kept to the body
+    /// and the margin around it.
     fn show_body(
         &self,
         ui: &mut egui::Ui,
@@ -299,13 +303,10 @@ pub trait WidgetType: Sync {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        self.draw_body(
-            ui.painter(),
-            ui.visuals(),
-            rect,
-            &widget.properties,
-            live.value,
-        );
+        let body = rect.expand(card::BODY_MARGIN);
+        card::draw_clipped(ui.painter(), body, |painter, rect| {
+            self.draw_body(painter, ui.visuals(), rect, &widget.properties, live.value);
+        });
         None
     }
 
@@ -486,10 +487,10 @@ pub static TYPES: &[&dyn WidgetType] = &[
     &builtin::match_time::MatchTime,
     &builtin::color_view::SingleColorView,
     &builtin::color_view::MultiColorView,
-    &builtin::chooser::DropdownChooser,
-    &builtin::chooser::SplitButtonChooser,
-    &builtin::enums::EnumDropdown,
-    &builtin::enums::EnumToggle,
+    &builtin::chooser::ChooserWidget::Dropdown,
+    &builtin::chooser::ChooserWidget::SplitButtons,
+    &builtin::enums::EnumWidget::Dropdown,
+    &builtin::enums::EnumWidget::Toggle,
     &builtin::alerts::AlertsWidget,
     &builtin::driver_station::DriverStation,
     &builtin::commands::CommandWidget,
@@ -499,8 +500,8 @@ pub static TYPES: &[&dyn WidgetType] = &[
     &builtin::controller::Controller,
     &builtin::camera::CameraStream,
     &builtin::graph::Graph,
-    &builtin::xy_graph::XyGraph,
-    &builtin::xy_graph::PolarGraph,
+    &builtin::xy_graph::Kind::Xy,
+    &builtin::xy_graph::Kind::Polar,
     &builtin::field::FieldWidget,
     &builtin::gyro::Gyro,
     &builtin::swerve::SwerveDrive,
@@ -923,6 +924,53 @@ mod tests {
         );
         // An override draws instead, with no card or title.
         assert!(drawn_text(&Frameless).is_empty());
+    }
+
+    #[test]
+    fn a_painted_widget_is_drawn_the_same_in_use_as_while_dragged() {
+        // The ones with neither `show` nor `show_body` of their own, whose
+        // drawing must stay clipped to the card's body, and Label, which
+        // has a card of its own.
+        for (name, value) in [
+            ("Boolean Box", Value::Boolean(true)),
+            ("Match Time", Value::Double(75.0)),
+            ("Single Color View", Value::String("#FF8800".into())),
+            ("Label", Value::Double(0.0)),
+        ] {
+            let ty = find(name).unwrap();
+            let widget: WidgetContainer = serde_json::from_value(serde_json::json!({
+                "title": "Title", "x": 0.0, "y": 0.0, "width": 128.0, "height": 128.0,
+                "type": name, "properties": {"topic": "/Test/a"}
+            }))
+            .unwrap();
+            let drawn = |in_use: bool| {
+                let ctx = egui::Context::default();
+                let others = HashMap::new();
+                let frame = Frame {
+                    traces: &Default::default(),
+                    now_us: 0,
+                    others: &others,
+                    connected: true,
+                    effects: &Default::default(),
+                    structs: None,
+                    units: None,
+                };
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(128.0, 128.0));
+                    if in_use {
+                        let live = frame.live(Some(&value), Place::default());
+                        assert_eq!(ty.show(ui, rect, &widget, &live), None);
+                    } else {
+                        ty.draw(ui.painter(), ui.visuals(), rect, &widget, Some(&value));
+                    }
+                });
+                output.textures_delta.clear();
+                output.shapes
+            };
+            let (dragged, used) = (drawn(false), drawn(true));
+            assert!(dragged.len() > 1, "{name} draws something");
+            assert_eq!(dragged, used, "{name}");
+        }
     }
 
     #[test]
