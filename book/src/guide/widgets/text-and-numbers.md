@@ -89,7 +89,8 @@ on a tall one. Make one with **Add as** → Battery on a voltage topic.
 
 Shows a number on a slider, and sends a new one when you drag it. Press anywhere on the slider and
 the knob jumps there; drag and it follows. The value is sent when you let go. Escape while dragging
-cancels it. Click the written value to type one instead, and press Enter to send it.
+cancels it. Click the written value to type one instead, and click the ✓ to send it. Enter sends it
+too, but the Driver Station also takes Enter, to disable the robot.
 
 | Setting | What it does |
 | --- | --- |

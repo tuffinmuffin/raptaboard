@@ -282,7 +282,7 @@ impl Held {
 ///
 /// Pressing in `area` moves the knob and a drag follows it; Escape during
 /// the drag cancels it. A click on the value opens a box to type one in:
-/// Enter sends it, Escape or a click elsewhere closes the box unsent.
+/// The ✓ or Enter sends it, Escape or a click elsewhere closes the box unsent.
 fn show_slider(
     ui: &mut egui::Ui,
     area: Rect,

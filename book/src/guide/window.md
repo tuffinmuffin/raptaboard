@@ -143,7 +143,8 @@ of a name, then click the topic, or press Enter for the first one listed.
 To change a value here, such as a boolean while testing, tick **Edit values**. Booleans become checkboxes,
 and choosers become dropdowns. So does text or a whole number with a list of its names beside it, such as `mode` with
 `modeOptions` or `modeNames`; **Type another…** is there for a value that isn't listed.
-Click any other number or text to type a new one: Enter sends it, Escape doesn't. It works locked or unlocked, and
+Click any other number or text to type a new one: the ✓ at the end of the box or Enter sends it, Escape doesn't. The Driver Station takes Enter
+too, to disable the robot, so use the ✓ while it's enabled. It takes Space as an e-stop, so don't type text with spaces then. It works locked or unlocked, and
 it's off again the next time raptaboard starts. Arrays and structs can't be changed this way. Robot code sees the change only if it
 reads that topic, such as a tunable. A value robot code sends itself goes back at its next update.
 

@@ -920,7 +920,7 @@ raptaboard is meant to rest in, apart from feature requests.
    the file. Next:
    - **Edit values** (asked for by the user 2026-12-29, as older dashboards have it): a checkbox above the NT tree, off at each start and not
      saved. Booleans become checkboxes; choosers, and text or an int with its names in a string[] topic beside it (found as the Enum Dropdown does, `enums::guess`), become dropdowns; any other
-     number or text opens a box, sent with Enter (`tree/edit.rs`). Not tied to the lock, which is about the
+     number or text opens a box, sent with its ✓ or Enter (`tree/edit.rs`). Not tied to the lock, which is about the
      layout. No arrays, structs, `.type` or `$` topics.
    - NT tree rows (topics and struct fields that can be widgets) can be picked: click one,
      Ctrl+click (Cmd on macOS) to add or remove, Shift+click for a range. Picked rows are shaded;
@@ -1330,8 +1330,9 @@ raptaboard is meant to rest in, apart from feature requests.
    Escape or a click elsewhere closes it unsent. Horizontal only for now; vertical, keyboard and
    scroll-wheel nudges are later.
    Typing a value (`widgets/shared/entry.rs`, shared by the slider and the Text Display): the box
-   opens with the value selected, Enter sends text the widget accepts (bad text turns red and the
-   box stays open), Escape or a click elsewhere closes it unsent. A Text Display with `editable`
+   opens with the value selected, its ✓ or Enter sends text the widget accepts (bad text turns red and the
+   box stays open), Escape or a click elsewhere closes it unsent. The ✓ (0.8.0) is there because the Driver
+   Station takes Enter even with another window in front, and disables the robot. A Text Display with `editable`
    on (raptaboard's, off by default; Elastic's is always editable) has a blue dot in its title
    bar's corner (a list child's: its row's corner) and opens the box on a click (locked anywhere,
    unlocked the body); it sends the text and the topic's type decides what it becomes; number
