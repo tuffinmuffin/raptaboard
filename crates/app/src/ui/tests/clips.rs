@@ -333,6 +333,9 @@ fn show_tab(harness: &mut Harness, tab: &str, seconds: u64) {
         harness.step();
         std::thread::sleep(Duration::from_millis(16));
     }
+    // No pointer left in the picture from a click before.
+    harness.remove_cursor();
+    harness.step();
 }
 
 /// Whether to save the picture at `path` when `only` (the `RAPTABOARD_SHOTS`
@@ -714,6 +717,8 @@ fn record_docs_screenshots() {
     // the robot by team number (the last shot: it leaves the sim).
     harness.state_mut().address.mode = AddressMode::TeamNumber;
     harness.state_mut().address.team = 3200;
+    // The usual port, whichever sim the pictures came from.
+    harness.state_mut().address.port = nt4::proto::ROBOT_CODE_PORT;
     harness.state_mut().locked = true;
     harness.state_mut().tree.shown = false;
     harness.state_mut().gear.settings = true;

@@ -309,7 +309,7 @@ fn open_settings(harness: &mut Harness) {
 /// The window with `tab`, drawn as the app looks, for the book's pictures.
 fn picture_harness(robot: &Robot, tab: Tab) -> Harness {
     let mut harness = egui_kittest::Harness::builder()
-        .with_size(egui::vec2(1310.0, 640.0))
+        .with_size(egui::vec2(1340.0, 640.0))
         .allow_missing_glyphs()
         .with_step_dt(1.0 / 60.0)
         .wgpu()
@@ -378,7 +378,7 @@ fn record_graph_units_picture() {
     let mut tab = Tab::new("Arm");
     tab.grid_layout.containers = vec![graph];
     let mut harness = picture_harness(&robot, tab);
-    harness.set_size(egui::vec2(1560.0, 640.0));
+    harness.set_size(egui::vec2(1590.0, 640.0));
     settle(&mut harness);
     open_settings(&mut harness);
     // The lines are at the bottom of the settings.
