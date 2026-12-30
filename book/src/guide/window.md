@@ -140,6 +140,13 @@ topic, so they aren't topics of their own in the tree. Every
 list of topics in a widget's settings has the same **Filter topics** box at its top: type part
 of a name, then click the topic, or press Enter for the first one listed.
 
+To change a value here, such as a boolean while testing, tick **Edit values**. Booleans become checkboxes.
+Click a number or text to type a new one: Enter sends it, Escape doesn't. It works locked or unlocked, and
+it's off again the next time raptaboard starts. Arrays and structs can't be changed this way. Robot code sees the change only if it
+reads that topic, such as a tunable. A value robot code sends itself goes back at its next update.
+
+![The tree with Edit values ticked: checkboxes for the booleans, and a box open to type a number in](../images/window/edit-values.png)
+
 Drag a topic onto the grid to make a widget for it, or right-click it for **Add to grid**, **Add
 as** (any widget type that can show it), **Add to list** and **Add to group**. [Widgets](widgets.md) has the rest.
 

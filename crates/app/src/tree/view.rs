@@ -1,6 +1,7 @@
 //! Drawing the tree: folders, topic rows, struct fields and their hover
 //! text, and dragging rows out.
 
+use super::edit::Edits;
 use super::format::shorten;
 use super::*;
 
@@ -245,7 +246,8 @@ impl Folder {
                     })
                     .body(|ui| {
                         for (key, topic) in &parts {
-                            plain_row(ui, key, topic);
+                            let room = plain_row(ui, key, topic, &sel.edits);
+                            sel.edits.control(ui, room, topic);
                         }
                     });
                 // Its values, for the row (and the widget made from it).
@@ -279,9 +281,14 @@ impl Folder {
                 if draggable {
                     hover = format!("{hover}\n{DRAG_HINT}");
                 }
+                // The row's own click area would be over a control in it.
+                let edits = std::mem::take(&mut sel.edits);
+                let mut room = None;
                 selectable_row(ui, sel, row, draggable, &hover, |ui| {
-                    plain_row(ui, key, topic);
+                    room = plain_row(ui, key, topic, &edits);
                 });
+                sel.edits = edits;
+                sel.edits.control(ui, room, topic);
             } else {
                 // Rows that open (structs, schemas) must not be drag sources:
                 // egui gives a drag area on top of a header the clicks.
@@ -325,17 +332,30 @@ fn properties_text(properties: &nt4::Properties) -> Option<String> {
 const DRAG_HINT: &str = "Drag onto the grid, or right-click to add. Ctrl+click or Shift+click \
                          to select several.";
 
-/// A topic's name, value and type on one line.
-fn plain_row(ui: &mut egui::Ui, key: &str, topic: &TopicEntry) {
+/// A topic's name, value and type on one line. Returns the room left for the
+/// value if it can be changed ([`Edits::control`]).
+fn plain_row(
+    ui: &mut egui::Ui,
+    key: &str,
+    topic: &TopicEntry,
+    edits: &Edits,
+) -> Option<egui::Rect> {
     let value = match &topic.value {
         Some(v) => format_value(v),
         None => "…".into(),
     };
     ui.horizontal(|ui| {
         ui.label(key);
-        ui.monospace(with_unit(value, topic));
+        let room = edits.room(ui, topic);
+        match (room, topic.unit()) {
+            (None, _) => _ = ui.monospace(with_unit(value, topic)),
+            (Some(_), Some(unit)) => _ = ui.monospace(unit),
+            (Some(_), None) => {}
+        }
         ui.weak(&topic.ty);
-    });
+        room
+    })
+    .inner
 }
 
 /// One topic row that isn't a widget source itself: struct values that can

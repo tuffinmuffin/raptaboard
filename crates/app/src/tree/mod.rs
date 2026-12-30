@@ -5,7 +5,8 @@
 //! tree is kept apart from drawing it so it can be tested without a window.
 //!
 //! Here: building the tree ([`Folder::build`]). Picking and dragging rows
-//! are in `selection.rs` ([`TreeSelection`], [`DraggedTopic`]), drawing in
+//! are in `selection.rs` ([`TreeSelection`], [`DraggedTopic`]), changing values
+//! in `edit.rs` ([`edit::Edits`]), drawing in
 //! `view.rs` ([`Folder::show`]), and a value's short text in `format.rs`
 //! ([`format_value`]).
 
@@ -20,6 +21,7 @@ use raptaboard_plugin_host::path;
 use crate::types::structs::{self, FieldInfo, Shown};
 use crate::widgets;
 
+pub mod edit;
 mod format;
 mod selection;
 mod view;

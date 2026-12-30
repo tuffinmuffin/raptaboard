@@ -14,8 +14,8 @@ use nt4::proto::structs::StructDatabase;
 use super::DashboardApp;
 
 impl DashboardApp {
-    /// The NetworkTables tree in the left panel. Read-only: values are
-    /// changed through widgets, not here.
+    /// The NetworkTables tree in the left panel. Values can be changed in it
+    /// only while its **Edit values** box is ticked.
     ///
     /// Returns the topics drawn, whose values the tree needs.
     pub(super) fn tree_panel(&mut self, ui: &mut egui::Ui, topics: &[Topic]) -> Vec<String> {
@@ -44,6 +44,14 @@ impl DashboardApp {
             &mut self.tree.show_metadata,
             "Show metadata (.type, /.schema)",
         );
+        let mut edit = self.tree.selection.edits.on;
+        let edits = ui.checkbox(&mut edit, "Edit values").on_hover_text(
+            "Tick booleans, and click numbers and text to type new ones. Off again the next \
+             time raptaboard starts.",
+        );
+        if edits.changed() {
+            self.tree.selection.edits.set(edit);
+        }
         ui.separator();
         if topics.is_empty() {
             ui.weak(match self.nt.status() {
@@ -107,6 +115,10 @@ impl DashboardApp {
             })
             .inner;
         self.tree.selection.end_frame();
+        for (topic, value) in std::mem::take(&mut self.tree.selection.edits.send) {
+            let sent = self.nt.write(&topic, value);
+            self.sent(sent);
+        }
         // Every table's `.type`, so tables made for a widget (choosers) are
         // known before their folder is opened.
         let mut drawn = drawn;
