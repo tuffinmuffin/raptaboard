@@ -23,6 +23,7 @@ mod robot_requests;
 pub mod robot_state_view;
 mod run_notes;
 mod sandbox_panel;
+mod scrolling;
 mod settings_window;
 mod state;
 mod style;
@@ -162,6 +163,8 @@ pub struct DashboardApp {
     sends: Sends,
     /// Pointer events held back after a touchscreen tap (see [`taps`]).
     taps: taps::TapHold,
+    /// Keeps a scroll going one way (see [`scrolling`]).
+    one_way: scrolling::OneWay,
     /// The ⚙ Settings and About windows.
     gear: settings_window::GearWindows,
     /// The robot's state for the whole window: the border and the e-stop
@@ -269,6 +272,7 @@ impl DashboardApp {
             },
             sends: Sends::default(),
             taps: taps::TapHold::default(),
+            one_way: scrolling::OneWay::default(),
             gear: Default::default(),
             robot: robot_state_view::RobotView::default(),
             content: None,
@@ -716,6 +720,8 @@ impl eframe::App for DashboardApp {
     /// the mouse waits a frame, so the tap lands where it was (see `ui/taps.rs`).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         taps::hold_after_taps(&mut self.taps, ctx, raw_input);
+        let time = raw_input.time.unwrap_or_else(|| ctx.input(|i| i.time));
+        self.one_way.apply(&mut raw_input.events, time);
     }
 
     /// Before each frame, and while the window is hidden (minimized, or
@@ -749,6 +755,7 @@ impl DashboardApp {
     /// [`eframe::App::ui`] so tests can run frames without an
     /// [`eframe::Frame`].
     fn show(&mut self, ui: &mut egui::Ui) {
+        scrolling::stop_at_ends(ui.ctx());
         // Before anything reads the keyboard: Space and Enter don't press
         // buttons on the checklist screen.
         self.checkout_keys(ui.ctx());

@@ -460,7 +460,7 @@ impl DashboardApp {
         let out = ui
             .scope(|ui| {
                 // Solid bars, so a grid that runs off screen shows it.
-                ui.style_mut().spacing.scroll = egui::style::ScrollStyle::solid();
+                ui.style_mut().spacing.scroll = super::scrolling::solid_bars();
                 scroll.show(ui, |ui| self.grid_content(ui, values, now, content))
             })
             .inner;

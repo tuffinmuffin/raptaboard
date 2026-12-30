@@ -287,7 +287,7 @@ Tests have no log. `RAPTABOARD_CRASH=1` makes raptaboard crash on purpose.
   scrolling it, `edge_push`; `grid` draws `grid_scrolled` at the tab's scale (`docs/spec.md` "Tab scale") on a layer with a transform, so inside it
   everything is in the grid's own points: turn anything read straight from the pointer into them with `GridState::in_grid`, or `pointer::in_layer` in a
   widget, and test it at another scale, `ui/tests/scale.rs`); `drag.rs` drag and drop (the drag
-  types, drop targets, previews and drops); `dialogs.rs` the settings dialogs (`show_settings`: resizable,
+  types, drop targets, previews and drops); `scrolling.rs` how scrolling feels (no bounce at the ends, one way at a time; use its `solid_bars`, not `ScrollStyle::solid`, which bounces); `dialogs.rs` the settings dialogs (`show_settings`: resizable,
   never larger than the window, its `Part::Body` scrolling between the pinned `Top` and `Bottom`; a
   widget's on pages, `Page`: General, Colors (the rule sections, `widget_settings::colors`) and, on Deck
   tabs, Deck key; the page picked kept for the run; tests switch with `ui/tests` `settings_page`); `live.rs`

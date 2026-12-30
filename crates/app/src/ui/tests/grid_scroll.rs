@@ -212,3 +212,31 @@ fn the_wheel_over_a_paused_graph_moves_the_graph_not_the_grid() {
     wheel(&mut harness, empty, egui::vec2(0.0, -500.0));
     assert!(scrolled(&harness).y > 0.0, "{:?}", scrolled(&harness));
 }
+
+/// On a trackpad egui goes past the end and springs back unless told not to.
+#[test]
+fn a_trackpad_stops_at_the_grids_end() {
+    let robot = Robot::start();
+    let mut harness = harness_with(&robot, true);
+    let start = harness.state().grid.area.min;
+    let empty = harness.state().grid.visible.center() + egui::vec2(100.0, 100.0);
+    harness.hover_at(empty);
+    harness.step();
+    let mut finger = |phase, delta| {
+        harness.event(Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta,
+            phase,
+            source: egui::MouseWheelSource::Trackpad,
+            modifiers: Modifiers::NONE,
+        });
+        harness.step();
+        harness.state().grid.area.min
+    };
+    finger(egui::TouchPhase::Start, egui::Vec2::ZERO);
+    for _ in 0..5 {
+        // Fingers down: toward the top, where the grid is already.
+        let now = finger(egui::TouchPhase::Move, egui::vec2(0.0, 40.0));
+        assert_eq!(now, start, "the grid stays at its top");
+    }
+}
