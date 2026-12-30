@@ -596,6 +596,7 @@ impl DashboardApp {
             }
             // Over every item, groups' widgets too.
             self.draw_outlines(&top, ui.visuals(), view);
+            self.tint_findings(ui, &top, |r| view.to_screen(r));
             // Parked widgets dimmed on the same layer: above the grid, below
             // dialogs (the drag preview's layer is in front of dialogs).
             if let Some(deck) = deck {

@@ -125,6 +125,46 @@ pub struct Finding {
     pub says: String,
     /// Certainly wrong. Otherwise it may be meant that way.
     pub mistake: bool,
+    /// The widgets on a page it's about, to point them out there.
+    pub widgets: Vec<OnPage>,
+}
+
+/// One widget, Group or List Layout on a page.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct OnPage {
+    /// The deck model, if it's on the page's Stream Deck keys.
+    pub deck: Option<String>,
+    /// Its place in [`GridLayout::pieces`]: widgets, then lists.
+    pub piece: usize,
+}
+
+/// Where in a file or topic something is.
+#[derive(Debug, Clone, Default)]
+struct Place {
+    /// From the outside in: `["deck \"mk2\"", "Label \"Off\""]`.
+    names: Vec<String>,
+    /// The deck model, inside a page's keys.
+    deck: Option<String>,
+    /// The widget on a page this is in.
+    widget: Option<OnPage>,
+}
+
+impl Place {
+    /// `name`, inside this.
+    fn inside(&self, name: impl Into<String>) -> Place {
+        let mut place = self.clone();
+        place.names.push(name.into());
+        place
+    }
+
+    /// The `piece`th thing on this tab, called `name`.
+    fn on_tab(&self, piece: usize, name: impl Into<String>) -> Place {
+        let deck = self.deck.clone();
+        Place {
+            widget: Some(OnPage { deck, piece }),
+            ..self.inside(name)
+        }
+    }
 }
 
 /// Everything found.
@@ -133,27 +173,32 @@ struct Report {
     findings: Vec<Finding>,
     /// Topics nothing publishes, by the file or topic naming them, with
     /// each place that does.
-    missing: BTreeMap<(String, String), Vec<String>>,
+    missing: BTreeMap<(String, String), Vec<Place>>,
 }
 
 impl Report {
-    fn add(&mut self, mistake: bool, from: &str, place: &[String], says: String) {
-        let place: String = place.iter().map(|p| format!("{p}: ")).collect();
+    fn add(&mut self, mistake: bool, from: &str, place: &Place, says: String) {
+        let names: String = place.names.iter().map(|p| format!("{p}: ")).collect();
         let finding = Finding {
             from: from.to_owned(),
-            says: place + &says,
+            says: names + &says,
             mistake,
+            widgets: place.widget.iter().cloned().collect(),
         };
-        if !self.findings.contains(&finding) {
+        // Two alike, such as two keys with one name, are one to read.
+        let same = |f: &&mut Finding| f.from == finding.from && f.says == finding.says;
+        if let Some(same) = self.findings.iter_mut().find(same) {
+            same.widgets.extend(finding.widgets);
+        } else {
             self.findings.push(finding);
         }
     }
 
-    fn mistake(&mut self, from: &str, place: &[String], says: impl Into<String>) {
+    fn mistake(&mut self, from: &str, place: &Place, says: impl Into<String>) {
         self.add(true, from, place, says.into());
     }
 
-    fn look(&mut self, from: &str, place: &[String], says: impl Into<String>) {
+    fn look(&mut self, from: &str, place: &Place, says: impl Into<String>) {
         self.add(false, from, place, says.into());
     }
 
@@ -161,13 +206,21 @@ impl Report {
     fn say_missing(&mut self) {
         for ((from, topic), places) in std::mem::take(&mut self.missing) {
             let mut says = format!("nothing publishes {topic:?}");
-            if let Some(first) = places.first().filter(|p| !p.is_empty()) {
+            let mut names: Vec<String> = places.iter().map(|p| p.names.join(", ")).collect();
+            let mut seen = BTreeSet::new();
+            names.retain(|n| seen.insert(n.clone()));
+            if let Some(first) = names.first().filter(|n| !n.is_empty()) {
                 says += &format!(", for {first}");
             }
-            if places.len() > 1 {
-                says += &format!(" and {} more", places.len() - 1);
+            if names.len() > 1 {
+                says += &format!(" and {} more", names.len() - 1);
             }
-            self.look(&from, &[], says);
+            self.findings.push(Finding {
+                from,
+                says,
+                mistake: false,
+                widgets: places.into_iter().filter_map(|p| p.widget).collect(),
+            });
         }
     }
 }
@@ -194,7 +247,11 @@ pub fn check(items: &[Item], topics: Option<&[Topic]>) -> Vec<Finding> {
                 if says == r#""ask" isn't used here"# {
                     says += r#": set "verdict" to "operator" or "both""#;
                 }
-                report.mistake(&item.from, &wrong.place, says);
+                let place = Place {
+                    names: wrong.place,
+                    ..Place::default()
+                };
+                report.mistake(&item.from, &place, says);
             }
         }
         let id = text(&item.json, "id");
@@ -202,14 +259,14 @@ pub fn check(items: &[Item], topics: Option<&[Topic]>) -> Vec<Finding> {
             && topic_id != id
         {
             let says = format!("its id is {id:?}, and has to be {topic_id:?} as in its topic");
-            report.mistake(&item.from, &[], says);
+            report.mistake(&item.from, &Place::default(), says);
         }
         match item.kind {
             Kind::List => check_list(&mut report, item, &known),
             Kind::Page => check_page(&mut report, item, &known),
             Kind::Bar => {
                 if let Some(topic) = text(&item.json, "topic") {
-                    known.look_for(&mut report, &item.from, &[], topic);
+                    known.look_for(&mut report, &item.from, &Place::default(), topic);
                 }
             }
             Kind::Layout => check_layout(&mut report, item, &known),
@@ -287,7 +344,7 @@ impl<'a> Known<'a> {
     }
 
     /// Says so if nothing publishes `topic`, a topic or a table.
-    fn look_for(&self, report: &mut Report, from: &str, place: &[String], topic: &str) {
+    fn look_for(&self, report: &mut Report, from: &str, place: &Place, topic: &str) {
         let Some(topics) = &self.topics else { return };
         let table = format!("{}/", topic.trim_end_matches('/'));
         let in_it = topics.range(&*table..).next();
@@ -295,18 +352,14 @@ impl<'a> Known<'a> {
             topics.contains_key(topic) || in_it.is_some_and(|(name, _)| name.starts_with(&table));
         if !there && !topic.trim().is_empty() && !topic.starts_with(READINGS) {
             let key = (from.to_owned(), topic.to_owned());
-            let places = report.missing.entry(key).or_default();
-            let place = place.join(", ");
-            if !places.contains(&place) {
-                places.push(place);
-            }
+            report.missing.entry(key).or_default().push(place.clone());
         }
     }
 }
 
 fn check_list(report: &mut Report, item: &Item, known: &Known) {
     let from = &item.from;
-    let page = |report: &mut Report, place: &[String], json: &Json| {
+    let page = |report: &mut Report, place: &Place, json: &Json| {
         if let Some(id) = text(json, "page").filter(|id| !known.pages.contains(id)) {
             report.mistake(
                 from,
@@ -315,13 +368,13 @@ fn check_list(report: &mut Report, item: &Item, known: &Known) {
             );
         }
     };
-    page(report, &[], &item.json);
+    page(report, &Place::default(), &item.json);
     let mut seen = BTreeSet::new();
     for (i, step) in list(&item.json, "steps").iter().enumerate() {
         let id = text(step, "id");
         let called = id.or_else(|| text(step, "title"));
         let called = called.map(|name| format!(" {name:?}")).unwrap_or_default();
-        let place = vec![format!("step {}{called}", i + 1)];
+        let place = Place::default().inside(format!("step {}{called}", i + 1));
         if let Some(id) = id.filter(|id| !seen.insert(*id)) {
             let says = format!("an earlier step has the id {id:?} too");
             report.mistake(from, &place, says);
@@ -355,45 +408,45 @@ fn check_list(report: &mut Report, item: &Item, known: &Known) {
 
 fn check_page(report: &mut Report, item: &Item, known: &Known) {
     if let Some(tab) = item.json.get("tab").filter(|t| t.is_object()) {
-        check_tab(report, &item.from, &[], tab, known);
+        check_tab(report, &item.from, &Place::default(), tab, known);
     }
     for deck in list(&item.json, "decks") {
         let model = deck
             .pointer("/deck/model")
             .and_then(Json::as_str)
             .unwrap_or("?");
-        check_tab(
-            report,
-            &item.from,
-            &[format!("deck {model:?}")],
-            deck,
-            known,
-        );
+        let place = Place {
+            deck: Some(model.to_owned()),
+            ..Place::default().inside(format!("deck {model:?}"))
+        };
+        check_tab(report, &item.from, &place, deck, known);
     }
 }
 
 fn check_layout(report: &mut Report, item: &Item, known: &Known) {
     for tab in list(&item.json, "tabs") {
         let name = text(tab, "name").unwrap_or("?");
-        check_tab(report, &item.from, &[format!("tab {name:?}")], tab, known);
+        let place = Place::default().inside(format!("tab {name:?}"));
+        check_tab(report, &item.from, &place, tab, known);
     }
 }
 
-fn check_tab(report: &mut Report, from: &str, place: &[String], tab: &Json, known: &Known) {
+fn check_tab(report: &mut Report, from: &str, place: &Place, tab: &Json, known: &Known) {
     let tab: Tab = match serde_json::from_value(tab.clone()) {
         Ok(tab) => tab,
         Err(e) => return report.mistake(from, place, format!("its tab can't be read: {e}")),
     };
     let grid = &tab.grid_layout;
-    let inside = |name: String| [place, &[name]].concat();
-    if place.is_empty() && grid.containers.is_empty() && grid.layouts.is_empty() {
+    if place.names.is_empty() && grid.containers.is_empty() && grid.layouts.is_empty() {
         report.mistake(from, place, "the page has no widgets");
     }
-    for w in &grid.containers {
-        check_widget(report, from, &inside(widget_name(w)), w, known);
+    for (i, w) in grid.containers.iter().enumerate() {
+        let place = place.on_tab(i, widget_name(w));
+        check_widget(report, from, &place, w, known);
     }
-    for l in &grid.layouts {
-        let place = inside(format!("{} {:?}", l.layout_type, l.title));
+    for (i, l) in grid.layouts.iter().enumerate() {
+        let name = format!("{} {:?}", l.layout_type, l.title);
+        let place = place.on_tab(grid.containers.len() + i, name);
         if l.layout_type == group::TYPE_NAME || l.layout_type == list_layout::TYPE_NAME {
             check_settings(report, from, &place, &l.layout_type, &l.properties, known);
         } else {
@@ -404,8 +457,7 @@ fn check_tab(report: &mut Report, from: &str, place: &[String], tab: &Json, know
             check_widgets(report, from, &place, &l.children, known);
         } else {
             for w in &l.children {
-                let place = [&*place, &[widget_name(w)]].concat();
-                check_widget(report, from, &place, w, known);
+                check_widget(report, from, &place.inside(widget_name(w)), w, known);
             }
         }
     }
@@ -419,7 +471,7 @@ fn check_tab(report: &mut Report, from: &str, place: &[String], tab: &Json, know
                 .map(|l| format!("{} {:?}", l.layout_type, l.title)),
         )
         .collect();
-    check_overlaps(report, from, place, &grid.pieces(), &names);
+    check_overlaps(report, from, place, &grid.pieces(), &names, true);
     if let Some(model) = DeckModel::of_tab(&tab) {
         check_keys(report, from, place, grid, model, &names);
     }
@@ -429,17 +481,17 @@ fn check_tab(report: &mut Report, from: &str, place: &[String], tab: &Json, know
 fn check_keys(
     report: &mut Report,
     from: &str,
-    place: &[String],
+    place: &Place,
     grid: &GridLayout,
     model: DeckModel,
     names: &[String],
 ) {
     let (width, height) = model.size(raptaboard_layout::DEFAULT_GRID_SIZE.into());
-    for (piece, name) in grid.pieces().iter().zip(names) {
+    for (i, (piece, name)) in grid.pieces().iter().zip(names).enumerate() {
         let r = piece.rect;
         if r.x + r.width > width + 0.5 || r.y + r.height > height + 0.5 {
             let says = format!("it isn't on the keys of a {}", model.name);
-            report.look(from, &[place, std::slice::from_ref(name)].concat(), says);
+            report.look(from, &place.on_tab(i, name), says);
         }
     }
 }
@@ -448,43 +500,58 @@ fn check_keys(
 fn check_widgets(
     report: &mut Report,
     from: &str,
-    place: &[String],
+    place: &Place,
     all: &[WidgetContainer],
     known: &Known,
 ) {
     for w in all {
-        let place = [place, &[widget_name(w)]].concat();
-        check_widget(report, from, &place, w, known);
+        check_widget(report, from, &place.inside(widget_name(w)), w, known);
     }
     let pieces: Vec<Piece> = all
         .iter()
         .map(|w| Piece::of(w.rect, &w.properties))
         .collect();
     let names: Vec<String> = all.iter().map(widget_name).collect();
-    check_overlaps(report, from, place, &pieces, &names);
+    check_overlaps(report, from, place, &pieces, &names, false);
 }
 
 fn check_overlaps(
     report: &mut Report,
     from: &str,
-    place: &[String],
+    place: &Place,
     pieces: &[Piece],
     names: &[String],
+    on_tab: bool,
 ) {
     let found = problems(pieces);
     for problem in &found {
-        let says = match problem {
-            Problem::Overlap(a, b) => format!("{} and {} overlap", names[*a], names[*b]),
+        let (which, says) = match problem {
+            Problem::Overlap(a, b) => {
+                let says = format!("{} and {} overlap", names[*a], names[*b]);
+                (vec![*a, *b], says)
+            }
             // Said once: those that overlap and shouldn't are enough.
             Problem::Hidden(i) => {
                 let said = |p: &Problem| matches!(p, Problem::Overlap(a, b) if a == i || b == i);
                 if found.iter().any(said) {
                     continue;
                 }
-                format!("{} is hidden by those in front of it", names[*i])
+                let says = format!("{} is hidden by those in front of it", names[*i]);
+                (vec![*i], says)
             }
         };
-        report.mistake(from, place, says);
+        // In a Group, or on a step, `place` says where already.
+        for piece in which {
+            let widget = place.widget.clone().or_else(|| {
+                let deck = place.deck.clone();
+                on_tab.then_some(OnPage { deck, piece })
+            });
+            let place = Place {
+                widget,
+                ..place.clone()
+            };
+            report.mistake(from, &place, &*says);
+        }
     }
 }
 
@@ -496,7 +563,7 @@ fn widget_name(w: &WidgetContainer) -> String {
 fn check_widget(
     report: &mut Report,
     from: &str,
-    place: &[String],
+    place: &Place,
     w: &WidgetContainer,
     known: &Known,
 ) {
@@ -528,7 +595,7 @@ fn check_widget(
 fn check_settings(
     report: &mut Report,
     from: &str,
-    place: &[String],
+    place: &Place,
     name: &str,
     properties: &Map<String, Json>,
     known: &Known,
@@ -575,7 +642,7 @@ fn check_ids(report: &mut Report, items: &[Item]) {
         };
         if let Some(other) = first.get(&(item.kind, id)) {
             let says = format!("{other} has the id {id:?} too");
-            report.mistake(&item.from, &[], says);
+            report.mistake(&item.from, &Place::default(), says);
         } else {
             first.insert((item.kind, id), &item.from);
         }
@@ -606,7 +673,7 @@ fn check_loops(report: &mut Report, items: &[Item]) {
                 let way = [&*way, &[next]].concat();
                 if next == start {
                     let says = format!("the list contains itself: {}", way.join(" → "));
-                    report.mistake(from, &[], says);
+                    report.mistake(from, &Place::default(), says);
                     told.extend(way);
                     ways.clear();
                     break;
@@ -631,7 +698,7 @@ fn check_rows(report: &mut Report, items: &[Item]) {
         let most = if row == 3 { own } else { others };
         if items.len() > most {
             let says = format!("row {row} has {} items, and only {most} fit", items.len());
-            report.mistake(BAR.trim_end_matches('/'), &[], says);
+            report.mistake(BAR.trim_end_matches('/'), &Place::default(), says);
         }
     }
 }
@@ -652,7 +719,7 @@ pub fn from_files(paths: &[PathBuf]) -> (Vec<Item>, Vec<Finding>) {
                 serde_json::from_str::<Json>(text).map_err(|e| format!("isn't JSON: {e}"))
             });
         match json {
-            Err(says) => report.mistake(&from, &[], says),
+            Err(says) => report.mistake(&from, &Place::default(), says),
             Ok(json) => match Kind::of(&json) {
                 Some(kind) => items.push(Item {
                     from,
@@ -662,7 +729,7 @@ pub fn from_files(paths: &[PathBuf]) -> (Vec<Item>, Vec<Finding>) {
                 }),
                 None => {
                     let says = "isn't a checklist, a page, an item for the bars or a layout";
-                    report.add(named, &from, &[], says.to_owned());
+                    report.add(named, &from, &Place::default(), says.to_owned());
                 }
             },
         }
@@ -681,7 +748,7 @@ pub fn from_files(paths: &[PathBuf]) -> (Vec<Item>, Vec<Finding>) {
         if files.is_empty() {
             report.mistake(
                 &path.display().to_string(),
-                &[],
+                &Place::default(),
                 "there are no .json files in it",
             );
         }
@@ -711,7 +778,7 @@ pub fn from_topics(topics: &[Topic]) -> (Vec<Item>, Vec<Finding>) {
                 Some(_) => format!("has to be a string or json topic, and is a {}", topic.ty),
                 None => "nothing was sent on it".to_owned(),
             };
-            report.mistake(&from, &[], says);
+            report.mistake(&from, &Place::default(), says);
             continue;
         };
         if from == OFFER_TOPIC {
@@ -738,17 +805,21 @@ pub fn from_topics(topics: &[Topic]) -> (Vec<Item>, Vec<Finding>) {
                 topic_id,
                 json,
             }),
-            Err(e) => report.mistake(&from, &[], format!("isn't JSON: {e}")),
+            Err(e) => report.mistake(&from, &Place::default(), format!("isn't JSON: {e}")),
         }
     }
     if !items.is_empty() && format != Some(&Value::Int(FORMAT)) {
         let says = format!("has to be the integer {FORMAT}: the version of the format");
-        report.mistake(FORMAT_TOPIC, &[], says);
+        report.mistake(FORMAT_TOPIC, &Place::default(), says);
     }
     if let Some(id) = offer {
         let is_it = |i: &Item| i.kind == Kind::List && i.topic_id.as_ref() == Some(id);
         if !items.iter().any(is_it) {
-            report.mistake(OFFER_TOPIC, &[], format!("there's no list {id:?}"));
+            report.mistake(
+                OFFER_TOPIC,
+                &Place::default(),
+                format!("there's no list {id:?}"),
+            );
         }
     }
     (items, report.findings)
@@ -873,9 +944,9 @@ fn from_driver_station(patience: Duration) -> Option<String> {
     lookup.robot_ip()
 }
 
-/// The report to read in a terminal: findings by file or topic, then a
-/// count.
-fn told(items: &[Item], findings: &[Finding]) -> String {
+/// Findings by file or topic, then a [`summary`]: the report to read in a
+/// terminal, or to send to someone.
+pub fn told(items: &[Item], findings: &[Finding]) -> String {
     let mut out = String::new();
     let froms: BTreeSet<&str> = findings.iter().map(|f| &*f.from).collect();
     for from in froms {
@@ -890,6 +961,18 @@ fn told(items: &[Item], findings: &[Finding]) -> String {
         }
         out.push('\n');
     }
+    let _ = writeln!(out, "{}", summary(items, findings));
+    if findings
+        .iter()
+        .any(|f| f.says.contains("nothing publishes"))
+    {
+        out += "A topic may come later, such as in Utility mode or once a command has run.\n";
+    }
+    out
+}
+
+/// How it went, in a line: `Checked 3 checklists, 1 page: no mistakes.`
+pub fn summary(items: &[Item], findings: &[Finding]) -> String {
     let count = |n: usize, one: &str, many: &str| match n {
         0 => None,
         1 => Some(format!("1 {one}")),
@@ -916,14 +999,7 @@ fn told(items: &[Item], findings: &[Finding]) -> String {
         count(looks, "thing to look at", "things to look at"),
     ];
     let found: Vec<String> = found.into_iter().flatten().collect();
-    let _ = writeln!(out, "Checked {checked}: {}.", found.join(", "));
-    if findings
-        .iter()
-        .any(|f| f.says.contains("nothing publishes"))
-    {
-        out += "A topic may come later, such as in Utility mode or once a command has run.\n";
-    }
-    out
+    format!("Checked {checked}: {}.", found.join(", "))
 }
 
 #[cfg(test)]

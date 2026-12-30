@@ -503,6 +503,9 @@ encoder is connected; the Calibrate button; and the offsets as text with **Copy*
 - **Mistakes, and things to look at:** a topic nothing publishes may only come later, such as in Utility mode, so it's reported without failing the check, unless `--strict`. A widget from a plugin isn't checked,
   as the command line loads none.
 
+- **In the window** (the user, 2026-12-29): the raptaboard menu's **Check robot's checklists and pages…** (`ui/robot_check.rs`) runs the same check on the connected robot every second, and tints
+  the pages' widgets it's about, red or orange, only while that window is open. The Store version has no command line, so it's the only check there. The checklists' own window isn't tinted.
+
 **raptaboard doesn't trust what it reads,** checked or not: bytes that aren't text become `�`, JSON it can't read is named on the screen and leaves out only that list or page (or keeps the
 one before it), and widgets are kept in bounds. `nothing_robot_code_sends_crashes_the_window` tries bad text and absurd numbers on every widget type.
 

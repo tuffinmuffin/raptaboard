@@ -150,7 +150,23 @@ page.publish()
 The Python library checks a list when the code runs: an id used twice, a page with overlapping widgets, a motor step with no time limit. So
 `python -m robotpy test` finds those.
 
-It can't know which topics exist, or what's on them. For that, start the simulator, and in another terminal:
+It can't know which topics exist, or what's on them. For that, use raptaboard's check, in the window or from a terminal.
+
+### In raptaboard
+
+Start the simulator and connect. Then pick **Check robot's checklists and pages…** in the raptaboard menu:
+
+![The check's window under a page: a gauge tinted red, as its topic is text, and a text display tinted orange, as nothing publishes its topic](../images/window/robot-check.png)
+
+- **On a page,** the widgets it's about are tinted: red for mistakes, orange for things to look at. Point at one to read why. A page's tab gets an outline in
+  the same color, and **Show** opens the page.
+- **It checks again every second.** Fix the robot code, start the simulator again, and the tint goes.
+- **Copy** copies everything it found, to send to whoever writes the code.
+- **Closing the window** takes the tint away. It never opens by itself, so the pit crew won't see it.
+
+Mistakes in a checklist's steps are only in the window's list.
+
+### From a terminal
 
 ```sh
 raptaboard-cli checkout check --address sim
@@ -165,15 +181,20 @@ Checked 3 checklists, 1 page: 1 mistake, 1 thing to look at.
 A topic may come later, such as in Utility mode or once a command has run.
 ```
 
+Both ways say the same:
+
 - **A mistake** won't work, or won't work as you meant.
 - **Look at** may be fine. A misspelled topic looks the same as one that comes later, so read those.
+
+For the terminal only:
+
 - **A real robot:** `--address team --team 3200`, or the robot's IP address.
 - **Files:** `raptaboard-cli checkout check pages/` checks a folder of pages saved with **Copy as page**, or of checklists as JSON. Give it all the files that name each other.
 - **In a build:** it exits with 1 if there are mistakes, and 2 if it couldn't check, such as with no simulator running. `--strict` also fails for things to look at.
 
-It doesn't check the settings of widgets that come from plugins, or whether a check has the right limits. Going through the list once in the simulator does.
+The check doesn't look at the settings of widgets that come from plugins, or whether a check has the right limits. Going through the list once in the simulator does.
 
-`raptaboard-cli` comes with raptaboard, except from the Microsoft Store: see [installing](../install.md).
+`raptaboard-cli` comes with raptaboard, except from the Microsoft Store: see [installing](../install.md). With the Store version, use the window.
 
 ## Say which version it is
 

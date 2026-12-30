@@ -23,6 +23,7 @@ use raptaboard_layout::{ElasticLayout, SCALE_KEY, Tab, TabScale};
 use super::DashboardApp;
 use super::checkout_view::button_picture_sized;
 use super::panels::{deck_tab_label, together};
+use super::style::OUTLINE_WIDTH;
 use crate::deck::model::{self, DeckModel};
 use crate::types::checkout::{OPEN_PAGE_TOPIC, PAGES, Page, PageControl, Phase};
 use crate::widgets::shared::colors;
@@ -215,6 +216,12 @@ impl DashboardApp {
     /// Whether a page is what the window shows.
     pub(super) fn page_shown(&self) -> bool {
         self.shown_tab().is_some() && !self.checklists.open
+    }
+
+    /// The id of the page the window shows, or whose keys it does.
+    pub(super) fn shown_page(&self) -> Option<&str> {
+        let shown = self.pages.shown.as_ref()?;
+        self.page_shown().then_some(&*shown.id)
     }
 
     /// Back to the layout's own tab. The pages stay in the tab bar.
@@ -529,11 +536,18 @@ impl DashboardApp {
                         (name.into(), hint)
                     }
                 };
-                if ui
-                    .selectable_label(is_shown, label)
-                    .on_hover_text(hint)
-                    .clicked()
-                {
+                // While the robot's pages are being checked.
+                let found = self.check.of_tab(&tab.id, tab.keys);
+                let hint = found.as_ref().map_or(hint, |(_, says)| says);
+                let button = ui.selectable_label(is_shown, label).on_hover_text(hint);
+                if let Some((mistake, _)) = found {
+                    // Not the name's color: it couldn't be read on the open tab.
+                    let color = super::robot_check::color(ui.visuals(), mistake);
+                    let stroke = egui::Stroke::new(OUTLINE_WIDTH, color);
+                    let inside = egui::StrokeKind::Inside;
+                    ui.painter().rect_stroke(button.rect, 4.0, stroke, inside);
+                }
+                if button.clicked() {
                     show = Some(tab);
                 }
                 if i == last && shown.is_some() {

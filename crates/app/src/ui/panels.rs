@@ -278,6 +278,7 @@ impl DashboardApp {
                 let ctx = ui.ctx().clone();
                 self.open_past_runs(&ctx);
             }
+            self.check_menu_item(ui);
             ui.separator();
             // The ⚙ beside the menu does this too.
             if ui.button("Settings…").clicked() {
