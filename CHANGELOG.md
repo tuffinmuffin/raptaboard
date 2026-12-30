@@ -58,6 +58,9 @@ What changes in each raptaboard release. Newest first.
 - **Fixed:** with a WPILib 2027 robot, a Mechanism2d drew nothing, and swerve and chassis speed widgets saved with a 2026 robot
   stayed empty, as WPILib renamed what they show. An X/Y Graph takes the renamed chassis speeds too, and Driver Station no longer shows red
   before the robot has an alliance.
+- **Tunables:** a WPILib 2027 tunable made with `robust=True` can be changed, by widgets, Stream Deck keys and the tree. One marked read-only
+  (`mutable=False`) says so instead of seeming to take a change.
+- **Single and Multi Color View** take WPILib 2027's `Color` and `Color8Bit`, as well as text such as `#FF8800`.
 - **Fixed:** a widget with an absurdly long update period, in a layout file or from robot code, closed raptaboard.
 - **About:** has raptaboard's icon, and links to [raptacon.org](https://raptacon.org) and [Raptacon on GitHub](https://github.com/Raptacon).
 

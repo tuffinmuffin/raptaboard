@@ -20,6 +20,7 @@ use super::TopicEntry;
 use super::format::format_value;
 use crate::types::chooser::{self, Chooser};
 use crate::types::enums::{self, State};
+use crate::types::tunables;
 use crate::widgets::shared::entry;
 
 /// The narrowest box to type in, in points.
@@ -57,13 +58,14 @@ pub struct Change {
 }
 
 /// Whether the tree can change `topic`: a boolean, a number or a line of text
-/// that has come from the server. Not what describes other topics (`.type`)
+/// that has come from the server, and isn't marked read-only. Not what describes other topics (`.type`)
 /// or the server itself (`$clients`).
 fn editable(topic: &TopicEntry) -> bool {
     let key = topic.name.rsplit('/').next().unwrap_or_default();
     let about_others = key.starts_with('.') || topic.name.starts_with('$');
     let one_line = |text: &String| !text.contains('\n');
     !about_others
+        && !tunables::read_only(&topic.properties)
         && match &topic.value {
             Some(Value::Boolean(_) | Value::Double(_) | Value::Float(_) | Value::Int(_)) => true,
             Some(Value::String(text)) => topic.ty == "string" && one_line(text),
@@ -434,6 +436,11 @@ mod tests {
         ] {
             assert!(!editable(&no), "{no:?}");
         }
+        let mut marked = topic("/a", "int", Some(Value::Int(1)));
+        marked.properties.insert("mutable".into(), true.into());
+        assert!(editable(&marked));
+        marked.properties.insert("mutable".into(), false.into());
+        assert!(!editable(&marked), "read-only");
     }
 
     #[test]

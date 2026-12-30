@@ -45,6 +45,7 @@ pub mod robot_state;
 pub mod structs;
 pub mod swerve;
 pub mod table;
+pub mod tunables;
 pub mod units;
 
 /// A number with up to 4 decimal places and no trailing zeros, as the

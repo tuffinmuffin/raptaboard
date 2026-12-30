@@ -15,7 +15,7 @@ use crate::deck::{action, model, tint};
 
 /// The NetworkTables types asked about: every single type, and the structs
 /// raptaboard's own widgets are for.
-const NT_TYPES: [&str; 30] = [
+const NT_TYPES: [&str; 34] = [
     "boolean",
     "int",
     "float",
@@ -44,6 +44,10 @@ const NT_TYPES: [&str; 30] = [
     "struct:SwerveModuleState[]",
     "struct:SwerveModuleVelocity[]",
     "struct:SwerveModulePosition[]",
+    "struct:Color",
+    "struct:Color[]",
+    "struct:Color8Bit",
+    "struct:Color8Bit[]",
     ANY_STRUCT,
     ANY_STRUCT_ARRAY,
 ];

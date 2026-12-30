@@ -24,6 +24,7 @@ use nt4::proto::structs::StructDatabase;
 
 pub use crate::types::alerts::SYSTEMCORE_PORT;
 use crate::types::alerts::{ALERTS_TYPE, SYSTEMCORE_ROOT};
+use crate::types::tunables;
 use nt4::{
     Client, ClientConfig, Event, Events, GenericPublisher, NtType, Properties, SubscriptionHandle,
     SubscriptionOptions, Topic, TopicValue, Value,
@@ -172,6 +173,8 @@ pub enum WriteError {
     NotConnected,
     /// The server hasn't announced the topic, so its type isn't known.
     NotPublished(String),
+    /// Robot code marked the topic read-only (a tunable that isn't mutable).
+    ReadOnly(String),
     /// Struct topics (and their fields) can't be written from a dashboard.
     Struct(String),
     /// The value can't be turned into the topic's type.
@@ -191,6 +194,9 @@ impl std::fmt::Display for WriteError {
             WriteError::NotConnected => write!(f, "Can't send: not connected to the robot"),
             WriteError::NotPublished(topic) => {
                 write!(f, "Can't send to {topic}: the robot hasn't published it")
+            }
+            WriteError::ReadOnly(topic) => {
+                write!(f, "Can't send to {topic}: robot code made it read-only")
             }
             WriteError::Struct(topic) => {
                 write!(f, "Can't send to {topic}: struct values can't be changed")
@@ -674,7 +680,26 @@ impl NtConnection {
         if !running.client.is_connected() {
             return Err(WriteError::NotConnected);
         }
-        let ty = match (running.client.topic(name), if_new) {
+        let mut topic = running.client.topic(name);
+        if topic
+            .as_ref()
+            .is_some_and(|t| tunables::read_only(&t.properties))
+        {
+            return Err(WriteError::ReadOnly(name.to_owned()));
+        }
+        // A robust tunable listens beside its value, on a topic only
+        // dashboards publish.
+        let tune = topic
+            .as_ref()
+            .and_then(|t| Some((tunables::tune_topic(name, &t.properties)?, t.ty.clone())));
+        let (name, if_new) = match &tune {
+            Some((tune, ty)) => {
+                topic = running.client.topic(tune);
+                (tune.as_str(), Some(ty.clone()))
+            }
+            None => (name, if_new),
+        };
+        let ty = match (topic, if_new) {
             (Some(topic), _) => topic.ty,
             // Ours already (the server's announcement may still be coming).
             (None, Some(_)) if running.publishers.contains_key(name) => {
@@ -876,6 +901,74 @@ mod tests {
         }
         heard.retain(|name| name.starts_with("/Test/"));
         assert_eq!(heard, ["/Test/kept", "/Test/later"]);
+    }
+
+    #[test]
+    fn tunables_are_written_where_robot_code_listens() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let server = runtime
+            .block_on(nt4::Server::start(nt4::ServerConfig {
+                listen_address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+                port: 0,
+                persist_file: None,
+            }))
+            .unwrap();
+        let publish = |name: &str, robust: bool, mutable: bool| {
+            let publisher = server.publish::<f64>(name);
+            publisher.set(1.0);
+            let mut properties = Properties::new();
+            properties.insert("robust".into(), robust.into());
+            properties.insert("mutable".into(), mutable.into());
+            server.set_properties(name, properties);
+            publisher
+        };
+        let _topics = [
+            publish("/Tunables/kP/value", true, true),
+            publish("/Tunables/kD", false, true),
+            publish("/Tunables/fixed", false, false),
+        ];
+        let _heard = ["/Tunables/kP/tune", "/Tunables/kP/value", "/Tunables/kD"]
+            .map(|t| server.subscribe::<f64>(t, Default::default()));
+        let mut events = server.events();
+
+        let mut nt = NtConnection::new().unwrap();
+        nt.set_target(Some("127.0.0.1"), server.local_addr().port());
+        let start = Instant::now();
+        let known = |nt: &NtConnection| {
+            let named = |t: &Topic| t.name.starts_with("/Tunables/");
+            let marked = |t: &Topic| t.properties.contains_key("mutable");
+            nt.topics().iter().filter(|t| named(t) && marked(t)).count() == 3
+        };
+        while !known(&nt) {
+            assert!(start.elapsed() < Duration::from_secs(10), "didn't connect");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let why = nt.write("/Tunables/fixed", Value::Double(2.0)).unwrap_err();
+        assert_eq!(why, WriteError::ReadOnly("/Tunables/fixed".into()));
+        assert!(why.to_string().contains("read-only"));
+        // Twice: the first publishes `tune`. Text is read as a number, as
+        // `value` is one.
+        nt.write("/Tunables/kP/value", Value::Double(2.0)).unwrap();
+        nt.write("/Tunables/kP/value", Value::String("3".into()))
+            .unwrap();
+        nt.write("/Tunables/kD", Value::Double(4.0)).unwrap();
+        let mut heard = Vec::new();
+        while heard.len() < 3 {
+            assert!(start.elapsed() < Duration::from_secs(10), "{heard:?}");
+            match events.try_recv() {
+                Some(nt4::ServerEvent::Value {
+                    name, value, local, ..
+                }) if !local => heard.push((name.to_string(), value.value)),
+                Some(_) => {}
+                None => std::thread::sleep(Duration::from_millis(1)),
+            }
+        }
+        let sent = [
+            ("/Tunables/kP/tune", 2.0),
+            ("/Tunables/kP/tune", 3.0),
+            ("/Tunables/kD", 4.0),
+        ];
+        assert_eq!(heard, sent.map(|(t, v)| (t.to_owned(), Value::Double(v))));
     }
 
     #[test]
