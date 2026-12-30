@@ -205,14 +205,14 @@ impl DashboardApp {
         if content.poll() {
             ctx.request_repaint();
         }
-        // Packs installed or removed (or the first frame): their plugins.
-        if std::mem::take(&mut content.plugins_changed) {
-            let problems = crate::plugins::use_packs(content.dir(), &content.plugins());
+        // Packs installed or removed (or the first frame): their plugins and
+        // fields.
+        if let Some(problems) = content.use_changed() {
             for p in &problems {
-                crate::run_log::note(format!("plugin not loaded: {p}"));
+                crate::run_log::note(p);
             }
             if let Some(first) = problems.first() {
-                self.status = format!("Plugin not loaded: {first}");
+                self.status = first.clone();
             }
             ctx.request_repaint();
         }

@@ -8,6 +8,9 @@ Numbers over time. One graph can show several lines, so values to compare sit on
 one with **Add as** → Graph on a number or boolean (booleans plot as 0 and 1), then drop more
 topics onto it from the tree to add lines. A legend shows when there's more than one.
 
+Values that come close together are joined with a straight line. When a value stays the same for more than a quarter of a
+second and then changes, the graph draws a step, as robot code sends a value only when it changes.
+
 **Pause and measure.** The **⏸** button freezes the picture while values keep being recorded.
 While paused:
 

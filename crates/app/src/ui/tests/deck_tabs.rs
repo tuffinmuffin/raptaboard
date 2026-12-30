@@ -434,6 +434,7 @@ fn the_deck_tab_topic_is_set_in_settings_once_typed() {
     let mut harness = deck_harness(&robot, "mk2", &[]);
     harness.get_by_label("⚙").click();
     settle(&mut harness);
+    settings_page(&mut harness, "Stream Deck");
     harness.get_by_label("Deck tab topic").click();
     settle(&mut harness);
     harness.key_press_modifiers(Modifiers::COMMAND, Key::A);

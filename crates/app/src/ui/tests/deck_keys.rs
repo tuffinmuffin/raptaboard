@@ -668,6 +668,7 @@ fn the_decks_brightness_is_set_at_start_and_from_the_settings_window() {
     // ⚙ Settings: the Stream Deck section's slider, turned up a step.
     harness.get_by_label("⚙").click();
     settle(&mut harness);
+    settings_page(&mut harness, "Stream Deck");
     harness
         .get_by_role_and_label(egui::accesskit::Role::Slider, "Brightness")
         .focus();

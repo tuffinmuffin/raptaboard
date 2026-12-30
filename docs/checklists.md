@@ -65,7 +65,7 @@ nothing could be answered while the robot was off. The sim never loses power, wh
 - **Motors:** a step's button counts only while `Run` says that step is open. raptaboard closing takes the topic away, and the robot stops the motor.
   The controller button, Utility mode, no FMS and the time limit stay checked on the robot.
 - **A run lasts as long as raptaboard is open** (the user, 2026-12-29). The main window has it, so closing the checklists' own window loses nothing.
-  Closing raptaboard ends it: it can't be carried on, and nothing loads a run from a file.
+  Closing raptaboard ends it, after asking (`run_going_dialog`): it can't be carried on, and nothing loads a run from a file.
 - **Aborted runs are in the report too,** as **Aborted**, with every result up to then: ended by the operator, or cut off by raptaboard closing. Each result is
   saved as it comes, so a run in a file with no end, that isn't the one going on, was aborted.
 - **The robot comes back with different code or lists** (the user, 2026-12-29): the run ends as **Aborted**, saying what changed, so a report is always about

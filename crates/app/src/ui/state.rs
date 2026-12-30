@@ -36,6 +36,11 @@ pub(super) struct LayoutFile {
     pub load_problem: Option<LoadProblem>,
     /// The user chose to quit without saving, so let the window close.
     pub allow_close: bool,
+    /// Asking whether to close while a checklist is going on.
+    pub run_prompt: bool,
+    /// The user chose to close and end the checklist, for the close that
+    /// follows.
+    pub end_run: bool,
     /// The window title last set, so it's only sent when it changes.
     pub title: String,
 }

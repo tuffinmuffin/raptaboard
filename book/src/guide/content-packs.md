@@ -1,6 +1,6 @@
 # Content packs and plugins
 
-**Content packs** add things to raptaboard without installing a new version: sound clips, widgets
+**Content packs** add things to raptaboard without installing a new version: sound clips, fields, widgets
 made as plugins, and whole tabs such as a game. raptaboard never downloads one by itself: you pick
 what to install, and it shows each pack's license and what its plugins may do first.
 
@@ -13,7 +13,7 @@ no internet the list waits for the next start. It's never shown while the robot 
 
 ## The Content packs window
 
-Open it from **⚙ Settings → Content packs…**. It lists every pack the sources have, with:
+Open it with the **Content packs…** button in **⚙ Settings → Content packs**. It lists every pack the sources have, with:
 
 - **Install**, **Update** (a newer version is out) or **Remove**;
 - **Credits and license**, the full text;
@@ -29,9 +29,16 @@ unless you're helping test one.
 ### Staying up to date
 
 raptaboard checks for new and updated packs in the background, every hour unless you change it
-(**Check for updates every**, under Content packs in ⚙ Settings; 0 never checks). It only checks while the robot
+(**Check for updates every**, in **⚙ Settings → Content packs**; 0 never checks). It only checks while the robot
 isn't enabled. When it finds something, the second row shows **📦 Content: 1 update**: **Review**
 opens the window, and **×** hides it until something newer comes.
+
+## Fields from a pack
+
+A pack can hold fields for the [Field](widgets/robot.md#field) widget, such as a new season's or one with a
+correction. Each is in the widget's **Field** list while the pack is installed. A pack's field takes the place of a built-in
+one with the same file name. A Field set to **Newest season** shows the newest season's field you have, so
+it changes when you install a pack with the next season's.
 
 ## What a plugin may do
 

@@ -588,6 +588,7 @@ fn settings_hide_parts_of_the_top_bar() {
     assert!(dot_width(&harness) > 100.0);
     harness.get_by_label("⚙").click();
     settle(&mut harness);
+    settings_page(&mut harness, "Window");
     for part in [
         "Address and topics while connected",
         "Stream Deck's tab",
@@ -627,10 +628,19 @@ fn settings_hide_parts_of_the_top_bar() {
 
 #[test]
 fn settings_scroll_in_a_short_window() {
+    use crate::ui::settings_window::SettingsPage;
+    // The last on the Window page, which shows the border's colors once it's on.
+    let last_row = "E-Stop";
     let robot = Robot::start();
     let mut harness = harness_for(&robot);
     harness.set_size(egui::vec2(1366.0, 480.0));
     harness.state_mut().gear.settings = true;
+    harness.state_mut().gear.settings_page = SettingsPage::Window;
+    let look = crate::ui::robot_state_view::Look {
+        border: true,
+        ..Default::default()
+    };
+    look.write_to(&mut harness.state_mut().layout);
     for _ in 0..4 {
         settle(&mut harness);
     }
@@ -641,9 +651,12 @@ fn settings_scroll_in_a_short_window() {
     let at = window(&harness);
     // Its top may move up a little, but not over the ⚙.
     assert!(at.top() >= 70.0 && at.bottom() <= 480.0, "{at}");
-    // The last button is under the edge until it's scrolled to.
-    let last = |h: &Harness| h.get_by_label("About and licenses…").rect();
-    assert!(last(&harness).top() > 480.0);
+    // Always there, under every page.
+    let about = harness.get_by_label("About and licenses…").rect();
+    assert!(about.bottom() <= at.bottom(), "{about}");
+    // The page's last row is under the edge until it's scrolled to.
+    let last = |h: &Harness| h.get_by_label(last_row).rect();
+    assert!(last(&harness).top() > about.top());
     harness.event(Event::PointerMoved(at.center()));
     harness.event(Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
@@ -653,10 +666,10 @@ fn settings_scroll_in_a_short_window() {
         modifiers: Modifiers::NONE,
     });
     let done = Instant::now() + Duration::from_secs(5);
-    while last(&harness).bottom() > at.bottom() && Instant::now() < done {
+    while last(&harness).bottom() > about.top() && Instant::now() < done {
         settle(&mut harness);
     }
-    assert!(last(&harness).bottom() <= at.bottom());
+    assert!(last(&harness).bottom() <= about.top());
 }
 
 #[test]
@@ -990,6 +1003,7 @@ fn every_stream_deck_setting_fits_in_the_settings_window() {
     settle(&mut harness);
     harness.get_by_label("⚙").click();
     settle(&mut harness);
+    settings_page(&mut harness, "Stream Deck");
     let window = harness
         .ctx
         .memory(|m| m.area_rect(egui::Id::unique("settings_window")))

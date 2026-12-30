@@ -13,7 +13,7 @@ the tree.
 
 | Setting | What it does |
 | --- | --- |
-| **Field** | Which field: 2026 REBUILT is built in, and **Open field file…** opens a WPILib field JSON. |
+| **Field** | Which field. **Newest season** is the newest you have, and changes by itself when a [content pack](../content-packs.md#fields-from-a-pack) brings a newer one. 2026 REBUILT is built in, and **Open field file…** opens a WPILib field JSON. |
 | **Poses' origin** | Where (0, 0) is: the field's center (WPILib 2027) or the blue alliance's corner (before 2027). |
 | **View** | Turn the field: 0, 90, 180 or 270 degrees. 180 is the view from the red side. |
 | **Robot length (m)**, **Robot width (m)**, **Robot color** | How the robot is drawn. |

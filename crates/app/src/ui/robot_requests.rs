@@ -137,6 +137,7 @@ impl DashboardApp {
             || self.renaming.is_some()
             || self.confirm_close.is_some()
             || self.file.unsaved_prompt.is_some()
+            || self.file.run_prompt
             || self.file.load_problem.is_some()
             || self.grid.drag.is_some()
             || self.grid.child_drag.is_some()

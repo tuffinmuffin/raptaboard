@@ -561,6 +561,33 @@ impl DashboardApp {
         }
     }
 
+    /// The question before closing with a checklist going on, while it's open.
+    fn run_going_dialog(&mut self, ctx: &egui::Context) {
+        // It may finish, or the robot's code change, while this is asked.
+        self.file.run_prompt &= self.checklists.desk.going();
+        if !self.file.run_prompt {
+            return;
+        }
+        let modal = egui::Modal::new(egui::Id::unique("run_going")).show(ctx, |ui| {
+            ui.heading("Close during a checklist?");
+            ui.label("A checklist is going on. Closing raptaboard ends it as Aborted.");
+            ui.label("The steps done so far are kept in its report.");
+            ui.horizontal(|ui| {
+                if ui.button("Keep going").clicked() {
+                    self.file.run_prompt = false;
+                }
+                if ui.button("End it and close").clicked() {
+                    self.file.run_prompt = false;
+                    self.file.end_run = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+        });
+        if modal.should_close() {
+            self.file.run_prompt = false;
+        }
+    }
+
     /// The "save changes?" question, while one is open.
     fn unsaved_dialog(&mut self, ctx: &egui::Context) {
         let Some(after) = self.file.unsaved_prompt else {
@@ -799,6 +826,7 @@ impl DashboardApp {
         // dashboard's shortcuts are off.
         let dialog_open = self.confirm_close.is_some()
             || self.file.unsaved_prompt.is_some()
+            || self.file.run_prompt
             || self.file.load_problem.is_some()
             || self.editing.is_some()
             || self.plugin_has_keys(&ctx);
@@ -824,13 +852,20 @@ impl DashboardApp {
         {
             self.run_edit_action(&ctx, action);
         }
-        // Closing the window with unsaved changes asks first.
-        if ctx.input(|i| i.viewport().close_requested()) && self.unsaved() && !self.file.allow_close
-        {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.file.unsaved_prompt = Some(AfterSaving::Quit);
+        // Closing the window during a checklist, or with unsaved changes, asks
+        // first.
+        if ctx.input(|i| i.viewport().close_requested()) && !self.file.allow_close {
+            let end_run = std::mem::take(&mut self.file.end_run);
+            if self.checklists.desk.going() && !end_run {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.file.run_prompt = true;
+            } else if self.unsaved() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.file.unsaved_prompt = Some(AfterSaving::Quit);
+            }
         }
         self.close_dialog(&ctx);
+        self.run_going_dialog(&ctx);
         self.unsaved_dialog(&ctx);
         self.load_problem_dialog(&ctx);
         self.widget_dialog(&ctx);

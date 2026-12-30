@@ -47,7 +47,11 @@ What changes in each raptaboard release. Newest first.
   says so in the bar. **Save a problem report…** in the raptaboard menu puts the logs in a zip file, to look at and
   send to whoever helps you. raptaboard never sends anything by itself.
 - **Scrolling** with a trackpad stops at the end instead of bouncing, and goes up and down or sideways, not both at once.
-- The **Settings** window scrolls when raptaboard's window is short.
+- The **Settings** window has tabs: Connection, Window, Robot code, Stream Deck and Content packs. It scrolls when raptaboard's window is short.
+- **Fields from content packs:** a pack can add fields for the Field widget, or correct a built-in one, so a new season's field doesn't
+  need a new raptaboard. A Field set to **Newest season**, as new ones are, changes to it by itself. Pick a field by name to keep it.
+- **Graphs:** a value that stays the same and then jumps is drawn as a step, not a slope. The PIDController's graph too.
+- **Closing raptaboard during a checklist** asks first, as that ends the run.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
 - **`raptaboard-cli widgets`** lists every widget and its settings (`--json` for programs that write layouts, such

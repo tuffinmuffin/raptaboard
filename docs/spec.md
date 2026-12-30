@@ -192,7 +192,7 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `min_level` | `builtin/alerts.rs` | Alerts | least urgent shown: `info`, `warning`, `error` | `info` |
 | `pulse`, `pulse_seconds` | `builtin/alerts.rs` | Alerts | pulse when a new error arrives, for how long (s), stopping sooner once no error is active | true, 5 |
 | `sound`, `tone` | `builtin/alerts.rs` | Alerts | a tone when a new error arrives (at most every 3 s; the bell button mutes it): `beep`, `double beep`, `chirp`, or a built-in clip: `disabled 1`, `disabled 2`, `fire 1`, `fire 2`, `danger danger`, `auto ghosts`, `go go go`, `fms down`, `lost comms` | false, `beep` |
-| `field` | `builtin/field/mod.rs` | Field | the field shown: an id from the fields folders (`2026-rebuilt-welded`) or a field JSON's path; not set uses Elastic's `field_game` (by game name), else 2026 REBUILT (welded) | not set |
+| `field` | `builtin/field/mod.rs` | Field | the field shown: an id from the fields folders (`2026-rebuilt-welded`) or a field JSON's path; not set uses Elastic's `field_game` (by game name), else the newest season's of the built-in ones and the installed packs' (`fields::newest`; 2026 REBUILT welded without packs) | not set |
 | `origin` | `builtin/field/mod.rs` | Field | where the poses' (0, 0) is: `center` (WPILib 2027) or `blue_corner` (before 2027) | `center` |
 | `robot_length`, `robot_width` (Elastic) | `builtin/field/mod.rs` | Field | the robot's size, meters | 0.85, 0.85 |
 | `robot_color` (Elastic) | `builtin/field/mod.rs` | Field | the robot's color | red |
@@ -689,8 +689,8 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   that aren't fully open source (the IT Crowd clips) live there too, saying so in their license.
 - **What a pack holds:** sections, mixed as needed, each naming its files: `[[sound]]` (name, file),
   `[[image]]`, `[[field]]`, `[[plugin]]` and `[[layout]]` (file, optional name), plus `files` for
-  data the sections read (a plugin's WADs). Sounds and plugins are used so far; images (Boolean Box),
-  fields (WPILib field JSONs) and layouts (to start a new layout from, or
+  data the sections read (a plugin's WADs). Sounds, plugins, fields and decoders are used so far; images (Boolean Box)
+  and layouts (to start a new layout from, or
   add a tab from; later perhaps tabs a plugin provides) come later. The
   single `kind` older catalogs had is optional and only a label.
 - **Plugins in packs** (done 2026-11-24): packs hold files only, so a `[[plugin]]` names its
@@ -709,6 +709,12 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   name, the newest install's; a `--plugin` folder of that name wins over both. A removed pack's
   plugin is dropped, and its widgets show "Missing plugin: <name>" with their settings kept.
   A pack with plugins sets `min_app` to the first raptaboard that loads them.
+- **Fields in packs** (0.8.0, asked for by the user 2026-12-30: a new season's field shouldn't need a new raptaboard, #184):
+  a `[[field]]` is a WPILib field JSON, with the image it names beside it (`pack_folder.rs` adds the image to the pack by itself).
+  `fields::use_packs` reads them with the plugins (`Content::use_changed`), and each window's Field cache starts again. One with a
+  built-in field's id takes its place, so a pack can correct it; between packs the newest install wins; a `fields/` folder's comes last.
+  A Field with none picked (**Newest season** in its settings) shows the highest `season` of the built-in ones and
+  the packs'. Picking a field by name always saves it, so it stays. Such a pack sets `min_app` to 0.8.0.
 - **Decoders in packs** (2026-12-23): `[[decoder]]` names a video decoder's library, `h264` for WebRTC cameras,
   one for each kind of computer. Its files are in `[[download]]`, a file downloaded from its maker's server
   rather than kept in the pack: `path`, an `https://` `url`, `size`, `sha256`, and if they apply `only`
@@ -750,7 +756,7 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   list is offered at the next start. The same version again reads nothing at start. Not shown
   while the robot is enabled. `~/.raptaboard` outlives uninstalling, so a reinstall of the same
   version doesn't ask again.
-- **Content window** (⚙ Settings → Content packs…): each pack with Install, Update or Remove and
+- **Content window** (⚙ Settings → Content packs → Content packs…): each pack with Install, Update or Remove and
   its credits, and a line saying what the last install or remove did (`content::Outcome`); packs needing a newer raptaboard say so; sources listed, added and removed.
 - **Background check** (done 2026-11-23): `content_check_minutes` in the settings file (60 by
   default, 0 for never; ⚙ Settings → Content packs), first 30 s after starting, then that often,
@@ -1092,7 +1098,8 @@ raptaboard is meant to rest in, apart from feature requests.
      drag along the plot moves through time and Ctrl/⌘ with the wheel zooms about the pointer
      (`graph::Window`, kept to what's recorded), and the wheel is used up so the grid behind
      doesn't scroll. Lines are thinned to each pixel column's lowest and highest before drawing
-     (`graph::thin`); the cursors and hover read every value. Still to do: the same for X/Y and
+     (`graph::thin`); the cursors and hover read every value. Values more than 0.25 s apart are drawn as a step, not a slope
+     (`graph::to_draw`, `LONGEST_SLOPE_S`, 0.8.0): NetworkTables sends changes, so the value was still in between. Still to do: the same for X/Y and
      polar graphs (they keep only their trail).
    - Graph sample statistics (**done**, after 0.1.0): `show_stats` on a Graph shows each line's min,
      max and average bottom left, in its color, above the cursor readout: over the time shown (live,
@@ -1217,7 +1224,9 @@ raptaboard is meant to rest in, apart from feature requests.
      2026-12-24), kept in the settings file, not the layout: `bar_connection` (while connected, only the green
      dot; not connected, the reason always shows), `bar_deck` (the `Deck:` dropdown; the ⚠ for a tab the robot
      asked for and the layout doesn't have still shows) and `bar_robot` (what robot code puts there).
-   - About and licenses (**done**, asked for 2026-11-22): a button in the Settings window opens a
+     The window has tabs since 2026-12-30 (`SettingsPage`: Connection, Window, Robot code, Stream Deck, Content packs), as a widget's settings
+     do; the page picked is kept for the run.
+   - About and licenses (**done**, asked for 2026-11-22): a button under the Settings window's pages opens a
      window with pages for raptaboard (its icon, version, links to raptacon.org, Raptacon's GitHub and the
      repository, MIT license), the built-in sounds,
      images and fields (each one's source, license and credit, from `credits.rs`; CC BY credits

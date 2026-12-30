@@ -300,7 +300,7 @@ fn draw_graph(
     }
     let lines_only = inside.with_clip_rect(plot.expand(1.0).intersect(inside.clip_rect()));
     for (color, points) in lines {
-        let points = graph::thin(points, -seconds, 0.0, plot.width() as usize);
+        let points = graph::to_draw(points, -seconds, 0.0, plot.width() as usize);
         let line = points
             .iter()
             .filter(|[_, v]| v.is_finite())

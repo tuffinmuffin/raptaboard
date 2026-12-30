@@ -279,6 +279,40 @@ pub fn thin(points: &[[f64; 2]], from: f64, to: f64, columns: usize) -> Vec<[f64
     out
 }
 
+/// The longest time between two values that's drawn as a slope, in seconds.
+/// Robot code sends a value only when it changes, so after a longer one the
+/// value stayed the same and then jumped.
+pub const LONGEST_SLOPE_S: f64 = 0.25;
+
+/// `points` (time, value; oldest first) between `from` and `to`, ready to
+/// draw `columns` wide: a value that stayed the same for a while and then
+/// jumped is a step, not a slope ([`LONGEST_SLOPE_S`]), and the points are
+/// thinned as [`thin`] does.
+///
+/// ```
+/// use raptaboard::widgets::builtin::graph::to_draw;
+/// // Still at 1 for 5 seconds, then 3 and 4 close together.
+/// let points = [[0.0, 1.0], [5.0, 3.0], [5.1, 4.0]];
+/// let drawn = to_draw(&points, 0.0, 6.0, 100);
+/// assert_eq!(drawn, [[0.0, 1.0], [5.0, 1.0], [5.0, 3.0], [5.1, 4.0]]);
+/// ```
+pub fn to_draw(points: &[[f64; 2]], from: f64, to: f64, columns: usize) -> Vec<[f64; 2]> {
+    // Only what's near the part shown, as `thin` picks it.
+    let start = points.partition_point(|p| p[0] < from).saturating_sub(1);
+    let end = (points.partition_point(|p| p[0] <= to) + 1).min(points.len());
+    let mut steps: Vec<[f64; 2]> = Vec::with_capacity(end.saturating_sub(start));
+    for &[x, y] in &points[start..end.max(start)] {
+        if let Some(&[before, held]) = steps.last()
+            && x - before > LONGEST_SLOPE_S
+            && y != held
+        {
+            steps.push([x, held]);
+        }
+        steps.push([x, y]);
+    }
+    thin(&steps, from, to, columns)
+}
+
 /// The min, max and average of the values in `points` (time, value; oldest
 /// first) from time `from` to `to`, ends included; `None` if there are
 /// none.
@@ -485,13 +519,15 @@ fn show_legend(props: &Map<String, Json>, lines: usize) -> bool {
     props::flag(props, SHOW_LEGEND, lines > 1)
 }
 
-/// `points` (sorted by time) read at time `x`: between two points, the
-/// straight line between them. `None` outside the points.
+/// `points` (sorted by time) read at time `x`, as the line is drawn: between
+/// two points, the straight line between them, or the first's value if they're
+/// more than [`LONGEST_SLOPE_S`] apart. `None` outside the points.
 ///
 /// ```
 /// use raptaboard::widgets::builtin::graph::value_at;
-/// let points = [[0.0, 0.0], [1.0, 10.0], [2.0, 0.0]];
-/// assert_eq!(value_at(&points, 0.5), Some(5.0));
+/// let points = [[0.0, 0.0], [0.2, 10.0], [2.0, 0.0]];
+/// assert_eq!(value_at(&points, 0.1), Some(5.0));
+/// assert_eq!(value_at(&points, 1.9), Some(10.0));
 /// assert_eq!(value_at(&points, 2.0), Some(0.0));
 /// assert_eq!(value_at(&points, 3.0), None);
 /// ```
@@ -505,8 +541,11 @@ pub fn value_at(points: &[[f64; 2]], x: f64) -> Option<f64> {
         return (x1 == x).then_some(y1);
     }
     let [x0, y0] = points[after - 1];
-    if x1 == x0 {
+    if x1 == x0 || x == x1 {
         return Some(y1);
+    }
+    if x1 - x0 > LONGEST_SLOPE_S {
+        return Some(y0);
     }
     Some(y0 + (y1 - y0) * (x - x0) / (x1 - x0))
 }
@@ -519,7 +558,7 @@ pub fn value_at(points: &[[f64; 2]], x: f64) -> Option<f64> {
 /// use raptaboard::widgets::builtin::graph::readout;
 /// use raptaboard::types::units::Conversion;
 /// use raptaboard::widgets::shared::convert::ShowAs;
-/// let points = [[-2.0, 0.0], [0.0, 4.0]];
+/// let points = [[-2.0, 0.0], [-1.0, 2.0], [0.0, 4.0]];
 /// let as_sent = ShowAs { conversion: Conversion::NONE, label: "m/s" };
 /// let text = readout(&[-2.0, -1.0], &[("speed", &points[..], as_sent)]);
 /// assert_eq!(text[0], "A -2.000 s   B -1.000 s   Δt 1.000 s   (click again to clear)");
@@ -813,7 +852,7 @@ impl WidgetType for Graph {
                 None => plot_ui.set_auto_bounds([false, true]),
             }
             for (d, by) in &shown {
-                let mut points = thin(&d.points, from, to, columns);
+                let mut points = to_draw(&d.points, from, to, columns);
                 for point in &mut points {
                     point[1] = by.conversion.apply(point[1]);
                 }
@@ -1522,13 +1561,17 @@ mod tests {
 
     #[test]
     fn cursors_read_values_between_points() {
+        // Still for 2 s at a time, so it steps.
         let points = vec![[-4.0, 1.0], [-2.0, 3.0], [0.0, 3.0]];
-        assert_eq!(value_at(&points, -3.0), Some(2.0));
+        assert_eq!(value_at(&points, -3.0), Some(1.0));
+        assert_eq!(value_at(&points, -2.0), Some(3.0));
+        // Values close together are joined.
+        assert_eq!(value_at(&[[-0.2, 1.0], [0.0, 3.0]], -0.1), Some(2.0));
         assert_eq!(value_at(&points, -4.0), Some(1.0));
         assert_eq!(value_at(&points, -5.0), None);
         let lines = [("speed", &points[..], AS_SENT)];
         let one = readout(&[-3.0], &lines);
-        assert_eq!(one, ["A -3.000 s   (click again for B)", "speed   2.000"]);
+        assert_eq!(one, ["A -3.000 s   (click again for B)", "speed   1.000"]);
         let two = readout(&[-1.0, -4.0], &lines);
         assert_eq!(
             two[0],

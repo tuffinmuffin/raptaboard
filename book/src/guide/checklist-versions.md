@@ -36,7 +36,7 @@ when the robot restarts, or even while it's on. There are two ways round that:
 
 - **Better: keep it out of the list.** Publish it as a topic of its own, and show it on the step with `live=["/Pit/LastBattery"]` or a widget. Those values aren't
   part of the fingerprint.
-- **Or turn the check off:** ⚙ Settings → Checklists → **End a run when the checklist's fingerprint changes**. It's a setting of that computer, so do it on each one.
+- **Or turn the check off:** ⚙ Settings → Robot code → **End a run when the checklist's fingerprint changes**. It's a setting of that computer, so do it on each one.
   A run still ends when the version or the robot code changes, and reports still show the fingerprint.
 
 ## Set the version
