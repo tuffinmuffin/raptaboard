@@ -52,6 +52,9 @@ cargo test -p raptaboard --lib record_store_screenshots -- --ignored --nocapture
 # The book's screenshots (book/src/images/tabs, widgets, window; needs a GPU and robot-2027's sim running here).
 # Retake only the pictures that changed (RAPTABOARD_SHOTS: file names or folder/name), so the others keep their
 # values and good moments; review each picture before committing, and revert any that came out worse:
+# For full pictures the layout needs both robots' topics, enabled in teleop: run robot-2027's main sim as the server and
+# examples/dashboard-test as an NT client of it, its clock from 0 (RAPTABOARD_SIM_PORT for a port other than 5810). A widget
+# saying "no value" that isn't one of the layout's missing-on-purpose ones means a topic isn't there.
 # The Cameras tab's WebRTC picture also needs RAPTABOARD_H264, the installed openh264 pack's library file.
 RAPTABOARD_SHOTS=x-y-graph,tabs/styles cargo test -p raptaboard --lib record_docs_screenshots -- --ignored --nocapture
 # Log pointer and touch input to the terminal (input_log.rs: egui's events each frame and what the
@@ -331,7 +334,7 @@ Tests have no log. `RAPTABOARD_CRASH=1` makes raptaboard crash on purpose.
   and keeps the last alerts seen; `types/chooser.rs` a SendableChooser's table; `types/angle.rs` headings (Rotation2d, Rotation3d yaw, a pose's, a gyro's degrees) and which way they count; `types/swerve.rs` swerve modules' speeds and angles; `types/motion.rs` a robot's velocity and spin (`ChassisSpeeds`); `types/pose3d.rs` 3D poses and quaternions (roll, pitch, yaw); `types/mechanism.rs` WPILib's Mechanism2d (roots, ligaments, where each lands); `types/enums.rs` named
   states and where their names come from, with `guess`; `types/field.rs` a field's size, image bounds and AprilTags, and poses in WPILib 2027's frame;
   `types/structs.rs` struct values decoded with (and `nested_struct`, a struct inside one, as its own type and bytes)
-  the server's `/.schema/` topics (`nt4::proto::structs::StructDatabase` + `DynamicStruct`);
+  the server's `/.schema/` topics (`nt4::proto::structs::StructDatabase` + `DynamicStruct`), and by either name for the ones WPILib 2027 renamed (`RENAMED`, `other_field`);
   `types::format_number`; more custom data structures go here), `images.rs` images widgets show (a Boolean Box's, a Label's icon: PNG, JPEG, SVG via `resvg`), found in `images/` folders as
   fields are, imported into `~/.raptaboard/images/`, or built in (`BUILT_IN`: the repo's `images/*.svg`, our own
   CC0 icons; credits for any outside image go in `images/README.md`; and Tabler Icons, `tabler.rs`, named

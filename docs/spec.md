@@ -47,7 +47,9 @@ Open: should the robot serve plugins from port 5800 along with layouts? Stream D
 ### Structs
 
 Generic decoding of any struct from `/.schema/struct:<Name>`. A widget can bind to one field of a
-struct topic (saved as `struct_meta`). Hand-written decoders only for Pose2d and SwerveModuleState.
+struct topic (saved as `struct_meta`). Structs WPILib 2027 renamed (`SwerveModuleState`, now
+`SwerveModuleVelocity`, and its `speed`, now `velocity`; `ChassisSpeeds`, now `ChassisVelocities`; the wheel speeds) are read by
+either name, so a widget saved with a 2026 robot works with a 2027 one. Hand-written decoders only for Pose2d and SwerveModuleState.
 
 ### Layout, tabs, grid
 
@@ -1483,7 +1485,7 @@ raptaboard is meant to rest in, apart from feature requests.
    robot-2027's `/Drive/MeasuredStates` against `/Drive/SetpointStates`, with `/Drive/MeasuredSpeeds`
    against `/Drive/CommandedSpeeds`). Mechanisms: WPILib's Mechanism2d first (**done**: `builtin/mechanism.rs`, read by
    `types/mechanism.rs`; bound to the `Mechanism2d` table, whose topics it all asks for so ligaments added
-   later show; y up at one scale for x and y, the canvas's color filling the card, zoomed to the part of
+   later show; a root's place is `position`, x and y in one array (2027), or `x` and `y` (2026); y up at one scale for x and y, the canvas's color filling the card, zoomed to the part of
    the canvas the mechanism has used (roots and ligament ends, a margin round them; it only grows, so the
    view doesn't jump, and a double-click starts it over; the user found the whole-canvas fit left tall or
    thin cards mostly empty, 2026-11-21) or, with `fit` `canvas`, all of `dims`; each ligament in its color

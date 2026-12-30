@@ -4,7 +4,8 @@
 //!
 //! - `dims`: the canvas's width and height (any unit; robot code's choice,
 //!   often meters), and `backgroundColor`, a `#RRGGBB` string.
-//! - Each root is a subtable with `x` and `y`: where its ligaments start.
+//! - Each root is a subtable with `position`, an array of x and y (WPILib 2027), or
+//!   `x` and `y` (2026): where its ligaments start.
 //! - Each ligament is a subtable (`.type` "line") in its root or in another
 //!   ligament, with `angle` (degrees counterclockwise, from the ligament
 //!   it's on, or from +X for a root's), `length` (canvas units), `color`
@@ -211,8 +212,11 @@ pub fn mechanism_of(table: &str, values: &HashMap<&str, &Value>) -> Option<Mecha
     let roots = subtables(&inside, "")
         .into_iter()
         .filter_map(|name| {
-            let x = number(inside.get(format!("{name}/x").as_str()))?;
-            let y = number(inside.get(format!("{name}/y").as_str()))?;
+            let field = |f: &str| inside.get(format!("{name}/{f}").as_str());
+            let (x, y) = match field("position") {
+                Some(Value::DoubleArray(at)) if at.len() >= 2 => (at[0], at[1]),
+                _ => (number(field("x"))?, number(field("y"))?),
+            };
             Some(Root {
                 ligaments: ligaments(&inside, &name),
                 name,
@@ -327,5 +331,13 @@ mod tests {
         assert!(s[1].end.0 > 1.5 && s[1].end.1 > 1.0);
         assert_eq!(s[1].weight, 10.0, "WPILib's default weight");
         assert!(mechanism_of("/SD/Nothing", &values).is_none());
+        // WPILib 2027 sends a root's place as one array.
+        let at = Value::DoubleArray(vec![1.5, 0.2]);
+        let mut values = values;
+        values.remove("/SD/Mech/base/x");
+        values.remove("/SD/Mech/base/y");
+        assert!(mechanism_of("/SD/Mech", &values).unwrap().roots.is_empty());
+        values.insert("/SD/Mech/base/position", &at);
+        assert_eq!(mechanism_of("/SD/Mech", &values), Some(m));
     }
 }

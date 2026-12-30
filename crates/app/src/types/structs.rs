@@ -44,6 +44,65 @@ pub fn struct_type(ty: &str) -> Option<(&str, bool)> {
     })
 }
 
+/// Structs WPILib 2027 renamed, by their 2026 and 2027 names. Their bytes are
+/// laid out the same.
+const RENAMED: [(&str, &str); 4] = [
+    ("SwerveModuleState", "SwerveModuleVelocity"),
+    ("ChassisSpeeds", "ChassisVelocities"),
+    (
+        "DifferentialDriveWheelSpeeds",
+        "DifferentialDriveWheelVelocities",
+    ),
+    ("MecanumDriveWheelSpeeds", "MecanumDriveWheelVelocities"),
+];
+
+/// The name the server has a schema for: `name`, or the one WPILib gave the
+/// struct in its other version, so that a widget saved with a 2026 robot
+/// works with a 2027 one, and the other way round.
+fn known<'n>(db: &StructDatabase, name: &'n str) -> &'n str {
+    if db.find(name).is_some() {
+        return name;
+    }
+    let other = RENAMED.iter().find_map(|&(old, new)| match name {
+        _ if name == old => Some(new),
+        _ if name == new => Some(old),
+        _ => None,
+    });
+    other.filter(|o| db.find(o).is_some()).unwrap_or(name)
+}
+
+/// The other version's name for the field `field` of the struct `of`: 2026's
+/// swerve modules have a `speed`, 2027's a `velocity`, and a few settings are
+/// spelled differently.
+fn other_field(of: &str, field: &str) -> Option<&'static str> {
+    match (of, field) {
+        ("SwerveModuleVelocity", "speed") => Some("velocity"),
+        ("SwerveModuleState", "velocity") => Some("speed"),
+        ("DifferentialDriveKinematics", "track_width") => Some("trackwidth"),
+        ("DifferentialDriveKinematics", "trackwidth") => Some("track_width"),
+        ("DifferentialDriveFeedforward", _) => {
+            const NAMES: [[&str; 2]; 4] = [
+                ["kVLinear", "kvLinear"],
+                ["kALinear", "kaLinear"],
+                ["kVAngular", "kvAngular"],
+                ["kAAngular", "kaAngular"],
+            ];
+            NAMES.iter().find_map(|&[old, new]| match field {
+                _ if field == old => Some(new),
+                _ if field == new => Some(old),
+                _ => None,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The field `name` of `s`, by either version's name.
+fn field_of<'a>(s: &DynamicStruct<'a>, name: &str) -> Option<&'a FieldDescriptor> {
+    s.field(name)
+        .or_else(|| s.field(other_field(s.descriptor().name(), name)?))
+}
+
 /// Decode the bytes of a topic of type `ty`. `None` if it isn't a struct
 /// type, its schema hasn't arrived yet, or the bytes don't fit the schema.
 ///
@@ -61,6 +120,7 @@ pub fn struct_type(ty: &str) -> Option<(&str, bool)> {
 /// ```
 pub fn decode(db: &StructDatabase, ty: &str, bytes: &[u8]) -> Option<Shown> {
     let (name, array) = struct_type(ty)?;
+    let name = known(db, name);
     if array {
         let items = DynamicStruct::array(db, name, bytes)?;
         Some(Shown::Node {
@@ -199,7 +259,7 @@ impl FieldInfo {
 /// assert!(field_info(&db, "Arm", &["speed".to_string()]).is_none());
 /// ```
 pub fn field_info(db: &StructDatabase, schema: &str, path: &[String]) -> Option<FieldInfo> {
-    let mut s = db.find(schema)?;
+    let mut s = db.find(known(db, schema))?;
     let mut field = None;
     let mut item = false;
     for name in path {
@@ -210,7 +270,8 @@ pub fn field_info(db: &StructDatabase, schema: &str, path: &[String]) -> Option<
         if let Some(f) = field {
             s = db.nested(f)?;
         }
-        field = Some(s.field(name)?);
+        let found = s.field(name);
+        field = Some(found.or_else(|| s.field(other_field(s.name(), name)?))?);
         item = false;
     }
     let field = field?;
@@ -276,7 +337,7 @@ pub fn nested_struct(
     if let Some(i) = item_index(last) {
         // An item: of the topic's own array, or of an array field.
         let (name, array_bytes) = if parents.is_empty() {
-            (schema.to_owned(), bytes.to_vec())
+            (known(db, schema).to_owned(), bytes.to_vec())
         } else {
             let (ty, b) = nested_struct(db, schema, bytes, parents)?;
             let (name, true) = struct_type(&ty)? else {
@@ -320,6 +381,7 @@ fn find_field<'a>(
     bytes: &'a [u8],
     path: &[String],
 ) -> Option<(DynamicStruct<'a>, &'a FieldDescriptor)> {
+    let schema = known(db, schema);
     let (mut s, rest) = match path.first().and_then(|p| item_index(p)) {
         Some(i) => (
             DynamicStruct::array(db, schema, bytes)?
@@ -332,7 +394,7 @@ fn find_field<'a>(
     let (last, parents) = rest.split_last()?;
     let mut steps = parents.iter().peekable();
     while let Some(name) = steps.next() {
-        let field = s.field(name)?;
+        let field = field_of(&s, name)?;
         match steps.peek().and_then(|next| item_index(next)) {
             Some(i) => {
                 steps.next();
@@ -344,7 +406,7 @@ fn find_field<'a>(
             },
         }
     }
-    let field = s.field(last)?;
+    let field = field_of(&s, last)?;
     Some((s, field))
 }
 
@@ -605,6 +667,67 @@ mod tests {
 
     fn path(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|p| p.to_string()).collect()
+    }
+
+    #[test]
+    fn structs_wpilib_renamed_are_read_by_either_name() {
+        let path = |p: &[&str]| p.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let raw = |v: &[f64]| v.iter().flat_map(|d| d.to_le_bytes()).collect::<Vec<u8>>();
+        let modules = raw(&[2.0, 0.5, -1.0, 0.25]);
+        for (sent, field, saved, saved_field) in [
+            (
+                "SwerveModuleVelocity",
+                "velocity",
+                "SwerveModuleState",
+                "speed",
+            ),
+            (
+                "SwerveModuleState",
+                "speed",
+                "SwerveModuleVelocity",
+                "velocity",
+            ),
+        ] {
+            let mut db = StructDatabase::new();
+            db.add("Rotation2d", "double value").unwrap();
+            db.add(sent, &format!("double {field};Rotation2d angle"))
+                .unwrap();
+            for name in [field, saved_field] {
+                let at = path(&["[1]", name]);
+                let value = field_value(&db, saved, &modules, &at);
+                assert_eq!(value, Some(Value::Double(-1.0)), "{saved} {name}");
+                assert!(field_info(&db, saved, &path(&[name])).is_some());
+            }
+            assert!(field_value(&db, saved, &modules, &path(&["[1]", "nope"])).is_none());
+            let (ty, one) = nested_struct(&db, saved, &modules, &path(&["[1]"])).unwrap();
+            assert_eq!((ty, one), (format!("struct:{sent}"), raw(&[-1.0, 0.25])));
+            let all = decode(&db, &format!("struct:{saved}[]"), &modules);
+            let Some(Shown::Node { summary, .. }) = all else {
+                panic!("{all:?}")
+            };
+            assert_eq!(summary, format!("{sent}[2]"));
+        }
+        let mut db = StructDatabase::new();
+        for (name, schema, saved) in [
+            (
+                "DifferentialDriveKinematics",
+                "double trackwidth",
+                "track_width",
+            ),
+            (
+                "DifferentialDriveFeedforward",
+                "double kvLinear",
+                "kVLinear",
+            ),
+        ] {
+            db.add(name, schema).unwrap();
+            let value = field_value(&db, name, &raw(&[0.6]), &path(&[saved]));
+            assert_eq!(value, Some(Value::Double(0.6)), "{name}");
+        }
+        db.add("Arm", "double velocity").unwrap();
+        let speed = path(&["speed"]);
+        assert!(field_value(&db, "Arm", &raw(&[1.0]), &speed).is_none());
+        assert!(decode(&db, "struct:ChassisSpeeds", &raw(&[1.0, 2.0, 3.0])).is_none());
     }
 
     #[test]

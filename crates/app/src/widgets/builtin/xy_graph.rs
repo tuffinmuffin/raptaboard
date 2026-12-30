@@ -253,13 +253,15 @@ fn struct_meta_of(json: &Json) -> Option<StructMeta> {
 
 /// The two fields of a struct that make an x and y, for the structs that
 /// have them: a Translation2d or 3d (x, y), a Pose2d or 3d (its
-/// translation's x and y), a ChassisSpeeds (vx, vy).
+/// translation's x and y), a ChassisSpeeds, or WPILib 2027's
+/// ChassisVelocities (vx, vy).
 ///
 /// ```
 /// use raptaboard::widgets::builtin::xy_graph::known_pair;
 /// let (x, y) = known_pair("struct:Pose2d").unwrap();
 /// assert_eq!((x.path, y.path), (vec!["translation".to_owned(), "x".to_owned()],
 ///                               vec!["translation".to_owned(), "y".to_owned()]));
+/// assert!(known_pair("struct:ChassisVelocities").is_some());
 /// assert!(known_pair("struct:Rotation2d").is_none());
 /// assert!(known_pair("double").is_none());
 /// ```
@@ -268,7 +270,7 @@ pub fn known_pair(nt_type: &str) -> Option<(StructMeta, StructMeta)> {
     let (x, y): (&[&str], &[&str]) = match schema {
         "Translation2d" | "Translation3d" => (&["x"], &["y"]),
         "Pose2d" | "Pose3d" => (&["translation", "x"], &["translation", "y"]),
-        "ChassisSpeeds" => (&["vx"], &["vy"]),
+        "ChassisSpeeds" | "ChassisVelocities" => (&["vx"], &["vy"]),
         _ => return None,
     };
     let meta = |path: &[&str]| StructMeta {

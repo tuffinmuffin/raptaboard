@@ -247,7 +247,10 @@ pub fn read_match(table: &str, values: &HashMap<&str, &Value>) -> MatchInfo {
         match_type: int("MatchType"),
         number: int("MatchNumber"),
         replay: int("ReplayNumber"),
+        // With no alliance yet, 2027 sends red with station 0 (2026 sent a
+        // station from 1 to 3 even then).
         red: match get("IsRedAlliance") {
+            _ if matches!(get("StationNumber"), Some(Value::Int(0))) => None,
             Some(Value::Boolean(red)) => Some(*red),
             _ => None,
         },
@@ -486,6 +489,11 @@ mod tests {
         values.insert("/F/GameData", &new_data);
         assert_eq!(read_match("/F", &values).game_data, "Q");
         // Nothing published: nothing known.
+        let (nowhere, red) = (Value::Int(0), Value::Boolean(true));
+        values.insert("/F/IsRedAlliance", &red);
+        assert_eq!(read_match("/F", &values).red, Some(true));
+        values.insert("/F/StationNumber", &nowhere);
+        assert_eq!(read_match("/F", &values).red, None, "2027, no alliance");
         assert_eq!(read_match("/G", &values), MatchInfo::default());
     }
 
