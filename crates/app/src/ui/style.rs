@@ -34,14 +34,20 @@ pub(super) const RESIZE_MARK_WIDTH: f32 = 1.5;
 /// How far the resize marks sit in from the card's corner, in points.
 pub(super) const RESIZE_MARK_INSET: f32 = 4.0;
 
+/// Green for what's as it should be, such as being connected.
+pub(super) const GOOD: Color32 = Color32::from_rgb(60, 180, 90);
+
+/// Orange for what's worth a look, such as a ⚠ in the bars.
+pub(super) const CAUTION: Color32 = Color32::from_rgb(230, 160, 40);
+
 /// Color of a drop outline where the drop fits.
-pub(super) const DROP_OK: Color32 = Color32::from_rgb(60, 180, 90);
+pub(super) const DROP_OK: Color32 = GOOD;
 
 /// Color of a drop outline where the drop would cover something.
 pub(super) const DROP_BLOCKED: Color32 = Color32::from_rgb(220, 60, 60);
 
 /// Color of the outline on widgets showing a topic picked in the tree.
-pub(super) const FOUND_COLOR: Color32 = Color32::from_rgb(230, 160, 40);
+pub(super) const FOUND_COLOR: Color32 = CAUTION;
 /// Color of the border flash on a widget whose value couldn't be sent.
 pub(super) const FAILED_COLOR: Color32 = Color32::from_rgb(230, 50, 50);
 /// Width of that flash, in points: wider than an outline, to be seen.

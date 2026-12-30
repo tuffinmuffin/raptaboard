@@ -710,24 +710,13 @@ pub fn cells_tall_for(children: &[WidgetContainer], labels: Labels, cell: f64) -
     (needed / cell).ceil().max(NEW_LIST_CELLS)
 }
 
-/// Names for `lists` in a menu, in order: their titles, with a number
-/// added where two share one.
+/// `titles` for a menu: each as it is, with a number added where two
+/// share one.
 ///
 /// ```
-/// use raptaboard::widgets::list_layout::{menu_names, new_list};
-/// use raptaboard_layout::Rect;
-/// let at = Rect { x: 0.0, y: 0.0, width: 256.0, height: 256.0 };
-/// let mut lists = vec![new_list(at, vec![]), new_list(at, vec![]), new_list(at, vec![])];
-/// lists[1].title = "Drive".into();
-/// assert_eq!(menu_names(&lists), ["List Layout (1)", "Drive", "List Layout (2)"]);
+/// use raptaboard::widgets::list_layout::numbered;
+/// assert_eq!(numbered(&["Arm", "Drive", "Arm"]), ["Arm (1)", "Drive", "Arm (2)"]);
 /// ```
-pub fn menu_names(lists: &[LayoutContainer]) -> Vec<String> {
-    let titles: Vec<&str> = lists.iter().map(|l| l.title.as_str()).collect();
-    numbered(&titles)
-}
-
-/// `titles` for a menu: each as it is, with a number added where two
-/// share one ("Drive (2)").
 pub fn numbered(titles: &[&str]) -> Vec<String> {
     let title = |i: usize| titles[i];
     (0..titles.len())

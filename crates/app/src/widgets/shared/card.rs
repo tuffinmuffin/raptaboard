@@ -24,9 +24,6 @@ pub const CORNER_RADIUS: u8 = 10;
 pub const BODY_CORNER_RADIUS: u8 = 6;
 /// Width of the card's border, in points.
 pub const BORDER_WIDTH: f32 = 1.0;
-/// Size of the title text, in points, unless the widget sets its own
-/// ([`text_style::title_size`]).
-pub const TITLE_FONT_SIZE: f32 = text_style::DEFAULT_TITLE_SIZE;
 /// Size of grey messages ("no value") and placeholder text, in points.
 pub const MESSAGE_FONT_SIZE: f32 = 12.0;
 /// Distance of each of the placeholder's two lines from the body's middle,
