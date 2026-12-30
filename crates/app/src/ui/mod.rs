@@ -16,10 +16,12 @@ mod panels;
 mod plugin_tab;
 pub mod pop_out;
 mod radio_wizard;
+mod report_window;
 mod robot_bar;
 mod robot_page;
 mod robot_requests;
 pub mod robot_state_view;
+mod run_notes;
 mod sandbox_panel;
 mod settings_window;
 mod state;
@@ -205,6 +207,10 @@ pub struct DashboardApp {
     pages: robot_page::RobotPages,
     /// The window that checks what robot code sends.
     check: check_window::CheckWindow,
+    /// The window that saves a problem report, and the notice after a crash.
+    report: report_window::ReportWindow,
+    /// What this run's log was last told.
+    notes: run_notes::RunNotes,
 }
 
 impl DashboardApp {
@@ -292,6 +298,8 @@ impl DashboardApp {
             ),
             pages: robot_page::RobotPages::new(options.robot_pages),
             check: Default::default(),
+            report: report_window::ReportWindow::new(options.logs_dir, options.cut_short),
+            notes: Default::default(),
         };
         app.checklists.desk.check_fingerprint = options.checklist_fingerprint;
         if let Some(dir) = options.checkouts_dir {
@@ -715,13 +723,23 @@ impl eframe::App for DashboardApp {
     /// presses and pictures, so it keeps working with the window out of
     /// sight.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let _busy = run_notes::Busy::now();
         self.deck_tick(ctx);
         self.checklists_while_hidden(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let _busy = run_notes::Busy::now();
         self.show(ui);
+        self.note_changes();
         crate::startup_error::window_drawn();
+        crate::crash::if_asked();
+    }
+
+    /// The window closed, or the system is ending the program (on a Mac, Quit
+    /// in the Dock's menu does, without going back to `main`).
+    fn on_exit(&mut self) {
+        crate::run_log::end();
     }
 }
 
@@ -813,6 +831,7 @@ impl DashboardApp {
         self.gear_windows(&ctx);
         self.content_windows(&ctx);
         self.check_window(&ctx, &topics);
+        self.report_window(&ctx);
         let title = format!(
             "{}{} - raptaboard",
             layout_file::display_name(self.file.path.as_deref()),

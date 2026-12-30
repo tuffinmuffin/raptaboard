@@ -279,6 +279,27 @@ pub fn next_due(was_due: Option<Instant>, period: Duration, now: Instant) -> Ins
     }
 }
 
+/// Why a plugin stopped, for the run's log, with how close it was to its limits.
+fn stopped_line(name: &str, stopped: &Stopped, usage: Option<Usage>) -> String {
+    let mut line = format!("plugin {name} stopped: {}", stopped.reason);
+    if let Some(u) = usage {
+        const MIB: f64 = 1024.0 * 1024.0;
+        line += &format!(
+            "\nlongest calls: render {:.0} ms, update {:.0} ms, input {:.0} ms, tab mark {:.0} ms \
+             (limits {} ms, first render {} ms); memory {:.0} of {:.0} MiB",
+            u.render.max_ms,
+            u.update.max_ms,
+            u.input.max_ms,
+            u.tab_mark.max_ms,
+            u.limits.call_ms,
+            u.limits.first_render_ms,
+            u.memory_bytes as f64 / MIB,
+            u.limits.memory_bytes as f64 / MIB,
+        );
+    }
+    line
+}
+
 fn run(
     runtime: Arc<Runtime>,
     plugin: Arc<Plugin>,
@@ -296,6 +317,7 @@ fn run(
         storage_dir: super::storage_dir(&plugin.manifest.name),
     };
     let stop = |stopped: Stopped, usage: Option<Usage>| {
+        crate::run_log::note(stopped_line(&plugin.manifest.name, &stopped, usage));
         let mut latest = latest.lock().unwrap();
         latest.stopped = Some(stopped);
         latest.usage = usage.or(latest.usage);

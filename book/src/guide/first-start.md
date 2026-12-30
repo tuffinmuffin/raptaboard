@@ -35,4 +35,5 @@ They're kept in `settings.toml`, in a `.raptaboard` folder:
   its settings with it.
 
 Options on the command line win over the file for that run (`raptaboard --help` lists them). The
-same folder holds installed content packs, imported images, and what plugins save.
+same folder holds installed content packs, imported images, and what plugins save. raptaboard's logs are in
+`.raptaboard/logs` in your home folder, also for the portable zip.

@@ -500,7 +500,7 @@ impl PluginType {
                             .push(Effect::Write { topic, value, ty });
                     }
                 }
-                Request::Log(line) => eprintln!("plugin {}: {line}", self.name),
+                Request::Log(line) => crate::run_log::plugin_note(&self.name, &line),
             }
         }
     }

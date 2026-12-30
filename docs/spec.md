@@ -1542,9 +1542,21 @@ raptaboard is meant to rest in, apart from feature requests.
      like: x, y, z, roll, pitch, yaw, latency, ...). Today a `double[]` is read as x, y, degrees
      triples, which draws a botpose wrong; until then robot code republishes it as a `Pose2d` or
      `Pose3d`.
-6. Competition hardening: DS docking, WHEP cameras (**built**, to be tried on a real SystemCore), crash reports, Windows installer, plugins from
+6. Competition hardening: DS docking, WHEP cameras (**built**, to be tried on a real SystemCore), crash reports (**built**, below), Windows installer, plugins from
    the robot. **Started**: the Windows installer (and the Microsoft Store package) is done, and a message box says
    why when raptaboard can't start (`startup_error.rs`).
+   **Crash reports** (asked for by the user 2026-12-23, built 2026-12-29), as problems people had left nothing to look at:
+   - **A log for each run**, `~/.raptaboard/logs/<start>_<process>.log` (`run_log.rs`), the last 20 kept, 1 MB each at most: version, system,
+     graphics, connection, open tab, the bar's messages, plugins' lines and why one stopped with its times and memory against its limits,
+     frames over 1 s and ones that don't end. The home folder is written as `~`. Popped-out windows have logs of their own.
+   - **How a run ended:** a locked `.running` file beside the log goes at a normal end. One that's left unlocked was cut short. If the computer was started
+     since and nothing crashed, it was only turned off, and nothing is said. (Windows' fast startup doesn't count as a start, so there it is said.)
+   - **A crash** (a panic) writes `<run>.crash.txt` (`crash.rs`): the message, and the calls as distances from one known function. `raptaboard read-crash`
+     finds their names with the same build's debug file beside it (the book's "Releasing"). A crash outside Rust's code, such as in a graphics
+     driver, leaves only the log. Core dumps weren't needed for any problem so far, so they aren't made.
+   - **At the next start**, a line in the bar, never a pop-up, and not while the robot is enabled (`ui/report_window.rs`).
+   - **Save a problem report…** makes a zip (`problem_report.rs`) where the user says. Nothing is ever sent. Checklist runs, with people's names,
+     aren't in it.
 7. Pop-out tabs (asked for by the user 2026-12-18, after the Stream Deck work, `docs/streamdeck.md`):
    a tab torn off into a window of its own, to put on a second screen (a pit display, a coach's
    monitor) while the main window shows another tab. **Done** 2026-12-20. The first plan drew

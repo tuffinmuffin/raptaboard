@@ -195,6 +195,11 @@ pub(super) struct DeckOut {
 }
 
 impl DeckOut {
+    /// How it is with the deck; `None` with no deck thread.
+    pub(super) fn deck_status(&self) -> Option<raptaboard_deck::Status> {
+        self.deck.as_ref().map(Deck::status)
+    }
+
     /// Forgets what keys were doing on the Deck tabs from place `first` on:
     /// other keys are there now. A momentary key still comes up.
     pub(super) fn forget_tabs_from(&mut self, first: usize) {

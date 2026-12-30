@@ -137,6 +137,13 @@ coverage report on each PR, compared with the base branch, via `scripts/coverage
 (one comment, edited each push; its first line links the commit measured and gives the time).
 Locally: `cargo llvm-cov --workspace --ignore-filename-regex '(tests|examples|benches)/' --html`.
 
+Logs and crash reports (`docs/spec.md`, milestone 6): use `run_log::note` for anything worth knowing after a problem, never `eprintln!` in the
+window's code, and nothing typed by people in checklists (a line in the log can end up in a public issue). The bar's messages
+(`DashboardApp::status`) are logged by themselves (`ui/run_notes.rs`), so keep names out of those too. `run_log.rs` keeps the log and
+notices runs that were cut short, `crash.rs` writes and reads crash files, `problem_report.rs` makes the zip, `ui/report_window.rs` has the
+notice and the window. Any new way for the program to exit must call `run_log::end`, or the next start says it didn't close normally.
+Tests have no log. `RAPTABOARD_CRASH=1` makes raptaboard crash on purpose.
+
 ## Layout
 
 - NetworkTables: the `nt4` crate from crates.io (`nt4::Client`, typed subscribers, `nt4::proto` for

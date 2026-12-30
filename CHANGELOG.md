@@ -37,6 +37,9 @@ What changes in each raptaboard release. Newest first.
   longer leaves a message about it.
 - **Text Display** shows text of several lines as lines, and can have a **Copy button**, such as for offsets to paste into
   robot code.
+- **Logs and problem reports:** raptaboard keeps a log of its last runs, and what went wrong if it crashes. The next start
+  says so in the bar. **Save a problem report…** in the raptaboard menu puts the logs in a zip file, to look at and
+  send to whoever helps you. raptaboard never sends anything by itself.
 - The **Settings** window scrolls when raptaboard's window is short.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.

@@ -325,7 +325,7 @@ impl DashboardApp {
         content.poll();
         if std::mem::take(&mut content.plugins_changed) {
             for p in crate::plugins::use_packs(content.dir(), &content.plugins()) {
-                eprintln!("raptaboard: plugin not loaded: {p}");
+                crate::run_log::note(format!("plugin not loaded: {p}"));
             }
             ctx.request_repaint();
         }

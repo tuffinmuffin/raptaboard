@@ -10,7 +10,7 @@ online at <https://github.com/tuffinmuffin/raptaboard/blob/main/PRIVACY.md>, and
 ## We collect no data
 
 raptaboard doesn't collect, store or share any personal information. It has no accounts, no
-analytics, no advertising and no crash reporting, and it sends nothing to us.
+analytics and no advertising, and it sends nothing to us, crash reports included.
 
 ## What it connects to
 
@@ -40,6 +40,14 @@ the same things in that folder, to print or send if you choose. The results, wit
 what's typed in a step, are also sent to your robot, which may keep them in its own logs. The event, match
 and notes entered before a run aren't sent to it. To remove the ones on this computer, use
 **Delete** in **Past runs**. To remove the names and the copy of the lists too, delete that folder.
+
+raptaboard also keeps a log of its last 20 or so runs, in `.raptaboard/logs`, to help find out what went
+wrong after a problem: its version, your system and graphics, where it connected, the names of the
+tabs opened, the messages it showed, what plugins logged, and what a crash said. Your home folder's
+name is left out. If you choose **Save a problem report…**, it puts the last few logs, the list of
+content packs, what you type, and, unless you untick them, the open layout and the settings in a
+file where you say. It has no checklist results. That file isn't sent anywhere either: who gets it is up to
+you. To remove the logs, delete that folder.
 
 ## Microsoft Store
 

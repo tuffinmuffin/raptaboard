@@ -128,7 +128,7 @@ fn decoder_switch(ui: &mut egui::Ui, content: &mut Content) {
             .changed()
             && let Err(why) = content.set_decoder_on(on)
         {
-            eprintln!("raptaboard: can't save the decoder's switch: {why}");
+            crate::run_log::note(format!("can't save the decoder's switch: {why}"));
         }
         ui.weak(crate::cameras::DECODER_CREDIT);
     });
@@ -209,7 +209,7 @@ impl DashboardApp {
         if std::mem::take(&mut content.plugins_changed) {
             let problems = crate::plugins::use_packs(content.dir(), &content.plugins());
             for p in &problems {
-                eprintln!("raptaboard: plugin not loaded: {p}");
+                crate::run_log::note(format!("plugin not loaded: {p}"));
             }
             if let Some(first) = problems.first() {
                 self.status = format!("Plugin not loaded: {first}");

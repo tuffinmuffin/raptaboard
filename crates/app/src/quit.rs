@@ -19,6 +19,8 @@ pub fn when_told_to(first: impl FnOnce() + Send + 'static) {
             .build();
         if runtime.is_ok_and(|r| r.block_on(told())) {
             first();
+            crate::run_log::note("told to quit");
+            crate::run_log::end();
             std::process::exit(INTERRUPTED);
         }
     };

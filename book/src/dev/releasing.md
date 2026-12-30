@@ -73,6 +73,22 @@ The Store package holds `raptaboard.exe` only. A second, hidden program in the p
 GitHub. The listing's privacy policy is `PRIVACY.md` on `main`: update it in the same pull request
 as anything that makes raptaboard connect somewhere new or store something new.
 
+## Reading a crash report
+
+A problem report has a `logs/….crash.txt` for each crash. The program people run has no function names in it, so the
+file has only addresses. To get the names:
+
+1. Look up the version, the commit and the system in the file.
+2. On the same kind of system, get that release's program and its `…-debug.zip`. For a build of `main` they're
+   in the workflow run's artifacts.
+3. Put the debug file (`raptaboard.pdb`, `raptaboard.dSYM` or `raptaboard.dwp`) beside the program.
+   On macOS, take the one for the processor the file names, and put it beside the program in
+   `raptaboard.app/Contents/MacOS`.
+4. Run `raptaboard read-crash <file>` with that program.
+
+To try it, start raptaboard with the environment variable `RAPTABOARD_CRASH=1`: it crashes 2 s after its window
+opens.
+
 ## Content packs
 
 The official content packs (sounds, plugins) are released from their own repository,

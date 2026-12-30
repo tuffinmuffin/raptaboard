@@ -112,9 +112,27 @@ program for the portable Windows zip (see [First start](first-start.md#your-sett
 
 Your layouts are separate files, wherever you saved them, and aren't touched by either.
 
+## When raptaboard crashes
+
+The next time it starts, the bar says that raptaboard crashed, or that it didn't close normally: it froze and
+was ended, or the computer was turned off while it was open. Nothing pops up, and it isn't shown while the robot is
+enabled. Point at the message to see what went wrong, click **Save a report…** to make a file about it, or **×** to
+hide it.
+
+![The bar after a crash, and the window that saves a problem report](../images/window/problem-report.png)
+
 ## Reporting a problem
 
-Open an issue on [GitHub](https://github.com/tuffinmuffin/raptaboard/issues) with what you did,
-what happened, raptaboard's version (⚙ Settings → About and licenses), and your system. Starting
-raptaboard from a terminal shows messages that may help. If it's about a layout, attach the layout
-file.
+1. In the **raptaboard ▾** menu, choose **Save a problem report…**.
+2. Write what happened and what you were doing.
+3. Click **Save…** and pick a place. It makes one zip file.
+4. Attach it to an issue on [GitHub](https://github.com/tuffinmuffin/raptaboard/issues), or send it to
+   whoever helps you.
+
+raptaboard never sends it by itself. In it are raptaboard's version, your system, the logs of the last few runs,
+the open layout and the settings (untick either to leave it out). The logs say where raptaboard connected, which
+tabs were open, the messages it showed and why a plugin stopped. Checklist results and people's names from them aren't
+in it. Issues on GitHub are public, so look inside the file first.
+
+If raptaboard doesn't start at all, send the newest files from the `.raptaboard/logs` folder in your home
+folder, or a picture of what the screen shows.

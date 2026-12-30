@@ -1673,6 +1673,11 @@ impl Content {
         self.installed.iter().find(|i| i.pack.id == id)
     }
 
+    /// Every pack installed.
+    pub fn all_installed(&self) -> &[Installed] {
+        &self.installed
+    }
+
     /// Every pack the checked sources offer, with the source it's from,
     /// the first source listing an id winning.
     pub fn offered(&self) -> Vec<(&Source, &Pack)> {
