@@ -44,6 +44,7 @@ What changes in each raptaboard release. Newest first.
   as robot code building its own pages).
 - **`raptaboard-cli checkout check`** finds mistakes in checklists and pages from robot code, in files or on a running robot or simulator, such as a
   topic nothing publishes. The book has a new page on writing checklists, in Python or any other language.
+- **Fixed:** a widget with an absurdly long update period, in a layout file or from robot code, closed raptaboard.
 - **About:** has raptaboard's icon, and links to [raptacon.org](https://raptacon.org) and [Raptacon on GitHub](https://github.com/Raptacon).
 
 ## 0.7.0
