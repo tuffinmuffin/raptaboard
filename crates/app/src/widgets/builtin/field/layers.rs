@@ -16,7 +16,8 @@ use crate::types::structs;
 use crate::widgets::shared::props;
 
 /// The layers drawn over the field: a list of `{"kind", "topic",
-/// "data_type", "color"}` objects (raptaboard).
+/// "data_type", "color"}` objects, a path's with `"line"` and `"width"` too
+/// (raptaboard).
 pub const LAYERS: &str = "layers";
 /// Draw the field's AprilTags (raptaboard).
 pub const SHOW_TAGS: &str = "show_tags";
@@ -227,6 +228,79 @@ pub const OBJECT_WORDS: [&str; 10] = [
     "object", "piece", "ball", "fuel", "note", "coral", "algae", "cube", "cone", "detect",
 ];
 
+/// What PathPlanner's library publishes while it follows a path, with their
+/// types: the path, and where the robot should be on it now.
+const PATHPLANNER: [(&str, &str); 2] = [
+    ("/PathPlanner/activePath", "struct:Pose2d[]"),
+    ("/PathPlanner/targetPose", "struct:Pose2d"),
+];
+
+/// How a path's line is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Line {
+    /// Unbroken.
+    #[default]
+    Solid,
+    /// In dashes, to tell a plan from the robot's trail.
+    Dashed,
+    /// In dots.
+    Dotted,
+}
+
+impl Line {
+    const ALL: [Line; 3] = [Line::Solid, Line::Dashed, Line::Dotted];
+
+    fn key(self) -> &'static str {
+        match self {
+            Line::Solid => "solid",
+            Line::Dashed => "dashed",
+            Line::Dotted => "dotted",
+        }
+    }
+
+    fn from_key(key: &str) -> Line {
+        let found = Line::ALL.into_iter().find(|l| l.key() == key);
+        found.unwrap_or_default()
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Line::Solid => "Solid",
+            Line::Dashed => "Dashed",
+            Line::Dotted => "Dotted",
+        }
+    }
+
+    /// Draw it through `points`, `width` points wide.
+    fn draw(self, painter: &egui::Painter, points: Vec<egui::Pos2>, width: f32, color: Color32) {
+        let stroke = Stroke::new(width, color);
+        match self {
+            Line::Solid => {
+                painter.add(Shape::line(points, stroke));
+            }
+            Line::Dashed => {
+                let (dash, gap) = (4.0 + 2.0 * width, 3.0 + width);
+                painter.extend(Shape::dashed_line(&points, stroke, dash, gap));
+            }
+            Line::Dotted => {
+                painter.extend(Shape::dotted_line(
+                    &points,
+                    color,
+                    3.0 * width,
+                    width * 0.75,
+                ));
+            }
+        }
+    }
+}
+
+/// Robots or a path to draw: the poses, the color, and a path's line and
+/// width.
+type Lines = (LayerKind, Vec<FieldPose>, Color32, (Line, f32));
+
+/// A path's width when a layer doesn't say, points.
+pub const DEFAULT_LINE_WIDTH: f32 = 2.5;
+
 /// An object's size when a layer doesn't say, meters (a 2026 fuel ball is
 /// 5.91 inches, 0.15 m).
 pub const DEFAULT_OBJECT_SIZE_M: f64 = 0.15;
@@ -247,6 +321,10 @@ pub struct Layer {
     /// Its color, if set (else one from the palette by its place; yellow
     /// for objects).
     pub color: Option<Color32>,
+    /// How the line is drawn (path layers).
+    pub line: Line,
+    /// How wide the line is, points (path layers).
+    pub width: f32,
     /// How each object is drawn (objects layers).
     pub marker: Marker,
     /// Each object's size, meters (objects layers).
@@ -265,6 +343,8 @@ impl Layer {
             topic: topic.to_owned(),
             data_type: data_type.to_owned(),
             color: None,
+            line: Line::default(),
+            width: DEFAULT_LINE_WIDTH,
             marker: Marker::default(),
             size_m: DEFAULT_OBJECT_SIZE_M,
             robot_relative: false,
@@ -289,6 +369,13 @@ pub fn layers(p: &Map<String, Json>) -> Vec<Layer> {
                             .unwrap_or_default()
                             .to_owned(),
                         color: props::color_property(o, "color"),
+                        line: Line::from_key(
+                            o.get("line").and_then(Json::as_str).unwrap_or_default(),
+                        ),
+                        width: o
+                            .get("width")
+                            .and_then(Json::as_f64)
+                            .map_or(DEFAULT_LINE_WIDTH, |w| w.clamp(0.5, 20.0) as f32),
                         marker: Marker::from_key(
                             o.get("marker").and_then(Json::as_str).unwrap_or_default(),
                         ),
@@ -317,6 +404,14 @@ pub fn set_layers(p: &mut Map<String, Json>, list: &[Layer]) {
             let mut o = json!({"kind": l.kind.key(), "topic": l.topic, "data_type": l.data_type});
             if let Some(c) = l.color {
                 o["color"] = props::color_json(c);
+            }
+            if l.kind == LayerKind::Path {
+                if l.line != Line::default() {
+                    o["line"] = l.line.key().into();
+                }
+                if l.width != DEFAULT_LINE_WIDTH {
+                    o["width"] = l.width.into();
+                }
             }
             if l.kind == LayerKind::Objects {
                 o["marker"] = l.marker.key().into();
@@ -404,7 +499,8 @@ impl Overlay<'_> {
     ) -> Drawn {
         let mut drawn = Drawn::default();
         let mut seen: HashSet<u32> = HashSet::new();
-        let mut shapes: Vec<(LayerKind, Vec<FieldPose>, Color32)> = Vec::new();
+        let mut shapes: Vec<Lines> = Vec::new();
+        let plain = (Line::default(), DEFAULT_LINE_WIDTH);
         let mut objects: Vec<(Vec<FieldPose>, &Layer, Color32)> = Vec::new();
         let list = layers(p);
         for (i, layer) in list.iter().enumerate() {
@@ -441,7 +537,7 @@ impl Overlay<'_> {
                 }
                 kind => {
                     let poses = field::poses_of(value, &layer.data_type, self.structs);
-                    shapes.push((kind, poses, color));
+                    shapes.push((kind, poses, color, (layer.line, layer.width)));
                 }
             }
         }
@@ -456,8 +552,8 @@ impl Overlay<'_> {
                     || last.contains("path");
                 let color = PALETTE[i % PALETTE.len()];
                 match is_path {
-                    true if paths => shapes.push((LayerKind::Path, poses, color)),
-                    false if robots => shapes.push((LayerKind::Robots, poses, color)),
+                    true if paths => shapes.push((LayerKind::Path, poses, color, plain)),
+                    false if robots => shapes.push((LayerKind::Robots, poses, color, plain)),
                     _ => {}
                 }
             }
@@ -465,7 +561,7 @@ impl Overlay<'_> {
         if props::flag(p, SHOW_TAGS, true) {
             self.draw_tags(painter, &seen);
         }
-        for (kind, poses, color) in shapes {
+        for (kind, poses, color, (line, width)) in shapes {
             let poses: Vec<FieldPose> = poses.into_iter().map(|q| self.center(q)).collect();
             match kind {
                 LayerKind::Path if poses.len() >= 2 => {
@@ -473,7 +569,7 @@ impl Overlay<'_> {
                         .iter()
                         .map(|q| self.view.to_screen(q.x, q.y))
                         .collect();
-                    painter.add(Shape::line(points, Stroke::new(2.5, color)));
+                    line.draw(painter, points, width, color);
                     drawn.paths += 1;
                 }
                 LayerKind::Robots => {
@@ -650,6 +746,28 @@ pub fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(St
             }
         });
         ui.end_row();
+        if layer.kind == LayerKind::Path {
+            ui.label("");
+            ui.horizontal(|ui| {
+                let mut line = layer.line;
+                let r = egui::ComboBox::from_id_salt(("layer line", i))
+                    .selected_text(line.label())
+                    .show_ui(ui, |ui| {
+                        for l in Line::ALL {
+                            ui.selectable_value(&mut line, l, l.label());
+                        }
+                    })
+                    .response;
+                props::name_control(&r, Role::ComboBox, &format!("Layer {} line", i + 1));
+                changed |= std::mem::replace(&mut layer.line, line) != line;
+                let name = ui.label("Width").id;
+                let width = egui::DragValue::new(&mut layer.width)
+                    .range(0.5..=20.0)
+                    .speed(0.1);
+                changed |= ui.add(width).labelled_by(name).changed();
+            });
+            ui.end_row();
+        }
         if layer.kind == LayerKind::Objects {
             ui.label("");
             ui.horizontal(|ui| {
@@ -698,21 +816,41 @@ pub fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, topics: &[(St
         changed = true;
     }
     ui.label("");
-    if ui
-        .button("Add layer")
-        .on_hover_text(
-            "Draw more on the field from a topic: other robots or a vision estimate (poses), \
-             a path (a trajectory's poses), or the AprilTags a camera sees (their IDs). \
-             Dropping a topic from the tree onto the field adds one too.",
-        )
-        .clicked()
-    {
-        list.push(Layer::new(LayerKind::Robots, "", ""));
-        changed = true;
-    }
+    let mut pathplanner = false;
+    ui.horizontal(|ui| {
+        if ui
+            .button("Add layer")
+            .on_hover_text(
+                "Draw more on the field from a topic: other robots or a vision estimate (poses), \
+                 a path (a trajectory's poses), or the AprilTags a camera sees (their IDs). \
+                 Dropping a topic from the tree onto the field adds one too.",
+            )
+            .clicked()
+        {
+            list.push(Layer::new(LayerKind::Robots, "", ""));
+            changed = true;
+        }
+        let has = |topic: &str| list.iter().any(|l| l.topic == topic);
+        let missing = PATHPLANNER.iter().any(|(topic, _)| !has(topic));
+        pathplanner = ui
+            .add_enabled(missing, egui::Button::new("Add PathPlanner's path"))
+            .on_hover_text(
+                "The path PathPlanner's library is following, and where the robot should be on \
+                 it now. They show once robot code follows a path, and the last path stays. \
+                 Not in PathPlanner's competition mode, which sends neither.",
+            )
+            .on_disabled_hover_text("Its layers are here already")
+            .clicked();
+    });
     ui.end_row();
     if changed {
         set_layers(p, &list);
+    }
+    if pathplanner {
+        add_layers(
+            p,
+            &PATHPLANNER.map(|(name, ty)| (name.to_owned(), ty.to_owned())),
+        );
     }
 }
 
@@ -751,6 +889,25 @@ mod tests {
         set_layers(&mut p, &[]);
         assert!(!p.contains_key(LAYERS));
         assert_eq!(layer_topics(&p), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_path_keeps_its_line_and_the_usual_one_isnt_saved() {
+        let mut p = Map::new();
+        let mut path = Layer::new(LayerKind::Path, "/Auto/path", "struct:Pose2d[]");
+        set_layers(&mut p, std::slice::from_ref(&path));
+        let saved = &p[LAYERS][0];
+        assert!(saved.get("line").is_none() && saved.get("width").is_none());
+        for line in Line::ALL {
+            path.line = line;
+            path.width = 4.5;
+            set_layers(&mut p, std::slice::from_ref(&path));
+            assert_eq!(layers(&p), [path.clone()]);
+        }
+        let odd =
+            json!({"layers": [{"kind": "path", "topic": "/x", "line": "wavy", "width": 900}]});
+        let odd = &layers(odd.as_object().unwrap())[0];
+        assert_eq!((odd.line, odd.width), (Line::Solid, 20.0));
     }
 
     #[test]

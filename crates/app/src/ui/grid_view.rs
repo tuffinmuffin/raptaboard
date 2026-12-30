@@ -1466,6 +1466,7 @@ impl DashboardApp {
         } = requests;
         for key in &reset_ranges {
             self.traces.reset(key);
+            self.traces.trails.clear(key);
         }
         self.arrange(pack, fill, pin, view);
         if let Some((item, front)) = front_back

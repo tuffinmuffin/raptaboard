@@ -50,6 +50,10 @@ What changes in each raptaboard release. Newest first.
 - The **Settings** window has tabs: Connection, Window, Robot code, Stream Deck and Content packs. It scrolls when raptaboard's window is short.
 - **Fields from content packs:** a pack can add fields for the Field widget, or correct a built-in one, so a new season's field doesn't
   need a new raptaboard. A Field set to **Newest season**, as new ones are, changes to it by itself. Pick a field by name to keep it.
+- **The Field's trail:** a line behind your robot shows where it has been while enabled, up to the last 60 seconds. It stays after
+  autonomous to look at. Turn it on with **Trail** in the Field's settings.
+- **Paths on the Field** can be dashed or dotted and have a width, and **Add PathPlanner's path** shows the path its library is
+  following and where the robot should be on it.
 - **Graphs:** a value that stays the same and then jumps is drawn as a step, not a slope. The PIDController's graph too.
 - **Closing raptaboard during a checklist** asks first, as that ends the run.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's

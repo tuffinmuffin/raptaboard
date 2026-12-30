@@ -8,7 +8,7 @@ use eframe::egui;
 use nt4::{Topic, Value};
 
 use crate::traces::SeriesKey;
-use crate::types::structs;
+use crate::types::{field, structs};
 use crate::widgets::shared::{border, format, props};
 use crate::widgets::{self, group, list_layout};
 use raptaboard_layout::WidgetContainer;
@@ -22,6 +22,8 @@ const DEFAULT_TRACE_PERIOD_S: f64 = 0.016;
 /// How often the topics of widgets on tabs that aren't open are sent, for
 /// the tabs' marks (seconds).
 const BACKGROUND_PERIOD_S: f64 = 0.25;
+/// How often the robot's pose is asked for, for a trail (seconds).
+const TRAIL_PERIOD_S: f64 = 0.05;
 
 /// The widgets on `tab` raptaboard can draw: on the grid, and in lists
 /// (unless hidden) and groups, as they're shown (with a group's shared
@@ -225,6 +227,7 @@ impl DashboardApp {
         let grid = tab.map_or(&empty, |t| &t.grid_layout);
         let mut wanted = Vec::new();
         let mut fastest = f64::INFINITY;
+        let mut trails = Vec::new();
         let children = grid
             .layouts
             .iter()
@@ -252,8 +255,17 @@ impl DashboardApp {
                 wanted.extend(traced);
             }
         }
+        // Fields' trails, those on hidden tabs too.
+        let everywhere = self.layout.tabs.iter().flat_map(drawn);
+        for w in everywhere.chain(self.step_widgets().iter().map(Cow::Borrowed)) {
+            trails.extend(widgets::find(&w.widget_type).and_then(|ty| ty.trail(&w)));
+        }
+        if !trails.is_empty() {
+            fastest = fastest.min(TRAIL_PERIOD_S);
+        }
         // Ask for every change of the traced topics, not only the newest.
-        let mut names: Vec<String> = wanted.iter().map(|(k, _)| k.topic.clone()).collect();
+        let both = wanted.iter().chain(&trails);
+        let mut names: Vec<String> = both.map(|(k, _)| k.topic.clone()).collect();
         names.sort();
         names.dedup();
         let period = if fastest.is_finite() {
@@ -304,5 +316,40 @@ impl DashboardApp {
         }
         let now_us = self.nt.client().map_or(0, |c| c.now_us());
         self.traces.finish_frame(now_us);
+
+        // Where the robot was, from a value of its pose's topic.
+        let place_of = |key: &SeriesKey, value: &Value| -> Option<(f64, f64)> {
+            let ty = by_name.get(key.topic.as_str())?.ty.to_string();
+            let pose = match (&key.field, value) {
+                (None, v) => field::poses_of(v, &ty, structs),
+                (Some(path), Value::Raw(bytes)) => {
+                    let ((schema, _), db) = structs::struct_type(&ty).zip(structs)?;
+                    let (ty, inner) = structs::nested_struct(db, schema, bytes, path)?;
+                    field::poses_of(&Value::Raw(inner), &ty, structs)
+                }
+                (Some(_), _) => Vec::new(),
+            };
+            pose.first().map(|p| (p.x, p.y))
+        };
+        let trail = &mut self.traces.trails;
+        trail.robot(self.robot.mode.map(|m| m.is_enabled()));
+        for (key, seconds) in &trails {
+            trail.want(key, *seconds);
+            for (_, sample) in arrived.iter().filter(|(name, _)| **name == *key.topic) {
+                if let Some((x, y)) = place_of(key, &sample.value) {
+                    trail.record(key, sample.local_time_us, x, y);
+                }
+            }
+            // A robot standing still sends nothing: start from where it is.
+            if trail.is_empty(key)
+                && let Some(sample) = by_name
+                    .get(key.topic.as_str())
+                    .and_then(|t| t.value.as_ref())
+                && let Some((x, y)) = place_of(key, &sample.value)
+            {
+                trail.record(key, now_us, x, y);
+            }
+        }
+        trail.finish_frame(now_us);
     }
 }

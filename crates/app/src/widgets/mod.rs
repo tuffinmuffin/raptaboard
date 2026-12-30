@@ -406,6 +406,13 @@ pub trait WidgetType: Sync {
         Vec::new()
     }
 
+    /// The robot's pose this widget draws a trail of ([`crate::trails`]), and
+    /// for how many seconds. Recorded while its tab is hidden too. None by
+    /// default.
+    fn trail(&self, _widget: &WidgetContainer) -> Option<(SeriesKey, f64)> {
+        None
+    }
+
     /// Whether clicks and drags only change how it's shown here (a graph's
     /// pause, a view turned round), and never send anything or play a sound.
     /// Such a widget still takes them on a checklist's step. No by default.

@@ -419,6 +419,9 @@ const PICTURED: &[(&str, &str)] = &[
     ("Command", "IntakeRun, named for a driver"),
 ];
 
+/// More cards to cut out, as (card title, picture's name).
+const MORE_CARDS: &[(&str, &str)] = &[("Path and trail", "field-trail")];
+
 /// Tabs pictured at a certain moment: (tab, what a widget on it says then,
 /// to a screen reader). The Commands tab while IntakeRun runs, 2 s of 4, and
 /// the Cameras tab when robot code picks the first camera's first view, 8 s
@@ -506,8 +509,15 @@ fn record_docs_screenshots() {
         // Only the tabs a picture asked for comes from: 9 s each.
         let only = std::env::var("RAPTABOARD_SHOTS").ok();
         let asked = |path: String| wanted(&format!("{BOOK_IMAGES}/{path}"), only.as_deref());
+        let more = |title: &str| MORE_CARDS.iter().find(|(t, _)| *t == title);
         let mut first = seen.clone();
         let needed = asked(format!("tabs/{}.png", slug(tab)))
+            | cards
+                .iter()
+                .filter_map(|(_, title, _)| more(title))
+                .fold(false, |a, (_, name)| {
+                    a | asked(format!("widgets/{name}.png"))
+                })
             | cards
                 .iter()
                 .filter(|(kind, title, _)| {
@@ -557,17 +567,21 @@ fn record_docs_screenshots() {
         // around it.
         let area = harness.state().grid.area;
         for (kind, title, r) in &cards {
-            if !pictured(kind, title, &seen) {
-                continue;
-            }
-            seen.insert(kind.clone());
+            let name = match more(title) {
+                Some((_, name)) => (*name).to_owned(),
+                None if pictured(kind, title, &seen) => {
+                    seen.insert(kind.clone());
+                    slug(kind)
+                }
+                None => continue,
+            };
             let pad = 4.0;
             let x = (area.min.x + r.x as f32 - pad).max(0.0) as u32;
             let y = (area.min.y + r.y as f32 - pad).max(0.0) as u32;
             let w = ((r.width as f32 + 2.0 * pad) as u32).min(image.width() - x);
             let h = ((r.height as f32 + 2.0 * pad) as u32).min(image.height() - y);
             let cut = imageops::crop_imm(&image, x, y, w, h).to_image();
-            save_png(&cut, &format!("{BOOK_IMAGES}/widgets/{}.png", slug(kind)));
+            save_png(&cut, &format!("{BOOK_IMAGES}/widgets/{name}.png"));
         }
     }
     for (kind, title) in PICTURED {
