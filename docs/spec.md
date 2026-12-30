@@ -771,6 +771,8 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   them for now).
 - **`deck`** (2026-12-19, `docs/streamdeck.md` F6): `raptaboard deck` and `raptaboard-cli deck` list
   the Stream Decks plugged in (model, keys, serial number, firmware) and whether Elgato's app runs.
+- **`checkout check`** (2026-12-29, `docs/checklists.md` "Checking a list"): finds mistakes in checklists, pages and bar items, in files
+  or with `--address` on a running robot or sim. The raptaboard menu has it in a window too, for the open layout as well. Exits with 1 for mistakes, 2 if there was nothing to check.
 - **Command line** (done 2026-11-23; `packs_cli.rs`): `raptaboard packs list | install <id>… |
   update [<id>…] | remove <id>… | sources` works without opening the window, on the same packs
   folder and checks, and exits non-zero if anything wasn't done. `install` installs or reinstalls

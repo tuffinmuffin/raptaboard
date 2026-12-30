@@ -1,6 +1,7 @@
 //! The main window: settings bar, tab bar and the widget grid.
 
 mod alert_history_panel;
+mod check_window;
 mod checkout_view;
 mod checkout_window;
 mod content_window;
@@ -202,6 +203,8 @@ pub struct DashboardApp {
     checklist_window: checkout_window::ChecklistWindow,
     /// The robot's page that's open, beside the layout's tabs.
     pages: robot_page::RobotPages,
+    /// The window that checks what robot code sends.
+    check: check_window::CheckWindow,
 }
 
 impl DashboardApp {
@@ -288,6 +291,7 @@ impl DashboardApp {
                 options.checklist_window,
             ),
             pages: robot_page::RobotPages::new(options.robot_pages),
+            check: Default::default(),
         };
         app.checklists.desk.check_fingerprint = options.checklist_fingerprint;
         if let Some(dir) = options.checkouts_dir {
@@ -808,6 +812,7 @@ impl DashboardApp {
         self.radio_wizard_window(&ctx);
         self.gear_windows(&ctx);
         self.content_windows(&ctx);
+        self.check_window(&ctx, &topics);
         let title = format!(
             "{}{} - raptaboard",
             layout_file::display_name(self.file.path.as_deref()),

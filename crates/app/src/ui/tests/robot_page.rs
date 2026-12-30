@@ -1000,3 +1000,204 @@ fn record_page_hints_picture() {
     let image = harness.render().expect("render");
     super::clips::save_png(&image, "book/src/images/window/robot-page-hints.png");
 }
+
+/// The page "Arm" with a mistake, a topic nobody sends in a Group, a good
+/// widget, and a mistake on its keys.
+fn arm_with_mistakes() -> String {
+    let widget = |title: &str, ty: &str, x: f64, properties: Json| {
+        json!({"title": title, "type": ty, "x": x, "y": 0.0, "width": 256.0, "height": 128.0,
+            "properties": properties})
+    };
+    let gone = widget("Gone", "Text Display", 0.0, json!({"topic": "/Gone"}));
+    json!({"id": "arm", "title": "Arm",
+        "tab": {"name": "Arm", "grid_layout": {
+            "containers": [
+                widget("Speed", "Graph", 0.0, json!({"topic": "/Test/number", "colour": 1})),
+                widget("Good", "Text Display", 256.0, json!({"topic": "/Test/number"}))],
+            "layouts": [{"title": "Side", "type": "Group", "x": 512.0, "y": 0.0,
+                "width": 256.0, "height": 256.0, "properties": {}, "children": [gone]}]}},
+        "decks": [{"name": "Arm", "deck": {"model": "mk2"}, "grid_layout": {"layouts": [],
+            "containers": [widget("Key", "Label", 0.0, json!({"size": 1}))]}}]})
+    .to_string()
+}
+
+#[test]
+fn the_check_window_lists_mistakes_and_tints_them_until_it_is_closed() {
+    let robot = Pages::start();
+    robot.arm.set(arm_with_mistakes());
+    let mut harness = page_harness(&robot);
+    const MISTAKE: &str = r#"Graph "Speed": a Graph has no setting "colour""#;
+    const GONE: &str = r#"nothing publishes "/Gone", for Group "Side", Text Display "Gone""#;
+    const KEY: &str = r#"deck "mk2": Label "Key": a Label has no setting "size""#;
+    let count = |h: &Harness, label: &str| h.query_all_by_label(label).count();
+    open_arm(&mut harness);
+    assert_eq!(count(&harness, MISTAKE), 0, "only when asked");
+    click(&mut harness, crate::ui::panels::APP_MENU);
+    click(&mut harness, "Check layout and robot pages…");
+    // Once in the window, and once over the widget.
+    wait_until(&mut harness, |h| count(h, MISTAKE) == 2);
+    assert_eq!((count(&harness, GONE), count(&harness, KEY)), (2, 1));
+    // One that can't be read is listed too.
+    assert!(shows(&harness, "/Checkout/Pages/bad"));
+    let app = harness.state();
+    let said = |keys| app.check.of_tab("arm", keys);
+    assert_eq!(said(false), Some((true, format!("{MISTAKE}\n{GONE}"))));
+    assert_eq!(said(true), Some((true, KEY.into())));
+
+    // The page's keys have their own.
+    app.check
+        .findings
+        .iter()
+        .for_each(|f| assert!(f.widgets.len() <= 1));
+    harness.query_all_by_label("⊞ Arm").last().unwrap().click();
+    settle(&mut harness);
+    settle(&mut harness);
+    assert_eq!((count(&harness, MISTAKE), count(&harness, KEY)), (1, 2));
+
+    // Without the tint only the list is left.
+    click(&mut harness, "Tint the widgets");
+    assert_eq!(count(&harness, KEY), 1);
+    click(&mut harness, "Tint the widgets");
+    // Robot code is fixed: it clears by itself.
+    robot.arm.set(arm(&[SWITCH, NUMBER]));
+    wait_until(&mut harness, |h| {
+        count(h, MISTAKE) == 0 && count(h, KEY) == 0
+    });
+    robot.arm.set(arm_with_mistakes());
+    wait_until(&mut harness, |h| count(h, MISTAKE) == 1);
+    click(&mut harness, "Show");
+    wait_until(&mut harness, |h| count(h, MISTAKE) == 2);
+    // Closed, nothing is left of it.
+    harness.state_mut().check.open = false;
+    settle(&mut harness);
+    assert_eq!(count(&harness, MISTAKE), 0);
+    assert_eq!(harness.state().check.of_tab("arm", false), None);
+}
+
+#[test]
+fn the_check_window_checks_the_layout_too_with_no_robot_as_well() {
+    let robot = Pages::start();
+    let mut harness = page_harness(&robot);
+    let app = harness.state_mut();
+    let pit: Tab = serde_json::from_value(json!({"name": "Pit", "grid_layout": {"layouts": [],
+        "containers": [
+            {"title": "Slow", "type": "Graph", "x": 0, "y": 0, "width": 256, "height": 256,
+             "properties": {"topic": "/Old", "period": "fast"}},
+            {"title": "Fine", "type": "Label", "x": 256, "y": 0, "width": 128, "height": 128,
+             "properties": {}}]}}))
+    .unwrap();
+    app.layout.tabs[1] = pit;
+    app.file.saved = app.layout.clone();
+    app.file.fixes = vec!["tab \"Pit\" was fixed".into()];
+    const MISTAKE: &str = r#"tab "Pit": Graph "Slow": "period" has to be a number, and is "fast""#;
+    const GONE: &str = r#"nothing publishes "/Old", for tab "Pit", Graph "Slow""#;
+    const FIXED: &str = r#"tab "Pit" was fixed. Save the layout to keep this fix"#;
+    let count = |h: &Harness, label: &str| h.query_all_by_label(label).count();
+    click(&mut harness, crate::ui::panels::APP_MENU);
+    click(&mut harness, "Check layout and robot pages…");
+    wait_until(&mut harness, |h| shows(h, GONE));
+    assert_eq!(harness.state().current_tab, 0);
+    assert_eq!((count(&harness, MISTAKE), count(&harness, FIXED)), (1, 1));
+    let said = harness.state().check.of_layout_tab(1);
+    assert_eq!(said, Some((true, format!("{MISTAKE}\n{GONE}"))));
+    assert_eq!(harness.state().check.of_layout_tab(0), None);
+
+    // Shown, the widget says both.
+    let show = harness.query_all_by_label("Show tab").next().unwrap();
+    show.click();
+    settle(&mut harness);
+    settle(&mut harness);
+    assert_eq!(harness.state().current_tab, 1);
+    let both = format!("{MISTAKE}\n{GONE}");
+    assert_eq!(count(&harness, &both), 1);
+    // A page of the robot's in its place isn't tinted for it.
+    open_arm(&mut harness);
+    assert_eq!(count(&harness, &both), 0);
+
+    // Only the robot's.
+    click(&mut harness, "This layout");
+    settle(&mut harness);
+    assert_eq!(count(&harness, MISTAKE), 0);
+    click(&mut harness, "This layout");
+    settle(&mut harness);
+    // With the server gone, it's checked against the topics it had.
+    drop(robot);
+    wait_until(&mut harness, |h| !h.state().nt_connected());
+    settle(&mut harness);
+    assert_eq!((count(&harness, MISTAKE), count(&harness, GONE)), (1, 1));
+    // An edit counts at once.
+    let slow = &mut harness.state_mut().layout.tabs[1].grid_layout.containers[0];
+    slow.properties.remove("period");
+    settle(&mut harness);
+    assert_eq!((count(&harness, MISTAKE), count(&harness, GONE)), (0, 1));
+
+    // Opened with no server there yet, topics aren't checked.
+    click(&mut harness, crate::ui::panels::APP_MENU);
+    click(&mut harness, "Check layout and robot pages…");
+    wait_until(&mut harness, |h| {
+        shows(h, "Not connected, so topics aren't checked.")
+    });
+    assert_eq!((count(&harness, GONE), count(&harness, FIXED)), (0, 1));
+}
+
+#[test]
+fn checking_a_big_layout_is_quick() {
+    let layout = include_str!("../../../../../layouts/robot2027_sim.json");
+    let layout = ElasticLayout::from_json(layout).unwrap();
+    let begun = Instant::now();
+    for _ in 0..5 {
+        let item = crate::checkout_check::from_layout("sim".into(), &layout);
+        assert!(
+            !crate::checkout_check::check(&[item], None)
+                .iter()
+                .any(|f| f.mistake)
+        );
+    }
+    eprintln!("{:?} each", begun.elapsed() / 5);
+    // Once a second, on the window's own thread.
+    assert!(begun.elapsed() < Duration::from_secs(2));
+}
+
+/// The book's picture of the check: `book/src/images/window/robot-check.png`.
+#[test]
+#[ignore = "saves a picture; needs a GPU"]
+fn record_robot_check_picture() {
+    let mut robot = Pages::start();
+    robot._kept.1.clear();
+    let server = &robot.robot._server;
+    let angle = server.publish::<f64>("/Telemetry/Arm/angle");
+    let arm_state = server.publish::<String>("/Telemetry/Arm/state");
+    arm_state.set("holding".into());
+    let widget = |title: &str, ty: &str, at: (f64, f64), size: (f64, f64), properties: Json| {
+        json!({"title": title, "type": ty, "x": at.0 * 128.0, "y": at.1 * 128.0,
+            "width": size.0 * 128.0, "height": size.1 * 128.0, "properties": properties})
+    };
+    let number = json!({"topic": "/Telemetry/Arm/angle"});
+    robot.arm.set(
+        json!({"id": "arm", "title": "Arm", "tab": {"name": "Arm", "grid_layout": {"layouts": [],
+            "containers": [
+                widget("Angle", "Graph", (0.0, 0.0), (4.0, 2.0), number.clone()),
+                widget("Now", "Radial Gauge", (4.0, 0.0), (2.0, 2.0), json!({"topic": "/Telemetry/Arm/state"})),
+                widget("Wanted", "Text Display", (6.0, 0.0), (2.0, 1.0), json!({"topic": "/Tunables/Arm/setpiont"})),
+                widget("Encoder", "Text Display", (6.0, 1.0), (2.0, 1.0), number)]}}})
+        .to_string(),
+    );
+    let mut app = app_for(&robot.robot);
+    app.tree.shown = false;
+    let mut harness = super::clips::drawn_harness(app, egui::vec2(1100.0, 640.0), 1.0);
+    open_arm(&mut harness);
+    click(&mut harness, crate::ui::panels::APP_MENU);
+    click(&mut harness, "Check layout and robot pages…");
+    let begun = Instant::now();
+    wait_until(&mut harness, |_| {
+        let t = begun.elapsed().as_secs_f64();
+        angle.set(45.0 + 30.0 * (t * 1.5).sin());
+        t > 6.0
+    });
+    let gauge = harness.state().grid.visible.min + egui::vec2(5.2 * 128.0, 100.0);
+    harness.hover_at(gauge);
+    settle(&mut harness);
+    settle(&mut harness);
+    let image = harness.render().unwrap();
+    super::clips::save_png(&image, "book/src/images/window/robot-check.png");
+}

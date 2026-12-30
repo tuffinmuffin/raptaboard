@@ -11,6 +11,7 @@
 //!
 //! ```text
 //! raptaboard-cli packs list|install|update|remove|sources …
+//! raptaboard-cli checkout check <files> | --address sim
 //! raptaboard-cli --help
 //! ```
 
@@ -23,7 +24,7 @@ use raptaboard::{cli, packs_cli, settings};
 #[command(
     name = "raptaboard-cli",
     version,
-    about = "raptaboard's commands that don't open the dashboard (content packs).",
+    about = "raptaboard's commands that don't open the dashboard (content packs, checking checklists).",
     after_help = "Settings (the content sources added) are read as raptaboard reads them: \
                   ./.raptaboard/settings.toml, then ~/.raptaboard/settings.toml."
 )]
@@ -44,7 +45,7 @@ fn main() {
     for note in &loaded.notes {
         eprintln!("raptaboard-cli: {note}");
     }
-    let sources = loaded.settings.content_sources.unwrap_or_default();
+    let sources = loaded.settings.content_sources.clone().unwrap_or_default();
     let prereleases = loaded.settings.content_prereleases.unwrap_or(false);
     let code = match &args.command {
         Command::Packs(packs) => packs_cli::run_in_home(
@@ -57,6 +58,7 @@ fn main() {
         ),
         Command::Deck => cli::run_deck("raptaboard-cli"),
         Command::Widgets { json } => cli::run_widgets(*json),
+        Command::Checkout(checkout) => cli::run_checkout(checkout, &loaded.settings),
         // It opens a window, which this console program doesn't.
         Command::Plugin(_) => {
             eprintln!(

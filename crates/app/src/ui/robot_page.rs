@@ -217,6 +217,12 @@ impl DashboardApp {
         self.shown_tab().is_some() && !self.checklists.open
     }
 
+    /// The id of the page the window shows, or whose keys it does.
+    pub(super) fn shown_page(&self) -> Option<&str> {
+        let shown = self.pages.shown.as_ref()?;
+        self.page_shown().then_some(&*shown.id)
+    }
+
     /// Back to the layout's own tab. The pages stay in the tab bar.
     pub(super) fn hide_page(&mut self) {
         self.pages.shown = None;
@@ -529,11 +535,14 @@ impl DashboardApp {
                         (name.into(), hint)
                     }
                 };
-                if ui
-                    .selectable_label(is_shown, label)
-                    .on_hover_text(hint)
-                    .clicked()
-                {
+                // While the robot's pages are being checked.
+                let found = self.check.of_tab(&tab.id, tab.keys);
+                let hint = found.as_ref().map_or(hint, |(_, says)| says);
+                let button = ui.selectable_label(is_shown, label).on_hover_text(hint);
+                if let Some((mistake, _)) = found {
+                    super::check_window::outline_tab(ui, button.rect, mistake);
+                }
+                if button.clicked() {
                     show = Some(tab);
                 }
                 if i == last && shown.is_some() {

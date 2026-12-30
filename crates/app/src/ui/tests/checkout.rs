@@ -1619,3 +1619,113 @@ fn record_checklist_pictures() {
     over.store(true, Ordering::SeqCst);
     main.join().unwrap();
 }
+
+/// Everything robot code sends comes from outside: bad text, broken JSON
+/// and absurd numbers may lose a list or a page, never the dashboard.
+#[test]
+fn nothing_robot_code_sends_crashes_the_window() {
+    // A list and a page with `text`, already in quotes, everywhere and these widgets.
+    let list = |text: &str, widgets: &Json| {
+        format!(
+            r#"{{"id": "after", "title": {text}, "text": {text}, "version": {text}, "code": {text},
+                "skip_reasons": [{text}], "steps": [{{"id": "look", "kind": "confirm",
+                "title": {text}, "text": {text}, "live": [{text}], "widgets": {widgets}}}]}}"#
+        )
+    };
+    let page = |text: &str, widgets: &Json| {
+        format!(
+            r#"{{"id": "p", "title": {text}, "tab": {{"name": {text},
+                "grid_layout": {{"layouts": [], "containers": {widgets}}}}}}}"#
+        )
+    };
+    let quoted = |text: &str| json!(text).to_string();
+    let deep = format!("{}{}", "[".repeat(50_000), "]".repeat(50_000));
+    let accents = format!("Z{}", "\u{301}\u{327}".repeat(500));
+    let mut cases: Vec<(String, Json)> = [
+        // Not valid JSON: half of a surrogate pair, no such escape, a bare
+        // control character, too deep, cut off.
+        r#""\ud800""#,
+        r#""\udc00\ud800""#,
+        r#""\uZZZZ""#,
+        "\"a\u{1}b\"",
+        &deep,
+        "\"",
+        // Valid, and nasty to draw: control characters, those that turn
+        // the direction round, noncharacters, a pile of accents.
+        r#""a\u0000\u0007\u001b[31m""#,
+        &quoted("\u{202e}abc\u{2066}\u{200f}\u{feff}\u{200d}\u{2028}"),
+        &quoted("\u{fffd}\u{fffe}\u{ffff}\u{10ffff}👩‍👩‍👧‍👦"),
+        &quoted(&accents),
+    ]
+    .map(|text| (text.to_owned(), json!([])))
+    .to_vec();
+    // Every widget with every setting it has at the same absurd value.
+    let catalog = crate::widgets::catalog::catalog();
+    for value in [
+        json!(-1),
+        json!(0),
+        json!(1e300),
+        json!(-1e300),
+        json!("\u{0}"),
+        json!([[]]),
+    ] {
+        let mut widgets = Vec::new();
+        for (i, ty) in catalog["widgets"].as_array().unwrap().iter().enumerate() {
+            let keys =
+                [&ty["settings"], &catalog["common_settings"]].map(|k| k.as_array().unwrap());
+            let mut settings = serde_json::Map::new();
+            for key in keys.into_iter().flatten() {
+                settings.insert(key.as_str().unwrap().into(), value.clone());
+            }
+            settings.insert("topic".into(), json!("/Test/number"));
+            settings.remove("struct_meta");
+            settings.remove("hidden");
+            widgets.push(json!({"title": "W", "type": ty["name"], "properties": settings,
+                "x": (i % 8) as f64 * 256.0, "y": (i / 8) as f64 * 256.0, "width": 256, "height": 256}));
+        }
+        cases.push((r#""T""#.into(), json!(widgets)));
+    }
+    // And places that make no sense.
+    for at in [-5.0, 0.0, 1e300, 1e-9] {
+        let w = json!([{"title": "W", "type": "Graph", "x": at, "y": at, "width": at, "height": at,
+            "properties": {"topic": "/Test/number"}}]);
+        cases.push((r#""T""#.into(), w));
+    }
+
+    let robot = Checkouts::start();
+    let pages = robot.robot._server.publish::<String>(&format!("{PAGES}p"));
+    let mut harness = screen_harness(&robot);
+    let good = robot.after.1.to_string();
+    for (text, widgets) in &cases {
+        let (list, page) = (list(text, widgets), page(text, widgets));
+        eprintln!(
+            "trying {} {}",
+            text.chars().take(20).collect::<String>().escape_debug(),
+            widgets.to_string().chars().take(300).collect::<String>()
+        );
+        robot.after.0.set(list.clone());
+        pages.set(page.clone());
+        let topic = format!("{PAGES}p");
+        wait_until(&mut harness, |h| {
+            h.state().checklists.robot.text(&topic) == Some(page.as_str())
+        });
+        settle(&mut harness);
+        begin(&mut harness, "after");
+        harness.state_mut().checklists.open = true;
+        settle(&mut harness);
+        // Shown, unless its JSON can't be read.
+        harness.state_mut().open_page("p");
+        settle(&mut harness);
+        assert_eq!(
+            harness.state().page_shown(),
+            serde_json::from_str::<Json>(&page).is_ok(),
+            "{text:.20}"
+        );
+        let end = state(&harness).request("end");
+        harness.state_mut().checklist_request(&end);
+        robot.after.0.set(good.clone());
+        wait_until(&mut harness, |h| {
+            h.state().checklists.board.lists.all["after"].title == "After match"
+        });
+    }
+}

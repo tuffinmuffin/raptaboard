@@ -492,11 +492,22 @@ encoder is connected; the Calibrate button; and the offsets as text with **Copy*
 
 ## Checking a list
 
+*Built (2026-12-29):* `checkout_check.rs`, with `json_schema.rs` for the schemas. The guide for other teams is the book's `guide/writing-checklists.md`.
+
 - **Structure** (the schema, plus what it can't say: ids used twice, lists that don't exist or contain
   themselves): the library checks when a list is made, so `robotpy test` catches it, and
   `raptaboard-cli checkout check <files>` checks saved ones.
 - **Against a robot or the sim:** `raptaboard-cli checkout check --address sim` also reports topics in `live` and
-  on pages that nothing publishes, and widgets that overlap or don't exist.
+  on pages that nothing publishes, and widgets that can't show their topic's type. Files and robots alike are checked for widgets that overlap or don't exist, and settings
+  that don't exist or have the wrong kind of value (`widgets/setting_kinds.rs`), and layouts for a version raptaboard can't open.
+- **Mistakes, and things to look at:** a topic nothing publishes may only come later, such as in Utility mode, so it's reported without failing the check, unless `--strict`. A widget from a plugin isn't checked,
+  as the command line loads none.
+
+- **In the window** (the user, 2026-12-29): the raptaboard menu's **Check layout and robot pages…** (`ui/check_window.rs`) runs the same check every second on the connected robot and on the open layout (the user: a debug tool for more than robot code), and tints
+  the widgets it's about, red or orange, only while that window is open. The Store version has no command line, so it's the only check there. The checklists' own window isn't tinted.
+
+**raptaboard doesn't trust what it reads,** checked or not: bytes that aren't text become `�`, JSON it can't read is named on the screen and leaves out only that list or page (or keeps the
+one before it), and widgets are kept in bounds. `nothing_robot_code_sends_crashes_the_window` tries bad text and absurd numbers on every widget type.
 
 ## The checklist library
 
@@ -534,7 +545,7 @@ between holds, such as one that holds an arm up while its default command is off
    guided from here.*
 6. **`run` steps:** hold and toggle with a controller button, owning the subsystems, and the flywheel example (built, in the sim; to try
    on a robot). **Page controls** the same way (built, in the sim).
-7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams.
+7. **Results:** the laptop's log and its web page. **The checker**, and the guide for other teams (all built).
 8. **raptaboard keeps the run** (both; built), so a list works with the robot off.
 
 Steps 2 and 3 don't need each other, so they can be done in either order.
