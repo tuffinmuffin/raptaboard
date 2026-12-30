@@ -325,7 +325,7 @@ Tests have no log. `RAPTABOARD_CRASH=1` makes raptaboard crash on purpose.
   `ui/robot_requests.rs` what robot code asks of the window on ElasticLib's topics: `/Elastic/SelectedTab` and pop-up
   notifications, `/Elastic/RobotNotifications`; turned off in the layout's `"robot_code"` object, `nt.rs` the live connection (`NtConnection`: a 1-thread tokio runtime that owns the `nt4::Client`
   and restarts it when the address changes; the UI only makes non-blocking calls; `write` sends a
-  widget's value to an announced topic in that topic's type, or returns a `WriteError` saying why
+  widget's value to an announced topic in that topic's type (a robust tunable's `value` to its `tune`, `types/tunables.rs`), or returns a `WriteError` saying why
   not; every value is sent (`send_all`) and flushed at once, not on nt4's 0.1 s period, so quick presses arrive
   in about a millisecond and none are lost), `sound.rs` the sounds (`Sound`: a failed write's tone, and the Alerts widget's `Tone`s; its own
   thread, `rodio`; `Sound::silent` in tests), `types/` the robot data types raptaboard reads, apart

@@ -439,7 +439,7 @@ Parity: everything above, with the same `.type` strings, hotkeys and robot hooks
 written for Elastic works unchanged. Windows matters most (DS laptop); macOS and Linux too.
 
 Beyond Elastic: plugins, Mechanism2d, `unit` display and conversion, Tunables-aware editing (write
-`tune`, show `value`, mark when they differ), native layout v2 with plugin versions, and a target of
+`tune`, show `value`: **done**, `types/tunables.rs`, in `NtConnection::write`, which also refuses a read-only one; marking when they differ isn't), native layout v2 with plugin versions, and a target of
 under 5% CPU on a DS laptop with 30 widgets at 50 Hz.
 
 ## WPILib 2027 and robot-2027

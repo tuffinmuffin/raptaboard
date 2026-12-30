@@ -146,7 +146,9 @@ and choosers become dropdowns. So does text or a whole number with a list of its
 Click any other number or text to type a new one: the ✓ at the end of the box or Enter sends it, Escape doesn't. The Driver Station takes Enter
 too, to disable the robot, so use the ✓ while it's enabled. It takes Space as an e-stop, so don't type text with spaces then. It works locked or unlocked, and
 it's off again the next time raptaboard starts. Arrays and structs can't be changed this way. Robot code sees the change only if it
-reads that topic, such as a tunable. A value robot code sends itself goes back at its next update.
+reads that topic, such as a tunable. A value robot code sends itself goes back at its next update. A tunable
+marked read-only (`mutable=False`) has nothing to click, and one made with `robust=True` is changed at its `value`: raptaboard sends the new one to
+its `tune`, where robot code listens.
 
 ![The tree with Edit values ticked: checkboxes for the booleans, and a box open to type a number in](../images/window/edit-values.png)
 
