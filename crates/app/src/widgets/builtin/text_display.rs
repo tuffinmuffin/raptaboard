@@ -13,7 +13,7 @@
 //! smaller than `font_size` if they don't fit. An editable
 //! Text Display has a blue dot in its corner; a click on it (locked, the
 //! whole card; unlocked, the body, since the title bar moves it) opens a
-//! box with the value selected, and Enter sends what's typed, in the
+//! box with the value selected, and its ✓ or Enter sends what's typed, in the
 //! topic's type ([`entry`] has the rest). Text that isn't a number for a
 //! number topic, or `true` or `false` for a boolean, turns red and isn't
 //! sent. Arrays and struct fields can't be typed in.
@@ -131,7 +131,7 @@ fn settings_rows(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
         ui,
         p,
         false,
-        "Click the value to type a new one and press Enter to send it \
+        "Click the value to type a new one, then the ✔ or Enter to send it \
          (Escape cancels). A blue dot in the corner shows it's editable. \
          Not for arrays or struct fields.",
     );

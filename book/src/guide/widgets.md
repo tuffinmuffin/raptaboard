@@ -5,7 +5,7 @@ pose on the field. Some also send values back, such as toggles, sliders and choo
 covers what all widgets share. The pages after it go through each kind:
 
 - [Text and numbers](widgets/text-and-numbers.md): Text Display, Number Bar, Voltage View, Radial
-  Gauge, Battery, Number Slider, Match Time
+  Gauge, Battery, Number Slider, Match Time, Table
 - [Booleans and choices](widgets/booleans-and-choices.md): Boolean Box, Toggle Switch and Button,
   Dropdown and Split Button Chooser, Enum Dropdown and Toggle, Single and Multi Color View
 - [Graphs](widgets/graphs.md): Graph, X/Y Graph, Polar Graph
@@ -17,7 +17,7 @@ covers what all widgets share. The pages after it go through each kind:
 
 Widgets with the same names as Elastic's work the same way and are saved the same way, so Elastic
 layouts open in raptaboard. raptaboard adds its own settings (Elastic ignores them) and some widgets
-of its own: Battery, Chassis Speeds, 3D Pose, Struct, X/Y Graph and Polar Graph.
+of its own: Battery, Chassis Speeds, 3D Pose, Struct, Table, X/Y Graph and Polar Graph.
 
 ## Adding a widget
 
@@ -89,7 +89,7 @@ shows).
 
 ## Text style
 
-The title of every widget, and the value text of a Text Display, Boolean Box and Struct, can be
+The title of every widget, and the value text of a Text Display, Boolean Box, Struct and Table, can be
 styled. **Title text** and **Text** each have a size and a **Style…** button that opens these rows
 under it:
 

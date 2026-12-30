@@ -362,7 +362,7 @@ Tests have no log. `RAPTABOARD_CRASH=1` makes raptaboard crash on purpose.
   Rotation3d or Quaternion as turning X, Y, Z axes; drag to orbit the view; read by `types/pose3d.rs`), Struct
   (`builtin/struct_view.rs`: any other struct or struct array as its fields, the way the tree shows them; last in
   `TYPES`; every whole struct dragged from the tree makes one, the Field, Gyro, 3D Pose, swerve view and Chassis
-  Speeds come from "Add as"), Label (`builtin/label.rs`: fixed text, bound to no topic, `WidgetType::bound` false; the grid's "New Label" menu item, `grid::add_label`; Stream Deck key names), Mechanism2d (`builtin/mechanism.rs`: WPILib's `Mechanism2d` table, its ligaments drawn on its
+  Speeds come from "Add as"), Table (`builtin/table.rs`: CSV text or an array of any struct as rows and columns, made only by "Add as"; read by `types/table.rs`), Label (`builtin/label.rs`: fixed text, bound to no topic, `WidgetType::bound` false; the grid's "New Label" menu item, `grid::add_label`; Stream Deck key names), Mechanism2d (`builtin/mechanism.rs`: WPILib's `Mechanism2d` table, its ligaments drawn on its
   canvas, zoomed to what the mechanism has used (`fit`); read by `types/mechanism.rs`), Alerts (`builtin/alerts.rs`, reading them with `types/alerts.rs`; tones through `Frame::effects`, tab marks through `WidgetType::tab_mark`, and the lists it needs while its tab is closed through `background_topics`), Driver Station (`builtin/driver_station.rs`: the Driver
   Station's table, 2027's `/DriverStation` (`ControlWord`) or 2026's `/FMSInfo` (`FMSControlData`), read by
   `types/robot_state.rs` with the match details: the state large with a built-in icon, the alliance, match, station,

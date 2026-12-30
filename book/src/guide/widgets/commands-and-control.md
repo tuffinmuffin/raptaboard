@@ -90,7 +90,8 @@ shows only the numbers.
 ### Tuning
 
 Turn on **Allow control** to change gains from the dashboard. Click a gain, the setpoint or the
-goal, type a new number and press Enter; Escape leaves it as it was. The robot uses the new gain
+goal, type a new number and click the ✓; Escape leaves it as it was. Enter works too, but the Driver Station also
+takes it and disables the robot. The robot uses the new gain
 right away, so be ready to disable it.
 
 In WPILib 2027, publish the controller both ways, by the same name:

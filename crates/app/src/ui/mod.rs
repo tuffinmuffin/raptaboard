@@ -900,6 +900,7 @@ impl DashboardApp {
                 }
             });
         });
+        self.keep_if_asked();
         self.say_open_page();
         // A picture of the tab, asked for from its menu.
         self.take_tab_picture(&ctx);

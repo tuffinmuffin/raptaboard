@@ -592,6 +592,53 @@ fn robot_code_can_switch_from_a_page_to_a_tab() {
 }
 
 #[test]
+fn right_clicking_a_page_or_its_tab_offers_a_copy() {
+    let robot = Pages::start();
+    let mut harness = page_harness(&robot);
+    click(&mut harness, "Robot pages");
+    wait_until(&mut harness, |h| shows(h, "Arm"));
+    let right_click = |harness: &mut Harness, at: egui::Pos2| {
+        click_at(harness, at, egui::PointerButton::Secondary, Modifiers::NONE);
+        settle(harness);
+    };
+    // Locked, it's there and says why it can't be picked.
+    harness.state_mut().locked = true;
+    settle(&mut harness);
+    let on_tab = harness.get_by_label("Arm").rect().center();
+    right_click(&mut harness, on_tab);
+    assert!(shows(&harness, "Unlock the layout first"));
+    click(&mut harness, "Keep a copy");
+    assert_eq!(titles(&harness), ["Teleop", "Pit"]);
+    harness.key_press(egui::Key::Escape);
+    harness.state_mut().locked = false;
+    settle(&mut harness);
+    // From the tab, without opening the page.
+    let on_tab = harness.get_by_label("Arm").rect().center();
+    right_click(&mut harness, on_tab);
+    assert!(!shows(&harness, "Unlock the layout first"));
+    click(&mut harness, "Keep a copy");
+    assert_eq!(titles(&harness), ["Teleop", "Arm", "Pit"]);
+    // From the page, on one of its widgets. The button in the tab bar has the
+    // same name, so the menu's is the lower one.
+    harness.state_mut().show_page_for_robot("arm");
+    settle(&mut harness);
+    let page = harness.state().grid.area;
+    right_click(&mut harness, page.min + egui::vec2(60.0, 60.0));
+    let all = harness.get_all_by_label("Keep a copy");
+    let lowest = all.max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
+    lowest.expect("the menu").click();
+    settle(&mut harness);
+    settle(&mut harness);
+    assert_eq!(
+        harness.state().layout.tabs.len(),
+        4,
+        "{:?}",
+        titles(&harness)
+    );
+    assert!(!harness.state().page_shown());
+}
+
+#[test]
 fn a_pages_tab_and_button_stay_on_one_row() {
     let robot = Pages::start();
     let mut harness = page_harness(&robot);

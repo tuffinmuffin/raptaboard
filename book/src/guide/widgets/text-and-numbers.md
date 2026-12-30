@@ -89,7 +89,8 @@ on a tall one. Make one with **Add as** → Battery on a voltage topic.
 
 Shows a number on a slider, and sends a new one when you drag it. Press anywhere on the slider and
 the knob jumps there; drag and it follows. The value is sent when you let go. Escape while dragging
-cancels it. Click the written value to type one instead, and press Enter to send it.
+cancels it. Click the written value to type one instead, and click the ✓ to send it. Enter sends it
+too, but the Driver Station also takes Enter, to disable the robot.
 
 | Setting | What it does |
 | --- | --- |
@@ -144,3 +145,27 @@ to 60 s, yellow and then red near the end.
 | --- | --- |
 | **Show** | Minutes and Seconds (`1:05`) or Seconds Only (`65`). |
 | **Yellow from (s)**, **Red from (s)** | When the color changes (30 and 20 s). |
+
+## Table
+
+![A Table of every swerve module's offset](../../images/widgets/table.png)
+
+Rows and columns, for results such as every swerve module's offset. raptaboard's own. Right-click a topic in the tree →
+**Add as** → **Table**. It shows two kinds of topic:
+
+- **Text as CSV**, as a spreadsheet saves it: the first line names the columns, and each line after it is a row. Put `"`
+  round a cell that has a comma in it.
+- **An array of structs**: a row for each one, numbered from 0 as in robot code, and a column for each field.
+
+Columns of numbers line up at the right. The names stay at the top while the rows scroll, also while the layout is locked.
+Every other row is grey, to read along it. In the settings, turn that off or on for the rows and for the columns, pick another
+color, or turn on **Grid** for lines between the cells.
+
+The table is only for looking at. The cells' text can be [styled](../widgets.md#text-style) (Mono unless set).
+
+In robot code, send the whole table as one piece of text whenever it changes:
+
+```python
+rows = [f"{name},{offset:.4f}" for name, offset in offsets.items()]
+telemetry.log("Offsets", "\n".join(["Module,Offset (rot)", *rows]))
+```

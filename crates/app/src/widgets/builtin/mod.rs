@@ -26,6 +26,7 @@ pub mod pose3d;
 pub mod radial_gauge;
 pub mod struct_view;
 pub mod swerve;
+pub mod table;
 pub mod text_display;
 pub mod toggle;
 pub mod xy_graph;

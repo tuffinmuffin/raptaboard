@@ -6,7 +6,7 @@
 //!
 //! It only shows, unless `allow_control` is turned on. Then a click on a
 //! gain, the setpoint or a profiled controller's goal opens a box to type a
-//! new one in, sent to robot code with Enter. Robot code must read them
+//! new one in, sent to robot code with the ✓ or Enter. Robot code must read them
 //! (`tunables.publish`); the hover text says so if it doesn't. A gain sent
 //! that the robot isn't using is drawn in amber.
 

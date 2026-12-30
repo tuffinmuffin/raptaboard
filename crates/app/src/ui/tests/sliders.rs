@@ -388,6 +388,56 @@ fn an_editable_text_display_takes_typed_values() {
     assert!(harness.state().sends.failed.is_empty());
 }
 
+/// The Driver Station takes Enter, so a click sends too.
+#[test]
+fn the_send_button_sends_what_is_typed_without_enter() {
+    let robot = Robot::start();
+    let mut harness = writing_harness(&robot);
+    let primary = egui::PointerButton::Primary;
+    let open = |h: &Harness| h.query_by_label("Send").is_some();
+    harness.state_mut().locked = true;
+    settle(&mut harness);
+    let (body, _) = body_and_title(&harness, 4);
+    click_at(&mut harness, body, primary, Modifiers::NONE);
+    type_text(&mut harness, "2.5");
+    let send = harness.get_by_label("Send").rect().center();
+    click_at(&mut harness, send, primary, Modifiers::NONE);
+    server_has_setpoint(&mut harness, &robot, 2.5);
+    assert!(!open(&harness), "sent, and closed");
+    // A tap, which a touchscreen sends in one frame.
+    click_at(&mut harness, body, primary, Modifiers::NONE);
+    type_text(&mut harness, "3.5");
+    tap_burst(&mut harness, send, body);
+    server_has_setpoint(&mut harness, &robot, 3.5);
+    // Not a number: nothing is sent, and it can be typed over at once.
+    click_at(&mut harness, body, primary, Modifiers::NONE);
+    type_text(&mut harness, "fast");
+    click_at(&mut harness, send, primary, Modifiers::NONE);
+    assert!(open(&harness), "the box closed on a bad value");
+    assert!(harness.ctx.egui_wants_keyboard_input());
+    // Pressed, and let go somewhere else: not sent, and still typing.
+    harness.hover_at(send);
+    harness.step();
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    harness.event(button(send, true));
+    harness.step();
+    harness.hover_at(send + egui::vec2(0.0, 300.0));
+    harness.step();
+    harness.event(button(send + egui::vec2(0.0, 300.0), false));
+    settle(&mut harness);
+    assert!(open(&harness));
+    assert!(harness.ctx.egui_wants_keyboard_input());
+    // Escape still closes it, and nothing more was sent.
+    press(&mut harness, Key::Escape);
+    assert!(!open(&harness));
+    assert_eq!(robot.seen_setpoint.get(), Some(3.5));
+}
+
 #[test]
 fn a_touchscreen_tap_on_a_slider_sets_it_there() {
     let robot = Robot::start();

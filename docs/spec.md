@@ -166,9 +166,9 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | --- | --- | --- | --- | --- |
 | `period` (Elastic) | `shared/props.rs` | all | update period, seconds (0.01–5) | 0.06 |
 | `font_size` | `shared/props.rs` | Text Display; Boolean Box text | points, 8–96 | 16 |
-| `font_family` | `shared/text_style.rs` | Text Display, Boolean Box text, Struct values | `"sans"`, `"mono"`, `"serif"`, `"narrow"` or `"digital"` | the widget's own (Text Display and Struct Mono, Boolean Box Sans) |
-| `font_color` | `shared/text_style.rs` | Text Display, Struct values | ARGB color; beats a color-by-value background's black or white | the theme's |
-| `font_bold`, `font_italic` | `shared/text_style.rs` | Text Display, Boolean Box text, Struct values | true or false | false |
+| `font_family` | `shared/text_style.rs` | Text Display, Boolean Box text, Struct and Table values | `"sans"`, `"mono"`, `"serif"`, `"narrow"` or `"digital"` | the widget's own (Text Display and Struct Mono, Boolean Box Sans) |
+| `font_color` | `shared/text_style.rs` | Text Display, Struct and Table values | ARGB color; beats a color-by-value background's black or white | the theme's |
+| `font_bold`, `font_italic` | `shared/text_style.rs` | Text Display, Boolean Box text, Struct and Table values | true or false | false |
 | `title_font_family`, `title_color`, `title_bold`, `title_italic` | `shared/text_style.rs` | all, List Layouts too | as the value text's | Sans, the theme's color, plain |
 | `title_font_size` | `shared/text_style.rs` | all, List Layouts too | points, 8–48; at most 20 in the top bar (its height), larger inside the card (`title_place`) | 14 |
 | `title_place` | `shared/card.rs` | all card widgets | where the title goes: absent for the top bar, `"inside_top"`, `"inside_bottom"` (small text over the body, which gets the whole card) or `"hidden"`; while the layout is unlocked the bar stays, to drag by | the top bar |
@@ -283,7 +283,9 @@ widget's own file in `builtin/`); readers there clamp out-of-range values and ig
 | `may_overlap` | `crates/layout/src/overlap.rs` | all, List Layouts and Groups too | `true`: may overlap others (set by an Alt drop over them; removed when it overlaps nothing) | off |
 | `z` | `crates/layout/src/overlap.rs` | all, List Layouts and Groups too | its place front to back, higher in front (Bring to front, Send to back) | 0 |
 | `rows` | `group.rs` | Group | the inner grid's rows, which set its square cells' size (1–24; columns: as many as fit) | 2 |
-| `grid_lines` | `group.rs` | Group | `false`: its cells' faint lines hidden | shown |
+| `grid_lines` | `group.rs`, `builtin/table.rs` | Group, Table | a Group's cells' faint lines; a Table's lines between its cells | Group shown, Table hidden |
+| `stripe_rows`, `stripe_columns` | `builtin/table.rs` | Table | every other row, or column, on `stripe_color` | true, false |
+| `stripe_color` | `builtin/table.rs` | Table | the stripes' color (ARGB number) | a see-through grey |
 | `keys` | `group.rs` | Group | `true` on a Deck tab: its inner cells are the keys under it, `rows` its height in keys, no title (set by the app: `deck::model::fit_key_groups`) | unset |
 | `border_rules` | `shared/border.rs` | any widget | border rules, checked in order: `{"when": "true"/"false"/"equals"/"not_equals"/"less_than"/"at_most"/"greater_than"/"at_least"/"between", "value" (a number for the comparisons), "min", "max", "topic" (else its own value), "color" (ARGB), "blink"}`; the first that passes colors the border | none |
 | `border_default` | `shared/border.rs` | any widget | the border's color when no rule passes (ARGB) | no border |
@@ -920,7 +922,7 @@ raptaboard is meant to rest in, apart from feature requests.
    the file. Next:
    - **Edit values** (asked for by the user 2026-12-29, as older dashboards have it): a checkbox above the NT tree, off at each start and not
      saved. Booleans become checkboxes; choosers, and text or an int with its names in a string[] topic beside it (found as the Enum Dropdown does, `enums::guess`), become dropdowns; any other
-     number or text opens a box, sent with Enter (`tree/edit.rs`). Not tied to the lock, which is about the
+     number or text opens a box, sent with its ✓ or Enter (`tree/edit.rs`). Not tied to the lock, which is about the
      layout. No arrays, structs, `.type` or `$` topics.
    - NT tree rows (topics and struct fields that can be widgets) can be picked: click one,
      Ctrl+click (Cmd on macOS) to add or remove, Shift+click for a range. Picked rows are shaded;
@@ -1330,8 +1332,9 @@ raptaboard is meant to rest in, apart from feature requests.
    Escape or a click elsewhere closes it unsent. Horizontal only for now; vertical, keyboard and
    scroll-wheel nudges are later.
    Typing a value (`widgets/shared/entry.rs`, shared by the slider and the Text Display): the box
-   opens with the value selected, Enter sends text the widget accepts (bad text turns red and the
-   box stays open), Escape or a click elsewhere closes it unsent. A Text Display with `editable`
+   opens with the value selected, its ✓ or Enter sends text the widget accepts (bad text turns red and the
+   box stays open), Escape or a click elsewhere closes it unsent. The ✓ (0.8.0) is there because the Driver
+   Station takes Enter even with another window in front, and disables the robot. A Text Display with `editable`
    on (raptaboard's, off by default; Elastic's is always editable) has a blue dot in its title
    bar's corner (a list child's: its row's corner) and opens the box on a click (locked anywhere,
    unlocked the body); it sends the text and the topic's type decides what it becomes; number

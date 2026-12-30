@@ -1,6 +1,6 @@
 //! Changing values in the tree, while its **Edit values** box is ticked: a
 //! boolean is a checkbox, and a click on a number or text opens a box to type
-//! a new one in (`shared/entry.rs`: Enter sends, Escape doesn't). A chooser, and
+//! a new one in (`shared/entry.rs`: the ✓ or Enter sends, Escape doesn't). A chooser, and
 //! text or an int whose names are in a list beside it (`types/enums.rs`'s
 //! `guess`), is a dropdown.
 //!
@@ -392,7 +392,7 @@ impl Edits {
         let text = egui::RichText::new(format_value(value)).monospace();
         let r = ui.put(rect, egui::Button::new(text));
         r.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, &name));
-        let hint = format!("Click to type a new value, then press Enter.\n{HINT}");
+        let hint = format!("Click to type a new value, then click ✔ or press Enter.\n{HINT}");
         if r.on_hover_text(hint).clicked() {
             self.open(ui, topic, value);
         }
