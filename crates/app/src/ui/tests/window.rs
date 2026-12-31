@@ -1158,3 +1158,104 @@ fn exit_is_in_the_apps_menu() {
     }
     assert!(closed);
 }
+
+/// Straight on the grid a graph can be paused and looked round while
+/// unlocked; in a group its drag handle used to take every click.
+#[test]
+fn an_unlocked_groups_graph_takes_clicks_and_still_moves_and_resizes() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    let one: raptaboard_layout::GridLayout = serde_json::from_value(serde_json::json!({
+        "layouts": [{"title": "Group", "x": 0.0, "y": 0.0, "width": 768.0, "height": 512.0,
+            "type": "Group", "properties": {"rows": 4}, "children": [
+                {"title": "Speed", "x": 0.0, "y": 0.0, "width": 256.0, "height": 256.0,
+                    "type": "Graph", "properties": {"topic": "/Test/number"}},
+                {"title": "Flag", "x": 0.0, "y": 256.0, "width": 128.0, "height": 128.0,
+                    "type": "Toggle Switch", "properties": {"topic": "/Test/flag"}}]}],
+        "containers": []
+    }))
+    .unwrap();
+    assert!(crate::widgets::group::is_group(&one.layouts[0]));
+    harness.state_mut().layout.tabs[0].grid_layout = one;
+    harness.state_mut().locked = false;
+    settle(&mut harness);
+    // Where a child's cells are on the screen.
+    let at = |h: &Harness, c: usize| {
+        let app = h.state();
+        let g = &app.layout.tabs[0].grid_layout.layouts[0];
+        let r = &g.rect;
+        let card = egui::Rect::from_min_size(
+            app.grid.area.min + egui::vec2(r.x as f32, r.y as f32),
+            egui::vec2(r.width as f32, r.height as f32),
+        )
+        .shrink(crate::ui::style::CELL_GAP);
+        crate::widgets::group::Mapping::of(card, g).to_screen(&g.children[c].rect)
+    };
+    let rect = |h: &Harness, c: usize| {
+        let r = &h.state().layout.tabs[0].grid_layout.layouts[0].children[c].rect;
+        (r.x, r.y, r.width, r.height)
+    };
+    let cell = at(&harness, 0).width() / 2.0;
+
+    // Its pause button works, and so does the paused plot: dragging over it
+    // looks back rather than moving the graph.
+    let pause = super::checkout::painted(&harness, "⏸")
+        .expect("a pause button")
+        .center();
+    click_at(
+        &mut harness,
+        pause,
+        egui::PointerButton::Primary,
+        Modifiers::NONE,
+    );
+    settle(&mut harness);
+    assert!(super::checkout::painted(&harness, "▶").is_some(), "paused");
+    let middle = at(&harness, 0).center();
+    drag_from(&mut harness, middle, middle + egui::vec2(2.0 * cell, 0.0));
+    assert_eq!(
+        rect(&harness, 0),
+        (0.0, 0.0, 256.0, 256.0),
+        "the plot moved"
+    );
+
+    // By its title it moves, still paused; its corner resizes it. It goes in
+    // the cell under the pointer, so it's picked up over its first column.
+    let title = at(&harness, 0).min + egui::vec2(cell / 2.0, 10.0);
+    drag_from(&mut harness, title, title + egui::vec2(2.0 * cell, 0.0));
+    assert_eq!(rect(&harness, 0), (256.0, 0.0, 256.0, 256.0), "moved");
+    assert!(
+        super::checkout::painted(&harness, "▶").is_some(),
+        "still paused"
+    );
+    let corner = at(&harness, 0).max - egui::vec2(4.0, 4.0);
+    drag_from(&mut harness, corner, corner + egui::vec2(0.0, cell));
+    assert_eq!(rect(&harness, 0), (256.0, 0.0, 256.0, 384.0), "resized");
+
+    // Its own right-click menu opens.
+    let title = at(&harness, 0).center_top() + egui::vec2(0.0, 10.0);
+    click_at(
+        &mut harness,
+        title,
+        egui::PointerButton::Secondary,
+        Modifiers::NONE,
+    );
+    settle(&mut harness);
+    assert!(harness.query_by_label("Remove from group").is_some());
+    harness.key_press(Key::Escape);
+    settle(&mut harness);
+
+    // A switch beside it still only moves: a click there sends nothing.
+    let flag = at(&harness, 1).center();
+    drag_from(&mut harness, flag, flag + egui::vec2(cell, 0.0));
+    assert_eq!(rect(&harness, 1), (128.0, 256.0, 128.0, 128.0));
+
+    // Locked and unlocked again, it's still paused.
+    for locked in [true, false] {
+        harness.state_mut().locked = locked;
+        settle(&mut harness);
+        assert!(
+            super::checkout::painted(&harness, "▶").is_some(),
+            "locked: {locked}"
+        );
+    }
+}

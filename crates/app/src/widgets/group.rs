@@ -556,22 +556,24 @@ pub fn draw(
 
 /// Show `group` at `card`: its card on `ui`, and its widgets on a layer of
 /// their own, drawn at full size and scaled onto the card, so their text
-/// scales too. That layer is `layer` (an id for its place in the stack of
-/// layers above the grid's), a sublayer of `base` (the grid's), so the
+/// scales too. Those are `layers` (ids for their places in the stack of
+/// layers above the grid's), sublayers of `base` (the grid's), so the
 /// caller can put things in front of it on layers above. `key` tells
 /// groups apart, keeping each widget's state wherever its layer is.
-/// `interactive`: whether the widgets take input (locked; unlocked, the
-/// grid moves and resizes them instead). Returns the values its widgets
-/// want sent, by child.
+/// Unlocked, the grid moves and resizes the widgets instead of them taking
+/// input, but for those it only changes the view of (a graph's pause):
+/// these go on the second of the `layers` and take it, as they do straight
+/// on the grid, with `handles` under them to move them by. Returns the
+/// values its widgets want sent, by child.
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut egui::Ui,
     card_rect: Rect,
     group: &LayoutContainer,
-    layer: egui::Id,
+    layers: [egui::Id; 2],
     base: egui::LayerId,
     key: egui::Id,
-    interactive: bool,
+    handles: Handles,
     value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
     frame: &crate::widgets::Frame<'_>,
     place: crate::widgets::Place,
@@ -590,38 +592,83 @@ pub fn show(
         draw_grid_lines(ui.painter(), ui.visuals(), &m, group);
     }
     let clip = grid_rect(card_rect, group).intersect(ui.clip_rect());
-    let children = group.children.iter().map(|c| with_shared(group, c));
-    show_scaled(
-        ui,
-        clip,
-        &m,
-        children,
-        layer,
-        base,
-        key,
-        interactive,
-        !interactive,
-        value_of,
-        frame,
-        place,
-    )
+    let mut writes = Vec::new();
+    for (layer, only_view) in layers.into_iter().zip([false, true]) {
+        let children = group.children.iter().enumerate();
+        let these = children
+            .filter(|(_, c)| crate::widgets::only_changes_view(c) == only_view)
+            .map(|(i, c)| (i, with_shared(group, c)));
+        let arrange = match (place.locked, only_view) {
+            (true, _) => Arrange::No,
+            (false, false) => Arrange::Marks,
+            (false, true) => Arrange::Handles(handles),
+        };
+        writes.extend(show_scaled(
+            ui,
+            clip,
+            &m,
+            these,
+            layer,
+            base,
+            key,
+            place.locked || only_view,
+            arrange,
+            value_of,
+            frame,
+            place,
+        ));
+    }
+    writes
+}
+
+/// What a group's widgets are moved and resized by (unlocked).
+#[derive(Debug, Clone, Copy)]
+pub struct Handles {
+    /// What each widget's handles' ids are made from ([`Handles::id`]).
+    pub item: egui::Id,
+    /// How large a resize corner is on the grid.
+    pub corner: f32,
+}
+
+impl Handles {
+    /// The id of the handle that moves child `index` of the group `item`.
+    pub fn id(item: egui::Id, index: usize) -> egui::Id {
+        item.with(("group_child", index))
+    }
+
+    /// The id of the resize corner of the child moved by `handle`.
+    pub fn corner_id(handle: egui::Id) -> egui::Id {
+        handle.with("resize")
+    }
+}
+
+/// How widgets shown by [`show_scaled`] can be arranged.
+#[derive(Debug, Clone, Copy)]
+pub enum Arrange {
+    /// They can't.
+    No,
+    /// By handles the grid has: only the resize corners are drawn.
+    Marks,
+    /// By handles on the widgets' own layer, for widgets taking input: the
+    /// grid's, on the layer below, would get none.
+    Handles(Handles),
 }
 
 /// Show `widgets` on a layer of their own, drawn at full size and scaled by
 /// `m` onto the part `clip` of the screen: a group's, or a checklist
-/// step's. `corners`: whether each has a resize corner, as widgets on the
-/// grid do. The rest is as for [`show`].
+/// step's. Each comes with its index, which its state is kept by.
+/// `interactive`: whether they take input. The rest is as for [`show`].
 #[allow(clippy::too_many_arguments)]
 pub fn show_scaled<'a>(
     ui: &egui::Ui,
     clip: Rect,
     m: &Mapping,
-    widgets: impl Iterator<Item = Cow<'a, WidgetContainer>>,
+    widgets: impl Iterator<Item = (usize, Cow<'a, WidgetContainer>)>,
     layer: egui::Id,
     base: egui::LayerId,
     key: egui::Id,
     interactive: bool,
-    corners: bool,
+    arrange: Arrange,
     value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
     frame: &crate::widgets::Frame<'_>,
     place: crate::widgets::Place,
@@ -641,14 +688,19 @@ pub fn show_scaled<'a>(
                 egui::pos2(x0 as f32, y0 as f32),
                 egui::pos2(x1 as f32, y1 as f32),
             ));
-            for (i, child) in widgets.enumerate() {
+            for (i, child) in widgets {
                 let child = &*child;
                 let r = child.rect;
-                let at = Rect::from_min_size(
+                let cells = Rect::from_min_size(
                     egui::pos2(r.x as f32, r.y as f32),
                     egui::vec2(r.width as f32, r.height as f32),
-                )
-                .shrink(CHILD_GAP);
+                );
+                let at = cells.shrink(CHILD_GAP);
+                // Under the widget, so its own controls win.
+                if let Arrange::Handles(handles) = arrange {
+                    let id = Handles::id(handles.item, i);
+                    ui.interact(cells, id, egui::Sense::click_and_drag());
+                }
                 let value = value_of(child);
                 let live = frame.live(value.as_ref(), place);
                 let mut child_ui = ui.new_child(
@@ -660,7 +712,14 @@ pub fn show_scaled<'a>(
                 if let Some(v) = card::show(&mut child_ui, at, child, &live) {
                     writes.push((i, v));
                 }
-                if corners {
+                // Over it, or a paused graph would cover it.
+                if let Arrange::Handles(handles) = arrange {
+                    let size = Vec2::splat(handles.corner / m.scale);
+                    let corner = Rect::from_min_max(cells.max - size, cells.max);
+                    let id = Handles::corner_id(Handles::id(handles.item, i));
+                    ui.interact(corner, id, egui::Sense::drag());
+                }
+                if !matches!(arrange, Arrange::No) {
                     let corner = at.max - Vec2::splat(RESIZE_MARK_INSET);
                     let stroke = egui::Stroke::new(1.5, ui.visuals().weak_text_color());
                     for size in RESIZE_MARKS {

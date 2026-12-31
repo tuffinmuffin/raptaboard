@@ -124,7 +124,9 @@ is drawn as a shrunk copy, text too, so resizing the Group grows or shrinks what
   **Alt** held they go over the
   Group instead, as over a list, and a Group can be placed over other widgets the same way.
 - **Arrange them** (unlocked) as on the grid: drag a widget to move it, drag its corner to resize
-  it. Drag it out of the Group onto the grid, or into a list or another Group.
+  it. Drag it out of the Group onto the grid, or into a list or another Group. A graph, 3D view or
+  table inside still works while unlocked, as on the grid: pause a graph and look back, say. Drag it
+  by its title. Other widgets in a Group take clicks only when locked.
 
   ![The same Groups unlocked: each widget inside has its own resize corner, and so does each
   Group](../images/window/group-editing.png)

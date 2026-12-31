@@ -956,21 +956,19 @@ impl DashboardApp {
                 locked: true,
                 ..Default::default()
             };
-            let takes_input = |w: &WidgetContainer| {
-                widgets::find(&w.widget_type).is_some_and(|t| t.input_only_changes_view())
-            };
             for interactive in [false, true] {
-                let these = step.iter().filter(|w| takes_input(w) == interactive);
+                let these = step.iter().enumerate();
+                let these = these.filter(|(_, w)| widgets::only_changes_view(w) == interactive);
                 group::show_scaled(
                     ui,
                     area.intersect(ui.clip_rect()),
                     &mapping,
-                    these.map(Cow::Borrowed),
+                    these.map(|(i, w)| (i, Cow::Borrowed(w))),
                     egui::Id::unique(("checkout_widget_layer", interactive)),
                     ui.layer_id(),
                     key.with(interactive),
                     interactive,
-                    false,
+                    group::Arrange::No,
                     &|w| shown.of(w),
                     &frame,
                     place,

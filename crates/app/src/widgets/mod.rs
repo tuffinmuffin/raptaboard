@@ -416,7 +416,8 @@ pub trait WidgetType: Sync {
 
     /// Whether clicks and drags only change how it's shown here (a graph's
     /// pause, a view turned round), and never send anything or play a sound.
-    /// Such a widget still takes them on a checklist's step. No by default.
+    /// Such a widget still takes them on a checklist's step, and in a Group
+    /// while unlocked. No by default.
     fn input_only_changes_view(&self) -> bool {
         false
     }
@@ -513,6 +514,12 @@ pub static TYPES: &[&dyn WidgetType] = &[
     // Last: any struct no widget above is made for.
     &builtin::struct_view::StructView,
 ];
+
+/// Whether clicks and drags on `widget` only change how it's shown
+/// ([`WidgetType::input_only_changes_view`]).
+pub fn only_changes_view(widget: &WidgetContainer) -> bool {
+    find(&widget.widget_type).is_some_and(|t| t.input_only_changes_view())
+}
 
 /// The widget type saved as `type_name` (including Elastic's other names
 /// for it), or `None` if it isn't built yet.
