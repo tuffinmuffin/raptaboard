@@ -13,11 +13,11 @@ use raptaboard_layout::ElasticLayout;
 
 use crate::alert_history::AlertHistory;
 use crate::connection::AddressMode;
+use crate::grid::WidgetAt;
 use crate::tree::TreeSelection;
 
 use super::alert_history_panel::AlertHistoryFilter;
 use super::drag::{ChildDrag, Drag};
-use super::grid_view::Sender;
 use super::{AfterSaving, LoadProblem};
 
 /// The layout's file: where it is, what's saved in it, and the questions
@@ -166,7 +166,7 @@ pub(super) struct Sends {
     /// When each widget (or list child) on a tab last failed to send its
     /// value: (tab, sender) to the time, so its border flashes red for a
     /// moment.
-    pub failed: HashMap<(usize, Sender), Instant>,
+    pub failed: HashMap<(usize, WidgetAt), Instant>,
     /// The status message the last failed send left, so the next send that
     /// works clears it (if it's still showing).
     pub last_failure: Option<String>,

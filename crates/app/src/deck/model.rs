@@ -239,11 +239,12 @@ pub fn fit_key_groups(grid: &mut GridLayout, cell: f64) -> bool {
 /// tab, and none anywhere else. It's a setting so that everything that uses
 /// the widget (drawing, its topics, its running copy) sees it alike.
 pub fn tell_plugins_their_keys(layout: &mut raptaboard_layout::ElasticLayout) {
-    use super::keys::{KeyWidget, key_widgets};
+    use super::keys::key_widgets;
+    use crate::grid::WidgetAt;
     use raptaboard_plugin_host::DECK_KEYS;
     let cell = f64::from(layout.grid_size());
     for tab in &mut layout.tabs {
-        let spans: Vec<(KeyWidget, String)> = if tab.deck_model().is_some() {
+        let spans: Vec<(WidgetAt, String)> = if tab.deck_model().is_some() {
             let keys = |length: f64| (length / cell).round().clamp(1.0, 255.0) as u8;
             key_widgets(tab)
                 .into_iter()
@@ -252,13 +253,13 @@ pub fn tell_plugins_their_keys(layout: &mut raptaboard_layout::ElasticLayout) {
         } else {
             Vec::new()
         };
-        let span = |at: KeyWidget| spans.iter().find(|(w, _)| *w == at).map(|(_, s)| s);
+        let span = |at: WidgetAt| spans.iter().find(|(w, _)| *w == at).map(|(_, s)| s);
         let grid = &mut tab.grid_layout;
         let single = grid.containers.iter_mut().enumerate();
-        let single = single.map(|(i, w)| (KeyWidget::Widget(i), w));
+        let single = single.map(|(i, w)| (WidgetAt::Widget(i), w));
         let inside = grid.layouts.iter_mut().enumerate().flat_map(|(group, l)| {
             let children = l.children.iter_mut().enumerate();
-            children.map(move |(child, w)| (KeyWidget::Child { group, child }, w))
+            children.map(move |(child, w)| (WidgetAt::Child { list: group, child }, w))
         });
         for (at, w) in single.chain(inside) {
             if !super::action::is_plugin(&w.widget_type) {
