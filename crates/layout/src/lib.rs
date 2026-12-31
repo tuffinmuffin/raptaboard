@@ -17,7 +17,6 @@
 //! let pose = &layout.tabs[0].grid_layout.containers[0];
 //! assert_eq!(pose.widget_type, "Field");
 //! assert_eq!(pose.topic(), Some("/Drive/Field"));
-//! assert_eq!(pose.grid_cells(layout.grid_size()), (2, 2));
 //! ```
 
 pub mod overlap;
@@ -781,14 +780,5 @@ impl WidgetContainer {
     /// Update period in seconds, if set.
     pub fn period(&self) -> Option<f64> {
         self.properties.get("period").and_then(Value::as_f64)
-    }
-
-    /// Size in whole grid cells (rounded), for a given grid size in pixels.
-    pub fn grid_cells(&self, grid_size: u32) -> (u32, u32) {
-        let g = f64::from(grid_size.max(1));
-        (
-            (self.rect.width / g).round().max(1.0) as u32,
-            (self.rect.height / g).round().max(1.0) as u32,
-        )
     }
 }

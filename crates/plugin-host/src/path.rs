@@ -4,9 +4,6 @@
 //! helpers turn flat topic names into the parent/child view the tree and
 //! plugin matching need.
 
-/// Name of the topic that tags a table with its widget type.
-pub const TYPE_KEY: &str = ".type";
-
 /// Split a topic name into its parts, ignoring empty segments.
 ///
 /// ```
@@ -47,17 +44,6 @@ pub fn parent(name: &str) -> Option<&str> {
     } else {
         Some(&trimmed[..idx])
     }
-}
-
-/// If `name` is a `.type` topic, return the table it tags.
-///
-/// ```
-/// use raptaboard_plugin_host::path::typed_table;
-/// assert_eq!(typed_table("/Telemetry/Arm/.type"), Some("/Telemetry/Arm"));
-/// assert_eq!(typed_table("/Telemetry/Arm/angle"), None);
-/// ```
-pub fn typed_table(name: &str) -> Option<&str> {
-    name.strip_suffix(TYPE_KEY)?.strip_suffix('/')
 }
 
 /// True if a key is hidden metadata (starts with a dot), like `.type` or `.name`.

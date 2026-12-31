@@ -21,6 +21,7 @@ use crate::widgets::shared::alert_sign;
 
 use super::DashboardApp;
 use super::robot_state_view::BORDER_WIDTH;
+use super::style;
 
 /// A row of a bar that goes on below when it's full, at the window's edge
 /// (another bar's row may be wider). Buttons and names stay whole.
@@ -133,12 +134,11 @@ pub(super) fn status_label(
     let (color, text) = match status {
         ConnectionStatus::NoTarget if no_team => (Color32::GRAY, "Set a team number".to_owned()),
         ConnectionStatus::NoTarget => (Color32::GRAY, "Waiting for Driver Station".to_owned()),
-        ConnectionStatus::Connecting { host, port } => (
-            Color32::from_rgb(230, 160, 40),
-            format!("Connecting to {host}:{port}..."),
-        ),
+        ConnectionStatus::Connecting { host, port } => {
+            (style::CAUTION, format!("Connecting to {host}:{port}..."))
+        }
         ConnectionStatus::Connected { host, port, topics } => (
-            Color32::from_rgb(60, 180, 90),
+            style::GOOD,
             format!("Connected to {host}:{port}, {topics} topics"),
         ),
     };
@@ -395,7 +395,7 @@ impl DashboardApp {
                                 "⚠ fixed {n} problem{}",
                                 if n == 1 { "" } else { "s" }
                             ))
-                            .color(Color32::from_rgb(230, 160, 40)),
+                            .color(style::CAUTION),
                         )
                         .sense(Sense::click()),
                     )

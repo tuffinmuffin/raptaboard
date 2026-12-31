@@ -6,7 +6,6 @@
 //! Written by Claude.
 
 use eframe::egui;
-use egui::Color32;
 use nt4::{NtType, Value};
 
 use super::DashboardApp;
@@ -167,7 +166,7 @@ impl DashboardApp {
         }
         // A tab that can't be shown is said even with the rest hidden.
         if let Some(asked) = &self.deck_out.select.unknown {
-            ui.label(egui::RichText::new("⚠").color(Color32::from_rgb(230, 160, 40)))
+            ui.label(egui::RichText::new("⚠").color(super::style::CAUTION))
                 .on_hover_text(format!(
                     "The robot asked for Deck tab \"{asked}\", which this layout doesn't have"
                 ));
