@@ -335,7 +335,7 @@ pub struct Store {
 
 impl Store {
     /// Write [`Store::own`] to the file. Does nothing without a writable
-    /// file. Writes a temporary file and renames it, as layout saves do.
+    /// file. Never leaves it half written ([`crate::whole_file`]).
     pub fn save(&self) -> std::io::Result<()> {
         let Some(path) = self.file.as_deref().filter(|_| self.writable) else {
             return Ok(());
@@ -343,14 +343,7 @@ impl Store {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        let mut temp = path.as_os_str().to_owned();
-        temp.push(".saving");
-        let temp = PathBuf::from(temp);
-        std::fs::write(&temp, self.own.to_toml())
-            .and_then(|()| std::fs::rename(&temp, path))
-            .inspect_err(|_| {
-                let _ = std::fs::remove_file(&temp);
-            })
+        crate::whole_file::write(path, self.own.to_toml())
     }
 }
 
