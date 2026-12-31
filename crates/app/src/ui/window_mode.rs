@@ -99,7 +99,7 @@ impl DashboardApp {
         options.store.file = None;
         let mut app = DashboardApp::new(options)?;
         if let Some(dir) = content_dir {
-            app.content = Some(crate::content::Content::new(dir, app.sound.files()));
+            app.packs.store = Some(crate::content::Content::new(dir, app.sound.files()));
         }
         app.window_mode = Some(WindowMode {
             to: window_link::Sender::new(to),
@@ -315,7 +315,7 @@ impl DashboardApp {
     /// Content packs' plugins and fields, loaded at the first frame and whenever the
     /// packs change (no update checks or offers here: the main window's).
     fn window_plugins(&mut self, ctx: &egui::Context) {
-        let Some(content) = &mut self.content else {
+        let Some(content) = &mut self.packs.store else {
             return;
         };
         content.poll();

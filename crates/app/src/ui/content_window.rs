@@ -8,22 +8,35 @@
 //! list's Download). Each pack's license and credits show before installing.
 
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
 use crate::cameras::Decoder;
-use crate::content::{self, Content, Pack, Status};
+use crate::content::{self, CheckTimer, Content, Pack, Status};
 use crate::types::robot_state::Mode;
 
 use super::DashboardApp;
 
 /// How long after starting the first background check for updates waits,
 /// so it never holds up opening the window.
-pub(super) const FIRST_CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
+pub(super) const FIRST_CHECK_DELAY: Duration = Duration::from_secs(30);
 
-/// The Content window and the first-run list: what's open and picked.
-#[derive(Default)]
-pub(super) struct ContentWindows {
+/// Content packs, their settings, and what's open and picked in the Content
+/// window and the first-run list.
+pub(super) struct ContentPacks {
+    /// The packs installed, offered and downloading; `None` with nowhere to
+    /// keep them (tests, no home folder).
+    pub store: Option<Content>,
+    /// Sources added, beside the official one (a setting).
+    pub sources: Vec<String>,
+    /// How often to check them for updates, in minutes; 0 for never (a
+    /// setting).
+    pub check_minutes: u32,
+    /// The official source's pre-release packs too (a setting).
+    pub prereleases: bool,
+    /// When the next background check is due.
+    pub timer: CheckTimer,
     /// The Content window is open.
     pub open: bool,
     /// A source URL being typed.
@@ -32,6 +45,36 @@ pub(super) struct ContentWindows {
     pub credits: HashSet<String>,
     /// The first-run list, while it's being offered.
     pub offer: Option<Offer>,
+}
+
+impl ContentPacks {
+    /// With these settings, and nowhere to keep packs yet.
+    pub fn new(sources: Vec<String>, check_minutes: u32, prereleases: bool) -> Self {
+        ContentPacks {
+            store: None,
+            sources,
+            check_minutes,
+            prereleases,
+            timer: CheckTimer::starting(Instant::now(), FIRST_CHECK_DELAY),
+            open: false,
+            new_source: String::new(),
+            credits: HashSet::new(),
+            offer: None,
+        }
+    }
+
+    /// The sources: the official one and those added.
+    fn all_sources(&self) -> Vec<content::Source> {
+        content::sources(&self.sources, self.prereleases)
+    }
+
+    /// Read the sources' catalogs.
+    fn check(&mut self) {
+        let sources = self.all_sources();
+        if let Some(store) = &mut self.store {
+            store.check(sources);
+        }
+    }
 }
 
 /// The list of packs offered on the first start and after an upgrade.
@@ -160,17 +203,12 @@ impl DashboardApp {
         self.robot.mode.is_some_and(Mode::is_enabled)
     }
 
-    /// The sources: the official one and those added.
-    fn content_sources(&self) -> Vec<content::Source> {
-        content::sources(&self.content_sources, self.content_prereleases)
-    }
-
     /// Called once at start: on the first start of a new version (or the
     /// very first), run its one-time tasks ([`crate::upgrade`]); then if
     /// the packs are still to be offered, read the official catalog to
     /// list them once it arrives.
     pub(super) fn start_content(&mut self) {
-        let Some(content) = &mut self.content else {
+        let Some(content) = &mut self.packs.store else {
             return;
         };
         let mut state = content.state();
@@ -180,10 +218,7 @@ impl DashboardApp {
             self.status = format!("Couldn't save the content packs' state: {e}");
         }
         if state.offer_pending {
-            content.check(content::sources(
-                &self.content_sources,
-                self.content_prereleases,
-            ));
+            self.packs.check();
             self.packs.offer = Some(Offer {
                 picked: None,
                 shown: state.shown,
@@ -195,7 +230,7 @@ impl DashboardApp {
     /// Each frame: pick up what the download thread did, and show the
     /// Content window and the first-run list.
     pub(super) fn content_windows(&mut self, ctx: &egui::Context) {
-        let Some(content) = &mut self.content else {
+        let Some(content) = &mut self.packs.store else {
             self.packs.offer = None;
             if self.packs.open {
                 self.content_window(ctx);
@@ -218,24 +253,17 @@ impl DashboardApp {
         }
         share_decoder(ctx, content);
         if !content.idle() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            ctx.request_repaint_after(Duration::from_millis(200));
         }
         // The background check for updates: every content_check_minutes,
         // only while the robot isn't enabled and no list is showing. If it
         // can't reach a source, it says nothing (the Content window shows
         // why, if opened) and tries again next time.
         let quiet = !self.robot.mode.is_some_and(Mode::is_enabled) && self.packs.offer.is_none();
-        let every = (self.content_check_minutes > 0)
-            .then(|| std::time::Duration::from_secs(u64::from(self.content_check_minutes) * 60));
-        if content.idle()
-            && self
-                .content_timer
-                .due(std::time::Instant::now(), every, quiet)
-        {
-            content.check(content::sources(
-                &self.content_sources,
-                self.content_prereleases,
-            ));
+        let every = (self.packs.check_minutes > 0)
+            .then(|| Duration::from_secs(u64::from(self.packs.check_minutes) * 60));
+        if content.idle() && self.packs.timer.due(Instant::now(), every, quiet) {
+            self.packs.check();
         }
         self.first_run_list(ctx);
         if self.packs.open {
@@ -248,7 +276,7 @@ impl DashboardApp {
     /// (offline), it's offered again next start.
     fn first_run_list(&mut self, ctx: &egui::Context) {
         let running = self.robot_running();
-        let (Some(content), Some(offer)) = (&self.content, &mut self.packs.offer) else {
+        let (Some(content), Some(offer)) = (&self.packs.store, &mut self.packs.offer) else {
             return;
         };
         if !offer.installing.is_empty() {
@@ -322,7 +350,7 @@ impl DashboardApp {
             .filter(|p| download && picked.get(&p.id) == Some(&true))
             .cloned()
             .collect();
-        let Some(content) = &mut self.content else {
+        let Some(content) = &mut self.packs.store else {
             return;
         };
         for pack in &chosen {
@@ -346,7 +374,7 @@ impl DashboardApp {
         if self.robot_running() || self.packs.offer.is_some() {
             return;
         }
-        let Some(content) = &mut self.content else {
+        let Some(content) = &mut self.packs.store else {
             return;
         };
         let words = content::news_text(content.news());
@@ -400,8 +428,8 @@ impl DashboardApp {
     }
 
     fn content_contents(&mut self, ui: &mut egui::Ui) {
-        let sources = self.content_sources();
-        let Some(content) = &mut self.content else {
+        let sources = self.packs.all_sources();
+        let Some(content) = &mut self.packs.store else {
             ui.label("No home folder was found, so packs can't be installed.");
             return;
         };
@@ -560,7 +588,7 @@ impl DashboardApp {
                     ui.label("raptaboard-content (official, signed)")
                         .on_hover_text(&source.url);
                     prereleases_changed = ui
-                        .checkbox(&mut self.content_prereleases, "Pre-releases")
+                        .checkbox(&mut self.packs.prereleases, "Pre-releases")
                         .on_hover_text(
                             "Also offer packs being tried before they're released: the \
                              newest content release, a pre-release or not. Still signed.",
@@ -599,12 +627,9 @@ impl DashboardApp {
                 .add_enabled(good, egui::Button::new("Add source"))
                 .clicked()
             {
-                self.content_sources.push(url);
+                self.packs.sources.push(url);
                 self.packs.new_source.clear();
-                content.check(content::sources(
-                    &self.content_sources,
-                    self.content_prereleases,
-                ));
+                self.packs.check();
             }
         });
         ui.label(
@@ -616,17 +641,11 @@ impl DashboardApp {
             .small(),
         );
         if prereleases_changed {
-            content.check(content::sources(
-                &self.content_sources,
-                self.content_prereleases,
-            ));
+            self.packs.check();
         }
         if let Some(url) = remove {
-            self.content_sources.retain(|u| *u != url);
-            content.check(content::sources(
-                &self.content_sources,
-                self.content_prereleases,
-            ));
+            self.packs.sources.retain(|u| *u != url);
+            self.packs.check();
         }
     }
 }

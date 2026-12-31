@@ -771,20 +771,20 @@ fn the_driver_station_choice_connects_where_the_driver_station_says() {
         stream.write_all(b"{\"robotIP\":2130706433}\n").unwrap();
         let _ = told.recv();
     });
-    app.ds_at = Some((format!("ws://{closed}/ipws"), ni_at));
+    app.ds.at = Some((format!("ws://{closed}/ipws"), ni_at));
     app.address.mode = AddressMode::DriverStation;
     for _ in 0..30 {
         frame(&ctx, &mut app, vec![]);
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(app.ds.is_some());
+    assert!(app.ds.lookup.is_some());
     assert_eq!(app.nt.status(), ConnectionStatus::NoTarget);
     tell.send(()).unwrap();
     run_until(&ctx, &mut app, &robot, connected);
     // Another choice stops listening to the Driver Station.
     app.address.mode = AddressMode::Custom;
     frame(&ctx, &mut app, vec![]);
-    assert!(app.ds.is_none());
+    assert!(app.ds.lookup.is_none());
     drop(tell);
     ds.join().unwrap();
 }

@@ -377,7 +377,7 @@ impl DashboardApp {
         ui.horizontal(|ui| {
             ui.label("Check for updates every");
             ui.add(
-                egui::DragValue::new(&mut self.content_check_minutes)
+                egui::DragValue::new(&mut self.packs.check_minutes)
                     .range(0..=24 * 60)
                     .suffix(" min"),
             )
@@ -392,7 +392,7 @@ impl DashboardApp {
                     "Content update check, minutes",
                 )
             });
-            if self.content_check_minutes == 0 {
+            if self.packs.check_minutes == 0 {
                 ui.weak("(never)");
             }
         });
@@ -423,7 +423,7 @@ impl DashboardApp {
         match self.gear.page {
             AboutPage::Raptaboard => about_raptaboard(ui),
             AboutPage::Media => {
-                let packs = self.content.as_ref().map(|c| c.installed.as_slice());
+                let packs = self.packs.store.as_ref().map(|c| c.installed.as_slice());
                 about_media(ui, packs.unwrap_or_default());
             }
             AboutPage::Privacy => about_privacy(ui),

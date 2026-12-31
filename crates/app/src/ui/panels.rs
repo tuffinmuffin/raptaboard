@@ -242,8 +242,9 @@ impl DashboardApp {
     /// it has given one, listening to it from the first call (stopped when
     /// another server choice is picked).
     fn driver_station_ip(&mut self) -> Option<String> {
-        let at = self.ds_at.clone();
+        let at = self.ds.at.clone();
         self.ds
+            .lookup
             .get_or_insert_with(|| match at {
                 Some((websocket, ni)) => DsLookup::start_at(&websocket, ni),
                 None => DsLookup::start(),
@@ -417,7 +418,7 @@ impl DashboardApp {
             let host = if self.address.mode == AddressMode::DriverStation {
                 self.driver_station_ip()
             } else {
-                self.ds = None;
+                self.ds.lookup = None;
                 resolve(self.address.mode, self.address.team, &self.address.custom)
             };
             self.nt.set_target(host.as_deref(), self.address.port);
@@ -448,7 +449,7 @@ impl DashboardApp {
                 self.locked = !self.locked;
                 self.grid.drag = None;
                 self.grid.child_drag = None;
-                self.renaming = None;
+                self.tab_edit.renaming = None;
                 self.selected = None;
             }
             const BELL: [&str; 2] = ["🔔", "🔕"];
@@ -535,7 +536,7 @@ impl DashboardApp {
             let mut rects: Vec<egui::Rect> = Vec::with_capacity(count);
             let mut dragging: Option<(usize, bool)> = None;
             for (i, name) in names.iter().enumerate() {
-                if let Some((renaming, text, focused)) = &mut self.renaming
+                if let Some((renaming, text, focused)) = &mut self.tab_edit.renaming
                     && *renaming == i
                 {
                     let edit = ui.add(egui::TextEdit::singleline(text).desired_width(120.0));
@@ -548,10 +549,10 @@ impl DashboardApp {
                     }
                     rects.push(edit.rect);
                     if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-                        self.renaming = None;
+                        self.tab_edit.renaming = None;
                     } else if edit.lost_focus() {
                         action = Some(TabAction::Rename(i, text.clone()));
-                        self.renaming = None;
+                        self.tab_edit.renaming = None;
                     }
                     continue;
                 }
@@ -626,11 +627,11 @@ impl DashboardApp {
                     dragging = Some((i, tab.drag_stopped()));
                 }
                 if tab.double_clicked() {
-                    self.renaming = Some((i, name.clone(), false));
+                    self.tab_edit.renaming = Some((i, name.clone(), false));
                 }
                 tab.context_menu(|ui| {
                     if ui.button("Rename").clicked() {
-                        self.renaming = Some((i, name.clone(), false));
+                        self.tab_edit.renaming = Some((i, name.clone(), false));
                     }
                     if ui
                         .add_enabled(i > 0, egui::Button::new("Move left"))

@@ -251,9 +251,9 @@ impl DashboardApp {
     pub(super) fn looks_locked(&self) -> bool {
         let deck = self.tab().is_some_and(|t| t.deck_model().is_some());
         let preview = if deck {
-            self.preview_locked_deck
+            self.preview.deck
         } else {
-            self.preview_locked
+            self.preview.normal
         };
         self.locked || (preview && self.editing.is_some())
     }
