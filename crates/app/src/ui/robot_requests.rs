@@ -131,14 +131,9 @@ impl DashboardApp {
     /// another tab would interrupt: a dialog, a drag, a tab's new name, a
     /// checklist.
     fn busy_on_tab(&self) -> bool {
-        self.editing.is_some()
+        self.dialog_open()
             || self.checklists.open
-            || self.radio_wizard.is_some()
             || self.renaming.is_some()
-            || self.confirm_close.is_some()
-            || self.file.unsaved_prompt.is_some()
-            || self.file.run_prompt
-            || self.file.load_problem.is_some()
             || self.grid.drag.is_some()
             || self.grid.child_drag.is_some()
     }

@@ -947,6 +947,19 @@ fn the_radio_wizard_says_what_is_missing_and_cancel_makes_nothing() {
 }
 
 #[test]
+fn delete_leaves_the_grid_alone_while_the_radio_wizard_is_open() {
+    let robot = Robot::start();
+    let mut harness = deck_harness(&robot, "mk2", &[("/Test/number", keys(2.0, 0.0, 1.0))]);
+    open_radio_wizard(&mut harness, 1.0, 0.0);
+    harness.state_mut().selected = Some(Item::Widget(0));
+    harness.key_press(Key::Delete);
+    settle(&mut harness);
+    let app = harness.state();
+    assert!(app.radio_wizard.is_some());
+    assert_eq!(app.layout.tabs[0].grid_layout.containers.len(), 1);
+}
+
+#[test]
 fn only_a_deck_tabs_keys_offer_a_radio_group() {
     let robot = Robot::start();
     let mut harness = deck_harness(&robot, "mini", &[]);

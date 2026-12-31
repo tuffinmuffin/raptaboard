@@ -824,13 +824,8 @@ impl DashboardApp {
         let ctx = ui.ctx().clone();
         // A dialog, or a tab plugin with the keyboard (a game): the
         // dashboard's shortcuts are off.
-        let dialog_open = self.confirm_close.is_some()
-            || self.file.unsaved_prompt.is_some()
-            || self.file.run_prompt
-            || self.file.load_problem.is_some()
-            || self.editing.is_some()
-            || self.plugin_has_keys(&ctx);
-        let pressed = if dialog_open {
+        let shortcuts_off = self.dialog_open() || self.plugin_has_keys(&ctx);
+        let pressed = if shortcuts_off {
             None
         } else {
             tabs::shortcut(&ctx)
@@ -841,11 +836,11 @@ impl DashboardApp {
             self.checklists.open = false;
             self.run_tab_action(action);
         }
-        if !dialog_open && let Some(action) = layout_file::shortcut(&ctx) {
+        if !shortcuts_off && let Some(action) = layout_file::shortcut(&ctx) {
             self.run_file_action(action);
         }
         // The grid can't be edited while it's out of sight.
-        if !dialog_open
+        if !shortcuts_off
             && !self.checklists.open
             && !self.page_shown()
             && let Some(action) = edit::shortcut(&ctx)
