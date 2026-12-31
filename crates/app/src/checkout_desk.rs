@@ -16,7 +16,7 @@ use chrono::{DateTime, Local};
 use serde_json::{Map, Value as Json};
 
 use crate::checkout_runs::{Before, KeptLists, Runs, Saving};
-use crate::types::checkout::{About, Answered, Board, Checkout, FORMAT, KeptFrom};
+use crate::types::checkout::{About, Answered, Board, Checkout, FormatFit, KeptFrom};
 use crate::types::checkout_run::Run;
 
 /// The most names kept to pick from.
@@ -117,7 +117,7 @@ impl Desk {
         now: DateTime<Local>,
     ) {
         self.load(board, runs);
-        self.there = connected && robot.format == Some(FORMAT);
+        self.there = connected && robot.format_fit() == Some(FormatFit::Fits);
         if self.there {
             if !address.is_empty() && self.address != address {
                 address.clone_into(&mut self.address);
@@ -322,7 +322,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::types::checkout::{FORMAT_TOPIC, LISTS, Phase, STEP_TOPIC};
+    use crate::types::checkout::{FORMAT, FORMAT_TOPIC, LISTS, OLDEST_FORMAT, Phase, STEP_TOPIC};
     use crate::types::checkout_run::ROBOT_NEEDED;
 
     /// The main window's side, with a robot that can be there or not.
@@ -547,14 +547,38 @@ mod tests {
     }
 
     #[test]
-    fn a_robot_with_another_format_is_left_alone() {
+    fn a_robot_whose_format_doesnt_fit_is_left_alone() {
+        for other in [OLDEST_FORMAT - 1, FORMAT + 1] {
+            let mut pit = Pit::new(Runs::default());
+            pit.robot(FORMAT, json!({}));
+            assert_eq!(pit.ask("begin", json!({"list": "pit"})), None);
+            pit.robot(other, json!({}));
+            assert_eq!(pit.for_robot(), None, "{other}");
+            assert!(pit.board.lists.kept.is_some());
+            assert_eq!(pit.ask("pass", json!({})), None, "the run goes on");
+        }
+    }
+
+    #[test]
+    fn every_format_from_the_oldest_on_runs() {
+        for format in OLDEST_FORMAT..=FORMAT {
+            let mut pit = Pit::new(Runs::default());
+            pit.robot(format, json!({}));
+            assert_eq!(pit.ask("begin", json!({"list": "pit"})), None, "{format}");
+            assert!(pit.for_robot().is_some(), "{format}");
+        }
+    }
+
+    #[test]
+    fn what_a_newer_library_adds_stops_nothing() {
+        let mut list = pit_list();
+        list["mood"] = json!("cheerful");
+        list["steps"][0]["sparkle"] = json!(true);
         let mut pit = Pit::new(Runs::default());
-        pit.robot(FORMAT, json!({}));
+        pit.robot_with(FORMAT, json!({"later": 1}), &[list]);
+        assert!(pit.robot.unreadable.is_empty());
         assert_eq!(pit.ask("begin", json!({"list": "pit"})), None);
-        pit.robot(FORMAT - 1, json!({}));
-        assert_eq!(pit.for_robot(), None);
-        assert!(pit.board.lists.kept.is_some());
-        assert_eq!(pit.ask("pass", json!({})), None, "the run goes on");
+        assert!(pit.for_robot().is_some());
     }
 
     #[test]
