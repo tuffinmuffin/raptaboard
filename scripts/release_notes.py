@@ -22,6 +22,8 @@ DOWNLOADS = """\
 | macOS 11 or newer, Apple Silicon and Intel | `raptaboard-{v}-macos-universal.zip` |
 | Linux x64 (`./install.sh` adds it to your menu) | `raptaboard-{v}-linux-x64.tar.gz` |
 
+**Updating?** Quit raptaboard first, then install.
+
 These builds aren't signed yet. **Windows:** at "Windows protected your PC", click "More info",
 then "Run anyway". **macOS:** right-click raptaboard.app, choose Open, then Open again.
 

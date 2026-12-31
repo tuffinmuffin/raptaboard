@@ -60,7 +60,6 @@ What changes in each raptaboard release. Newest first.
 - **Closing raptaboard during a checklist** asks first, as that ends the run.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
-- **Windows installer:** if raptaboard is open and can't be closed for you, the installer asks you to close it. Before, an update could stop halfway.
 - **`raptaboard-cli widgets`** lists every widget and its settings (`--json` for programs that write layouts, such
   as robot code building its own pages).
 - **`raptaboard-cli checkout check`** finds mistakes in checklists and pages from robot code, in files or on a running robot or simulator, such as a

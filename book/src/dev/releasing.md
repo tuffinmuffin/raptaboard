@@ -42,7 +42,16 @@ to get past each system's warning.
 
 A tag with a suffix, such as `v0.5.0-rc.1`, publishes a **prerelease**: the same packages, not
 marked as the latest, so the README's download skips it. Use one to try the packages or the release
-process, then delete it:
+process, then delete it (the command is below).
+
+Scan the Windows installer with Microsoft Defender, too. It isn't signed, so a small change to
+`packaging/windows/raptaboard.iss` can be enough for Defender to call it a trojan by mistake:
+
+```powershell
+& "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -DisableRemediation -File C:\full\path\to\setup.exe
+```
+
+To delete the prerelease:
 
 ```sh
 gh release delete v0.5.0-rc.1 --cleanup-tag
