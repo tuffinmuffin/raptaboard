@@ -28,10 +28,10 @@ use raptaboard_plugin_host::deck_key_name;
 use super::DashboardApp;
 use crate::binding::WidgetValues;
 use crate::deck::action::KeyAction;
-use crate::deck::keys::{KeyRenderer, KeyWidget, key_visuals, key_widgets};
+use crate::deck::keys::{KeyRenderer, key_visuals, key_widgets};
 use crate::deck::model::DeckModel;
 use crate::deck::splash;
-use crate::grid::Item;
+use crate::grid::{Item, WidgetAt};
 use crate::plugins::PluginType;
 use crate::sampling::Sampler;
 use crate::widgets::{self, group, list_layout};
@@ -66,7 +66,7 @@ pub(super) enum KeySource {
 pub(super) struct Written {
     /// The Deck tab and the widget on it.
     tab: usize,
-    widget: KeyWidget,
+    widget: WidgetAt,
     /// What was written where, and when.
     topic: String,
     value: Value,
@@ -82,7 +82,7 @@ pub(super) fn missed_writes(
     pending: &mut Vec<Written>,
     values: &HashMap<&str, &Value>,
     now: Instant,
-) -> Vec<(usize, KeyWidget)> {
+) -> Vec<(usize, WidgetAt)> {
     let (due, waiting): (Vec<Written>, Vec<Written>) = std::mem::take(pending)
         .into_iter()
         .partition(|w| now >= w.at + CONFIRM_WITHIN);
@@ -102,7 +102,7 @@ pub(super) fn missed_writes(
 pub(super) struct Hold {
     /// The Deck tab and the widget on it.
     tab: usize,
-    widget: KeyWidget,
+    widget: WidgetAt,
     /// When it went down, and how long it's held for its long press.
     since: Instant,
     hold: Duration,
@@ -152,7 +152,7 @@ pub(super) struct DeckOut {
     sent: Option<RgbImage>,
     /// Each widget's ping-pong cycle direction, by its tab, the widget and
     /// whether it's its long press's.
-    pub(super) backwards: HashMap<(usize, KeyWidget, bool), bool>,
+    pub(super) backwards: HashMap<(usize, WidgetAt, bool), bool>,
     /// Keys with a long-press action held down (C6), on the deck or the
     /// screen.
     pub(super) holding: HashMap<(KeySource, u8), Hold>,
@@ -172,7 +172,7 @@ pub(super) struct DeckOut {
     pub(super) pending: Vec<Written>,
     /// Keys whose press didn't take, by Deck tab and widget, and when
     /// their outline started.
-    pub(super) missed: HashMap<(usize, KeyWidget), Instant>,
+    pub(super) missed: HashMap<(usize, WidgetAt), Instant>,
     /// Keys held down that a plugin was told of, and what it was told: it's
     /// told when they come up, whatever the deck shows by then.
     pub(super) plugin_keys: HashMap<(KeySource, u8), PluginKey>,
@@ -236,7 +236,7 @@ pub(super) fn released_while_away(
 
 /// The widget on `tab` that deck key `key` (0 at the top left, along each
 /// row) is part of: one on the tab, or one in a group on the keys.
-pub(super) fn widget_at_key(tab: &Tab, keys: Grid, cell: f64, key: u8) -> Option<KeyWidget> {
+pub(super) fn widget_at_key(tab: &Tab, keys: Grid, cell: f64, key: u8) -> Option<WidgetAt> {
     let (column, row) = (key % keys.columns, key / keys.columns);
     let (x, y) = (
         (f64::from(column) + 0.5) * cell,
@@ -385,7 +385,7 @@ impl DashboardApp {
         &mut self,
         from: (KeySource, u8),
         tab: usize,
-        at: KeyWidget,
+        at: WidgetAt,
         widget: &WidgetContainer,
     ) {
         let Some((_, keys)) = self.pressed_tab(from.0) else {
@@ -632,7 +632,7 @@ impl DashboardApp {
         &self,
         source: KeySource,
         key: u8,
-    ) -> Option<(usize, KeyWidget, WidgetContainer)> {
+    ) -> Option<(usize, WidgetAt, WidgetContainer)> {
         let (tab_index, keys) = self.pressed_tab(source)?;
         let cell = f64::from(self.layout.grid_size());
         let tab = &self.layout.tabs[tab_index];
@@ -675,7 +675,7 @@ impl DashboardApp {
     /// How far each key held on Deck tab `tab` is to its long press, 0 to
     /// 1, by widget: its ring's progress (C6). Keys whose long press is
     /// done aren't in it.
-    pub(super) fn hold_progress(&self, tab: usize) -> Vec<(KeyWidget, f32)> {
+    pub(super) fn hold_progress(&self, tab: usize) -> Vec<(WidgetAt, f32)> {
         let now = Instant::now();
         self.deck_out
             .holding
@@ -694,7 +694,7 @@ impl DashboardApp {
         &mut self,
         source: KeySource,
         key: u8,
-        at: (usize, KeyWidget, bool),
+        at: (usize, WidgetAt, bool),
         widget: &WidgetContainer,
         action: &KeyAction,
         values: &HashMap<&str, &Value>,
@@ -751,7 +751,7 @@ impl DashboardApp {
     fn write_pending(
         &mut self,
         tab: usize,
-        widget: KeyWidget,
+        widget: WidgetAt,
         topic: String,
         value: Value,
         ty: Option<nt4::NtType>,
@@ -812,7 +812,7 @@ impl DashboardApp {
 
     /// The keys flashing their missed-press outline on Deck tab `tab`, by
     /// widget index.
-    pub(super) fn missed_keys(&self, tab: usize) -> Vec<KeyWidget> {
+    pub(super) fn missed_keys(&self, tab: usize) -> Vec<WidgetAt> {
         self.deck_out
             .missed
             .keys()
@@ -1226,7 +1226,7 @@ mod tests {
         let start = Instant::now();
         let written = |widget, topic: &str, value, after_ms| Written {
             tab: 1,
-            widget: KeyWidget::Widget(widget),
+            widget: WidgetAt::Widget(widget),
             topic: topic.into(),
             value,
             at: start + Duration::from_millis(after_ms),
@@ -1247,13 +1247,13 @@ mod tests {
         let due = start + CONFIRM_WITHIN;
         assert_eq!(
             missed_writes(&mut pending, &values, due),
-            [(1, KeyWidget::Widget(1)), (1, KeyWidget::Widget(2))]
+            [(1, WidgetAt::Widget(1)), (1, WidgetAt::Widget(2))]
         );
         assert_eq!(pending.len(), 1);
         let after = start + CONFIRM_WITHIN + Duration::from_millis(300);
         assert_eq!(
             missed_writes(&mut pending, &values, after),
-            [(1, KeyWidget::Widget(3))]
+            [(1, WidgetAt::Widget(3))]
         );
         assert!(pending.is_empty());
     }
@@ -1275,20 +1275,20 @@ mod tests {
         let mk2 = Grid::of(Kind::Mk2);
         assert_eq!(
             widget_at_key(&tab, mk2, 128.0, 0),
-            Some(KeyWidget::Widget(0))
+            Some(WidgetAt::Widget(0))
         );
         // The group's first key (the tab's fourth) holds its widget.
         assert_eq!(
             widget_at_key(&tab, mk2, 128.0, 3),
-            Some(KeyWidget::Child { group: 1, child: 0 })
+            Some(WidgetAt::Child { list: 1, child: 0 })
         );
         // Its other keys are empty; the list's widgets aren't on keys.
         assert_eq!(widget_at_key(&tab, mk2, 128.0, 4), None);
         assert_eq!(widget_at_key(&tab, mk2, 128.0, 2), None);
-        let child = KeyWidget::Child { group: 1, child: 0 };
+        let child = WidgetAt::Child { list: 1, child: 0 };
         assert_eq!(child.get(&tab.grid_layout).unwrap().title, "in group");
         assert!(
-            KeyWidget::Child { group: 1, child: 5 }
+            WidgetAt::Child { list: 1, child: 5 }
                 .get(&tab.grid_layout)
                 .is_none()
         );

@@ -20,7 +20,7 @@ use crate::binding::{self, WidgetValues, WriteTarget};
 use crate::deck::keys;
 use crate::deck::model::{self as deck_model, DeckModel};
 use crate::edit::EditAction;
-use crate::grid::{self, Item};
+use crate::grid::{self, Item, WidgetAt};
 use crate::traces::SeriesKey;
 use crate::tree::DraggedTopics;
 use crate::widgets::shared::{card, convert, pointer, sharp_text};
@@ -98,14 +98,6 @@ impl GridView {
     }
 }
 
-/// A widget that sends a value: one on the grid (its index in the tab's
-/// `containers`), or a List Layout's child.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum Sender {
-    Widget(usize),
-    Child { list: usize, child: usize },
-}
-
 /// What the grid's input asked for this frame, done by
 /// [`DashboardApp::apply`] once everything is drawn.
 #[derive(Default)]
@@ -156,7 +148,7 @@ pub(super) struct Requests {
     /// saying anything if it isn't there.
     pub find_quietly: Option<WidgetContainer>,
     /// Values widgets want sent, and which widget sent each.
-    pub writes: Vec<(Sender, Value)>,
+    pub writes: Vec<(WidgetAt, Value)>,
     /// Series whose range and statistics to start again: "Reset scale" or
     /// "Reset min/max" from a widget's menu.
     pub reset_ranges: Vec<SeriesKey>,
@@ -1196,7 +1188,7 @@ impl DashboardApp {
         value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
         others: &HashMap<&str, &Value>,
         effects: &RefCell<Vec<widgets::Effect>>,
-    ) -> (Vec<(Sender, Value)>, egui::Painter) {
+    ) -> (Vec<(WidgetAt, Value)>, egui::Painter) {
         let mut writes = Vec::new();
         let Some(tab) = self.tab() else {
             return (writes, painter.clone());
@@ -1274,7 +1266,7 @@ impl DashboardApp {
                 );
                 child.set_clip_rect(rect.intersect(clip));
                 if let Some(value) = card::show(&mut child, rect, w, &live) {
-                    writes.push((Sender::Widget(i), value));
+                    writes.push((WidgetAt::Widget(i), value));
                 }
             } else if let Item::List(i) = item
                 && let Some(l) = tab.grid_layout.layouts.get(i)
@@ -1298,7 +1290,7 @@ impl DashboardApp {
                     place,
                 );
                 for (c, value) in shown {
-                    writes.push((Sender::Child { list: i, child: c }, value));
+                    writes.push((WidgetAt::Child { list: i, child: c }, value));
                 }
                 new_group = true;
             } else if let Item::List(i) = item
@@ -1311,7 +1303,7 @@ impl DashboardApp {
                 );
                 child.set_clip_rect(rect.intersect(clip));
                 for (c, value) in list_layout::show(&mut child, rect, l, value_of, &frame, place) {
-                    writes.push((Sender::Child { list: i, child: c }, value));
+                    writes.push((WidgetAt::Child { list: i, child: c }, value));
                 }
             }
             if !self.looks_locked() {
@@ -1374,7 +1366,7 @@ impl DashboardApp {
             }
             // The widget's card, or the list child's row.
             let (outline, radius) = match sender {
-                Sender::Widget(i) => {
+                WidgetAt::Widget(i) => {
                     let Some(w) = tab.grid_layout.containers.get(i) else {
                         continue;
                     };
@@ -1383,7 +1375,7 @@ impl DashboardApp {
                         card::CORNER_RADIUS,
                     )
                 }
-                Sender::Child { list, child } => {
+                WidgetAt::Child { list, child } => {
                     let Some(l) = tab.grid_layout.layouts.get(list) else {
                         continue;
                     };
@@ -1681,11 +1673,11 @@ impl DashboardApp {
     /// Send `value` from widget `index` on the open tab to its topic. If it
     /// can't be sent, say why in the status line, flash the widget's border
     /// red and play the alert tone.
-    fn send(&mut self, sender: Sender, value: Value) {
+    fn send(&mut self, sender: WidgetAt, value: Value) {
         let grid = self.tab().map(|t| &t.grid_layout);
         let widget = match sender {
-            Sender::Widget(i) => grid.and_then(|g| g.containers.get(i)),
-            Sender::Child { list, child } => grid
+            WidgetAt::Widget(i) => grid.and_then(|g| g.containers.get(i)),
+            WidgetAt::Child { list, child } => grid
                 .and_then(|g| g.layouts.get(list))
                 .and_then(|l| l.children.get(child)),
         };

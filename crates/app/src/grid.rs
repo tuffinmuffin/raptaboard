@@ -14,8 +14,10 @@
 //! tested without a window. Positions and sizes are pixels at the layout's
 //! grid size, as Elastic saves them.
 
+use std::borrow::Cow;
+
 use raptaboard_layout::overlap::{self, Piece, Problem};
-use raptaboard_layout::{GridLayout, MAX_GRID_CELLS, Rect};
+use raptaboard_layout::{GridLayout, MAX_GRID_CELLS, Rect, WidgetContainer};
 
 use crate::widgets::group;
 use crate::widgets::list_layout::{NEW_LIST_CELLS, cells_tall_for, labels, new_list};
@@ -33,6 +35,35 @@ pub enum Item {
     /// `layouts[i]`: a List Layout or a Group
     /// ([`is_group`](crate::widgets::group::is_group) tells them apart).
     List(usize),
+}
+
+/// A widget on a tab: one on the grid or a key, or one in a List Layout or
+/// Group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WidgetAt {
+    /// The tab's widget `containers[i]`.
+    Widget(usize),
+    /// Widget `child` of the tab's list or group `layouts[list]`.
+    Child {
+        /// The list's or group's index in the tab's `layouts`.
+        list: usize,
+        /// The widget's index in its `children`.
+        child: usize,
+    },
+}
+
+impl WidgetAt {
+    /// The widget in `grid`, as it's shown (a group's shared settings
+    /// applied), if it's still there.
+    pub fn get(self, grid: &GridLayout) -> Option<Cow<'_, WidgetContainer>> {
+        match self {
+            WidgetAt::Widget(i) => grid.containers.get(i).map(Cow::Borrowed),
+            WidgetAt::Child { list, child } => {
+                let l = grid.layouts.get(list)?;
+                Some(group::with_shared(l, l.children.get(child)?))
+            }
+        }
+    }
 }
 
 impl Item {

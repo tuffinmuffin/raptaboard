@@ -57,11 +57,11 @@ use serde_json::{Map, json};
 
 use super::DashboardApp;
 use super::dialogs::Editing;
-use super::grid_view::Sender;
 use crate::cli::StartupOptions;
 use crate::connection::AddressMode;
 use crate::edit::{EditAction, History};
 use crate::grid::Item;
+use crate::grid::WidgetAt;
 use crate::nt::ConnectionStatus;
 use crate::tree::{AddTo, DraggedTopic};
 use crate::widgets::{self, builtin::graph, list_layout};

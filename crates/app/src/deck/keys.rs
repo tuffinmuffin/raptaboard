@@ -10,16 +10,15 @@ use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 use image::RgbImage;
 use nt4::Value;
 use raptaboard_deck::Grid;
-use raptaboard_layout::{GridLayout, Rect as LayoutRect, Tab, WidgetContainer};
+use raptaboard_layout::{Rect as LayoutRect, Tab, WidgetContainer};
 use raptaboard_plugin_host::runtime::Shape;
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 
 use super::action::KeyAction;
 use super::model::DeckModel;
 use super::raster::Raster;
-use crate::grid::{self, Item};
+use crate::grid::{self, Item, WidgetAt};
 use crate::widgets::shared::{card, text_style};
 use crate::widgets::{Frame, Place, group, list_layout};
 
@@ -96,9 +95,9 @@ pub fn border_rect(widget: &WidgetContainer, rect: Rect) -> Rect {
 /// tab draw them with [`decorate`].
 pub struct KeyMarks<'a> {
     /// The keys whose press didn't take, outlined (C4).
-    pub missed: &'a [KeyWidget],
+    pub missed: &'a [WidgetAt],
     /// The keys held for a long press and how far along each is, 0 to 1 (C6).
-    pub holding: &'a [(KeyWidget, f32)],
+    pub holding: &'a [(WidgetAt, f32)],
 }
 
 /// Draws over the key widget `w` (`key` on Deck tab `tab`, its card at
@@ -109,7 +108,7 @@ pub fn decorate(
     painter: &egui::Painter,
     rect: Rect,
     tab: &Tab,
-    key: KeyWidget,
+    key: WidgetAt,
     w: &WidgetContainer,
     values: &HashMap<&str, &Value>,
     marks: &KeyMarks,
@@ -209,52 +208,23 @@ fn draw_hold(painter: &egui::Painter, rect: Rect, progress: f32) {
     }
 }
 
-/// A widget on a Deck tab that's on keys of its own: one on the tab, or one
-/// in a group on the keys ([`group::on_keys`]), drawn and pressed the same.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum KeyWidget {
-    /// The tab's widget `containers[i]`.
-    Widget(usize),
-    /// Widget `child` of the tab's group `layouts[group]`.
-    Child {
-        /// The group's index in the tab's `layouts`.
-        group: usize,
-        /// The widget's index in the group's `children`.
-        child: usize,
-    },
-}
-
-impl KeyWidget {
-    /// The widget in `grid`, as it's shown (a group's shared settings
-    /// applied), if it's still there.
-    pub fn get(self, grid: &GridLayout) -> Option<Cow<'_, WidgetContainer>> {
-        match self {
-            KeyWidget::Widget(i) => grid.containers.get(i).map(Cow::Borrowed),
-            KeyWidget::Child { group: g, child } => {
-                let l = grid.layouts.get(g)?;
-                Some(group::with_shared(l, l.children.get(child)?))
-            }
-        }
-    }
-}
-
 /// Every widget on Deck tab `tab` with keys of its own, wherever it is
 /// (parked too), with where it is on the tab (in the tab's pixels): the
 /// tab's widgets and its groups' widgets ([`group::child_on_tab`]), in
 /// drawing order. Lists, and groups not on keys, are left out.
-pub fn key_widgets(tab: &Tab) -> Vec<(KeyWidget, LayoutRect)> {
+pub fn key_widgets(tab: &Tab) -> Vec<(WidgetAt, LayoutRect)> {
     let grid = &tab.grid_layout;
     let mut out = Vec::new();
     for (item, r) in grid::draw_order(grid) {
         match item {
-            Item::Widget(i) => out.push((KeyWidget::Widget(i), r)),
+            Item::Widget(i) => out.push((WidgetAt::Widget(i), r)),
             Item::List(g) => {
                 let Some(l) = grid.layouts.get(g).filter(|l| group::on_keys(l)) else {
                     continue;
                 };
                 for (child, c) in l.children.iter().enumerate() {
                     out.push((
-                        KeyWidget::Child { group: g, child },
+                        WidgetAt::Child { list: g, child },
                         group::child_on_tab(l, c.rect),
                     ));
                 }
@@ -276,10 +246,10 @@ pub struct KeyRenderer {
     redraw: Option<std::time::Duration>,
     /// The widgets (by index on the tab) whose last press didn't take,
     /// outlined in the next pictures (C4); set by the caller.
-    pub missed: Vec<KeyWidget>,
+    pub missed: Vec<WidgetAt>,
     /// The widgets whose keys are held for a long press, and how far along
     /// (0 to 1), ringed in the next pictures (C6); set by the caller.
-    pub holding: Vec<(KeyWidget, f32)>,
+    pub holding: Vec<(WidgetAt, f32)>,
 }
 
 impl Default for KeyRenderer {
@@ -327,7 +297,7 @@ impl KeyRenderer {
 
     /// The widgets with keys of their own ([`key_widgets`]) that are on keys
     /// of both the tab's model and the deck `keys`.
-    pub fn key_widgets_on(tab: &Tab, keys: Grid, cell: f64) -> Vec<(KeyWidget, LayoutRect)> {
+    pub fn key_widgets_on(tab: &Tab, keys: Grid, cell: f64) -> Vec<(WidgetAt, LayoutRect)> {
         let on = on_deck_keys(tab, keys, cell);
         key_widgets(tab)
             .into_iter()
@@ -735,7 +705,7 @@ mod tests {
             units: None,
         };
         let mut renderer = KeyRenderer::new();
-        renderer.missed = vec![KeyWidget::Widget(2)];
+        renderer.missed = vec![WidgetAt::Widget(2)];
         let picture = renderer.draw(&tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, 0.0);
         let lit = |column| count_in(&picture, column, 0, LIT);
         let missed = |column| count_in(&picture, column, 0, MISSED);
@@ -767,7 +737,7 @@ mod tests {
             units: None,
         };
         let mut renderer = KeyRenderer::new();
-        renderer.holding = vec![(KeyWidget::Widget(0), 0.25), (KeyWidget::Widget(1), 1.0)];
+        renderer.holding = vec![(WidgetAt::Widget(0), 0.25), (WidgetAt::Widget(1), 1.0)];
         let picture = renderer.draw(&tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, 0.0);
         let ring = |column| count_in(&picture, column, 0, HOLD);
         // A quarter of the way round, then all of it; none on a key not held.
@@ -913,9 +883,9 @@ mod tests {
                 .map(|(w, r)| (w, r.x / CELL, r.width / CELL))
                 .collect::<Vec<_>>(),
             [
-                (KeyWidget::Widget(0), 0.0, 1.0),
-                (KeyWidget::Child { group: 0, child: 0 }, 1.0, 1.0),
-                (KeyWidget::Child { group: 0, child: 1 }, 2.0, 1.0),
+                (WidgetAt::Widget(0), 0.0, 1.0),
+                (WidgetAt::Child { list: 0, child: 0 }, 1.0, 1.0),
+                (WidgetAt::Child { list: 0, child: 1 }, 2.0, 1.0),
             ]
         );
         let picture = draw(&mut KeyRenderer::new(), &tab, Grid::of(Kind::Mk2));
@@ -960,7 +930,7 @@ mod tests {
             units: None,
         };
         let mut renderer = KeyRenderer::new();
-        renderer.missed = vec![KeyWidget::Child { group: 0, child: 2 }];
+        renderer.missed = vec![WidgetAt::Child { list: 0, child: 2 }];
         let picture = renderer.draw(&tab, Grid::of(Kind::Mk2), CELL, &frame, &|_| None, 0.0);
         let lit = |column| count_in(&picture, column, 0, LIT);
         let missed = |column| count_in(&picture, column, 0, MISSED);

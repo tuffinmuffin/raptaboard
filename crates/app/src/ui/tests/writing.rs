@@ -100,7 +100,7 @@ fn a_failed_send_flashes_beeps_and_says_why() {
         "Can't send to /Test/never_sent: the robot hasn't published it"
     );
     assert_eq!(app.sound.played(), 1);
-    assert!(app.sends.failed.contains_key(&(0, Sender::Widget(2))));
+    assert!(app.sends.failed.contains_key(&(0, WidgetAt::Widget(2))));
     // A struct field.
     let (body, _) = body_and_title(&harness, 3);
     click_at(&mut harness, body, primary, Modifiers::NONE);
@@ -119,7 +119,7 @@ fn a_failed_send_flashes_beeps_and_says_why() {
         .state_mut()
         .sends
         .failed
-        .insert((0, Sender::Widget(0)), Instant::now());
+        .insert((0, WidgetAt::Widget(0)), Instant::now());
     let (good, _) = body_and_title(&harness, 0);
     click_at(&mut harness, good, primary, Modifiers::NONE);
     assert!(
@@ -127,7 +127,7 @@ fn a_failed_send_flashes_beeps_and_says_why() {
             .state()
             .sends
             .failed
-            .contains_key(&(0, Sender::Widget(0)))
+            .contains_key(&(0, WidgetAt::Widget(0)))
     );
     // Disconnected: says so.
     harness.state_mut().address.custom = "".into();
@@ -171,7 +171,7 @@ fn toggles_work_inside_a_list() {
     assert!(
         app.sends
             .failed
-            .contains_key(&(0, Sender::Child { list: 0, child: 1 }))
+            .contains_key(&(0, WidgetAt::Child { list: 0, child: 1 }))
     );
     assert_eq!(
         app.status,
@@ -319,7 +319,7 @@ fn a_touchscreen_tap_on_a_list_child_goes_to_it_not_the_widget_under_the_mouse()
     assert!(
         app.sends
             .failed
-            .contains_key(&(0, Sender::Child { list: 0, child: 1 })),
+            .contains_key(&(0, WidgetAt::Child { list: 0, child: 1 })),
         "the tapped child didn't take it"
     );
     // The toggle under the mouse did nothing.

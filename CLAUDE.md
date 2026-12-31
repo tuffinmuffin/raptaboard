@@ -103,7 +103,7 @@ connect somewhere new or store something new.
 
 Content packs (`docs/spec.md` "Content packs"): sounds and widget plugins, downloaded only when the user chooses,
 from `tuffinmuffin/raptaboard-content` (its signed `catalog.json`, its own repo and release process: tag `vN` there)
-or sources the user adds. `content.rs` is the catalog, signature (`OFFICIAL_KEYS`, raptaboard-content's
+or sources the user adds. `content.rs` (its tests in `content/tests.rs`) is the catalog, signature (`OFFICIAL_KEYS`, raptaboard-content's
 `catalog-key.pub`), checksums, the store in `~/.raptaboard/content/` and the download thread (`Content`; tests use
 `Content::with_fetch` and `content::tests::Web`, never the network; the one real-network test is ignored);
 `packs_cli.rs` is `raptaboard packs list|install|update|remove|sources` (docs/spec.md "Command line");
