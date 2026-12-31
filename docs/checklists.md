@@ -87,7 +87,7 @@ Everything is under `/Checkout/`. Values are JSON in string topics, described by
 
 | Topic | Who writes | What |
 | --- | --- | --- |
-| `Format` (int) | robot | this format's version, 2 ("The format's version"). Pages and the bars haven't changed since 1 |
+| `Format` (int) | robot | this format's version, 2 ("The format's version") |
 | `Lists/<id>` | robot | one checklist: its title and steps |
 | `Pages/<id>` | robot | one page: a tab, and Deck tabs for the decks it supports |
 | `Bar/<id>` | robot | one menu, checkbox or label in the bars at the top of the window |
@@ -107,13 +107,15 @@ Changing readings aren't in the JSON: a step names ordinary topics (`live`), sho
 
 ### The format's version
 
+**2 is the first one:** checklists came out with raptaboard 0.8.0, which uses it. 1 was only used while they were being built, was never released, and isn't supported.
+
 Teams keep one version of the robot's library all season, and raptaboard updates by itself from the Store. So a new raptaboard has to keep running the
 checklists of older libraries. raptaboard runs those of any `Format` from `OLDEST_FORMAT` to `FORMAT` (`types/checkout.rs`; both 2 today), and otherwise says
 which side to update.
 
 - **Adding something doesn't change the number:** a key, a kind of step, a kind of bar item, a widget. An older raptaboard shows what it knows, and says when it
   can't do a step. An older library never sends it. A new key has to be safe to ignore: if a check or a motor's safety hangs on it, that's a new number.
-- **The number goes up** only when one side without the change would get it wrong, as when the run moved from the robot to raptaboard (1 to 2).
+- **The number goes up** only when one side without the change would get it wrong, such as if a key's meaning changed.
 - **Then raptaboard goes on reading the old one,** at least until the season is over, and writes `Run` as the robot's `Format` has it. Its examples stay in
   `schemas/checkout/` as tests.
 - **A library newer than raptaboard** can't be read ahead of time: the screen says to update raptaboard. Pages and the bars still show.

@@ -22,8 +22,8 @@ use crate::content::sha256_hex;
 /// The newest version of the format this raptaboard knows. It goes up only for a change that
 /// would break a robot or a raptaboard without it: see `docs/checklists.md` "The format's version".
 pub const FORMAT: i64 = 2;
-/// The oldest version of the format this raptaboard still runs checklists with. In version 1
-/// robot code kept the run, so there's no reading that one.
+/// The oldest version of the format this raptaboard still runs checklists with. 2 is the first
+/// one released, in raptaboard 0.8.0.
 pub const OLDEST_FORMAT: i64 = 2;
 /// The robot's topic for the format's version (int).
 pub const FORMAT_TOPIC: &str = "/Checkout/Format";
@@ -1064,7 +1064,7 @@ mod tests {
         let step = |id: &str| json!({"id": id, "kind": "confirm", "title": id});
         let sub = |id: &str| json!({"id": id, "kind": "list", "title": id, "list": id});
         vec![
-            (FORMAT_TOPIC, Value::Int(1)),
+            (FORMAT_TOPIC, Value::Int(FORMAT)),
             (
                 "/Checkout/Lists/after",
                 text(
