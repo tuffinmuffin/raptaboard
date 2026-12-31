@@ -70,10 +70,14 @@ const PAD: f32 = 6.0;
 /// How far past the bar's end the "past the end" dot sits, in points.
 const DOT_GAP: f32 = 7.0;
 
-/// The Number Bar widget (Elastic's `"Number Bar"`).
-pub struct NumberBar;
-/// The Voltage View widget (Elastic's `"Voltage View"`).
-pub struct VoltageView;
+/// The bar widgets: the same, but for their defaults.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BarWidget {
+    /// Elastic's `"Number Bar"`.
+    Number,
+    /// Elastic's `"Voltage View"`.
+    Voltage,
+}
 
 /// What differs between Number Bar and Voltage View.
 struct Style {
@@ -95,6 +99,22 @@ const VOLTAGE_VIEW: Style = Style {
     color: colors::YELLOW,
     unit: "V",
 };
+
+impl Style {
+    /// The bar's ends when the widget doesn't set them.
+    fn range(&self) -> (f64, f64) {
+        (self.min, self.max)
+    }
+}
+
+impl BarWidget {
+    fn style(&self) -> &'static Style {
+        match self {
+            BarWidget::Number => &NUMBER_BAR,
+            BarWidget::Voltage => &VOLTAGE_VIEW,
+        }
+    }
+}
 
 /// How full the bar is for `value` between `min` and `max`, from 0 to 1.
 ///
@@ -310,7 +330,7 @@ fn is_number(nt_type: &str) -> bool {
     matches!(nt_type, "double" | "float" | "int")
 }
 
-impl WidgetType for NumberBar {
+impl WidgetType for BarWidget {
     fn show(
         &self,
         ui: &mut egui::Ui,
@@ -318,14 +338,7 @@ impl WidgetType for NumberBar {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        scale::show(
-            self,
-            ui,
-            rect,
-            widget,
-            live,
-            (NUMBER_BAR.min, NUMBER_BAR.max),
-        );
+        scale::show(self, ui, rect, widget, live, self.style().range());
         None
     }
     fn show_body(
@@ -335,14 +348,7 @@ impl WidgetType for NumberBar {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        scale::show_body(
-            self,
-            ui,
-            rect,
-            widget,
-            live,
-            (NUMBER_BAR.min, NUMBER_BAR.max),
-        );
+        scale::show_body(self, ui, rect, widget, live, self.style().range());
         None
     }
     fn traced(&self, widget: &WidgetContainer) -> Vec<(SeriesKey, f64)> {
@@ -352,7 +358,10 @@ impl WidgetType for NumberBar {
         stats::reset(widget)
     }
     fn names(&self) -> &'static [&'static str] {
-        &["Number Bar"]
+        match self {
+            BarWidget::Number => &["Number Bar"],
+            BarWidget::Voltage => &["Voltage View"],
+        }
     }
     fn accepts(&self, _: &str) -> bool {
         false
@@ -368,81 +377,10 @@ impl WidgetType for NumberBar {
         props: &Map<String, Json>,
         value: Option<&Value>,
     ) {
-        draw_bar(&NUMBER_BAR, painter, visuals, rect, props, value);
+        draw_bar(self.style(), painter, visuals, rect, props, value);
     }
     fn settings(&self, ui: &mut egui::Ui, props: &mut Map<String, Json>, value: ValueInfo<'_>) {
-        settings_rows(&NUMBER_BAR, ui, props, value);
-    }
-    fn converts(&self) -> bool {
-        true
-    }
-    fn setting_keys(&self) -> &'static [&'static str] {
-        &KEYS
-    }
-}
-
-impl WidgetType for VoltageView {
-    fn show(
-        &self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        widget: &WidgetContainer,
-        live: &Live<'_>,
-    ) -> Option<Value> {
-        scale::show(
-            self,
-            ui,
-            rect,
-            widget,
-            live,
-            (VOLTAGE_VIEW.min, VOLTAGE_VIEW.max),
-        );
-        None
-    }
-    fn show_body(
-        &self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        widget: &WidgetContainer,
-        live: &Live<'_>,
-    ) -> Option<Value> {
-        scale::show_body(
-            self,
-            ui,
-            rect,
-            widget,
-            live,
-            (VOLTAGE_VIEW.min, VOLTAGE_VIEW.max),
-        );
-        None
-    }
-    fn traced(&self, widget: &WidgetContainer) -> Vec<(SeriesKey, f64)> {
-        stats::traced(widget)
-    }
-    fn resettable(&self, widget: &WidgetContainer) -> Option<Reset> {
-        stats::reset(widget)
-    }
-    fn names(&self) -> &'static [&'static str] {
-        &["Voltage View"]
-    }
-    fn accepts(&self, _: &str) -> bool {
-        false
-    }
-    fn shows(&self, nt_type: &str) -> bool {
-        is_number(nt_type)
-    }
-    fn draw_body(
-        &self,
-        painter: &egui::Painter,
-        visuals: &egui::Visuals,
-        rect: Rect,
-        props: &Map<String, Json>,
-        value: Option<&Value>,
-    ) {
-        draw_bar(&VOLTAGE_VIEW, painter, visuals, rect, props, value);
-    }
-    fn settings(&self, ui: &mut egui::Ui, props: &mut Map<String, Json>, value: ValueInfo<'_>) {
-        settings_rows(&VOLTAGE_VIEW, ui, props, value);
+        settings_rows(self.style(), ui, props, value);
     }
     fn converts(&self) -> bool {
         true
@@ -487,35 +425,53 @@ mod tests {
             assert!(texts.iter().any(|t| t == want), "{want} in {texts:?}");
         };
         let volts = [("/Battery", "V")];
-        has(drawn(&NumberBar, serde_json::json!({}), &volts), "12.40 V");
+        has(
+            drawn(&BarWidget::Number, serde_json::json!({}), &volts),
+            "12.40 V",
+        );
         // Its own unit wins; set empty, no unit at all.
         has(
-            drawn(&NumberBar, serde_json::json!({"unit": "volts"}), &volts),
+            drawn(
+                &BarWidget::Number,
+                serde_json::json!({"unit": "volts"}),
+                &volts,
+            ),
             "12.40 volts",
         );
         has(
-            drawn(&NumberBar, serde_json::json!({"unit": ""}), &volts),
+            drawn(&BarWidget::Number, serde_json::json!({"unit": ""}), &volts),
             "12.40",
         );
         // Another topic's unit isn't this one's.
         has(
-            drawn(&NumberBar, serde_json::json!({}), &[("/Other", "A")]),
+            drawn(
+                &BarWidget::Number,
+                serde_json::json!({}),
+                &[("/Other", "A")],
+            ),
             "12.40",
         );
         // Turned off: none, though the topic has one (a Voltage View's V too).
         let off = || serde_json::json!({"show_unit": false});
-        has(drawn(&NumberBar, off(), &volts), "12.40");
-        has(drawn(&VoltageView, off(), &[]), "12.40");
+        has(drawn(&BarWidget::Number, off(), &volts), "12.40");
+        has(drawn(&BarWidget::Voltage, off(), &[]), "12.40");
         // A Voltage View's own default is volts, unless the topic says.
-        has(drawn(&VoltageView, serde_json::json!({}), &[]), "12.40 V");
         has(
-            drawn(&VoltageView, serde_json::json!({}), &[("/Battery", "mV")]),
+            drawn(&BarWidget::Voltage, serde_json::json!({}), &[]),
+            "12.40 V",
+        );
+        has(
+            drawn(
+                &BarWidget::Voltage,
+                serde_json::json!({}),
+                &[("/Battery", "mV")],
+            ),
             "12.40 mV",
         );
         // Set to volts, volts it is.
         has(
             drawn(
-                &VoltageView,
+                &BarWidget::Voltage,
                 serde_json::json!({"unit": "V"}),
                 &[("/Battery", "m")],
             ),

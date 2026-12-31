@@ -28,6 +28,7 @@ What changes in each raptaboard release. Newest first.
 - **Groups:** text in a Group is sharp at any size. A slider in a Group, or a Field's target, goes where you tap or let go; before, it could land
   somewhere else.
 - **Remove from group** in a widget's right-click menu puts it on the grid, in the nearest free space. Before, it deleted the widget.
+- **Shortcuts are off while the Radio wizard is open.** Before, Delete could remove the selected widget behind it.
 - **Tabs and bars that don't fit** go on another row. Before, they ran off the side of the window.
 - **A shorter top bar:** ⚙ Settings can turn the connection's text into only a green dot while connected, and
   hide the **Deck:** dropdown.

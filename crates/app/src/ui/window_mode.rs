@@ -197,10 +197,7 @@ impl DashboardApp {
 
     /// Whether an edit is under way: a drag or a dialog.
     fn editing_here(&self) -> bool {
-        self.editing.is_some()
-            || self.radio_wizard.is_some()
-            || self.grid.drag.is_some()
-            || self.grid.child_drag.is_some()
+        self.dialog_open() || self.grid.drag.is_some() || self.grid.child_drag.is_some()
     }
 
     /// Sends the main window a message; a failure means it's gone, and the
@@ -260,8 +257,7 @@ impl DashboardApp {
             mode.bar_height = bar_height;
         }
         // Its shortcuts: undo, redo and saving are the main window's.
-        let dialog_open = self.editing.is_some() || self.radio_wizard.is_some();
-        if !dialog_open && !self.plugin_has_keys(&ctx) {
+        if !self.dialog_open() && !self.plugin_has_keys(&ctx) {
             match layout_file::shortcut(&ctx) {
                 Some(FileAction::Save | FileAction::SaveAs) => self.tell_main(&FromWindow::Save),
                 Some(FileAction::Open) | None => {}

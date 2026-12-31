@@ -362,6 +362,17 @@ pub(super) fn pin_checkbox(
 }
 
 impl DashboardApp {
+    /// Whether a dialog that has to be answered first is open: the
+    /// dashboard's shortcuts are off. A new dialog is added here.
+    pub(super) fn dialog_open(&self) -> bool {
+        self.editing.is_some()
+            || self.radio_wizard.is_some()
+            || self.confirm_close.is_some()
+            || self.file.unsaved_prompt.is_some()
+            || self.file.run_prompt
+            || self.file.load_problem.is_some()
+    }
+
     /// The NT type of the value `widget` shows: its saved `data_type`, or
     /// for a struct field the type in its `struct_meta`, or else the type
     /// the server announced for its topic, or for a table (a chooser) its
