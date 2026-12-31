@@ -4,78 +4,139 @@ What changes in each raptaboard release. Newest first.
 
 ## 0.8.0
 
-- **Checkout checklists:** robot code can bring a checklist, for after a match or a repair, and raptaboard shows it one
-  step at a time. It works with the robot off too, such as to measure the battery first: raptaboard keeps the lists and the run, and the robot does its steps when it's on. If it comes back with different code, the run ends as **Aborted**, so a report is always about one version. The robot checks its own sensors, and asks about the rest. After a measurement it waits for **Next**, so there's time to look. A part of a longer list can be
-  skipped whole before it starts. A step can show widgets, such as a light for the sensor it's checking. A step can run motors
-  while you hold a button on a controller, and a picture shows which one. A step's graph can be paused to go over it. Made for tapping, as the Driver Station
-  uses Space and Enter. They open in a window of their own, beside
-  the dashboard, or in the main window. The **Checklists** button is there once a robot with some has been connected. The book has a new page on it.
-- **Checklist results are kept on this computer:** **Past runs** lists every run with what failed or was skipped and why, also with no
-  robot (raptaboard menu → **Checklist runs…**). **Open as web page** makes a page to print or send.
-  A run can have an event, a match and notes, entered before it starts. **Export** puts all runs, or the ones you tick, on one web page to
-  sort, search and filter, and **Delete** removes them. Every report has the robot code's commit, and the checklist's version if it has one, with a fingerprint that changes when the checklist does; the Checklists screen shows them too. The book has a page on setting versions in robot code.
-- **Pages from robot code:** robot code can build a tab, such as one for zeroing the swerve modules. The new
-  **Robot pages** checkbox shows them after your own tabs. They aren't part of your layout; **Keep a copy** adds one. A
-  checklist's step can have a button that opens one, and robot code can open one, such as when its test is picked, the same way it switches tabs. A
-  page can have Stream Deck keys, in a tab beside it: pick them in the **Deck:** dropdown. A page added
-  while you're connected has its name in blue until you open it. A page can show what the robot's
-  controller buttons and sticks do, as help while testing, and light the ones being used. Right-click a tab → **Copy as page** gives a tab you arranged by hand to robot code.
-- **Menus from robot code:** robot code can put a few menus, checkboxes and labels at the top of the window, such as the
-  auto to run or which code the robot has, there whatever tab is open. They get a row of their own when there are any.
-  ⚙ Settings can hide them.
-- **Tab scale:** right-click a tab → **Scale** to draw it smaller, to fit more, or larger, to read it from further
-  away. **Fit to window** shows every widget. Ctrl and the mouse wheel over the unlocked grid change it too.
-- **Groups:** text in a Group is sharp at any size. A slider in a Group, or a Field's target, goes where you tap or let go; before, it could land
-  somewhere else. The same for the times and values read off a graph or X/Y graph in a Group. Graphs, 3D views and tables in a
-  Group can be used while unlocked. Picking a topic in the tree outlines just its widget in a Group, not a row across it.
-- **Remove from group** in a widget's right-click menu puts it on the grid, in the nearest free space. Before, it deleted the widget.
-- **Shortcuts are off while the Radio wizard is open.** Before, Delete could remove the selected widget behind it.
-- **Tabs and bars that don't fit** go on another row. Before, they ran off the side of the window.
-- **A shorter top bar:** ⚙ Settings can turn the connection's text into only a green dot while connected, and
-  hide the **Deck:** dropdown.
-- **A tidier top bar:** **Open…**, **Save** and **Save as…** are in a menu under the raptaboard name, with **Settings…** and **Exit**. Undo and redo are
-  on the top row, and the lock and the bell on the second, where the lock no longer changes size. The layout file's name is only in
-  the window's title, with a • for unsaved changes. An arrow at the left edge of the grid opens and closes the
-  NetworkTables tree. Point at the connection to see how many tabs and widgets the layout has; opening one no
-  longer leaves a message about it.
-- **Text Display** shows text of several lines as lines, and can have a **Copy button**, such as for offsets to paste into
-  robot code.
-- **Edit values in the tree:** tick **Edit values** above the NetworkTables tree to tick booleans there, pick from
-  choosers and named states (enums), and click a number or text to type a new one. It's off each time raptaboard starts.
-- **Table widget:** shows CSV text, or an array of structs, as rows and columns, such as every swerve module's offset. Right-click
-  a topic → **Add as** → **Table**. Stripes for its rows or columns and lines between its cells are settings. Also for a checklist's step or a page from robot code.
-- **Typed values have a ✓ button** that sends them: in a Text Display, a Number Slider, a PIDController and the tree. Enter
-  still does, but the Driver Station also takes it, to disable the robot.
-- **Logs and problem reports:** raptaboard keeps a log of its last runs, and what went wrong if it crashes. The next start
-  says so in the bar. **Save a problem report…** in the raptaboard menu puts the logs in a zip file, to look at and
-  send to whoever helps you. raptaboard never sends anything by itself.
-- **Scrolling** with a trackpad stops at the end instead of bouncing, and goes up and down or sideways, not both at once.
-- The **Settings** window has tabs: Connection, Window, Robot code, Stream Deck and Content packs. It scrolls when raptaboard's window is short.
-- **Fields from content packs:** a pack can add fields for the Field widget, or correct a built-in one, so a new season's field doesn't
-  need a new raptaboard. A Field set to **Newest season**, as new ones are, changes to it by itself. Pick a field by name to keep it.
-- **The Field's trail:** a line behind your robot shows where it has been while enabled, up to the last 60 seconds. It stays after
-  autonomous to look at. Turn it on with **Trail** in the Field's settings.
-- **Paths on the Field** can be dashed or dotted and have a width, and **Add PathPlanner's path** shows the path its library is
-  following and where the robot should be on it.
-- **Graphs:** a value that stays the same and then jumps is drawn as a step, not a slope. The PIDController's graph too. One opened on another tab no longer starts with an old value as a flat line.
-- **macOS:** raptaboard is now for Apple Silicon (M1 or newer) only, which makes the app less than half the size. The last version for
-  Intel Macs is 0.7.0.
+Checklists, tabs and menus that robot code brings with it, tabs drawn at any size, and problem
+reports.
+
+### Checklists
+
+- **Checkout checklists:** robot code can bring a checklist, for after a match or a repair, and
+  raptaboard shows it one step at a time. The robot checks its own sensors and asks about the rest.
+  The **Checklists** button is there once a robot with some has been connected. They open in a
+  window of their own or in the main window, with large buttons to tap, as the Driver Station uses
+  Space and Enter.
+- **A step can show widgets**, such as a light for the sensor it's checking or a graph to pause and
+  go over. It can run motors while you hold a button on a controller, and a picture shows which
+  button. After a measurement it waits for **Next**, so there's time to look.
+- **They work with the robot off too**, such as to measure the battery first: raptaboard keeps the
+  lists and the run, and the robot does its steps when it's on. If it comes back with different
+  code, the run ends as **Aborted**, so a report is always about one version.
+- **A part of a longer list** can be skipped whole before it starts.
 - **Closing raptaboard during a checklist** asks first, as that ends the run.
-- **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
-  options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
-- **`raptaboard-cli widgets`** lists every widget and its settings (`--json` for programs that write layouts, such
-  as robot code building its own pages).
-- **`raptaboard-cli checkout check`** finds mistakes in checklists and pages from robot code, in files or on a running robot or simulator, such as a
-  topic nothing publishes. **Check layout and robot pages…** in the raptaboard menu does the same in a window, for the open layout too, and tints the widgets
-  it's about. The book has a new page on writing checklists, in Python or any other language.
-- **Fixed:** with a WPILib 2027 robot, a Mechanism2d drew nothing, and swerve and chassis speed widgets saved with a 2026 robot
-  stayed empty, as WPILib renamed what they show. An X/Y Graph takes the renamed chassis speeds too, and Driver Station no longer shows red
-  before the robot has an alliance.
-- **Tunables:** a WPILib 2027 tunable made with `robust=True` can be changed, by widgets, Stream Deck keys and the tree. One marked read-only
-  (`mutable=False`) says so instead of seeming to take a change.
-- **Single and Multi Color View** take WPILib 2027's `Color` and `Color8Bit`, as well as text such as `#FF8800`.
-- **Fixed:** a widget with an absurdly long update period, in a layout file or from robot code, closed raptaboard.
-- **About:** has raptaboard's icon, and links to [raptacon.org](https://raptacon.org) and [Raptacon on GitHub](https://github.com/Raptacon).
+- **Results are kept on this computer:** **Past runs** lists every run with what failed or was
+  skipped and why, also with no robot (raptaboard menu → **Checklist runs…**). A run can have an
+  event, a match and notes, entered before it starts. **Open as web page** makes a page to print or
+  send. **Export** puts all runs, or the ones you tick, on one web page to sort, search and filter,
+  and **Delete** removes them.
+- **Every report says which code it's about:** the robot code's commit, and the checklist's version
+  if it has one, with a fingerprint that changes when the checklist does. The Checklists screen
+  shows them too.
+- **`raptaboard-cli checkout check`** finds mistakes in checklists and pages from robot code, in
+  files or on a running robot or simulator, such as a topic nothing publishes. **Check layout and
+  robot pages…** in the raptaboard menu does the same in a window, for the open layout too, and
+  tints the widgets it's about.
+- The book has new pages on using checklists, writing them in Python or any other language, and
+  setting their versions.
+
+### From robot code
+
+- **Pages:** robot code can build a tab, such as one for zeroing the swerve modules. The new **Robot
+  pages** checkbox shows them after your own tabs, with a new one's name in blue until you open it.
+  They aren't part of your layout; **Keep a copy** adds one. Robot code or a checklist's step can
+  open one.
+- **Pages can have Stream Deck keys**, in a tab beside them: pick them in the **Deck:** dropdown.
+  They can also show what the robot's controller buttons and sticks do, and light the ones being
+  used.
+- **Copy as page:** right-click a tab to give one you arranged by hand to robot code.
+- **Menus:** robot code can put a few menus, checkboxes and labels at the top of the window, such as
+  the auto to run or which code the robot has, there whatever tab is open. ⚙ Settings can hide them.
+- **`raptaboard-cli widgets`** lists every widget and its settings (`--json` for programs that write
+  layouts).
+
+### Tabs and the window
+
+- **Tab scale:** right-click a tab → **Scale** to draw it smaller, to fit more, or larger, to read
+  it from further away. **Fit to window** shows every widget. Ctrl and the mouse wheel over the
+  unlocked grid change it too.
+- **A tidier top bar:** **Open…**, **Save**, **Save as…**, **Settings…** and **Exit** are in a menu
+  under the raptaboard name. The layout file's name is only in the window's title, with a • for
+  unsaved changes. An arrow at the left edge of the grid opens and closes the NetworkTables tree.
+  Point at the connection to see how many tabs and widgets the layout has.
+- **A shorter top bar:** ⚙ Settings can turn the connection's text into only a green dot while
+  connected, and hide the **Deck:** dropdown.
+- **Tabs and bars that don't fit** go on another row. Before, they ran off the side of the window.
+- The **Settings** window has tabs: Connection, Window, Robot code, Stream Deck and Content packs.
+  It scrolls when raptaboard's window is short.
+- **Scrolling** with a trackpad stops at the end instead of bouncing, and goes up and down or
+  sideways, not both at once.
+- **About** has raptaboard's icon, and links to [raptacon.org](https://raptacon.org) and [Raptacon
+  on GitHub](https://github.com/Raptacon).
+
+### Widgets
+
+- **Table widget:** shows CSV text, or an array of structs, as rows and columns, such as every
+  swerve module's offset. Right-click a topic → **Add as** → **Table**. Stripes and lines between
+  its cells are settings.
+- **Text Display** shows text of several lines as lines, and can have a **Copy button**, such as for
+  offsets to paste into robot code.
+- **Typed values have a ✓ button** that sends them: in a Text Display, a Number Slider, a
+  PIDController and the tree. Enter still does, but the Driver Station also takes it, to disable the
+  robot.
+- **Edit values in the tree:** tick **Edit values** above the NetworkTables tree to tick booleans
+  there, pick from choosers and named states (enums), and click a number or text to type a new one.
+  It's off each time raptaboard starts.
+- **Groups:** text in a Group is sharp at any size. Graphs, 3D views and tables in a Group can be
+  used while unlocked. Picking a topic in the tree outlines just its widget in a Group, not a row
+  across it.
+- **Remove from group** in a widget's right-click menu puts it on the grid, in the nearest free
+  space. Before, it deleted the widget.
+- **Graphs:** a value that stays the same and then jumps is drawn as a step, not a slope. The
+  PIDController's graph too.
+
+### The Field
+
+- **Your robot's trail:** a line behind it shows where it has been while enabled, up to the last 60
+  seconds. It stays after autonomous to look at. Turn it on with **Trail** in the Field's settings.
+- **Paths** can be dashed or dotted and have a width, and **Add PathPlanner's path** shows the path
+  its library is following and where the robot should be on it.
+- **Fields from content packs:** a pack can add fields, or correct a built-in one, so a new season's
+  field doesn't need a new raptaboard. A Field set to **Newest season**, as new ones are, changes to
+  it by itself. Pick a field by name to keep it.
+
+### WPILib 2027
+
+- **Tunables:** one made with `robust=True` can be changed, by widgets, Stream Deck keys and the
+  tree. One marked read-only (`mutable=False`) says so instead of seeming to take a change.
+- **Single and Multi Color View** take 2027's `Color` and `Color8Bit`, as well as text such as
+  `#FF8800`.
+- **Fixed:** with a 2027 robot, a Mechanism2d drew nothing, and swerve and chassis speed widgets
+  saved with a 2026 robot stayed empty, as WPILib renamed what they show. An X/Y Graph takes the
+  renamed chassis speeds too.
+- **Fixed:** Driver Station no longer shows red before the robot has an alliance.
+
+### When something goes wrong
+
+- **Logs and problem reports:** raptaboard keeps a log of its last runs, and what went wrong if it
+  crashes. The next start says so in the bar. **Save a problem report…** in the raptaboard menu puts
+  the logs in a zip file, to look at and send to whoever helps you. raptaboard never sends anything
+  by itself.
+- **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a
+  shortcut's options: what went wrong, what to try and where to report it. Before, a Windows
+  computer showed nothing.
+
+### Other fixes
+
+- A slider in a Group, or a Field's target, goes where you tap or let go; before, it could land
+  somewhere else. The same for the times and values read off a graph or X/Y graph in a Group.
+- A graph opened on another tab no longer starts with an old value as a flat line.
+- Shortcuts are off while the Radio wizard is open. Before, Delete could remove the selected widget
+  behind it.
+- A widget with an absurdly long update period, in a layout file or from robot code, closed
+  raptaboard.
+
+### macOS
+
+- raptaboard is now for Apple Silicon (M1 or newer) only, which makes the app less than half the
+  size. The last version for Intel Macs is 0.7.0.
 
 ## 0.7.0
 

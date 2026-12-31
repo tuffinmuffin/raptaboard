@@ -6,8 +6,8 @@ a richer set of widget settings, and **widget plugins**: small WebAssembly progr
 without rebuilding the dashboard and draw a NetworkTables table, such as an arm subsystem, or fill
 a whole tab.
 
-Status: **0.7.0** is the latest release, with cameras (MJPEG and WebRTC), numbers shown in another
-unit, and plugins on the Stream Deck (see [CHANGELOG.md](CHANGELOG.md)). It opens and saves
+Status: **0.8.0** is the latest release, with checklists, tabs and menus from robot code, tabs drawn
+at any size, and problem reports (see [CHANGELOG.md](CHANGELOG.md)). It opens and saves
 Elastic layouts, connects to the robot over NetworkTables (by team number, the Driver Station,
 SystemCore or the sim), shows a live tree of every topic, and has most of Elastic's widgets and more
 of its own (X/Y and Polar Graphs, a Field widget with layers, Alerts with a history), widget plugins
@@ -34,6 +34,11 @@ using raptaboard, developing it, and writing plugins. Its source is in [`book/`]
   color.
 - **Stream Deck keys**: lay out a deck's keys as a tab, with values, colors and icons on them, and
   keys that toggle, set, step, cycle or hold values on the robot (see below).
+- **Checklists from robot code**: a checkout after a match or a repair, one step at a time. The robot
+  checks its own sensors and asks about the rest, and every run's results are kept.
+- **Tabs and menus from robot code**: such as a page for zeroing the swerve modules, there when
+  you're connected to that robot.
+- **Tab scale**: draw a tab smaller, to fit more, or larger, to read it from further away.
 - **Pop-out tabs**: put a tab in a window of its own, for a second screen or a coach's monitor.
 - **Colors that follow values**: border, background and picture tint rules on any widget, from
   its own value or another topic's.
