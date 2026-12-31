@@ -413,7 +413,7 @@ larger one makes a few values easy to read (the user's choice, 2026-12-25).
   from 50 to 200%, each step one undo. Locked, nothing changes it. A paused Graph under the pointer zooms instead.
 - **Pop-out windows** use their tab's scale. **Deck tabs** have none, as their cells are the deck's keys.
 - **Pages from the robot** with no `scale` of their own use `"shrink"`, as a locked page can't be scrolled.
-- **How it's drawn:** `DashboardApp::grid` (`ui/grid_view.rs`) puts the grid on an egui layer with a transform. Everything on it
+- **How it's drawn:** `DashboardApp::grid` (`ui/grid_view/mod.rs`) puts the grid on an egui layer with a transform. Everything on it
   works in the grid's own points, and egui turns clicks and drags back into them. Positions read straight from the pointer
   are the screen's: `GridState::in_grid` and `shared/pointer.rs` `in_layer` convert them. At 100% there's no such layer.
 - **Sharp text:** egui stretches the text on such a layer, which blurs it. `shared/sharp_text.rs` lays it out again at the size it
@@ -990,7 +990,7 @@ raptaboard is meant to rest in, apart from feature requests.
      Never what a child shows (topic, `struct_meta`, `data_type`, `*_topic` settings, graph lines,
      field layers and attachments, enum names), its title, or whether it's hidden. Picking which
      children could come later.
-   - Scrolling the grid (**done**, asked for by the user 2026-11-22, `ui/grid_view.rs`): widgets
+   - Scrolling the grid (**done**, asked for by the user 2026-11-22, `ui/grid_view/mod.rs`): widgets
      past the window's edge (a layout made on a bigger screen, or dragged there) were hard to get
      back. The grid scrolls: it's as big as the window or as far as its widgets reach, with solid
      scroll bars when anything is off screen, scrolled by the bars or the mouse wheel (not by

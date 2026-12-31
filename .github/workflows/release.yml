@@ -64,7 +64,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: release
+          # A cache is never saved over, so change this when where or how things
+          # are built changes: macOS kept restoring one from before #242.
+          key: release-2
           # Saved by main's builds only, as in ci.yml.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Linux GUI libraries

@@ -97,11 +97,14 @@ section, which has the short one. Read the part for what you're about to change,
 - `panels.rs` the two rows above the tabs (`settings_bar`, `app_menu`), the tab bar (`wrapped_row`: what
   doesn't fit goes on another row) and the tree's arrow (`tree_arrow`).
 - `tree_panel.rs` the tree panel and adding topics.
-- `grid_view.rs` the grid (a frame's input, drawing, outlines, then `apply`; inside a `ScrollArea` sized to
+- `grid_view/` the grid: `mod.rs` a frame of it, `input.rs` clicks, drags and menus (recorded in `Requests`),
+  `draw.rs` the widgets and outlines, `deck.rs` what a Deck tab has besides, `apply.rs` making the changes and
+  sending values. It's inside a `ScrollArea` sized to
   the widgets, `GridView::area` the whole scrolled grid and `visible` the part on screen, with drags near an
   edge scrolling it, `edge_push`; `grid` draws `grid_scrolled` at the tab's scale (`docs/spec.md` "Tab scale")
   on a layer with a transform, so inside it everything is in the grid's own points: turn anything read
-  straight from the pointer into them with `GridState::in_grid`, or `pointer::in_layer` in a widget, and test
+  straight from the pointer into them with `GridState::in_grid`, or in a widget `pointer::in_layer` (on a plot
+  `pointer::on_plot`, not egui_plot's `pointer_coordinate`), and test
   it at another scale, `ui/tests/scale.rs`).
 - `drag.rs` drag and drop (the drag types, drop targets, previews and drops).
 - `scrolling.rs` how scrolling feels (no bounce at the ends, one way at a time; use its `solid_bars`, not
@@ -193,7 +196,7 @@ section, which has the short one. Read the part for what you're about to change,
   and then across, as tabs that don't fit wrap to another row) and their shortcuts.
 - `edit.rs` undo/redo (`History`, which notices any layout change once a frame) and the widget editing
   shortcuts.
-- The drag handling is in `ui/drag.rs` and `ui/grid_view.rs`.
+- The drag handling is in `ui/drag.rs` and `ui/grid_view/input.rs`.
 
 ## Where a widget's value comes from
 
@@ -461,7 +464,7 @@ section, which has the short one. Read the part for what you're about to change,
   Mac touchscreen sends a long touch as one; Radio keys lit by `deck/keys.rs` `is_lit`, and a press whose
   value is replaced within 500 ms outlined, `ui/deck_out.rs` `check_presses`, on the deck and the screen; the
   tab bar's ⊞ green on the deck's tab; locked, clicking a key on the screen's Deck tab presses it,
-  `grid_view.rs` `screen_key_input`, `deck_out.rs` `KeySource`, and the keys area is black with
+  `grid_view/deck.rs` `screen_key_input`, `deck_out.rs` `KeySource`, and the keys area is black with
   `keys::key_visuals`; written by `ui/deck_out.rs`, set in `ui/deck_settings.rs`, the settings dialog's "Deck
   key" page on Deck tabs).
 - `widgets/shared/border.rs` (D: border rules, `border_rules`/`border_default`, drawn by `card::show`
