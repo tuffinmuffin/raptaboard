@@ -34,7 +34,7 @@ use crate::binding::WidgetValues;
 use crate::checkout_desk::Desk;
 use crate::checkout_runs::{Runs, SavedRun};
 use crate::types::checkout::{
-    self, About as RunAbout, Board, Checkout, FORMAT, FORMAT_TOPIC, List, OFFER_TOPIC, Outcome,
+    self, About as RunAbout, Board, Checkout, FORMAT_TOPIC, FormatFit, List, OFFER_TOPIC, Outcome,
     Phase, RUN_TOPIC, STEP_TOPIC, When,
 };
 use crate::types::checkout_report;
@@ -394,15 +394,17 @@ impl Checklists {
                 &format!("Robot code sent something that can't be read: {topic}{more}"),
             );
         }
-        let other = self.robot.format.filter(|f| *f != FORMAT);
-        if let Some(theirs) = other {
-            let which = match theirs > FORMAT {
-                true => "This robot's checklists need a newer raptaboard.",
-                false => {
-                    "The robot's code has an older raptaboard_robot library than this raptaboard needs. Update it to use its checklists."
-                }
-            };
-            notice(ui, colors::ORANGE, which);
+        let update = match self.robot.format_fit() {
+            Some(FormatFit::RobotTooNew) => Some(
+                "This robot's checklists need a newer raptaboard. Update raptaboard to use them.",
+            ),
+            Some(FormatFit::RobotTooOld) => Some(
+                "The robot's code has a raptaboard library too old for this raptaboard. Update the library in the robot's code to use its checklists.",
+            ),
+            Some(FormatFit::Fits) | None => None,
+        };
+        if let Some(update) = update {
+            notice(ui, colors::ORANGE, update);
         }
         if self.board.now.state.going() {
             self.run_page(ui, around, now);

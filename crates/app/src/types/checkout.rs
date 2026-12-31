@@ -19,8 +19,12 @@ use serde_json::{Map, Value as Json, json};
 use super::checkout_run::StepNow;
 use crate::content::sha256_hex;
 
-/// The format's version this raptaboard knows.
+/// The newest version of the format this raptaboard knows. It goes up only for a change that
+/// would break a robot or a raptaboard without it: see `docs/checklists.md` "The format's version".
 pub const FORMAT: i64 = 2;
+/// The oldest version of the format this raptaboard still runs checklists with. 2 is the first
+/// one released, in raptaboard 0.8.0.
+pub const OLDEST_FORMAT: i64 = 2;
 /// The robot's topic for the format's version (int).
 pub const FORMAT_TOPIC: &str = "/Checkout/Format";
 /// The robot's topic for how the open step is going ([`StepNow`], as JSON).
@@ -56,6 +60,41 @@ const MOST_ROWS: usize = 2000;
 /// committed: `main @ 4a40603 (uncommitted code 3f2a1b)`, where the last part
 /// is different for different changes.
 pub const UNCOMMITTED: &str = "(uncommitted code";
+
+/// Whether this raptaboard can run the checklists of a robot, going by its format's version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormatFit {
+    /// It can.
+    Fits,
+    /// The robot's library is too old for this raptaboard.
+    RobotTooOld,
+    /// The robot's library needs a newer raptaboard.
+    RobotTooNew,
+}
+
+impl FormatFit {
+    /// How the robot's version, `theirs`, fits this raptaboard ([`OLDEST_FORMAT`] to [`FORMAT`]).
+    ///
+    /// ```
+    /// use raptaboard::types::checkout::{FORMAT, FormatFit, OLDEST_FORMAT};
+    /// assert_eq!(FormatFit::of(FORMAT), FormatFit::Fits);
+    /// assert_eq!(FormatFit::of(OLDEST_FORMAT - 1), FormatFit::RobotTooOld);
+    /// assert_eq!(FormatFit::of(FORMAT + 1), FormatFit::RobotTooNew);
+    /// ```
+    pub fn of(theirs: i64) -> FormatFit {
+        FormatFit::within(theirs, OLDEST_FORMAT, FORMAT)
+    }
+
+    fn within(theirs: i64, oldest: i64, newest: i64) -> FormatFit {
+        if theirs < oldest {
+            FormatFit::RobotTooOld
+        } else if theirs > newest {
+            FormatFit::RobotTooNew
+        } else {
+            FormatFit::Fits
+        }
+    }
+}
 
 /// One checklist, as robot code publishes it.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
@@ -782,6 +821,11 @@ impl Checkout {
             || topic.starts_with(BAR)
     }
 
+    /// How the robot's version of the format fits this raptaboard. `None` before it says one.
+    pub fn format_fit(&self) -> Option<FormatFit> {
+        self.format.map(FormatFit::of)
+    }
+
     /// The JSON on `topic`, one of those this reads, as robot code sent it.
     pub fn text(&self, topic: &str) -> Option<&str> {
         self.texts.get(topic).map(String::as_str)
@@ -1020,7 +1064,7 @@ mod tests {
         let step = |id: &str| json!({"id": id, "kind": "confirm", "title": id});
         let sub = |id: &str| json!({"id": id, "kind": "list", "title": id, "list": id});
         vec![
-            (FORMAT_TOPIC, Value::Int(1)),
+            (FORMAT_TOPIC, Value::Int(FORMAT)),
             (
                 "/Checkout/Lists/after",
                 text(
@@ -1039,6 +1083,15 @@ mod tests {
                     {"id": "grip", "kind": "watch", "title": "Grip", "skip_reasons": ["No hand"]}]})),
             ),
         ]
+    }
+
+    #[test]
+    fn a_range_of_formats_fits() {
+        let fits: Vec<FormatFit> = (1..=5).map(|n| FormatFit::within(n, 2, 4)).collect();
+        let (old, new) = (FormatFit::RobotTooOld, FormatFit::RobotTooNew);
+        let yes = FormatFit::Fits;
+        assert_eq!(fits, [old, yes, yes, yes, new]);
+        assert_eq!(Checkout::default().format_fit(), None);
     }
 
     #[test]

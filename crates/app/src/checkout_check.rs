@@ -32,8 +32,8 @@ use crate::deck::model::DeckModel;
 use crate::json_schema;
 use crate::nt::{ConnectionStatus, NtConnection};
 use crate::types::checkout::{
-    BAR, BAR_MOST, CONTROLS_TOPIC, Checkout, FORMAT, FORMAT_TOPIC, LISTS, OFFER_TOPIC, PAGES,
-    STEP_TOPIC,
+    BAR, BAR_MOST, CONTROLS_TOPIC, Checkout, FORMAT, FORMAT_TOPIC, FormatFit, LISTS, OFFER_TOPIC,
+    PAGES, STEP_TOPIC,
 };
 use crate::widgets::setting_kinds::kind_of;
 use crate::widgets::{self, builtin::field::target::TARGET_TOPIC, catalog, group, list_layout};
@@ -857,8 +857,19 @@ pub fn from_topics(topics: &[Topic]) -> (Vec<Item>, Vec<Finding>) {
             Err(e) => report.mistake(&from, &Place::default(), format!("isn't JSON: {e}")),
         }
     }
-    if !items.is_empty() && format != Some(&Value::Int(FORMAT)) {
-        let says = format!("has to be the integer {FORMAT}: the version of the format");
+    let format_says = match format {
+        Some(Value::Int(theirs)) => match FormatFit::of(*theirs) {
+            FormatFit::Fits => None,
+            FormatFit::RobotTooOld => Some(format!(
+                "is {theirs}, too old for this raptaboard: update the robot's raptaboard library"
+            )),
+            FormatFit::RobotTooNew => Some(format!("is {theirs}, which needs a newer raptaboard")),
+        },
+        _ => Some(format!(
+            "has to be the integer {FORMAT}: the version of the format"
+        )),
+    };
+    if let Some(says) = format_says.filter(|_| !items.is_empty()) {
         report.mistake(FORMAT_TOPIC, &Place::default(), says);
     }
     if let Some(id) = offer {
@@ -1425,7 +1436,7 @@ mod tests {
             [
                 "/Checkout/Pages/p has to be a string or json topic, and is a double",
                 "/Checkout/Bar/late nothing was sent on it",
-                "/Checkout/Format has to be the integer 2: the version of the format",
+                "/Checkout/Format is 1, too old for this raptaboard: update the robot's raptaboard library",
                 r#"/Checkout/Offer there's no list "gone""#,
             ]
         );
@@ -1433,6 +1444,30 @@ mod tests {
             found(&items, Some(&topics)),
             [r#"!its id is "b", and has to be "a" as in its topic"#]
         );
+    }
+
+    #[test]
+    fn the_formats_version_has_to_fit() {
+        let list =
+            r#"{"id": "a", "title": "A", "steps": [{"id": "s", "kind": "confirm", "title": "S"}]}"#;
+        let says = |format: Option<Value>| -> Vec<String> {
+            let mut topics = vec![topic(
+                "/Checkout/Lists/a",
+                "json",
+                Some(Value::String(list.into())),
+            )];
+            topics.extend(format.map(|f| topic("/Checkout/Format", "int", Some(f))));
+            let (_, findings) = from_topics(&topics);
+            findings.into_iter().map(|f| f.says).collect()
+        };
+        assert_eq!(says(Some(Value::Int(FORMAT))), [""; 0]);
+        assert_eq!(
+            says(Some(Value::Int(FORMAT + 1))),
+            [format!("is {}, which needs a newer raptaboard", FORMAT + 1)]
+        );
+        let missing = "has to be the integer 2: the version of the format";
+        assert_eq!(says(None), [missing]);
+        assert_eq!(says(Some(Value::Double(2.0))), [missing]);
     }
 
     fn asked(files: Vec<PathBuf>) -> Check {

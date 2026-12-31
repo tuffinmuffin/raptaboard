@@ -87,6 +87,12 @@ show as cards with their type and topic, and keep their settings.
 [Robot code's tabs and notifications](window.md#robot-codes-tabs-and-notifications)). To stop it, untick
 **Robot code can switch tabs** in **⚙ Settings → Robot code**.
 
+**"This robot's checklists need a newer raptaboard".** The library in the robot's code is newer than this
+raptaboard can run. Install the newest raptaboard.
+
+**"The robot's code has a raptaboard library too old for this raptaboard".** Update the library in the robot's
+code and deploy it. Until then, the robot's own tabs and menus still work.
+
 ## Sound
 
 **No sounds.** Check the 🔔 button in the second row (🔕 is muted), the computer's volume, and

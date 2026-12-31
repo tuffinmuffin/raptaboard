@@ -8,7 +8,8 @@ use super::robot_page::wait_until;
 use super::*;
 use crate::checkout_runs::{Before, Runs};
 use crate::types::checkout::{
-    About, FORMAT_TOPIC, Kind, LISTS, OFFER_TOPIC, Outcome, PAGES, RUN_TOPIC, STEP_TOPIC, State,
+    About, FORMAT, FORMAT_TOPIC, Kind, LISTS, OFFER_TOPIC, OLDEST_FORMAT, Outcome, PAGES,
+    RUN_TOPIC, STEP_TOPIC, State,
 };
 use serde_json::Value as Json;
 use std::path::PathBuf;
@@ -646,6 +647,22 @@ fn a_checklist_goes_on_while_the_robot_is_off() {
     tap(&mut harness, "Pass");
     tap(&mut harness, "Red 1");
     wait_for(&mut harness, "After match: Passed");
+}
+
+#[test]
+fn a_format_that_doesnt_fit_says_what_to_update() {
+    let robot = Checkouts::start();
+    let mut harness = screen_harness(&robot);
+    tap(&mut harness, "Checklists");
+    wait_for(&mut harness, "After match");
+    let newer = "This robot's checklists need a newer raptaboard. Update raptaboard to use them.";
+    let older = "The robot's code has a raptaboard library too old for this raptaboard. Update the library in the robot's code to use its checklists.";
+    assert!(!shows(&harness, newer) && !shows(&harness, older));
+    robot._kept.1.set(FORMAT + 1);
+    wait_for(&mut harness, newer);
+    robot._kept.1.set(OLDEST_FORMAT - 1);
+    wait_for(&mut harness, older);
+    assert!(!shows(&harness, newer));
 }
 
 #[test]
