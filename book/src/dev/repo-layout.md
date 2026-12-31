@@ -12,6 +12,7 @@
 | `plugins/` | The plugin SDK (`raptaboard-plugin`) and the plugins raptaboard's own tests use, built for WebAssembly in their own workspace |
 | `book/` | This book |
 | `docs/spec.md` | The spec: Elastic feature list, requirements, plugin design, milestones |
+| `docs/code-map.md` | How each part of the code works, file by file |
 | `docs/streamdeck.md` | The Stream Deck spec: Deck tabs, key actions, color rules, icons |
 | `packaging/`, `scripts/package.py` | Release packages: the Windows installer, macOS app and Linux install script |
 | `media/icon/` | The app icon (`raptaboard.svg`; the other files are made from it) |

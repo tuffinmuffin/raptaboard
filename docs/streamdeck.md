@@ -506,7 +506,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     settings (F5), the udev rule (F4) and `raptaboard-cli deck` (F6). Found on the hardware: the deck
     stopped while the window was hidden (it was drawn from the window's frame); fixed in C part 1.
   - Sample Deck tabs for manual testing are in `layouts/robot2027_sim.json` ("Deck: driver",
-    "Deck: XL gauges", "Deck: mini"; see CLAUDE.md).
+    "Deck: XL gauges", "Deck: mini"; see `docs/code-map.md`).
 
 - **Key presses (C1–C3, C5), done 2026-12-13:** `deck/action.rs` (`KeyAction`: Toggle, Set, Cycle
   with wrap or ping-pong, Step and Momentary, on the widget's own topic or another, saved as
