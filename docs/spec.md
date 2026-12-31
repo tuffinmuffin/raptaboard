@@ -806,7 +806,7 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   `raptaboard packs` with `--yes`); the installer adds its folder to this user's PATH (a task, ticked by default; uninstalling
   takes it off); the zip just has it. macOS and Linux packages ship it too (2026-11-23), so the
   command is the same everywhere, though `raptaboard packs` works in a terminal there: macOS inside
-  the app (`raptaboard.app/Contents/MacOS/raptaboard-cli`, universal like `raptaboard`, signed with
+  the app (`raptaboard.app/Contents/MacOS/raptaboard-cli`, signed with
   it; the README shows a symlink to type it by name), Linux beside `raptaboard` in the `.tar.gz`,
   and `install.sh` puts it in `~/.local/bin` (and `--uninstall` removes it). `scripts/package.py`
   builds both programs everywhere (`PROGRAMS`) and stops if either is missing from a package.
@@ -1536,7 +1536,8 @@ raptaboard is meant to rest in, apart from feature requests.
    0.1.0, a changelog, a tag, and a CI workflow building Windows, macOS and Linux binaries for a
    GitHub Release. Packaging (decided with the user 2026-11-22; `scripts/package.py`, `packaging/`,
    `.github/workflows/release.yml`): every install is per-user (no admin): Windows both a portable
-   zip and an Inno Setup installer, macOS a universal `.app` in a zip, Linux a `.tar.gz` with
+   zip and an Inno Setup installer, macOS an `.app` in a zip (Apple Silicon only from 0.8.0, decided with the user 2026-12-30: half the size and
+   faster builds; universal before), Linux a `.tar.gz` with
    `install.sh` into `~/.local`; Microsoft Store (2026-11-23): an MSIX the Store signs, free (an
    individual developer account is free since 2025, and the Store signs MSIX packages at no cost),
    identity `Tuffinmuffin.Raptaboard` (`packaging/windows/msix/store.json`), the same program as

@@ -10,10 +10,9 @@ per-user installer (Inno Setup's iscc must be installed). Every package has
 both programs: raptaboard (the dashboard) and raptaboard-cli (its commands,
 such as `packs`, as a terminal program; on Windows, where raptaboard.exe is
 a window program, the only way a terminal waits for them). macOS: a zipped
-raptaboard.app, one program for Apple Silicon and Intel when both targets are
-given (--target aarch64-apple-darwin --target x86_64-apple-darwin). Linux: a
-.tar.gz with install.sh. Each also gets a -debug archive holding the debug
-info (keep it to decode crash reports).
+raptaboard.app, for the kind of Mac it's built on (the releases: Apple
+Silicon). Linux: a .tar.gz with install.sh. Each also gets a -debug archive
+holding the debug info (keep it to decode crash reports).
 
 With --msix (Windows), also an MSIX for the Microsoft Store in dist-store/,
 not dist/: the same raptaboard.exe as the other Windows packages (not
@@ -77,9 +76,7 @@ def system() -> str:
     return "linux"
 
 
-def build_dir(target: str | None) -> Path:
-    base = ROOT / "target"
-    return (base / target if target else base) / "release"
+BUILD_DIR = ROOT / "target" / "release"
 
 
 # The programs every package holds: the dashboard, and raptaboard-cli, its
@@ -89,11 +86,9 @@ def build_dir(target: str | None) -> Path:
 PROGRAMS = ["raptaboard", "raptaboard-cli"]
 
 
-def build(targets: list[str | None]) -> None:
+def build() -> None:
     bins = [arg for name in PROGRAMS for arg in ("--bin", name)]
-    for target in targets:
-        extra = ["--target", target] if target else []
-        run("cargo", "build", "--release", "--locked", "-p", "raptaboard", *bins, *extra)
+    run("cargo", "build", "--release", "--locked", "-p", "raptaboard", *bins)
 
 
 def built(path: Path) -> Path:
@@ -196,7 +191,7 @@ def package_msix(ver: str, out: Path) -> None:
     identity = json.loads((PACKAGING / "windows" / "msix" / "store.json").read_text(encoding="utf-8"))
     stage = fresh(out / "stage" / "msix")
     # Only the dashboard: raptaboard-cli is in the installer and zip.
-    shutil.copy(built(build_dir(None) / "raptaboard.exe"), stage)
+    shutil.copy(built(BUILD_DIR / "raptaboard.exe"), stage)
     add_docs(stage, ver)
     shutil.copytree(ICONS / "msix", stage / "Assets")
     manifest = (PACKAGING / "windows" / "msix" / "AppxManifest.xml").read_text(encoding="utf-8")
@@ -232,7 +227,7 @@ def find_iscc() -> str | None:
 
 def package_windows(ver: str, out: Path, installer: bool) -> None:
     name = f"raptaboard-{ver}-windows-x64"
-    release = build_dir(None)
+    release = BUILD_DIR
     stage = fresh(out / "stage" / name)
     add_windows_programs(release, stage)
     add_docs(stage, ver)
@@ -256,28 +251,17 @@ def package_windows(ver: str, out: Path, installer: bool) -> None:
     debug_archive([debug_file(release, p, ".pdb") for p in PROGRAMS], out / f"{name}-debug.zip")
 
 
-def package_macos(ver: str, out: Path, targets: list[str | None]) -> None:
-    if len(targets) > 1:
-        arch = "universal"
-    else:
-        arch = {"arm64": "arm64", "x86_64": "x64"}.get(platform.machine(), platform.machine())
-        if targets[0]:
-            arch = "arm64" if targets[0].startswith("aarch64") else "x64"
+def package_macos(ver: str, out: Path) -> None:
+    arch = "arm64" if platform.machine() == "arm64" else "x64"
     name = f"raptaboard-{ver}-macos-{arch}"
     stage = fresh(out / "stage" / name)
     app = stage / "raptaboard.app" / "Contents"
     (app / "MacOS").mkdir(parents=True)
     (app / "Resources").mkdir()
-    # Both programs inside the app (Contents/MacOS), each one program for
-    # every target given (lipo makes Apple Silicon and Intel into one).
-    for program_name in PROGRAMS:
-        binaries = [built(build_dir(t) / program_name) for t in targets]
-        program = app / "MacOS" / program_name
-        if len(binaries) > 1:
-            run("lipo", "-create", "-output", program, *binaries)
-        else:
-            shutil.copy(binaries[0], program)
-        program.chmod(0o755)
+    # Both programs inside the app (Contents/MacOS).
+    for program in PROGRAMS:
+        shutil.copy(built(BUILD_DIR / program), app / "MacOS")
+        (app / "MacOS" / program).chmod(0o755)
     plist = (PACKAGING / "macos" / "Info.plist").read_text(encoding="utf-8")
     (app / "Info.plist").write_text(plist.replace("{VERSION}", ver), encoding="utf-8")
     shutil.copy(ICONS / "raptaboard.icns", app / "Resources" / "raptaboard.icns")
@@ -292,29 +276,12 @@ def package_macos(ver: str, out: Path, targets: list[str | None]) -> None:
         "ditto", "-c", "-k", "--norsrc", "--noextattr", "--keepParent",
         stage, out / f"{name}.zip",
     )
-    debug_each(targets, out / f"{name}-debug.zip")
-
-
-def debug_each(targets: list[str | None], out: Path) -> None:
-    """The macOS debug info: each program's .dSYM for each target, in a
-    folder named for the target when there are two (both have the same
-    names)."""
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for t in targets:
-            for program in PROGRAMS:
-                dsym = debug_file(build_dir(t), program, ".dSYM")
-                if not dsym.exists():
-                    print("no debug info at", dsym)
-                    continue
-                top = Path(t) if t and len(targets) > 1 else Path()
-                for item in sorted(dsym.rglob("*")):
-                    z.write(item, top / item.relative_to(dsym.parent))
-    print("wrote", out)
+    debug_archive([debug_file(BUILD_DIR, p, ".dSYM") for p in PROGRAMS], out / f"{name}-debug.zip")
 
 
 def package_linux(ver: str, out: Path) -> None:
     name = f"raptaboard-{ver}-linux-x64"
-    release = build_dir(None)
+    release = BUILD_DIR
     stage = fresh(out / "stage" / name)
     for program in PROGRAMS:
         shutil.copy(built(release / program), stage)
@@ -334,7 +301,6 @@ def package_linux(ver: str, out: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--target", action="append", help="a Rust target to build (macOS: give two for a universal app)")
     parser.add_argument("--out", type=Path, default=ROOT / "dist", help="where the packages go (default dist/)")
     parser.add_argument("--skip-build", action="store_true", help="package what's already built")
     parser.add_argument("--no-installer", action="store_true", help="Windows: the zip only")
@@ -342,11 +308,10 @@ def main() -> None:
     args = parser.parse_args()
 
     ver = version()
-    targets: list[str | None] = list(args.target) if args.target else [None]
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     if not args.skip_build:
-        build(targets)
+        build()
     which = system()
     if which == "windows":
         package_windows(ver, out, not args.no_installer)
@@ -356,7 +321,7 @@ def main() -> None:
             package_msix(ver, store_out)
             shutil.rmtree(store_out / "stage", ignore_errors=True)
     elif which == "macos":
-        package_macos(ver, out, targets)
+        package_macos(ver, out)
     else:
         package_linux(ver, out)
     shutil.rmtree(out / "stage", ignore_errors=True)

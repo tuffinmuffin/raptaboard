@@ -57,6 +57,8 @@ What changes in each raptaboard release. Newest first.
 - **Paths on the Field** can be dashed or dotted and have a width, and **Add PathPlanner's path** shows the path its library is
   following and where the robot should be on it.
 - **Graphs:** a value that stays the same and then jumps is drawn as a step, not a slope. The PIDController's graph too. One opened on another tab no longer starts with an old value as a flat line.
+- **macOS:** raptaboard is now for Apple Silicon (M1 or newer) only, which makes the app less than half the size. The last version for
+  Intel Macs is 0.7.0.
 - **Closing raptaboard during a checklist** asks first, as that ends the run.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.

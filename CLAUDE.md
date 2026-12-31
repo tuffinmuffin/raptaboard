@@ -69,7 +69,7 @@ cargo test -p raptaboard --release --test cpu_load -- --ignored --nocapture
 Release builds (`--release`) use full LTO and one codegen unit, strip the program, and abort on a
 panic rather than unwinding (`panic = "abort"`, from 0.6.0: no unwinding tables; plugins don't need
 unwinding, as wasmtime stops a misbehaving plugin with a trap of its own). Sizes measured with that change alone (0.6.0 is 33.9 MiB on Windows with its features):
-Windows `raptaboard.exe` 31.9 MiB (42.8 with unwinding), the macOS universal binary 55.5 MiB (63.3),
+Windows `raptaboard.exe` 31.9 MiB (42.8 with unwinding), the macOS universal binary 55.5 MiB (63.3; Apple Silicon only from 0.8.0, 32.2 MiB where universal was 72.1),
 Linux 38.1 MiB (42.3). Plugin support (wasmtime and its Cranelift compiler) is about a third of the
 code, and fonts, the field image and the license texts about 4 MB; about 3 minutes to build. Debug
 info goes to a file beside it
@@ -84,7 +84,7 @@ first frame, options it doesn't know), `startup_error.rs` shows a message box, a
 
 Release packages (`scripts/package.py`, files in `packaging/`): Windows gets a portable zip (with its
 own `.raptaboard/` settings folder) and a per-user Inno Setup installer (`packaging/windows/raptaboard.iss`;
-no admin, `%LOCALAPPDATA%\Programs\raptaboard`); macOS a zipped universal `raptaboard.app` (ad-hoc
+no admin, `%LOCALAPPDATA%\Programs\raptaboard`); macOS a zipped `raptaboard.app` (Apple Silicon only; ad-hoc
 signed only); Linux a `.tar.gz` with `install.sh` (per-user, `~/.local`). Each has README.txt (the user's
 first steps), CHANGELOG.md, the licenses and `THIRD-PARTY-LICENSES.txt` (copied from `licenses/THIRD_PARTY_LICENSES.txt`, the
 About window's list), plus a `-debug` archive. Nothing is code-signed yet (decided 2026-11-22), except through the Microsoft Store: with `--msix`

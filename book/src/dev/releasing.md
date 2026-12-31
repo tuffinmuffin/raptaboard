@@ -31,7 +31,7 @@ The **Release** workflow (`.github/workflows/release.yml`) then:
 | --- | --- |
 | `raptaboard-x.y.z-windows-x64-setup.exe` | Windows installer, per user, no admin needed |
 | `raptaboard-x.y.z-windows-x64.zip` | Windows portable: unzip anywhere, keeps its settings beside it |
-| `raptaboard-x.y.z-macos-universal.zip` | macOS app, Apple Silicon and Intel |
+| `raptaboard-x.y.z-macos-arm64.zip` | macOS app, Apple Silicon |
 | `raptaboard-x.y.z-linux-x64.tar.gz` | Linux, with `install.sh` to add it to the menu |
 | `…-debug.zip` | Debug info for decoding crash reports; not needed to run raptaboard |
 

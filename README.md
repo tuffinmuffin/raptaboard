@@ -80,7 +80,7 @@ Or download the file for your computer from the
 | --- | --- |
 | Windows, installed (Start menu, uninstaller; no admin needed) | `raptaboard-<version>-windows-x64-setup.exe` |
 | Windows, portable (unzip and run; settings stay in its folder) | `raptaboard-<version>-windows-x64.zip` |
-| macOS 11+, Apple Silicon and Intel | `raptaboard-<version>-macos-universal.zip` |
+| macOS 11+, Apple Silicon (M1 or newer; Intel Macs up to 0.7.0) | `raptaboard-<version>-macos-arm64.zip` |
 | Linux x64 (`./install.sh` adds it to your menu, for you only) | `raptaboard-<version>-linux-x64.tar.gz` |
 
 **Updating?** Quit raptaboard first, then install.
