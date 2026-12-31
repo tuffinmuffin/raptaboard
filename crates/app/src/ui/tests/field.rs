@@ -562,11 +562,12 @@ fn a_tap_on_the_target_clears_it() {
     }
 }
 
-/// A Field on `/Sim/Pose` with a 10 s trail, on a first tab, and an empty
-/// second tab, which is open.
+/// A Field on `/Sim/Pose` with a trail, on a first tab, and an empty second
+/// tab, which is open. The trail is the longest there is (60 s), so its first
+/// points are still there at the end of a test on a slow computer.
 fn trail_harness(robot: &Robot) -> Harness {
     let mut field = widget("Field", "/Sim/Pose", "struct:Pose2d", ZERO_RECT);
-    field.properties.insert("trail_time".into(), json!(10.0));
+    field.properties.insert("trail_time".into(), json!(60.0));
     let mut harness = field_harness(robot, field);
     let app = harness.state_mut();
     app.layout.tabs.push(Tab::new("Other"));
