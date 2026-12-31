@@ -733,6 +733,308 @@ fn lines(widget: &WidgetContainer, live: &Live<'_>, from: Option<f64>) -> Vec<Dr
         .collect()
 }
 
+/// Each line as recorded, and how it shows (its unit).
+type Shown<'a> = [(&'a Drawn, ShowAs<'a>)];
+
+/// How the plot is drawn this frame.
+struct Picture {
+    size: egui::Vec2,
+    /// The stretch of time shown, in seconds before now (or the pause).
+    from: f64,
+    to: f64,
+    /// The fixed range of values, if one is set.
+    range: Option<(f64, f64)>,
+    /// The lines' width, points.
+    width: f32,
+    legend: bool,
+    /// Show the lines' values where the pointer is.
+    hover: bool,
+    paused: bool,
+}
+
+/// What the pointer did on the plot this frame.
+struct Touched {
+    click: Option<CursorClick>,
+    /// The time hovered, when values are shown there.
+    hover_x: Option<f64>,
+    /// How far to move through time, in points.
+    moved: f32,
+    /// How much to zoom, and about which time.
+    zoom: Option<(f64, f64)>,
+    /// Where the plot is.
+    plot: Rect,
+}
+
+impl Picture {
+    /// Draw the lines, the measuring `cursors` and what's hovered.
+    fn show(&self, ui: &mut egui::Ui, shown: &Shown<'_>, cursors: &[f64]) -> Touched {
+        // Live, it only senses hover, so it never takes the drags that move
+        // the widget; paused, it takes clicks for the cursors and drags to
+        // move through time.
+        let mut plot = Plot::new("graph")
+            .sense(if self.paused {
+                Sense::click_and_drag()
+            } else {
+                Sense::hover()
+            })
+            .allow_drag(false)
+            .allow_zoom(false)
+            .allow_scroll(false)
+            .allow_boxed_zoom(false)
+            .allow_double_click_reset(false)
+            .allow_axis_zoom_drag(false)
+            .show_background(false)
+            .width(self.size.x)
+            .height(self.size.y);
+        // egui_plot's own hover shows the pointer's coordinates, not the
+        // lines'; ours below snaps to the lines instead.
+        plot = plot.show_x(false).show_y(false);
+        if self.legend {
+            plot = plot.legend(Legend::default().position(Corner::LeftTop));
+        }
+        let columns = self.size.x.max(1.0) as usize;
+        plot.show(ui, |plot_ui| {
+            plot_ui.set_plot_bounds_x(self.from..=self.to);
+            match self.range {
+                Some((low, high)) => plot_ui.set_plot_bounds_y(low..=high),
+                None => plot_ui.set_auto_bounds([false, true]),
+            }
+            for (d, by) in shown {
+                let mut points = to_draw(&d.points, self.from, self.to, columns);
+                for point in &mut points {
+                    point[1] = by.conversion.apply(point[1]);
+                }
+                plot_ui.line(
+                    Line::new(legend_name(&d.line.name, by.label), PlotPoints::new(points))
+                        .color(d.line.color)
+                        .width(self.width)
+                        // It draws a wedge where a still value starts to
+                        // change, and `thin` has thinned the line already.
+                        .allow_band(false),
+                );
+            }
+            for x in cursors {
+                // No name: cursors stay out of the legend.
+                plot_ui.vline(VLine::new("", *x).color(CURSOR_COLOR).width(1.0));
+            }
+            // Hovering: a faint line at the pointer's time and a dot on each
+            // line where it crosses, at the line's value there.
+            let hovered = plot_ui.response().hovered();
+            let pointer_x = plot_ui.pointer_coordinate().map(|p| p.x);
+            let hover_x = pointer_x.filter(|_| self.hover && hovered);
+            if let Some(x) = hover_x {
+                plot_ui.vline(VLine::new("", x).color(HOVER_COLOR).width(1.0));
+                for (d, by) in shown {
+                    if let Some(y) = value_at(&d.points, x) {
+                        plot_ui.points(
+                            Points::new("", vec![[x, by.conversion.apply(y)]])
+                                .color(d.line.color)
+                                .radius(HOVER_DOT)
+                                .filled(true),
+                        );
+                    }
+                }
+            }
+            // Near a cursor (in pixels, so the same at any zoom), a click
+            // takes that cursor away; the hand pointer says so.
+            let near = plot_ui.response().hover_pos().and_then(|pointer| {
+                cursors.iter().position(|&x| {
+                    let line = plot_ui.screen_from_plot(egui_plot::PlotPoint::new(x, 0.0));
+                    (line.x - pointer.x).abs() <= CURSOR_GRAB
+                })
+            });
+            if near.is_some() {
+                plot_ui
+                    .ctx()
+                    .set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            let click = if plot_ui.response().clicked() {
+                match near {
+                    Some(i) => Some(CursorClick::Remove(i)),
+                    None => pointer_x.map(CursorClick::Place),
+                }
+            } else {
+                None
+            };
+            // Paused: dragging along the plot or the wheel moves through
+            // time (in points; seconds below), Ctrl or ⌘ with the wheel
+            // zooms about the pointer.
+            let response = plot_ui.response();
+            let mut moved = 0.0;
+            let mut zoom = None;
+            if self.paused {
+                if response.dragged() {
+                    moved -= response.drag_delta().x;
+                }
+                if response.hovered() {
+                    let (scroll, factor) = plot_ui
+                        .ctx()
+                        .input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
+                    moved -= scroll.x + scroll.y;
+                    if factor != 1.0
+                        && let Some(x) = pointer_x
+                    {
+                        zoom = Some((1.0 / f64::from(factor), x));
+                    }
+                }
+            }
+            Touched {
+                click,
+                hover_x,
+                moved,
+                zoom,
+                plot: response.rect,
+            }
+        })
+        .inner
+    }
+}
+
+impl View {
+    /// Paused: move and zoom through time as `touched`.
+    fn look_around(&mut self, ui: &egui::Ui, touched: &Touched) {
+        if touched.moved != 0.0 {
+            let per_point = self.window.span / f64::from(touched.plot.width().max(1.0));
+            self.window = self.window.moved(f64::from(touched.moved) * per_point);
+        }
+        if let Some((factor, at)) = touched.zoom {
+            self.window = self.window.zoomed(factor, at);
+        }
+        if touched.moved != 0.0 || touched.zoom.is_some() {
+            // The wheel moved the graph, not the grid behind it.
+            // (The window is kept to what's recorded next frame, before
+            // it's drawn.)
+            ui.ctx()
+                .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
+        }
+        if touched.zoom.is_some() {
+            pointer::use_zoom(ui.ctx());
+        }
+    }
+
+    /// Place or take away a measuring cursor.
+    fn click(&mut self, click: Option<CursorClick>) {
+        match click {
+            // With A and B placed, any click clears both.
+            Some(_) if self.cursors.len() >= 2 => self.cursors.clear(),
+            // With only A: a click on it takes it away...
+            Some(CursorClick::Remove(i)) => {
+                self.cursors.remove(i);
+            }
+            // ...and anywhere else places the next.
+            Some(CursorClick::Place(x)) => self.cursors.push(x),
+            None => {}
+        }
+    }
+}
+
+/// The lines' unit in the legend's corner, with no legend to say it.
+fn corner_unit(ui: &egui::Ui, plot: Rect, shown: &Shown<'_>) {
+    let mut units: Vec<&str> = shown.iter().map(|(_, by)| by.label).collect();
+    units.retain(|unit| !unit.is_empty());
+    units.dedup();
+    ui.painter().text(
+        plot.min + egui::vec2(4.0, 2.0),
+        egui::Align2::LEFT_TOP,
+        units.join(", "),
+        egui::FontId::proportional(11.0),
+        ui.visuals().weak_text_color(),
+    );
+}
+
+/// The values at time `x`, where the pointer is: bottom right, each in its
+/// line's color.
+fn hover_box(ui: &egui::Ui, body: Rect, x: f64, shown: &Shown<'_>) {
+    let mut job = egui::text::LayoutJob::default();
+    let font = egui::FontId::monospace(11.0);
+    let mut add = |text: String, color: Color32| {
+        job.append(&text, 0.0, egui::TextFormat::simple(font.clone(), color));
+    };
+    add(format!("{x:.2} s"), ui.visuals().weak_text_color());
+    for (d, by) in shown {
+        let v = value_at(&d.points, x).map(|v| by.conversion.apply(v));
+        let v = with_unit(show(v), by.label);
+        add(format!("\n{} {v}", d.line.name), d.line.color);
+    }
+    let galley = ui.painter().layout_job(job);
+    let size = galley.size();
+    let at = egui::pos2(body.max.x - size.x - 4.0, body.max.y - size.y - 22.0);
+    card::draw_backed(ui.painter(), ui.visuals(), at, galley);
+}
+
+/// The values at the measuring cursors, bottom left: returns its place.
+fn readout_box(ui: &egui::Ui, body: Rect, cursors: &[f64], shown: &Shown<'_>) -> Rect {
+    let lines: Vec<(&str, &[[f64; 2]], ShowAs<'_>)> = shown
+        .iter()
+        .map(|(d, by)| (d.line.name.as_str(), d.points.as_slice(), *by))
+        .collect();
+    let text = readout(cursors, &lines).join("\n");
+    let galley = ui.painter().layout(
+        text,
+        egui::FontId::monospace(11.0),
+        ui.visuals().text_color(),
+        body.width(),
+    );
+    let at = egui::pos2(body.min.x + 4.0, body.max.y - galley.size().y - 22.0);
+    card::draw_backed(ui.painter(), ui.visuals(), at, galley)
+}
+
+/// Each line's min, average and max, left, with its bottom at `bottom`:
+/// `between` two times, and what to call that.
+fn stats_box(ui: &egui::Ui, body: Rect, bottom: f32, between: (f64, f64, &str), shown: &Shown<'_>) {
+    let (low, high, over) = between;
+    let mut job = egui::text::LayoutJob::default();
+    let font = egui::FontId::monospace(11.0);
+    let mut add = |text: String, color: Color32| {
+        job.append(&text, 0.0, egui::TextFormat::simple(font.clone(), color));
+    };
+    add(
+        format!("min / avg / max, {over}"),
+        ui.visuals().weak_text_color(),
+    );
+    for (d, by) in shown {
+        let stats = stats_between(&d.points, low, high);
+        let text = match stats.map(|s| s.converted(by.conversion)) {
+            Some(s) => with_unit(
+                format!(
+                    "{} / {} / {}",
+                    show(Some(s.min)),
+                    show(Some(s.mean())),
+                    show(Some(s.max))
+                ),
+                by.label,
+            ),
+            None => "—".to_owned(),
+        };
+        add(format!("\n{}   {text}", d.line.name), d.line.color);
+    }
+    let galley = ui.painter().layout_job(job);
+    let at = egui::pos2(body.min.x + 4.0, bottom - galley.size().y);
+    card::draw_backed(ui.painter(), ui.visuals(), at, galley);
+}
+
+/// The pause button, top right: whether it was clicked.
+fn pause_button(ui: &mut egui::Ui, body: Rect, paused: bool) -> bool {
+    let place = Rect::from_min_size(
+        egui::pos2(body.max.x - BUTTON_SIZE.x, body.min.y),
+        BUTTON_SIZE,
+    );
+    let (label, hint) = if paused {
+        ("▶", "Back to live (values kept recording while paused)")
+    } else {
+        (
+            "⏸",
+            "Pause: freeze the picture; values keep recording. \
+                     Then click the plot twice to measure between two times, \
+                     and drag it or use the mouse wheel to look back \
+                     (Ctrl or ⌘ with the wheel zooms).",
+        )
+    };
+    ui.put(place, egui::Button::new(label).small())
+        .on_hover_text(hint)
+        .clicked()
+}
+
 impl WidgetType for Graph {
     fn input_only_changes_view(&self) -> bool {
         true
@@ -770,7 +1072,6 @@ impl WidgetType for Graph {
         let mut view: View = ui.ctx().data(|d| d.get_temp(view_id)).unwrap_or_default();
         let seconds = time_displayed(p);
         let range = fixed_range(p);
-        let width = props::number(p, LINE_WIDTH, DEFAULT_WIDTH).clamp(0.5, 20.0) as f32;
 
         // The lines: as frozen while paused, else live from the traces
         // (just the time shown).
@@ -817,276 +1118,57 @@ impl WidgetType for Graph {
 
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body));
         child.set_clip_rect(body.intersect(ui.clip_rect()));
-        // Live, it only senses hover, so it never takes the drags that move
-        // the widget; paused, it takes clicks for the cursors and drags to
-        // move through time.
-        let mut plot = Plot::new("graph")
-            .sense(if paused {
-                Sense::click_and_drag()
-            } else {
-                Sense::hover()
-            })
-            .allow_drag(false)
-            .allow_zoom(false)
-            .allow_scroll(false)
-            .allow_boxed_zoom(false)
-            .allow_double_click_reset(false)
-            .allow_axis_zoom_drag(false)
-            .show_background(false)
-            .width(body.width())
-            .height(body.height());
-        // egui_plot's own hover shows the pointer's coordinates, not the
-        // lines'; ours below snaps to the lines instead.
-        plot = plot.show_x(false).show_y(false);
-        let hover = props::flag(p, SHOW_HOVER, true);
         let legend = show_legend(p, shown.len());
-        if legend {
-            plot = plot.legend(Legend::default().position(Corner::LeftTop));
+        let touched = Picture {
+            size: body.size(),
+            from,
+            to,
+            range,
+            width: props::number(p, LINE_WIDTH, DEFAULT_WIDTH).clamp(0.5, 20.0) as f32,
+            legend,
+            hover: props::flag(p, SHOW_HOVER, true),
+            paused,
         }
-        let cursors = view.cursors.clone();
-        let columns = body.width().max(1.0) as usize;
-        let clicked_at = plot.show(&mut child, |plot_ui| {
-            plot_ui.set_plot_bounds_x(from..=to);
-            match range {
-                Some((low, high)) => plot_ui.set_plot_bounds_y(low..=high),
-                None => plot_ui.set_auto_bounds([false, true]),
-            }
-            for (d, by) in &shown {
-                let mut points = to_draw(&d.points, from, to, columns);
-                for point in &mut points {
-                    point[1] = by.conversion.apply(point[1]);
-                }
-                plot_ui.line(
-                    Line::new(legend_name(&d.line.name, by.label), PlotPoints::new(points))
-                        .color(d.line.color)
-                        .width(width)
-                        // It draws a wedge where a still value starts to
-                        // change, and `thin` has thinned the line already.
-                        .allow_band(false),
-                );
-            }
-            for x in &cursors {
-                // No name: cursors stay out of the legend.
-                plot_ui.vline(VLine::new("", *x).color(CURSOR_COLOR).width(1.0));
-            }
-            // Hovering: a faint line at the pointer's time and a dot on each
-            // line where it crosses, at the line's value there.
-            let hovered = plot_ui.response().hovered();
-            let pointer_x = plot_ui.pointer_coordinate().map(|p| p.x);
-            let hover_x = pointer_x.filter(|_| hover && hovered);
-            if let Some(x) = hover_x {
-                plot_ui.vline(VLine::new("", x).color(HOVER_COLOR).width(1.0));
-                for (d, by) in &shown {
-                    if let Some(y) = value_at(&d.points, x) {
-                        plot_ui.points(
-                            Points::new("", vec![[x, by.conversion.apply(y)]])
-                                .color(d.line.color)
-                                .radius(HOVER_DOT)
-                                .filled(true),
-                        );
-                    }
-                }
-            }
-            // Near a cursor (in pixels, so the same at any zoom), a click
-            // takes that cursor away; the hand pointer says so.
-            let near = plot_ui.response().hover_pos().and_then(|pointer| {
-                cursors.iter().position(|&x| {
-                    let line = plot_ui.screen_from_plot(egui_plot::PlotPoint::new(x, 0.0));
-                    (line.x - pointer.x).abs() <= CURSOR_GRAB
-                })
-            });
-            if near.is_some() {
-                plot_ui
-                    .ctx()
-                    .set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-            let click = if plot_ui.response().clicked() {
-                match near {
-                    Some(i) => Some(CursorClick::Remove(i)),
-                    None => pointer_x.map(CursorClick::Place),
-                }
-            } else {
-                None
-            };
-            // Paused: dragging along the plot or the wheel moves through
-            // time (in points; seconds below), Ctrl or ⌘ with the wheel
-            // zooms about the pointer.
-            let response = plot_ui.response();
-            let mut moved = 0.0;
-            let mut zoom = None;
-            if paused {
-                if response.dragged() {
-                    moved -= response.drag_delta().x;
-                }
-                if response.hovered() {
-                    let (scroll, factor) = plot_ui
-                        .ctx()
-                        .input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
-                    moved -= scroll.x + scroll.y;
-                    if factor != 1.0
-                        && let Some(x) = pointer_x
-                    {
-                        zoom = Some((1.0 / f64::from(factor), x));
-                    }
-                }
-            }
-            (click, hover_x, moved, zoom, response.rect)
-        });
-        let (click, hover_x, moved, zoom, plot_rect) = clicked_at.inner;
-        let plot_width = plot_rect.width();
-        // With no legend to say it, the unit in the legend's corner.
+        .show(&mut child, &shown, &view.cursors);
         if !legend {
-            let mut units: Vec<&str> = shown.iter().map(|(_, by)| by.label).collect();
-            units.retain(|unit| !unit.is_empty());
-            units.dedup();
-            ui.painter().text(
-                plot_rect.min + egui::vec2(4.0, 2.0),
-                egui::Align2::LEFT_TOP,
-                units.join(", "),
-                egui::FontId::proportional(11.0),
-                ui.visuals().weak_text_color(),
-            );
+            corner_unit(ui, touched.plot, &shown);
         }
         if paused {
-            if moved != 0.0 {
-                let per_point = view.window.span / f64::from(plot_width.max(1.0));
-                view.window = view.window.moved(f64::from(moved) * per_point);
-            }
-            if let Some((factor, at)) = zoom {
-                view.window = view.window.zoomed(factor, at);
-            }
-            if moved != 0.0 || zoom.is_some() {
-                // The wheel moved the graph, not the grid behind it.
-                // (The window is kept to what's recorded next frame, before
-                // it's drawn.)
-                ui.ctx()
-                    .input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
-            }
-            if zoom.is_some() {
-                pointer::use_zoom(ui.ctx());
-            }
+            view.look_around(ui, &touched);
         }
-        // The hovered values, bottom right, each in its line's color.
-        if let Some(x) = hover_x {
-            let mut job = egui::text::LayoutJob::default();
-            let font = egui::FontId::monospace(11.0);
-            let mut add = |text: String, color: Color32| {
-                job.append(&text, 0.0, egui::TextFormat::simple(font.clone(), color));
-            };
-            add(format!("{x:.2} s"), ui.visuals().weak_text_color());
-            for (d, by) in &shown {
-                let v = value_at(&d.points, x).map(|v| by.conversion.apply(v));
-                let v = with_unit(show(v), by.label);
-                add(format!("\n{} {v}", d.line.name), d.line.color);
-            }
-            let galley = ui.painter().layout_job(job);
-            let size = galley.size();
-            let at = egui::pos2(body.max.x - size.x - 4.0, body.max.y - size.y - 22.0);
-            card::draw_backed(ui.painter(), ui.visuals(), at, galley);
+        if let Some(x) = touched.hover_x {
+            hover_box(ui, body, x, &shown);
         }
-        match click {
-            // With A and B placed, any click clears both.
-            Some(_) if view.cursors.len() >= 2 => view.cursors.clear(),
-            // With only A: a click on it takes it away...
-            Some(CursorClick::Remove(i)) => {
-                view.cursors.remove(i);
-            }
-            // ...and anywhere else places the next.
-            Some(CursorClick::Place(x)) => view.cursors.push(x),
-            None => {}
-        }
+        view.click(touched.click);
 
         // The readout, bottom left, while measuring; each line's statistics
         // above it (or there, without it).
         let mut stats_bottom = body.max.y - 22.0;
         if paused && !view.cursors.is_empty() {
-            let lines: Vec<(&str, &[[f64; 2]], ShowAs<'_>)> = shown
-                .iter()
-                .map(|(d, by)| (d.line.name.as_str(), d.points.as_slice(), *by))
-                .collect();
-            let text = readout(&view.cursors, &lines).join("\n");
-            let galley = ui.painter().layout(
-                text,
-                egui::FontId::monospace(11.0),
-                ui.visuals().text_color(),
-                body.width(),
-            );
-            let at = egui::pos2(body.min.x + 4.0, body.max.y - galley.size().y - 22.0);
-            let back = card::draw_backed(ui.painter(), ui.visuals(), at, galley);
-            stats_bottom = back.min.y - 4.0;
+            stats_bottom = readout_box(ui, body, &view.cursors, &shown).min.y - 4.0;
         }
         if props::flag(p, SHOW_STATS, false) {
             // Between the cursors once both are placed, else what shows.
-            let (low, high, over) = match view.cursors[..] {
+            let over = match view.cursors[..] {
                 [a, b, ..] if paused => (a.min(b), a.max(b), "A→B"),
                 _ => (from, to, "shown"),
             };
-            let mut job = egui::text::LayoutJob::default();
-            let font = egui::FontId::monospace(11.0);
-            let mut add = |text: String, color: Color32| {
-                job.append(&text, 0.0, egui::TextFormat::simple(font.clone(), color));
-            };
-            add(
-                format!("min / avg / max, {over}"),
-                ui.visuals().weak_text_color(),
-            );
-            for (d, by) in &shown {
-                let stats = stats_between(&d.points, low, high);
-                let text = match stats.map(|s| s.converted(by.conversion)) {
-                    Some(s) => with_unit(
-                        format!(
-                            "{} / {} / {}",
-                            show(Some(s.min)),
-                            show(Some(s.mean())),
-                            show(Some(s.max))
-                        ),
-                        by.label,
-                    ),
-                    None => "—".to_owned(),
-                };
-                add(format!("\n{}   {text}", d.line.name), d.line.color);
-            }
-            let galley = ui.painter().layout_job(job);
-            let at = egui::pos2(body.min.x + 4.0, stats_bottom - galley.size().y);
-            card::draw_backed(ui.painter(), ui.visuals(), at, galley);
+            stats_box(ui, body, stats_bottom, over, &shown);
         }
-
-        // The pause button, top right.
-        if props::flag(p, SHOW_PAUSE, true) {
-            let place = Rect::from_min_size(
-                egui::pos2(body.max.x - BUTTON_SIZE.x, body.min.y),
-                BUTTON_SIZE,
-            );
-            let (label, hint) = if paused {
-                ("▶", "Back to live (values kept recording while paused)")
+        if props::flag(p, SHOW_PAUSE, true) && pause_button(ui, body, paused) {
+            view = if paused {
+                View::default()
             } else {
-                (
-                    "⏸",
-                    "Pause: freeze the picture; values keep recording. \
-                     Then click the plot twice to measure between two times, \
-                     and drag it or use the mouse wheel to look back \
-                     (Ctrl or ⌘ with the wheel zooms).",
-                )
+                View {
+                    // Everything kept, to look back through.
+                    frozen: Some(Arc::new(lines(widget, live, None))),
+                    cursors: Vec::new(),
+                    window: Window {
+                        end: 0.0,
+                        span: seconds,
+                    },
+                }
             };
-            if ui
-                .put(place, egui::Button::new(label).small())
-                .on_hover_text(hint)
-                .clicked()
-            {
-                view = if paused {
-                    View::default()
-                } else {
-                    View {
-                        // Everything kept, to look back through.
-                        frozen: Some(Arc::new(lines(widget, live, None))),
-                        cursors: Vec::new(),
-                        window: Window {
-                            end: 0.0,
-                            span: seconds,
-                        },
-                    }
-                };
-            }
         }
         ui.ctx().data_mut(|d| d.insert_temp(view_id, view));
         None
