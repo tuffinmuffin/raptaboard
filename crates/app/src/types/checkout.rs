@@ -4,7 +4,7 @@
 //!
 //! The robot has the lists, and says how the step that's open is going.
 //! raptaboard keeps the run ([`super::checkout_run`], in
-//! [`crate::checkout_desk`]). No egui here; `ui/checkout_view.rs` draws it,
+//! [`crate::checkout_desk`]). No egui here; `ui/checkout_view/` draws it,
 //! and asks for changes with requests ([`State::request`]).
 //!
 //! Written by Claude.

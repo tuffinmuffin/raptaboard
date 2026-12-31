@@ -1,10 +1,11 @@
 //! The window's state, in groups: the layout file, the robot's address,
-//! the tree panel, the grid's interaction, the alert history and failed
-//! sends. [`DashboardApp`](super::DashboardApp) holds one of each beside the
+//! the Driver Station, the tree panel, the grid's interaction, what the tab
+//! bar is waiting for, the alert history and failed sends. [`DashboardApp`](super::DashboardApp) holds one of each beside the
 //! layout itself and the few things every part uses (the open tab, the
 //! lock, the selection, the status line).
 
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -13,6 +14,7 @@ use raptaboard_layout::ElasticLayout;
 
 use crate::alert_history::AlertHistory;
 use crate::connection::AddressMode;
+use crate::driver_station::DsLookup;
 use crate::grid::WidgetAt;
 use crate::tree::TreeSelection;
 
@@ -170,4 +172,56 @@ pub(super) struct Sends {
     /// The status message the last failed send left, so the next send that
     /// works clears it (if it's still showing).
     pub last_failure: Option<String>,
+}
+
+/// Whether settings dialogs' "Preview" is on: while a dialog is open, the
+/// grid is drawn as it looks locked (titles in their place, no resize handles
+/// or pins). Kept for the run.
+pub(super) struct PreviewChoice {
+    /// On normal tabs: off at first.
+    pub normal: bool,
+    /// On Deck tabs, on at first: there the keys show the locked look, so the
+    /// grid matches them.
+    pub deck: bool,
+}
+
+impl Default for PreviewChoice {
+    fn default() -> Self {
+        PreviewChoice {
+            normal: false,
+            deck: true,
+        }
+    }
+}
+
+impl PreviewChoice {
+    /// The choice for a Deck tab, or for a normal one.
+    pub fn on(&mut self, deck: bool) -> &mut bool {
+        if deck {
+            &mut self.deck
+        } else {
+            &mut self.normal
+        }
+    }
+}
+
+/// What the tab bar is waiting for the user to finish.
+#[derive(Default)]
+pub(super) struct TabEdit {
+    /// The tab being renamed, the name typed so far, and whether its text
+    /// box has been given the keyboard yet.
+    pub renaming: Option<(usize, String, bool)>,
+    /// A tab with widgets on it, waiting for the user to confirm closing it.
+    pub closing: Option<usize>,
+}
+
+/// The Driver Station on this computer.
+#[derive(Default)]
+pub(super) struct DriverStation {
+    /// Listened to for the robot's address while the server choice is Driver
+    /// Station.
+    pub lookup: Option<DsLookup>,
+    /// Where it is: `None` for the real places ([`DsLookup::start`]); tests
+    /// set their own (the 2027 websocket's URL, the NI one's address).
+    pub at: Option<(String, SocketAddr)>,
 }

@@ -824,8 +824,7 @@ fn show(kind: Kind, ui: &mut egui::Ui, rect: Rect, widget: &WidgetContainer, liv
             }
         }
         let hovered = plot_ui.response().hovered();
-        plot_ui
-            .pointer_coordinate()
+        crate::widgets::shared::pointer::on_plot(plot_ui)
             .filter(|_| hover && hovered)
             .map(|at| (at.x, at.y))
     });

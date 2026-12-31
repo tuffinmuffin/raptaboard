@@ -348,8 +348,9 @@ section, which has the short one. Read the part for what you're about to change,
   changes), lays lists inside lists out as `rows`, and has the `Board` the screen draws (the lists and the
   run); `ui/checkout_window.rs` opens it in a window of its own (`raptaboard window` with
   `Showing::checklists` set; `open_checklists`, `move_checklists`, and the window's own frame,
-  `show_checklist_window`), or in the grid's place if set so or no window can open; `ui/checkout_view.rs` is
-  the screen itself (`Checklists`: `show`'s menu, start, run and results pages and the pop-ups; `take_keys`
+  `show_checklist_window`), or in the grid's place if set so or no window can open; `ui/checkout_view/` is
+  the screen itself (`Checklists`: `mod.rs` its state, menu and start page, `step.rs` the run page, `past.rs`
+  the results and saved runs, `popups.rs` the pop-ups and on-screen keys; `take_keys`
   keeps Space and Enter from pressing buttons and feeds the on-screen keys' boxes; `ready` is when a tap
   counts), its top-bar button and the notice for an offered list. raptaboard keeps the run, so it goes on
   while the robot is off: `types/checkout_run.rs` (`Run`, no clock or egui) has the rules, and

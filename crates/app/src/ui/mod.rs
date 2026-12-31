@@ -57,7 +57,9 @@ use crate::tabs::{self, TabAction};
 use crate::traces::Traces;
 
 use self::dialogs::Editing;
-use self::state::{Address, Alerts, GridState, LayoutFile, Sends, TreeView};
+use self::state::{
+    Address, Alerts, DriverStation, GridState, LayoutFile, PreviewChoice, Sends, TabEdit, TreeView,
+};
 
 /// The shortest time between redraws: about 60 a second.
 const MIN_REDRAW: Duration = Duration::from_millis(16);
@@ -114,22 +116,14 @@ pub struct DashboardApp {
     tree: TreeView,
     /// When locked, widgets and tabs can't be moved, resized or edited.
     locked: bool,
-    /// Whether a settings dialog's "Preview" is on, on normal tabs:
-    /// while one is open, the grid is drawn as it looks locked (titles in
-    /// their place, no resize handles or pins). Off at first; kept for the run.
-    preview_locked: bool,
-    /// The same on Deck tabs, on at first: there the keys show the locked
-    /// look, so the grid matches them.
-    preview_locked_deck: bool,
+    /// Whether settings dialogs' "Preview" is on.
+    preview: PreviewChoice,
     /// What's being dragged on the grid, and where it was.
     grid: GridState,
     /// Saves settings changed in the app to the settings file.
     settings: settings::Tracker,
-    /// The tab being renamed, the name typed so far, and whether its text
-    /// box has been given the keyboard yet.
-    renaming: Option<(usize, String, bool)>,
-    /// A tab with widgets on it, waiting for the user to confirm closing it.
-    confirm_close: Option<usize>,
+    /// The tab being renamed, and the one asked about closing.
+    tab_edit: TabEdit,
     /// The widget or List Layout picked on the open tab, for Delete and
     /// Duplicate. Always `None` while locked.
     selected: Option<Item>,
@@ -148,13 +142,8 @@ pub struct DashboardApp {
     traces: Traces,
     /// Whether tones play (a failed send's, and Alerts widgets').
     alert_sound: bool,
-    /// The Driver Station on this computer, listened to for the robot's
-    /// address while the server choice is Driver Station.
-    ds: Option<crate::driver_station::DsLookup>,
-    /// Where that Driver Station is: `None` for the real places
-    /// ([`DsLookup::start`](crate::driver_station::DsLookup::start)); tests
-    /// set their own (the 2027 websocket's URL, the NI one's address).
-    ds_at: Option<(String, std::net::SocketAddr)>,
+    /// The Driver Station on this computer.
+    ds: DriverStation,
     /// Plays the tones.
     sound: Sound,
     /// The alert history and its panel.
@@ -170,20 +159,8 @@ pub struct DashboardApp {
     /// The robot's state for the whole window: the border and the e-stop
     /// pop-up.
     robot: robot_state_view::RobotView,
-    /// Content packs: installed, offered, downloading; `None` with nowhere
-    /// to keep them (tests, no home folder).
-    content: Option<crate::content::Content>,
-    /// Content sources added, beside the official one (a setting).
-    content_sources: Vec<String>,
-    /// How often to check them for updates, in minutes; 0 for never (a
-    /// setting).
-    content_check_minutes: u32,
-    /// The official source's pre-release packs too (a setting).
-    content_prereleases: bool,
-    /// When the next background check is due.
-    content_timer: crate::content::CheckTimer,
-    /// The Content window and the first-run list.
-    packs: content_window::ContentWindows,
+    /// Content packs: installed, offered, downloading, and their windows.
+    packs: content_window::ContentPacks,
     /// The plugin sandbox and its panel, in `raptaboard plugin dev`.
     sandbox: Option<sandbox_panel::SandboxView>,
     /// The Stream Deck, and what's drawn for it.
@@ -242,14 +219,12 @@ impl DashboardApp {
                 ..TreeView::default()
             },
             locked: options.locked,
-            preview_locked: false,
-            preview_locked_deck: true,
+            preview: PreviewChoice::default(),
             grid: GridState::default(),
             // A stand-in with nowhere to save, replaced below once the
             // starting settings are known.
             settings: settings::Tracker::new(settings::Store::default(), Settings::default()),
-            renaming: None,
-            confirm_close: None,
+            tab_edit: TabEdit::default(),
             selected: None,
             history: History::new(&ElasticLayout::default()),
             editing: None,
@@ -258,8 +233,7 @@ impl DashboardApp {
             sampler: Sampler::default(),
             traces: Traces::default(),
             alert_sound: options.alert_sound,
-            ds: None,
-            ds_at: None,
+            ds: DriverStation::default(),
             sound: Sound::new(),
             alerts: Alerts {
                 history: {
@@ -275,15 +249,11 @@ impl DashboardApp {
             one_way: scrolling::OneWay::default(),
             gear: Default::default(),
             robot: robot_state_view::RobotView::default(),
-            content: None,
-            content_sources: options.content_sources,
-            content_check_minutes: options.content_check_minutes,
-            content_prereleases: options.content_prereleases,
-            content_timer: crate::content::CheckTimer::starting(
-                Instant::now(),
-                content_window::FIRST_CHECK_DELAY,
+            packs: content_window::ContentPacks::new(
+                options.content_sources,
+                options.content_check_minutes,
+                options.content_prereleases,
             ),
-            packs: Default::default(),
             sandbox: None,
             deck_out: deck_out::DeckOut::with_settings(
                 options.deck_refresh_ms,
@@ -310,7 +280,7 @@ impl DashboardApp {
             app.checklists.runs = crate::checkout_runs::Runs::new(dir);
         }
         if let Some(dir) = options.content_dir {
-            app.content = Some(crate::content::Content::new(dir, app.sound.files()));
+            app.packs.store = Some(crate::content::Content::new(dir, app.sound.files()));
             app.start_content();
         }
         if let Some(path) = options.layout_path {
@@ -358,9 +328,9 @@ impl DashboardApp {
             alert_sound: Some(self.alert_sound),
             alert_history: Some(self.alerts.history.capacity()),
             alert_history_ignore: Some(self.alerts.history.ignored().to_vec()),
-            content_sources: Some(self.content_sources.clone()),
-            content_check_minutes: Some(self.content_check_minutes),
-            content_prereleases: Some(self.content_prereleases),
+            content_sources: Some(self.packs.sources.clone()),
+            content_check_minutes: Some(self.packs.check_minutes),
+            content_prereleases: Some(self.packs.prereleases),
             deck_refresh_ms: Some(self.deck_out.refresh_ms),
             deck_brightness: Some(self.deck_out.brightness),
             checklists_in_window: Some(self.checklist_window.own),
@@ -423,8 +393,8 @@ impl DashboardApp {
         self.current_tab = 0;
         self.grid.drag = None;
         self.grid.child_drag = None;
-        self.renaming = None;
-        self.confirm_close = None;
+        self.tab_edit.renaming = None;
+        self.tab_edit.closing = None;
         self.selected = None;
         // Undo goes back to the file as opened, fixes included.
         self.history = History::new(&self.layout);
@@ -639,15 +609,15 @@ impl DashboardApp {
             return;
         }
         if let TabAction::Close(i) = action
-            && self.confirm_close != Some(i)
+            && self.tab_edit.closing != Some(i)
             && self.layout.tabs.get(i).is_some_and(|t| {
                 !t.grid_layout.containers.is_empty() || !t.grid_layout.layouts.is_empty()
             })
         {
-            self.confirm_close = Some(i);
+            self.tab_edit.closing = Some(i);
             return;
         }
-        self.confirm_close = None;
+        self.tab_edit.closing = None;
         self.hide_page();
         self.grid.drag = None;
         self.grid.child_drag = None;
@@ -680,8 +650,8 @@ impl DashboardApp {
                     self.selected = None;
                     self.grid.drag = None;
                     self.grid.child_drag = None;
-                    self.renaming = None;
-                    self.confirm_close = None;
+                    self.tab_edit.renaming = None;
+                    self.tab_edit.closing = None;
                 }
             }
             EditAction::Delete => {

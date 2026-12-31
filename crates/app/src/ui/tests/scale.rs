@@ -259,3 +259,145 @@ fn record_scale_picture() {
     let image = harness.render().expect("render");
     super::clips::save_png(&image, "book/src/images/window/tab-scale.png");
 }
+
+/// Every text painted.
+fn texts(harness: &Harness) -> Vec<String> {
+    fn walk(shape: &egui::Shape, to: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(t) => to.push(t.galley.text().to_owned()),
+            egui::Shape::Vec(all) => all.iter().for_each(|s| walk(s, to)),
+            _ => {}
+        }
+    }
+    let mut to = Vec::new();
+    for s in &harness.output().shapes {
+        walk(&s.shape, &mut to);
+    }
+    to
+}
+
+/// A plot, 256 by 256, on the grid at the top left or in a group there.
+fn plot(robot: &Robot, kind: &str, grouped: bool, percent: u32, locked: bool) -> (Harness, Rect) {
+    let mut harness = scaled(robot, TabScale::Percent(percent as _), locked);
+    let at = |width: f64, height: f64| LayoutRect {
+        x: 0.0,
+        y: 0.0,
+        width,
+        height,
+    };
+    let mut w = widget(kind, "/Test/number", "double", at(256.0, 256.0));
+    w.properties.insert("show_legend".into(), false.into());
+    if kind == "X/Y Graph" {
+        let number = json!({"topic": "/Test/number"});
+        w.properties
+            .insert("pairs".into(), json!([{"x": number, "y": number}]));
+        for (key, v) in [("x_min", -10), ("x_max", 10), ("y_min", -10), ("y_max", 10)] {
+            w.properties.insert(key.into(), v.into());
+        }
+    }
+    let grid = &mut harness.state_mut().layout.tabs[0].grid_layout;
+    grid.containers.clear();
+    grid.layouts.clear();
+    if grouped {
+        let mut group = group::new_group(at(768.0, 512.0));
+        group.properties.insert("rows".into(), 4.into());
+        group.children.push(w);
+        grid.layouts.push(group);
+    } else {
+        grid.containers.push(w);
+    }
+    settle(&mut harness);
+    settle(&mut harness);
+    let rect = plot_place(&harness);
+    (harness, rect)
+}
+
+/// Where [`plot`]'s plot is on the screen.
+fn plot_place(harness: &Harness) -> Rect {
+    let grid = &harness.state().layout.tabs[0].grid_layout;
+    let Some(g) = grid.layouts.first() else {
+        return on_screen(harness, grid.containers[0].rect);
+    };
+    let app = &harness.state().grid;
+    let card = Rect::from_min_size(
+        app.area.min + egui::vec2(g.rect.x as f32, g.rect.y as f32),
+        egui::vec2(g.rect.width as f32, g.rect.height as f32),
+    );
+    let m = group::Mapping::of(card.shrink(crate::ui::style::CELL_GAP), g);
+    app.to_screen * m.to_screen(&g.children[0].rect)
+}
+
+/// egui_plot's own took the pointer's place on the screen for its place on
+/// the plot, which a group and a tab's scale draw smaller or larger.
+#[test]
+fn plots_read_the_time_and_place_under_the_pointer_in_groups_and_at_any_scale() {
+    let robot = Robot::start();
+    for (grouped, percent, locked) in [
+        (false, 100, true),
+        (true, 100, true),
+        (true, 100, false),
+        (false, 150, true),
+        (true, 50, false),
+    ] {
+        let case = format!("grouped {grouped}, {percent}%, locked {locked}");
+        // The middle of a graph of the last 5 s, less its axis's labels.
+        let (mut harness, rect) = plot(&robot, "Graph", grouped, percent, locked);
+        harness.hover_at(rect.center());
+        settle(&mut harness);
+        let all = texts(&harness);
+        let time = all
+            .iter()
+            .filter_map(|t| t.lines().next()?.strip_suffix(" s")?.parse::<f64>().ok())
+            .find(|t| (-3.5..=-2.0).contains(t));
+        assert!(time.is_some(), "{case}: {all:?}");
+
+        // An X/Y graph from -10 to 10 both ways: near the middle.
+        let (mut harness, rect) = plot(&robot, "X/Y Graph", grouped, percent, locked);
+        harness.hover_at(rect.center());
+        settle(&mut harness);
+        settle(&mut harness);
+        let all = texts(&harness);
+        let read = all.iter().find_map(|t| t.strip_prefix("pointer x "));
+        let read = read.unwrap_or_else(|| panic!("{case}: {all:?}"));
+        let first = read.lines().next().unwrap();
+        let (x, y) = first.split_once("  y ").unwrap();
+        for v in [x, y] {
+            let v: f64 = v.trim().parse().unwrap();
+            assert!(v.abs() < 4.0, "{case}: {first}");
+        }
+    }
+}
+
+/// Its cells in the group, not a row across it as in a List Layout.
+#[test]
+fn a_topic_picked_in_the_tree_outlines_just_its_widget_in_a_group() {
+    let robot = Robot::start();
+    let (mut harness, _) = plot(&robot, "Graph", true, 100, false);
+    harness.state_mut().tree.shown = true;
+    settle(&mut harness);
+    settle(&mut harness);
+    let rect = plot_place(&harness);
+    // A click on the widget picks its topic in the tree.
+    let title = rect.center_top() + egui::vec2(0.0, 10.0);
+    click_at(&mut harness, title, PRIMARY, Modifiers::NONE);
+    settle(&mut harness);
+    let found = crate::ui::style::FOUND_COLOR;
+    let outlines: Vec<Rect> = harness
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Rect(r) if r.stroke.color == found => Some(r.rect),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(outlines.len(), 1, "{outlines:?}");
+    assert!(
+        (outlines[0].min - rect.min).length() < 1.0,
+        "{outlines:?} {rect:?}"
+    );
+    assert!(
+        (outlines[0].max - rect.max).length() < 1.0,
+        "{outlines:?} {rect:?}"
+    );
+}

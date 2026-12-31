@@ -367,7 +367,7 @@ impl DashboardApp {
     pub(super) fn dialog_open(&self) -> bool {
         self.editing.is_some()
             || self.radio_wizard.is_some()
-            || self.confirm_close.is_some()
+            || self.tab_edit.closing.is_some()
             || self.file.unsaved_prompt.is_some()
             || self.file.run_prompt
             || self.file.load_problem.is_some()
@@ -517,11 +517,7 @@ impl DashboardApp {
                 }),
             },
             Preview {
-                on: if deck {
-                    &mut self.preview_locked_deck
-                } else {
-                    &mut self.preview_locked
-                },
+                on: self.preview.on(deck),
                 deck,
             },
             &mut tints,
@@ -662,11 +658,7 @@ impl DashboardApp {
                         .map(|tabs| DeckKey { tabs, enum_states }),
                 ),
                 Preview {
-                    on: if deck {
-                        &mut self.preview_locked_deck
-                    } else {
-                        &mut self.preview_locked
-                    },
+                    on: self.preview.on(deck),
                     deck,
                 },
                 &mut tints,
@@ -794,9 +786,11 @@ impl DashboardApp {
 
     /// The "close this tab?" question, while one is open.
     pub(super) fn close_dialog(&mut self, ctx: &egui::Context) {
-        let Some(i) = self.confirm_close else { return };
+        let Some(i) = self.tab_edit.closing else {
+            return;
+        };
         let Some(tab) = self.layout.tabs.get(i) else {
-            self.confirm_close = None;
+            self.tab_edit.closing = None;
             return;
         };
         let name = tab.name.clone();
@@ -819,8 +813,8 @@ impl DashboardApp {
         });
         match answer {
             Some(true) => self.run_tab_action(TabAction::Close(i)),
-            Some(false) => self.confirm_close = None,
-            None if modal.should_close() => self.confirm_close = None,
+            Some(false) => self.tab_edit.closing = None,
+            None if modal.should_close() => self.tab_edit.closing = None,
             None => {}
         }
     }

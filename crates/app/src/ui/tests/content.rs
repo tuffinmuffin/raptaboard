@@ -36,7 +36,7 @@ fn official_web() -> (Web, [u8; 32]) {
 fn harness_with(dir: &std::path::Path, web: &Web, public: [u8; 32]) -> Harness {
     let mut app = DashboardApp::new(StartupOptions::default()).expect("app starts");
     app.sound = crate::sound::Sound::silent();
-    app.content = Some(Content::with_fetch(
+    app.packs.store = Some(Content::with_fetch(
         dir,
         app.sound.files(),
         vec![public],
@@ -68,7 +68,13 @@ fn until_idle(harness: &mut Harness) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         settle(harness);
-        if harness.state().content.as_ref().is_some_and(|c| c.idle()) {
+        if harness
+            .state()
+            .packs
+            .store
+            .as_ref()
+            .is_some_and(|c| c.idle())
+        {
             settle(harness);
             return;
         }
@@ -77,7 +83,7 @@ fn until_idle(harness: &mut Harness) {
 }
 
 fn installed(harness: &Harness) -> Vec<String> {
-    let content = harness.state().content.as_ref().unwrap();
+    let content = harness.state().packs.store.as_ref().unwrap();
     content
         .installed
         .iter()
@@ -401,7 +407,7 @@ fn a_download_that_fails_says_why_and_leaves_done() {
 
 /// Make the background check due now.
 fn check_now(harness: &mut Harness) {
-    harness.state_mut().content_timer =
+    harness.state_mut().packs.timer =
         crate::content::CheckTimer::starting(Instant::now(), Duration::ZERO);
 }
 
@@ -448,7 +454,7 @@ fn turned_off_the_background_check_reads_nothing() {
     let (web, public) = official_web();
     answered_before(&dir, &[]);
     let mut harness = harness_with(&dir, &web, public);
-    harness.state_mut().content_check_minutes = 0;
+    harness.state_mut().packs.check_minutes = 0;
     check_now(&mut harness);
     settle(&mut harness);
     assert!(web.asked.lock().unwrap().is_empty());
@@ -457,7 +463,7 @@ fn turned_off_the_background_check_reads_nothing() {
         Some(0)
     );
     // On, it reads the catalog, and with nothing new says nothing.
-    harness.state_mut().content_check_minutes = 60;
+    harness.state_mut().packs.check_minutes = 60;
     check_now(&mut harness);
     until_idle(&mut harness);
     assert!(!web.asked.lock().unwrap().is_empty());

@@ -331,7 +331,7 @@ fn preview_locked_draws_the_grid_locked_while_a_dialog_is_open() {
     settle(&mut harness);
     // Closed, the grid is drawn unlocked again; the choice is kept.
     assert!(!harness.state().looks_locked());
-    assert!(harness.state().preview_locked_deck);
+    assert!(harness.state().preview.deck);
 
     // On a normal tab it starts off.
     harness.state_mut().layout.tabs[0].extra.clear();

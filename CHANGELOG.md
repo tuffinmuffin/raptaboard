@@ -26,7 +26,8 @@ What changes in each raptaboard release. Newest first.
 - **Tab scale:** right-click a tab → **Scale** to draw it smaller, to fit more, or larger, to read it from further
   away. **Fit to window** shows every widget. Ctrl and the mouse wheel over the unlocked grid change it too.
 - **Groups:** text in a Group is sharp at any size. A slider in a Group, or a Field's target, goes where you tap or let go; before, it could land
-  somewhere else.
+  somewhere else. The same for the times and values read off a graph or X/Y graph in a Group. Graphs, 3D views and tables in a
+  Group can be used while unlocked. Picking a topic in the tree outlines just its widget in a Group, not a row across it.
 - **Remove from group** in a widget's right-click menu puts it on the grid, in the nearest free space. Before, it deleted the widget.
 - **Shortcuts are off while the Radio wizard is open.** Before, Delete could remove the selected widget behind it.
 - **Tabs and bars that don't fit** go on another row. Before, they ran off the side of the window.

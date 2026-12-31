@@ -133,7 +133,7 @@ impl DashboardApp {
     fn busy_on_tab(&self) -> bool {
         self.dialog_open()
             || self.checklists.open
-            || self.renaming.is_some()
+            || self.tab_edit.renaming.is_some()
             || self.grid.drag.is_some()
             || self.grid.child_drag.is_some()
     }

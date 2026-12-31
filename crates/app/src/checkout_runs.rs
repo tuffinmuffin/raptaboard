@@ -12,7 +12,7 @@
 //!
 //! Only the main window writes. The checklists' own window, a program of its
 //! own, lists the same folder ([`Runs::read_only`]), and can make the web
-//! pages and delete runs there. No egui here; `ui/checkout_view.rs` shows the
+//! pages and delete runs there. No egui here; `ui/checkout_view/` shows the
 //! runs.
 //!
 //! Written by Claude.

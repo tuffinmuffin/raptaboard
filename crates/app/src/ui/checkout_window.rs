@@ -4,7 +4,7 @@
 //! It works as a popped-out tab does (`ui/pop_out.rs`): a raptaboard program
 //! of its own, with its own connection to the robot, that the main window
 //! starts and tells where the robot is. It shows the same screen as the main
-//! window would (`ui/checkout_view.rs`). The main window keeps the run and sends this
+//! window would (`ui/checkout_view/`). The main window keeps the run and sends this
 //! one a copy, so opening, closing or moving the window loses nothing.
 //!
 //! Checklists belong to the robot, not to a layout, so whether they have a

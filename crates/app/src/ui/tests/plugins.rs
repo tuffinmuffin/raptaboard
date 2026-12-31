@@ -286,7 +286,7 @@ fn packs_settled(harness: &mut Harness) {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         settle(harness);
-        let content = harness.state().content.as_ref().unwrap();
+        let content = harness.state().packs.store.as_ref().unwrap();
         if content.idle() && !content.packs_changed {
             return;
         }
@@ -315,7 +315,7 @@ fn a_packs_plugin_is_used_while_its_installed() {
 
     let store = crate::content::tests::folder("pack-number-store");
     let app = harness.state_mut();
-    app.content = Some(crate::content::Content::with_fetch(
+    app.packs.store = Some(crate::content::Content::with_fetch(
         &store,
         app.sound.files(),
         vec![],
@@ -323,7 +323,8 @@ fn a_packs_plugin_is_used_while_its_installed() {
     ));
     harness
         .state_mut()
-        .content
+        .packs
+        .store
         .as_mut()
         .unwrap()
         .install("local", &pack);
@@ -335,7 +336,8 @@ fn a_packs_plugin_is_used_while_its_installed() {
     // Removed: gone again, and its widget's worker stopped.
     harness
         .state_mut()
-        .content
+        .packs
+        .store
         .as_mut()
         .unwrap()
         .remove("pack-number");
@@ -371,7 +373,7 @@ fn a_packs_field_is_used_while_its_installed() {
     let mut harness = harness_with(&robot, vec![shown]);
     let store = crate::content::tests::folder("pack-field-store");
     let app = harness.state_mut();
-    app.content = Some(crate::content::Content::with_fetch(
+    app.packs.store = Some(crate::content::Content::with_fetch(
         &store,
         app.sound.files(),
         vec![],
@@ -380,13 +382,13 @@ fn a_packs_field_is_used_while_its_installed() {
     packs_settled(&mut harness);
     let found = || fields::find(id, &fields::from_packs(), &[]);
     assert!(found().is_none());
-    let content = harness.state_mut().content.as_mut().unwrap();
+    let content = harness.state_mut().packs.store.as_mut().unwrap();
     content.install("local", &pack);
     packs_settled(&mut harness);
     let field = found().expect("the pack's field");
     assert_eq!(field.info.name, "Practice field");
     assert!(field.image_bytes().is_some());
-    harness.state_mut().content.as_mut().unwrap().remove(id);
+    harness.state_mut().packs.store.as_mut().unwrap().remove(id);
     packs_settled(&mut harness);
     assert!(found().is_none());
 }
@@ -404,7 +406,7 @@ fn a_packs_plugin_asking_for_more_than_its_catalog_said_isnt_loaded() {
     let mut harness = harness_with(&robot, vec![]);
     let store = crate::content::tests::folder("pack-alerts-store");
     let app = harness.state_mut();
-    app.content = Some(crate::content::Content::with_fetch(
+    app.packs.store = Some(crate::content::Content::with_fetch(
         &store,
         app.sound.files(),
         vec![],
@@ -412,7 +414,8 @@ fn a_packs_plugin_asking_for_more_than_its_catalog_said_isnt_loaded() {
     ));
     harness
         .state_mut()
-        .content
+        .packs
+        .store
         .as_mut()
         .unwrap()
         .install("local", &pack);

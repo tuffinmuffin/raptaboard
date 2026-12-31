@@ -55,14 +55,14 @@ fn robot_code_switches_tabs() {
     });
     assert_eq!(harness.state().current_tab, 0);
     // In the middle of naming a tab, it waits.
-    harness.state_mut().renaming = Some((0, "Autonomous".into(), false));
+    harness.state_mut().tab_edit.renaming = Some((0, "Autonomous".into(), false));
     asked.set("Pit".into());
     let until_now = Instant::now() + Duration::from_millis(400);
     while Instant::now() < until_now {
         settle(&mut harness);
     }
     assert_eq!(harness.state().current_tab, 0);
-    harness.state_mut().renaming = None;
+    harness.state_mut().tab_edit.renaming = None;
     until(&mut harness, "afterwards", |app| app.current_tab == 2);
 }
 

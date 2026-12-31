@@ -124,7 +124,7 @@ impl DashboardApp {
                 cut.kind
             );
         }
-        if let Some(content) = &self.content {
+        if let Some(content) = &self.packs.store {
             for pack in content.all_installed() {
                 let _ = writeln!(
                     about,

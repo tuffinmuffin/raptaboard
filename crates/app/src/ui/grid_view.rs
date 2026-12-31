@@ -251,9 +251,9 @@ impl DashboardApp {
     pub(super) fn looks_locked(&self) -> bool {
         let deck = self.tab().is_some_and(|t| t.deck_model().is_some());
         let preview = if deck {
-            self.preview_locked_deck
+            self.preview.deck
         } else {
-            self.preview_locked
+            self.preview.normal
         };
         self.locked || (preview && self.editing.is_some())
     }
@@ -929,18 +929,33 @@ impl DashboardApp {
                 let m = group::Mapping::of(card, g);
                 for (c, child) in g.children.iter().enumerate() {
                     let at = m.to_screen(&child.rect).intersect(card);
-                    let child_id = id.with(("group_child", c));
-                    let body = ui.interact(at, child_id, Sense::click_and_drag());
-                    let corner = Rect::from_min_max(at.max - Vec2::splat(RESIZE_HANDLE), at.max);
-                    let corner = ui.interact(corner, child_id.with("resize"), Sense::drag());
+                    let child_id = group::Handles::id(id, c);
+                    let corner_id = group::Handles::corner_id(child_id);
+                    let (body, corner) = if widgets::only_changes_view(child) {
+                        // It takes input itself, so its handles are on its
+                        // own layer ([`group::show`]), from the last frame.
+                        let handle = |id| ui.ctx().read_response(id);
+                        let (Some(body), Some(corner)) = (handle(child_id), handle(corner_id))
+                        else {
+                            continue;
+                        };
+                        (body, corner)
+                    } else {
+                        let body = ui.interact(at, child_id, Sense::click_and_drag());
+                        let corner =
+                            Rect::from_min_max(at.max - Vec2::splat(RESIZE_HANDLE), at.max);
+                        (body, ui.interact(corner, corner_id, Sense::drag()))
+                    };
                     for (handle, resize) in [(&body, false), (&corner, true)] {
+                        // Not the handle's own position, which is in its
+                        // layer's coordinates.
                         if handle.drag_started()
-                            && let Some(p) = handle.interact_pointer_pos()
+                            && let Some(p) = ui.input(|i| i.pointer.interact_pos())
                         {
                             self.grid.child_drag = Some(ChildDrag {
                                 list: index,
                                 child: c,
-                                grab: p - at.min,
+                                grab: self.grid.in_grid(p) - at.min,
                                 resize,
                             });
                         }
@@ -1224,6 +1239,8 @@ impl DashboardApp {
         let base = self.grid.base.unwrap_or(ui.layer_id());
         let clip = painter.clip_rect();
         let tab_id = self.current_tab;
+        // As in [`Self::item_input`].
+        let grid_id = ui.scope_id();
         // The layers above the grid's, bottom to top, named by their place
         // in that stack. egui keeps layers in the order it first saw them,
         // and these are first seen bottom to top; but it moves a layer that
@@ -1272,22 +1289,18 @@ impl DashboardApp {
                 && let Some(l) = tab.grid_layout.layouts.get(i)
                 && group::is_group(l)
             {
-                // Its card here, its widgets on a layer of their own above,
+                // Its card here, its widgets on layers of their own above,
                 // scaled onto it; they take input when locked (unlocked,
-                // the grid moves them).
-                let layer = next_layer(on.ctx());
+                // the grid moves them, and only those whose input just
+                // changes the view take any).
+                let layers = [next_layer(on.ctx()), next_layer(on.ctx())];
+                let handles = group::Handles {
+                    item: grid_id.with(("grid_item", tab_id, item)),
+                    corner: RESIZE_HANDLE,
+                };
                 let key = egui::Id::unique(("group", tab_id, i));
                 let shown = group::show(
-                    on,
-                    rect,
-                    l,
-                    layer,
-                    base,
-                    key,
-                    self.locked,
-                    value_of,
-                    &frame,
-                    place,
+                    on, rect, l, layers, base, key, handles, value_of, &frame, place,
                 );
                 for (c, value) in shown {
                     writes.push((WidgetAt::Child { list: i, child: c }, value));
@@ -1380,16 +1393,13 @@ impl DashboardApp {
                         continue;
                     };
                     let card = view.to_screen(&l.rect).shrink(CELL_GAP);
-                    let Some(row) = list_layout::rows_on_screen(card, l)
+                    let Some((_, outline)) = child_outlines(card, l)
                         .into_iter()
-                        .find(|row| row.index == child)
+                        .find(|(index, _)| *index == child)
                     else {
                         continue;
                     };
-                    (
-                        row.row.expand(2.0).intersect(card),
-                        card::BODY_CORNER_RADIUS,
-                    )
+                    (outline, card::BODY_CORNER_RADIUS)
                 }
             };
             if ((age / FLASH_STEP_S) as u32).is_multiple_of(2) {
@@ -1420,10 +1430,10 @@ impl DashboardApp {
         }
         for l in &tab.grid_layout.layouts {
             let card = view.to_screen(&l.rect).shrink(CELL_GAP);
-            for row in list_layout::rows_on_screen(card, l) {
-                if shows(&l.children[row.index]) {
+            for (child, outline) in child_outlines(card, l) {
+                if shows(&l.children[child]) {
                     painter.rect_stroke(
-                        row.row.expand(2.0).intersect(card),
+                        outline,
                         egui::CornerRadius::same(card::BODY_CORNER_RADIUS),
                         stroke,
                         egui::StrokeKind::Inside,
@@ -1860,6 +1870,20 @@ fn draw_lines(painter: &egui::Painter, visuals: &egui::Visuals, view: GridView) 
         painter.hline(shown.x_range(), y, line);
         y += step;
     }
+}
+
+/// Where to outline each widget in a List Layout or Group whose card is at
+/// `card`, by its index: a list's rows, a group's cells.
+fn child_outlines(card: Rect, l: &raptaboard_layout::LayoutContainer) -> Vec<(usize, Rect)> {
+    if group::is_group(l) {
+        let m = group::Mapping::of(card, l);
+        let cells = |w: &WidgetContainer| m.to_screen(&w.rect).intersect(card);
+        return l.children.iter().map(cells).enumerate().collect();
+    }
+    list_layout::rows_on_screen(card, l)
+        .into_iter()
+        .map(|row| (row.index, row.row.expand(2.0).intersect(card)))
+        .collect()
 }
 
 #[cfg(test)]
