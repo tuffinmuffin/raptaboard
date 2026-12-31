@@ -300,6 +300,24 @@ pub fn draw_clipped(painter: &egui::Painter, body: Rect, draw: impl FnOnce(&egui
     draw(&inside, body.shrink(BODY_MARGIN));
 }
 
+/// Text laid out as `galley` with its top left at `at`, on a see-through
+/// box so it reads over a plot. Returns the box.
+pub fn draw_backed(
+    painter: &egui::Painter,
+    visuals: &egui::Visuals,
+    at: egui::Pos2,
+    galley: std::sync::Arc<egui::Galley>,
+) -> Rect {
+    let back = Rect::from_min_size(at, galley.size()).expand(3.0);
+    painter.rect_filled(
+        back,
+        CornerRadius::same(3),
+        visuals.extreme_bg_color.gamma_multiply(0.85),
+    );
+    painter.galley(at, galley, visuals.text_color());
+    back
+}
+
 /// The title as small text inside the card, at its top or bottom, on a
 /// dark backing so it reads over anything. It's drawn on a layer just above
 /// the card's, as the widget's body is drawn after the card.

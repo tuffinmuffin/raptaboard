@@ -283,16 +283,6 @@ impl WidgetType for ChassisSpeeds {
         }
     }
 
-    fn show(
-        &self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        widget: &WidgetContainer,
-        live: &Live<'_>,
-    ) -> Option<Value> {
-        card::show_body_in_card(self, ui, rect, widget, live)
-    }
-
     fn show_body(
         &self,
         ui: &mut egui::Ui,

@@ -982,13 +982,7 @@ impl WidgetType for Graph {
             let galley = ui.painter().layout_job(job);
             let size = galley.size();
             let at = egui::pos2(body.max.x - size.x - 4.0, body.max.y - size.y - 22.0);
-            let back = Rect::from_min_size(at, size).expand(3.0);
-            ui.painter().rect_filled(
-                back,
-                egui::CornerRadius::same(3),
-                ui.visuals().extreme_bg_color.gamma_multiply(0.85),
-            );
-            ui.painter().galley(at, galley, ui.visuals().text_color());
+            card::draw_backed(ui.painter(), ui.visuals(), at, galley);
         }
         match click {
             // With A and B placed, any click clears both.
@@ -1018,13 +1012,7 @@ impl WidgetType for Graph {
                 body.width(),
             );
             let at = egui::pos2(body.min.x + 4.0, body.max.y - galley.size().y - 22.0);
-            let back = Rect::from_min_size(at, galley.size()).expand(3.0);
-            ui.painter().rect_filled(
-                back,
-                egui::CornerRadius::same(3),
-                ui.visuals().extreme_bg_color.gamma_multiply(0.85),
-            );
-            ui.painter().galley(at, galley, ui.visuals().text_color());
+            let back = card::draw_backed(ui.painter(), ui.visuals(), at, galley);
             stats_bottom = back.min.y - 4.0;
         }
         if props::flag(p, SHOW_STATS, false) {
@@ -1060,13 +1048,7 @@ impl WidgetType for Graph {
             }
             let galley = ui.painter().layout_job(job);
             let at = egui::pos2(body.min.x + 4.0, stats_bottom - galley.size().y);
-            let back = Rect::from_min_size(at, galley.size()).expand(3.0);
-            ui.painter().rect_filled(
-                back,
-                egui::CornerRadius::same(3),
-                ui.visuals().extreme_bg_color.gamma_multiply(0.85),
-            );
-            ui.painter().galley(at, galley, ui.visuals().text_color());
+            card::draw_backed(ui.painter(), ui.visuals(), at, galley);
         }
 
         // The pause button, top right.

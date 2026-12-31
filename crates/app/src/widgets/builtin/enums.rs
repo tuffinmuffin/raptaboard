@@ -438,12 +438,15 @@ fn enum_settings(ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<
     );
 }
 
-/// The Enum Dropdown widget (raptaboard's): the states in a drop-down.
-pub struct EnumDropdown;
-
-/// The Enum Toggle widget (raptaboard's): one button that steps through
-/// the states.
-pub struct EnumToggle;
+/// The enum widgets (raptaboard's): the same, but for how a state is
+/// picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnumWidget {
+    /// The Enum Dropdown: the states in a drop-down.
+    Dropdown,
+    /// The Enum Toggle: one button that steps through the states.
+    Toggle,
+}
 
 /// The NT types the enum widgets show.
 fn is_enum_type(nt_type: &str) -> bool {
@@ -475,8 +478,9 @@ fn enum_sends_to(
     })
 }
 
-impl EnumDropdown {
-    fn show_in(
+impl EnumWidget {
+    /// The drop-down in `rect`. The value to send.
+    fn show_dropdown(
         &self,
         ui: &mut egui::Ui,
         rect: Rect,
@@ -510,9 +514,12 @@ impl EnumDropdown {
     }
 }
 
-impl WidgetType for EnumDropdown {
+impl WidgetType for EnumWidget {
     fn names(&self) -> &'static [&'static str] {
-        &["Enum Dropdown"]
+        match self {
+            EnumWidget::Dropdown => &["Enum Dropdown"],
+            EnumWidget::Toggle => &["Enum Toggle"],
+        }
     }
     fn accepts(&self, _: &str) -> bool {
         false
@@ -544,7 +551,20 @@ impl WidgetType for EnumDropdown {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        card::show_body_in_card(self, ui, rect, widget, live)
+        if *self == EnumWidget::Dropdown {
+            return card::show_body_in_card(self, ui, rect, widget, live);
+        }
+        let body = card::draw_card(
+            ui.painter(),
+            ui.visuals(),
+            rect,
+            &widget.title,
+            &widget.properties,
+        );
+        // Locked, the whole card takes the click; unlocked, the title bar
+        // moves the widget.
+        let area = if live.place.locked { rect } else { body };
+        self.show_button(ui, area, body.shrink(card::BODY_MARGIN), widget, live)
     }
     fn show_body(
         &self,
@@ -553,7 +573,14 @@ impl WidgetType for EnumDropdown {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        self.show_in(ui, live.place.free.unwrap_or(rect), widget, live)
+        let body = live.place.free.unwrap_or(rect);
+        match self {
+            EnumWidget::Dropdown => self.show_dropdown(ui, body, widget, live),
+            EnumWidget::Toggle => {
+                let area = live.place.input.unwrap_or(rect);
+                self.show_button(ui, area, body, widget, live)
+            }
+        }
     }
     fn draw_body(
         &self,
@@ -563,19 +590,34 @@ impl WidgetType for EnumDropdown {
         _: &Map<String, Json>,
         _: Option<&Value>,
     ) {
-        card::draw_fitted(
-            painter,
-            rect.shrink(rect.height() * 0.3),
-            "Enum",
-            visuals.weak_text_color(),
-        );
+        match self {
+            EnumWidget::Dropdown => card::draw_fitted(
+                painter,
+                rect.shrink(rect.height() * 0.3),
+                "Enum",
+                visuals.weak_text_color(),
+            ),
+            EnumWidget::Toggle => {
+                painter.rect_filled(
+                    rect,
+                    CornerRadius::same(card::BODY_CORNER_RADIUS),
+                    visuals.widgets.inactive.bg_fill,
+                );
+            }
+        }
     }
     fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<'_>) {
         enum_settings(ui, p, value);
+        if *self == EnumWidget::Toggle {
+            switches_between_row(ui, p);
+        }
         chooser::text_size_row(ui, p);
     }
     fn setting_keys(&self) -> &'static [&'static str] {
-        &KEYS
+        match self {
+            EnumWidget::Dropdown => &KEYS,
+            EnumWidget::Toggle => &TOGGLE_KEYS,
+        }
     }
 }
 
@@ -616,9 +658,9 @@ fn pair(p: &Map<String, Json>, s: &Shown) -> Option<(usize, usize)> {
     Some((find(a)?, find(b)?))
 }
 
-impl EnumToggle {
+impl EnumWidget {
     /// The button in `rect`, taking clicks in `area`. The value to send.
-    fn show_in(
+    fn show_button(
         &self,
         ui: &mut egui::Ui,
         area: Rect,
@@ -711,86 +753,6 @@ impl EnumToggle {
             None => next_state(s.current, s.states.len()),
         };
         send_state(&s, target)
-    }
-}
-
-impl WidgetType for EnumToggle {
-    fn names(&self) -> &'static [&'static str] {
-        &["Enum Toggle"]
-    }
-    fn accepts(&self, _: &str) -> bool {
-        false
-    }
-    fn shows(&self, nt_type: &str) -> bool {
-        is_enum_type(nt_type)
-    }
-    fn sends_to(
-        &self,
-        p: &Map<String, Json>,
-        has: &dyn Fn(&str) -> bool,
-    ) -> Option<(&'static str, NtType)> {
-        enum_sends_to(p, has)
-    }
-    fn chosen(&self, p: &mut Map<String, Json>, value: ValueInfo<'_>) {
-        apply_guess(p, value.topics);
-    }
-    /// A chooser's table too (its options as the states).
-    fn table_types(&self) -> &'static [&'static str] {
-        crate::types::chooser::CHOOSER_TYPES
-    }
-    fn extra_topics(&self, p: &Map<String, Json>, _: Server<'_>) -> Vec<String> {
-        enum_topics(p)
-    }
-    fn show(
-        &self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        widget: &WidgetContainer,
-        live: &Live<'_>,
-    ) -> Option<Value> {
-        let body = card::draw_card(
-            ui.painter(),
-            ui.visuals(),
-            rect,
-            &widget.title,
-            &widget.properties,
-        );
-        // Locked, the whole card takes the click; unlocked, the title bar
-        // moves the widget.
-        let area = if live.place.locked { rect } else { body };
-        self.show_in(ui, area, body.shrink(card::BODY_MARGIN), widget, live)
-    }
-    fn show_body(
-        &self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        widget: &WidgetContainer,
-        live: &Live<'_>,
-    ) -> Option<Value> {
-        let body = live.place.free.unwrap_or(rect);
-        self.show_in(ui, live.place.input.unwrap_or(rect), body, widget, live)
-    }
-    fn draw_body(
-        &self,
-        painter: &egui::Painter,
-        visuals: &egui::Visuals,
-        rect: Rect,
-        _: &Map<String, Json>,
-        _: Option<&Value>,
-    ) {
-        painter.rect_filled(
-            rect,
-            CornerRadius::same(card::BODY_CORNER_RADIUS),
-            visuals.widgets.inactive.bg_fill,
-        );
-    }
-    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, value: ValueInfo<'_>) {
-        enum_settings(ui, p, value);
-        switches_between_row(ui, p);
-        chooser::text_size_row(ui, p);
-    }
-    fn setting_keys(&self) -> &'static [&'static str] {
-        &TOGGLE_KEYS
     }
 }
 

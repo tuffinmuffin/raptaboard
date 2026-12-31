@@ -182,11 +182,14 @@ fn listed(chooser: &Chooser, p: &Map<String, Json>) -> Vec<String> {
     options
 }
 
-/// The Dropdown Chooser widget (Elastic's `"ComboBox Chooser"`).
-pub struct DropdownChooser;
-
-/// The Split Button Chooser widget (Elastic's `"Split Button Chooser"`).
-pub struct SplitButtonChooser;
+/// The chooser widgets: the same, but for how the options are picked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChooserWidget {
+    /// The Dropdown Chooser (Elastic's `"ComboBox Chooser"`).
+    Dropdown,
+    /// The Split Button Chooser (Elastic's `"Split Button Chooser"`).
+    SplitButtons,
+}
 
 /// Draw a chooser's body without a `Ui` (while dragged): the pick, or why
 /// there's none.
@@ -303,9 +306,9 @@ const EDITABLE_HOVER: &str = "On, a pick is sent to the robot. Off, it only show
                               robot's choice (its active option), for watching without \
                               changing it.";
 
-impl DropdownChooser {
+impl ChooserWidget {
     /// The drop-down in `rect`. The choice to send, if any.
-    fn show_in(
+    fn show_dropdown(
         &self,
         ui: &mut egui::Ui,
         rect: Rect,
@@ -353,14 +356,17 @@ impl DropdownChooser {
     }
 }
 
-impl WidgetType for DropdownChooser {
+impl WidgetType for ChooserWidget {
     fn names(&self) -> &'static [&'static str] {
-        &[
-            "Dropdown Chooser",
-            "ComboBox Chooser",
-            "Selectable",
-            "String Chooser",
-        ]
+        match self {
+            ChooserWidget::Dropdown => &[
+                "Dropdown Chooser",
+                "ComboBox Chooser",
+                "Selectable",
+                "String Chooser",
+            ],
+            ChooserWidget::SplitButtons => &["Split Button Chooser"],
+        }
     }
 
     fn accepts(&self, _: &str) -> bool {
@@ -383,16 +389,6 @@ impl WidgetType for DropdownChooser {
         table_topics(p)
     }
 
-    fn show(
-        &self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        widget: &WidgetContainer,
-        live: &Live<'_>,
-    ) -> Option<Value> {
-        card::show_body_in_card(self, ui, rect, widget, live)
-    }
-
     fn show_body(
         &self,
         ui: &mut egui::Ui,
@@ -400,7 +396,11 @@ impl WidgetType for DropdownChooser {
         widget: &WidgetContainer,
         live: &Live<'_>,
     ) -> Option<Value> {
-        self.show_in(ui, row_area(rect, live), widget, live)
+        let rect = row_area(rect, live);
+        match self {
+            ChooserWidget::Dropdown => self.show_dropdown(ui, rect, widget, live),
+            ChooserWidget::SplitButtons => self.show_buttons(ui, rect, widget, live),
+        }
     }
 
     fn draw_body(
@@ -416,20 +416,25 @@ impl WidgetType for DropdownChooser {
     }
 
     fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
-        props::flag_row(
-            ui,
-            p,
-            "Order",
-            "Sort the options by name",
-            SORT_OPTIONS,
-            false,
-        );
+        if *self == ChooserWidget::Dropdown {
+            props::flag_row(
+                ui,
+                p,
+                "Order",
+                "Sort the options by name",
+                SORT_OPTIONS,
+                false,
+            );
+        }
         text_size_row(ui, p);
         props::editable_row(ui, p, true, EDITABLE_HOVER);
     }
 
     fn setting_keys(&self) -> &'static [&'static str] {
-        &[SORT_OPTIONS, props::FONT_SIZE, props::EDITABLE]
+        match self {
+            ChooserWidget::Dropdown => &[SORT_OPTIONS, props::FONT_SIZE, props::EDITABLE],
+            ChooserWidget::SplitButtons => &[props::FONT_SIZE, props::EDITABLE],
+        }
     }
 }
 
@@ -520,9 +525,9 @@ pub(crate) fn button_row(
     (chosen, top + height)
 }
 
-impl SplitButtonChooser {
+impl ChooserWidget {
     /// The buttons in `rect`. The choice to send, if any.
-    fn show_in(
+    fn show_buttons(
         &self,
         ui: &mut egui::Ui,
         rect: Rect,
@@ -562,72 +567,6 @@ impl SplitButtonChooser {
             send = Some(choice);
         }
         send.map(Value::String)
-    }
-}
-
-impl WidgetType for SplitButtonChooser {
-    fn names(&self) -> &'static [&'static str] {
-        &["Split Button Chooser"]
-    }
-
-    fn accepts(&self, _: &str) -> bool {
-        false
-    }
-
-    fn table_types(&self) -> &'static [&'static str] {
-        CHOOSER_TYPES
-    }
-
-    fn sends_to(
-        &self,
-        p: &Map<String, Json>,
-        has: &dyn Fn(&str) -> bool,
-    ) -> Option<(&'static str, NtType)> {
-        Some((pick_key(props::text(p, "topic", ""), has), NtType::String))
-    }
-
-    fn extra_topics(&self, p: &Map<String, Json>, _: Server<'_>) -> Vec<String> {
-        table_topics(p)
-    }
-
-    fn show(
-        &self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        widget: &WidgetContainer,
-        live: &Live<'_>,
-    ) -> Option<Value> {
-        card::show_body_in_card(self, ui, rect, widget, live)
-    }
-
-    fn show_body(
-        &self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        widget: &WidgetContainer,
-        live: &Live<'_>,
-    ) -> Option<Value> {
-        self.show_in(ui, row_area(rect, live), widget, live)
-    }
-
-    fn draw_body(
-        &self,
-        painter: &egui::Painter,
-        visuals: &egui::Visuals,
-        rect: Rect,
-        _: &Map<String, Json>,
-        _: Option<&Value>,
-    ) {
-        draw_pick(painter, visuals, rect, Some("Chooser"));
-    }
-
-    fn settings(&self, ui: &mut egui::Ui, p: &mut Map<String, Json>, _: ValueInfo<'_>) {
-        text_size_row(ui, p);
-        props::editable_row(ui, p, true, EDITABLE_HOVER);
-    }
-
-    fn setting_keys(&self) -> &'static [&'static str] {
-        &[props::FONT_SIZE, props::EDITABLE]
     }
 }
 
