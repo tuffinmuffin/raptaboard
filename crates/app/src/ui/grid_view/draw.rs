@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use eframe::egui::{self, Rect, Stroke, Vec2};
 use nt4::Value;
-use raptaboard_layout::{GridLayout, Rect as LayoutRect, WidgetContainer};
+use raptaboard_layout::{GridLayout, Rect as LayoutRect, Tab, WidgetContainer};
 
 use crate::grid::{self, Item, WidgetAt};
 use crate::ui::DashboardApp;
@@ -291,7 +291,12 @@ impl DashboardApp {
                 egui::StrokeKind::Inside,
             );
         }
-        // Widgets whose value just failed to send flash red a few times.
+        self.draw_failed(painter, tab, view);
+        self.draw_found(painter, tab, view);
+    }
+
+    /// Widgets whose value just failed to send flash red a few times.
+    fn draw_failed(&self, painter: &egui::Painter, tab: &Tab, view: GridView) {
         let now = Instant::now();
         for (&(t, sender), &when) in &self.sends.failed {
             let age = now.duration_since(when).as_secs_f32();
@@ -335,6 +340,10 @@ impl DashboardApp {
                 .ctx()
                 .request_repaint_after(std::time::Duration::from_millis(30));
         }
+    }
+
+    /// An outline around each widget showing what's picked in the tree.
+    fn draw_found(&self, painter: &egui::Painter, tab: &Tab, view: GridView) {
         let picked = self.tree.selection.selected();
         if picked.is_empty() {
             return;

@@ -577,7 +577,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
   its value, `KeyAction::lit` while the topic holds it), `deck/keys.rs` (`is_lit`, `draw_lit`: a
   green frame on the key; `draw_missed`: the amber outline, `KeyRenderer::missed`),
   `ui/deck_out.rs` (`Written`, `missed_writes`, `check_presses`: C4 as above), the screen's Deck tab
-  drawing the same marks (`grid_view.rs` `mark_deck_keys`; the open Deck tab's action topics are
+  drawing the same marks (`grid_view/deck.rs` `mark_deck_keys`; the open Deck tab's action topics are
   subscribed for it, so lit keys show with no deck), and the tab bar (`panels.rs`
   `deck_tab_label`).
   - A Radio group is simply the keys writing to the same topic: no group setting.
@@ -592,7 +592,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     `ui/tests/deck_tabs.rs` (the Radio setting, the green mark).
   - Not yet: A6's on-screen deck (black keys area, clicking keys), lists' and groups' children on
     keys.
-- **On-screen deck (A6), done 2026-12-14 (2e):** `ui/grid_view.rs` (`draw_keys` black,
+- **On-screen deck (A6), done 2026-12-14 (2e):** `ui/grid_view/deck.rs` (`draw_keys` black,
   `screen_key_input`; the Deck tab drawn with `deck::keys::key_visuals`) and `ui/deck_out.rs`
   (`KeySource`: presses from the deck or the screen, held keys kept apart; `press_key` acts on the
   deck's tab or the open one).
@@ -875,7 +875,7 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
     the enum" (its names' values now, and for a chooser its `selected` as text). The dialog gets the
     names through `DeckKey`/`EnumStates` (`ui/dialogs.rs` `enum_states`).
   - Radio keys: an enum widget's key menu on a Deck tab has "Radio keys from its names…"
-    (`grid_view.rs` `enum_radio_button`), opening the Radio wizard on its topic, filled with its
+    (`grid_view/input.rs` `enum_radio_button`), opening the Radio wizard on its topic, filled with its
     names as soon as they're known (`RadioWizard::fill_names`). `radio::named` and `names_topics`
     now read an enum widget's names from wherever it gets them (`enums::widgets_on`, replacing
     `listed_states_on`), not only a list.
