@@ -563,8 +563,9 @@ pub fn draw(
 /// Unlocked, the grid moves and resizes the widgets instead of them taking
 /// input, but for those it only changes the view of (a graph's pause):
 /// these go on the second of the `layers` and take it, as they do straight
-/// on the grid, with `handles` under them to move them by. Returns the
-/// values its widgets want sent, by child.
+/// on the grid, with `handles` under them to move them by. Without
+/// `handles`, all are moved by the grid's. Returns the values its widgets
+/// want sent, by child.
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut egui::Ui,
@@ -573,7 +574,7 @@ pub fn show(
     layers: [egui::Id; 2],
     base: egui::LayerId,
     key: egui::Id,
-    handles: Handles,
+    handles: Option<Handles>,
     value_of: &dyn Fn(&WidgetContainer) -> Option<Value>,
     frame: &crate::widgets::Frame<'_>,
     place: crate::widgets::Place,
@@ -598,10 +599,10 @@ pub fn show(
         let these = children
             .filter(|(_, c)| crate::widgets::only_changes_view(c) == only_view)
             .map(|(i, c)| (i, with_shared(group, c)));
-        let arrange = match (place.locked, only_view) {
-            (true, _) => Arrange::No,
-            (false, false) => Arrange::Marks,
-            (false, true) => Arrange::Handles(handles),
+        let arrange = match handles.filter(|_| only_view) {
+            _ if place.locked => Arrange::No,
+            Some(handles) => Arrange::Handles(handles),
+            None => Arrange::Marks,
         };
         writes.extend(show_scaled(
             ui,
@@ -611,7 +612,7 @@ pub fn show(
             layer,
             base,
             key,
-            place.locked || only_view,
+            !matches!(arrange, Arrange::Marks),
             arrange,
             value_of,
             frame,

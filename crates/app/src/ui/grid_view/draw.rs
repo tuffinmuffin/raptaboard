@@ -208,12 +208,15 @@ impl DashboardApp {
                 // Its card here, its widgets on layers of their own above,
                 // scaled onto it; they take input when locked (unlocked,
                 // the grid moves them, and only those whose input just
-                // changes the view take any).
+                // changes the view take any; not with something in front
+                // of the group, whose input is on the grid's layer, below
+                // theirs).
                 let layers = [next_layer(on.ctx()), next_layer(on.ctx())];
-                let handles = group::Handles {
+                let covered = grid::is_covered(&tab.grid_layout, item);
+                let handles = (!covered).then(|| group::Handles {
                     item: grid_id.with(("grid_item", tab_id, item)),
                     corner: RESIZE_HANDLE,
-                };
+                });
                 let key = egui::Id::unique(("group", tab_id, i));
                 let shown = group::show(
                     on, rect, l, layers, base, key, handles, value_of, &frame, place,

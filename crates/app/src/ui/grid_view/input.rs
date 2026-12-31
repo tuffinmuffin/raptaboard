@@ -297,11 +297,12 @@ impl ItemInput<'_> {
         let tab = self.tab;
         let item = Item::List(index);
         let m = group::Mapping::of(card, g);
+        let covered = grid::is_covered(&tab.grid_layout, item);
         for (c, child) in g.children.iter().enumerate() {
             let at = m.to_screen(&child.rect).intersect(card);
             let child_id = group::Handles::id(id, c);
             let corner_id = group::Handles::corner_id(child_id);
-            let (body, corner) = if widgets::only_changes_view(child) {
+            let (body, corner) = if widgets::only_changes_view(child) && !covered {
                 // It takes input itself, so its handles are on its
                 // own layer ([`group::show`]), from the last frame.
                 let handle = |id| ui.ctx().read_response(id);
