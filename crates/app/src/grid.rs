@@ -926,6 +926,28 @@ pub fn draw_order(grid: &GridLayout) -> Vec<(Item, Rect)> {
         .collect()
 }
 
+/// Whether something on `grid` is in front of part of `item`.
+///
+/// ```
+/// use raptaboard::grid::{Item, is_covered};
+/// use raptaboard_layout::GridLayout;
+/// let grid: GridLayout = serde_json::from_str(r#"{"containers": [
+///     {"title": "a", "x": 0.0, "y": 0.0, "width": 256.0, "height": 128.0, "type": "Graph"},
+///     {"title": "b", "x": 128.0, "y": 0.0, "width": 128.0, "height": 128.0, "type": "Label"}
+/// ]}"#).unwrap();
+/// assert!(is_covered(&grid, Item::Widget(0)));
+/// assert!(!is_covered(&grid, Item::Widget(1)));
+/// ```
+pub fn is_covered(grid: &GridLayout, item: Item) -> bool {
+    let mut from_here = draw_order(grid)
+        .into_iter()
+        .skip_while(|(other, _)| *other != item);
+    let Some((_, rect)) = from_here.next() else {
+        return false;
+    };
+    from_here.any(|(_, r)| r.overlaps(&rect))
+}
+
 /// Whether `item` can go at `rect` on `grid` without covering anything else.
 ///
 /// ```

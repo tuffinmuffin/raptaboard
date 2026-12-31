@@ -668,8 +668,8 @@ Measured with `cargo run -p raptaboard-deck --release --example probe` (`crates/
 - **Groups on keys (C8 plan step 1), done 2026-12-18:** `widgets/group.rs` (`KEYS`, `on_keys`,
   `grid_rect`, `child_on_tab`, `draw_key_group`), `deck/model.rs` (`fit_key_groups`, run after
   each grid edit on a Deck tab, and `fit_layout_groups` as a file opens), `deck/keys.rs`
-  (`KeyWidget`, `key_widgets`, `KeyRenderer::key_widgets_on`) and `ui/deck_out.rs` (presses,
-  checked writes and outlines by `KeyWidget`).
+  (`key_widgets`, `KeyRenderer::key_widgets_on`) and `ui/deck_out.rs` (presses,
+  checked writes and outlines by `grid::WidgetAt`).
   - Every Group on a Deck tab is saved with `"keys": true` and `rows` its height in keys: its inner
     grid is the keys under it, a key a cell, with no title or card. Groups elsewhere lose the flag
     as a file opens.

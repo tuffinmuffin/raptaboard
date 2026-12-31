@@ -481,7 +481,7 @@ section, which has the short one. Read the part for what you're about to change,
   opens it again on them, `radio::existing`; `deck/tint.rs`: a Radio group's tint, one per topic in the Deck
   tab's `"deck"` object, a key opting out with `deck_tint`).
 - Groups on Deck tabs are on keys (`group::KEYS`, kept by `deck::model::fit_key_groups`: a key an inner cell,
-  no title; on the deck only their widgets are drawn, `deck::keys::KeyWidget`/`key_widgets`, and pressed).
+  no title; on the deck only their widgets are drawn, `grid::WidgetAt`/`deck::keys::key_widgets`, and pressed).
 - `deck/choice.rs` (which Deck tab the deck shows: `DeckChoice`, the layout's top-level `"stream_deck"`
   object, and a robot's request by name or number on `/raptaboard/Deck/SelectedTab`) with `ui/deck_select.rs`
   (the top bar's `Deck:` dropdown and "Follow robot", publishing the choice and reading the robot's,

@@ -775,3 +775,44 @@ fn nothing_moves_while_locked() {
     drag(&ctx, &mut app, (40.0, 40.0), (40.0 + 270.0, 40.0));
     assert_eq!(rect_of(&app, 0), (0.0, 0.0, 128.0, 128.0));
 }
+
+/// A graph in a Group takes input on a layer above the grid's, where it
+/// would come before a widget in front of the Group.
+#[test]
+fn a_widget_in_front_of_a_graph_in_a_group_is_the_one_clicked_and_dragged() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    // A group with a graph filling it, and A in front of its first cell.
+    let grid = &mut app.layout.tabs[0].grid_layout;
+    let g = grid::add_group(grid, (256.0, 256.0), 128.0, (1024.0, 768.0)).unwrap();
+    let mut graph = grid.containers[1].clone();
+    graph.widget_type = "Graph".into();
+    graph.rect = LayoutRect {
+        x: 0.0,
+        y: 0.0,
+        width: 4.0 * group::INNER_CELL,
+        height: 2.0 * group::INNER_CELL,
+    };
+    grid.layouts[g].children.push(graph.clone());
+    let over = LayoutRect {
+        x: 256.0,
+        y: 256.0,
+        width: 128.0,
+        height: 128.0,
+    };
+    grid::place_over(grid, Item::Widget(0), over);
+    frame(&ctx, &mut app, vec![]);
+    frame(&ctx, &mut app, vec![]);
+
+    click(&ctx, &mut app, (256.0 + 60.0, 256.0 + 100.0));
+    assert_eq!(app.selected, Some(Item::Widget(0)));
+    // Beside A, the graph is still the group's to move.
+    click(&ctx, &mut app, (256.0 + 300.0, 256.0 + 100.0));
+    assert_eq!(app.selected, Some(Item::List(g)));
+
+    drag(&ctx, &mut app, (256.0 + 60.0, 256.0 + 100.0), (60.0, 100.0));
+    assert_eq!(rect_of(&app, 0), (0.0, 0.0, 128.0, 128.0));
+    let children = &app.layout.tabs[0].grid_layout.layouts[g].children;
+    assert_eq!(children.len(), 1, "the graph stays in the group");
+    assert_eq!(children[0].rect, graph.rect);
+}
