@@ -31,7 +31,7 @@ The **Release** workflow (`.github/workflows/release.yml`) then:
 | --- | --- |
 | `raptaboard-x.y.z-windows-x64-setup.exe` | Windows installer, per user, no admin needed |
 | `raptaboard-x.y.z-windows-x64.zip` | Windows portable: unzip anywhere, keeps its settings beside it |
-| `raptaboard-x.y.z-macos-universal.zip` | macOS app, Apple Silicon and Intel |
+| `raptaboard-x.y.z-macos-arm64.zip` | macOS app, Apple Silicon |
 | `raptaboard-x.y.z-linux-x64.tar.gz` | Linux, with `install.sh` to add it to the menu |
 | `…-debug.zip` | Debug info for decoding crash reports; not needed to run raptaboard |
 
@@ -42,7 +42,16 @@ to get past each system's warning.
 
 A tag with a suffix, such as `v0.5.0-rc.1`, publishes a **prerelease**: the same packages, not
 marked as the latest, so the README's download skips it. Use one to try the packages or the release
-process, then delete it:
+process, then delete it (the command is below).
+
+Scan the Windows installer with Microsoft Defender, too. It isn't signed, so a small change to
+`packaging/windows/raptaboard.iss` can be enough for Defender to call it a trojan by mistake:
+
+```powershell
+& "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -DisableRemediation -File C:\full\path\to\setup.exe
+```
+
+To delete the prerelease:
 
 ```sh
 gh release delete v0.5.0-rc.1 --cleanup-tag

@@ -49,10 +49,8 @@ jobs:
             # Also the Microsoft Store's MSIX (dist-store/, its own artifact).
             package_args: --msix
           - name: macos
+            # Apple Silicon, which is all the app is built for (no Intel).
             os: macos-latest
-            # One app for Apple Silicon and Intel.
-            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
-            package_args: --target aarch64-apple-darwin --target x86_64-apple-darwin
           - name: linux
             # The oldest supported Ubuntu runner, so the program runs on
             # systems with an older glibc too.
@@ -64,8 +62,6 @@ jobs:
         with:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust_targets }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: release

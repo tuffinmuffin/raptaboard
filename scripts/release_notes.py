@@ -19,8 +19,10 @@ DOWNLOADS = """\
 | --- | --- |
 | Windows, installed for you (Start menu, uninstaller; no admin needed) | `raptaboard-{v}-windows-x64-setup.exe` |
 | Windows, portable (unzip anywhere, a USB stick is fine) | `raptaboard-{v}-windows-x64.zip` |
-| macOS 11 or newer, Apple Silicon and Intel | `raptaboard-{v}-macos-universal.zip` |
+| macOS 11 or newer, Apple Silicon (M1 or newer) | `raptaboard-{v}-macos-arm64.zip` |
 | Linux x64 (`./install.sh` adds it to your menu) | `raptaboard-{v}-linux-x64.tar.gz` |
+
+**Updating?** Quit raptaboard first, then install.
 
 These builds aren't signed yet. **Windows:** at "Windows protected your PC", click "More info",
 then "Run anyway". **macOS:** right-click raptaboard.app, choose Open, then Open again.
