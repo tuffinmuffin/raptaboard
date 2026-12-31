@@ -294,17 +294,18 @@ impl DashboardApp {
                 v => format::number_of(&v),
             }
         };
+        let now_us = self.nt.client().map_or(0, |c| c.now_us());
         for (key, seconds) in &wanted {
             let new = self.traces.want(key, *seconds);
-            // A new line starts from the value now, so a topic that rarely
-            // changes still shows.
+            // A new line starts from the last value known, so a topic that
+            // rarely changes still shows.
             if new
                 && let Some(sample) = by_name
                     .get(key.topic.as_str())
                     .and_then(|t| t.value.as_ref())
                 && let Some(n) = number_of(key, &sample.value)
             {
-                self.traces.record(key, sample.local_time_us, n);
+                self.traces.start_from(key, sample.local_time_us, n, now_us);
             }
         }
         for (name, sample) in &arrived {
@@ -314,7 +315,6 @@ impl DashboardApp {
                 }
             }
         }
-        let now_us = self.nt.client().map_or(0, |c| c.now_us());
         self.traces.finish_frame(now_us);
 
         // Where the robot was, from a value of its pose's topic.

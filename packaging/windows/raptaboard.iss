@@ -44,7 +44,8 @@ WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 ; An update closes a running raptaboard first (its layout is saved by the
-; user, not by the installer).
+; user, not by the installer). Windows can't always do it (on ARM, its own
+; XtaCache service has the program open too): see WaitUntilClosed.
 CloseApplications=yes
 ; Terminals opened after installing see the PATH change.
 ChangesEnvironment=yes
@@ -75,6 +76,45 @@ begin
   Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Path) + ';') > 0;
 end;
 
+{ Whether the installed program `Name` is running (or otherwise in use):
+  Windows doesn't let a running program's file be written. Tried for a few
+  seconds, as closing takes a moment. }
+function InUse(Name: string): Boolean;
+var
+  Path: string;
+  Tries: Integer;
+  Opened: TFileStream;
+begin
+  Path := ExpandConstant('{app}\') + Name;
+  Result := FileExists(Path);
+  Tries := 0;
+  while Result and (Tries < 10) do
+  begin
+    try
+      Opened := TFileStream.Create(Path, fmOpenReadWrite or fmShareDenyNone);
+      Opened.Free;
+      Result := False;
+    except
+      Tries := Tries + 1;
+      Sleep(300);
+    end;
+  end;
+end;
+
+{ Before any file is replaced: ask for raptaboard to be closed if it's
+  still running, so an update never stops halfway, with one program new and
+  the other old. A silent install gives up here instead, changing nothing. }
+procedure WaitUntilClosed;
+begin
+  while InUse('raptaboard.exe') or InUse('raptaboard-cli.exe') do
+  begin
+    Log('raptaboard is still running');
+    if SuppressibleMsgBox('raptaboard is still open. Close it, then click Retry.',
+      mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then
+      Abort;
+  end;
+end;
+
 { Installed with the addtopath task: put the install folder on this user's
   PATH (no administrator rights needed), unless it's there, with a ; before
   it only if the PATH doesn't end in one already. }
@@ -82,6 +122,8 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   Path, Dir: string;
 begin
+  if CurStep = ssInstall then
+    WaitUntilClosed;
   if (CurStep <> ssPostInstall) or not WizardIsTaskSelected('addtopath') then
     exit;
   Dir := ExpandConstant('{app}');

@@ -101,3 +101,68 @@ fn min_max_and_average_count_every_value_and_reset_from_the_menu() {
     );
     assert!(harness.query_by_label("Reset min/max").is_none());
 }
+
+/// A graph whose topic changed while no tab showed it starts from what the
+/// topic holds, not from what was last seen: that drew a flat line up to
+/// now, as if nothing had changed.
+#[test]
+fn a_graph_doesnt_start_from_a_value_that_is_out_of_date() {
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    let at = LayoutRect {
+        x: 0.0,
+        y: 0.0,
+        width: 512.0,
+        height: 256.0,
+    };
+    let topic = "/Test/number";
+    let tab = |name: &str, kind: Option<&str>| {
+        let mut tab = Tab::new(name);
+        tab.grid_layout.containers = kind
+            .map(|kind| widget(kind, topic, "double", at))
+            .into_iter()
+            .collect();
+        tab
+    };
+    let app = harness.state_mut();
+    app.layout = ElasticLayout {
+        tabs: vec![
+            tab("Text", Some("Text Display")),
+            tab("Empty", None),
+            tab("Graph", Some("Graph")),
+        ],
+        ..ElasticLayout::default()
+    };
+    app.file.saved = app.layout.clone();
+    app.history = History::new(&app.layout);
+    app.current_tab = 0;
+    let newest = |app: &DashboardApp| {
+        let topics = app.nt.topics();
+        let topic = topics.iter().find(|t| &*t.name == topic)?;
+        topic.value.as_ref().map(|v| v.value.clone())
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    robot.number.set(0.75);
+    while newest(harness.state()) != Some(nt4::Value::Double(0.75)) {
+        assert!(Instant::now() < deadline, "never seen");
+        settle(&mut harness);
+    }
+    harness.state_mut().current_tab = 1;
+    settle(&mut harness);
+    robot.number.set(0.5);
+    std::thread::sleep(Duration::from_millis(100));
+    settle(&mut harness);
+    harness.state_mut().current_tab = 2;
+    let key = crate::traces::SeriesKey {
+        topic: topic.into(),
+        field: None,
+    };
+    let recorded = |harness: &Harness| -> Vec<f64> {
+        harness.state().traces.points(&key).map(|p| p.1).collect()
+    };
+    while recorded(&harness).last() != Some(&0.5) {
+        assert!(Instant::now() < deadline, "{:?}", recorded(&harness));
+        settle(&mut harness);
+    }
+    assert_eq!(recorded(&harness), [0.5]);
+}

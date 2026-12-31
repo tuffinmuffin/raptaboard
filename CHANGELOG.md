@@ -56,10 +56,11 @@ What changes in each raptaboard release. Newest first.
   autonomous to look at. Turn it on with **Trail** in the Field's settings.
 - **Paths on the Field** can be dashed or dotted and have a width, and **Add PathPlanner's path** shows the path its library is
   following and where the robot should be on it.
-- **Graphs:** a value that stays the same and then jumps is drawn as a step, not a slope. The PIDController's graph too.
+- **Graphs:** a value that stays the same and then jumps is drawn as a step, not a slope. The PIDController's graph too. One opened on another tab no longer starts with an old value as a flat line.
 - **Closing raptaboard during a checklist** asks first, as that ends the run.
 - **A clear message when raptaboard can't start,** such as graphics it can't use or a mistake in a shortcut's
   options: what went wrong, what to try and where to report it. Before, a Windows computer showed nothing.
+- **Windows installer:** if raptaboard is open and can't be closed for you, the installer asks you to close it. Before, an update could stop halfway.
 - **`raptaboard-cli widgets`** lists every widget and its settings (`--json` for programs that write layouts, such
   as robot code building its own pages).
 - **`raptaboard-cli checkout check`** finds mistakes in checklists and pages from robot code, in files or on a running robot or simulator, such as a

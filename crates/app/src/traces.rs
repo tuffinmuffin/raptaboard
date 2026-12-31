@@ -52,6 +52,11 @@ pub fn cap(seconds: f64) -> usize {
     ((seconds * MAX_RATE_HZ).ceil() as usize).clamp(MIN_POINTS, MAX_POINTS)
 }
 
+/// How long after a series starts a value still counts as the server's
+/// answer (what the topic held at the start), in microseconds: the two
+/// clocks don't agree exactly, and the server may send only now and then.
+const ANSWER_US: i64 = 500_000;
+
 /// Recorded values for every series a graph wants.
 ///
 /// ```
@@ -183,6 +188,9 @@ struct Trace {
     keep_s: f64,
     /// Wanted since the last [`Traces::finish_frame`].
     used: bool,
+    /// The one point is from [`Traces::start_from`]: a newer value from
+    /// this time or before takes its place.
+    replaced_until: Option<i64>,
 }
 
 impl Traces {
@@ -200,6 +208,31 @@ impl Traces {
         trace.points.is_empty()
     }
 
+    /// Start a new series (see [`want`](Self::want)) from the last value
+    /// known, `value` from `time_us`, so a topic that rarely changes shows
+    /// at once. It may be out of date: values aren't sent while nothing
+    /// shows them. The server answers a new graph with the value the topic
+    /// holds, and if that's a newer one, the old one goes, as nothing says
+    /// what the topic did between them. `now_us` is the time now.
+    ///
+    /// ```
+    /// use raptaboard::traces::{SeriesKey, Traces};
+    /// let key = SeriesKey { topic: "/Sine".into(), field: None };
+    /// let mut traces = Traces::default();
+    /// traces.want(&key, 10.0);
+    /// // Last seen 8 s ago, on another tab. It has changed since.
+    /// traces.start_from(&key, 2_000_000, 0.5, 10_000_000);
+    /// traces.record(&key, 9_990_000, -0.3);
+    /// let points: Vec<_> = traces.points(&key).collect();
+    /// assert_eq!(points, [(9_990_000, -0.3)]);
+    /// ```
+    pub fn start_from(&mut self, key: &SeriesKey, time_us: i64, value: f64, now_us: i64) {
+        self.record(key, time_us, value);
+        if let Some(trace) = self.series.get_mut(key) {
+            trace.replaced_until = Some(now_us + ANSWER_US);
+        }
+    }
+
     /// Record `value` for `key`, received at `time_us` (local clock,
     /// microseconds). Ignored if `key` isn't wanted, or the time isn't newer
     /// than the last point (the same value seen again).
@@ -207,8 +240,18 @@ impl Traces {
         let Some(trace) = self.series.get_mut(key) else {
             return;
         };
-        if trace.points.back().is_some_and(|&(t, _)| t >= time_us) {
+        let newest = trace.points.back().map(|&(t, _)| t);
+        if newest.is_some_and(|t| t > time_us) {
             return;
+        }
+        // The server's answer: the value started from still holds, or it's
+        // out of date.
+        let until = trace.replaced_until.take();
+        if newest == Some(time_us) {
+            return;
+        }
+        if until.is_some_and(|until| time_us <= until) {
+            trace.points.clear();
         }
         trace.points.push_back((time_us, value));
         if trace.points.len() > cap(trace.keep_s) {
@@ -404,6 +447,35 @@ mod tests {
         // Not wanted next frame: forgotten.
         traces.finish_frame(2);
         assert_eq!(traces.points(&key("/a")).count(), 0);
+    }
+
+    #[test]
+    fn a_series_starts_from_the_last_value_only_if_it_still_holds() {
+        let a = key("/a");
+        let points = |later: &[(i64, f64)]| -> Vec<(i64, f64)> {
+            let mut traces = Traces::default();
+            traces.want(&a, 60.0);
+            traces.start_from(&a, 1_000_000, 1.0, 9_000_000);
+            for &(t, v) in later {
+                traces.record(&a, t, v);
+            }
+            traces.points(&a).collect()
+        };
+        let start = (1_000_000, 1.0);
+        // Nothing heard: shown as it was.
+        assert_eq!(points(&[]), [start]);
+        // Changed long ago, on a hidden tab: only the newer one is true.
+        assert_eq!(points(&[(5_000_000, 2.0)]), [(5_000_000, 2.0)]);
+        // The answer is the same value: it held, and later changes follow it,
+        // a quick one too.
+        let quick = (9_100_000, 2.0);
+        assert_eq!(points(&[start, quick]), [start, quick]);
+        // No answer, but the first change comes long after.
+        let late = (15_000_000, 2.0);
+        assert_eq!(points(&[late]), [start, late]);
+        // Only the first answer can take its place.
+        let next = (9_200_000, 3.0);
+        assert_eq!(points(&[quick, next]), [quick, next]);
     }
 
     #[test]
