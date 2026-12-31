@@ -2,10 +2,8 @@
 //!
 //! Layouts are Elastic-shaped JSON ([`raptaboard_layout`]): Elastic layouts
 //! open here, and raptaboard's own settings ride along in it. Keeping files
-//! Elastic can open is kept when it's cheap, not promised. Saving writes a
-//! temporary file next to the layout and then renames it over the old one,
-//! so a crash or full disk part way through never leaves a half-written
-//! layout.
+//! Elastic can open is kept when it's cheap, not promised. Saving
+//! never leaves a half-written layout ([`crate::whole_file`]).
 
 use std::path::{Path, PathBuf};
 
@@ -100,14 +98,7 @@ pub fn load(path: &Path) -> Result<ElasticLayout, LoadError> {
 /// # std::fs::remove_file(&path).unwrap();
 /// ```
 pub fn save(layout: &ElasticLayout, path: &Path) -> std::io::Result<()> {
-    let mut temp = path.as_os_str().to_owned();
-    temp.push(".saving");
-    let temp = PathBuf::from(temp);
-    std::fs::write(&temp, layout.to_json())
-        .and_then(|()| std::fs::rename(&temp, path))
-        .inspect_err(|_| {
-            let _ = std::fs::remove_file(&temp);
-        })
+    crate::whole_file::write(path, layout.to_json())
 }
 
 /// The name to show for a layout: its file name, or "Untitled" if it
@@ -172,13 +163,10 @@ mod tests {
         save(&layout, &path).unwrap();
         assert_eq!(load(&path).unwrap(), layout);
 
-        // Saving again replaces the file and leaves no temporary file behind.
+        // Saving again replaces the file.
         layout.tabs.remove(0);
         save(&layout, &path).unwrap();
         assert_eq!(load(&path).unwrap(), layout);
-        let mut temp = path.clone().into_os_string();
-        temp.push(".saving");
-        assert!(!Path::new(&temp).exists());
         std::fs::remove_file(&path).unwrap();
     }
 

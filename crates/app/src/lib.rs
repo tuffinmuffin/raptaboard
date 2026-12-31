@@ -52,5 +52,6 @@ pub mod tree;
 pub mod types;
 pub mod ui;
 pub mod upgrade;
+pub mod whole_file;
 pub mod widgets;
 pub mod window_link;

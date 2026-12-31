@@ -1034,7 +1034,7 @@ impl Store {
     pub fn save_state(&self, state: &State) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let json = serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?;
-        std::fs::write(self.dir.join("state.json"), json).map_err(|e| e.to_string())
+        crate::whole_file::write(&self.dir.join("state.json"), json).map_err(|e| e.to_string())
     }
 }
 
