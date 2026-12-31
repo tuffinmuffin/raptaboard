@@ -820,7 +820,7 @@ impl Picture {
             // Hovering: a faint line at the pointer's time and a dot on each
             // line where it crosses, at the line's value there.
             let hovered = plot_ui.response().hovered();
-            let pointer_x = plot_ui.pointer_coordinate().map(|p| p.x);
+            let pointer_x = pointer::on_plot(plot_ui).map(|p| p.x);
             let hover_x = pointer_x.filter(|_| self.hover && hovered);
             if let Some(x) = hover_x {
                 plot_ui.vline(VLine::new("", x).color(HOVER_COLOR).width(1.0));
@@ -943,8 +943,9 @@ fn corner_unit(ui: &egui::Ui, plot: Rect, shown: &Shown<'_>) {
 }
 
 /// The values at time `x`, where the pointer is: bottom right, each in its
-/// line's color.
-fn hover_box(ui: &egui::Ui, body: Rect, x: f64, shown: &Shown<'_>) {
+/// line's color. Left out where it would cover `taken`, the measurements on
+/// a small graph.
+fn hover_box(ui: &egui::Ui, body: Rect, x: f64, shown: &Shown<'_>, taken: Rect) {
     let mut job = egui::text::LayoutJob::default();
     let font = egui::FontId::monospace(11.0);
     let mut add = |text: String, color: Color32| {
@@ -959,7 +960,9 @@ fn hover_box(ui: &egui::Ui, body: Rect, x: f64, shown: &Shown<'_>) {
     let galley = ui.painter().layout_job(job);
     let size = galley.size();
     let at = egui::pos2(body.max.x - size.x - 4.0, body.max.y - size.y - 22.0);
-    card::draw_backed(ui.painter(), ui.visuals(), at, galley);
+    if !Rect::from_min_size(at, size).intersects(taken) {
+        card::draw_backed(ui.painter(), ui.visuals(), at, galley);
+    }
 }
 
 /// The values at the measuring cursors, bottom left: returns its place.
@@ -1136,16 +1139,18 @@ impl WidgetType for Graph {
         if paused {
             view.look_around(ui, &touched);
         }
-        if let Some(x) = touched.hover_x {
-            hover_box(ui, body, x, &shown);
-        }
         view.click(touched.click);
 
         // The readout, bottom left, while measuring; each line's statistics
         // above it (or there, without it).
         let mut stats_bottom = body.max.y - 22.0;
+        let mut taken = Rect::NOTHING;
         if paused && !view.cursors.is_empty() {
-            stats_bottom = readout_box(ui, body, &view.cursors, &shown).min.y - 4.0;
+            taken = readout_box(ui, body, &view.cursors, &shown);
+            stats_bottom = taken.min.y - 4.0;
+        }
+        if let Some(x) = touched.hover_x {
+            hover_box(ui, body, x, &shown, taken);
         }
         if props::flag(p, SHOW_STATS, false) {
             // Between the cursors once both are placed, else what shows.

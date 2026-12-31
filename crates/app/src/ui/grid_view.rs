@@ -1393,16 +1393,13 @@ impl DashboardApp {
                         continue;
                     };
                     let card = view.to_screen(&l.rect).shrink(CELL_GAP);
-                    let Some(row) = list_layout::rows_on_screen(card, l)
+                    let Some((_, outline)) = child_outlines(card, l)
                         .into_iter()
-                        .find(|row| row.index == child)
+                        .find(|(index, _)| *index == child)
                     else {
                         continue;
                     };
-                    (
-                        row.row.expand(2.0).intersect(card),
-                        card::BODY_CORNER_RADIUS,
-                    )
+                    (outline, card::BODY_CORNER_RADIUS)
                 }
             };
             if ((age / FLASH_STEP_S) as u32).is_multiple_of(2) {
@@ -1433,10 +1430,10 @@ impl DashboardApp {
         }
         for l in &tab.grid_layout.layouts {
             let card = view.to_screen(&l.rect).shrink(CELL_GAP);
-            for row in list_layout::rows_on_screen(card, l) {
-                if shows(&l.children[row.index]) {
+            for (child, outline) in child_outlines(card, l) {
+                if shows(&l.children[child]) {
                     painter.rect_stroke(
-                        row.row.expand(2.0).intersect(card),
+                        outline,
                         egui::CornerRadius::same(card::BODY_CORNER_RADIUS),
                         stroke,
                         egui::StrokeKind::Inside,
@@ -1873,6 +1870,20 @@ fn draw_lines(painter: &egui::Painter, visuals: &egui::Visuals, view: GridView) 
         painter.hline(shown.x_range(), y, line);
         y += step;
     }
+}
+
+/// Where to outline each widget in a List Layout or Group whose card is at
+/// `card`, by its index: a list's rows, a group's cells.
+fn child_outlines(card: Rect, l: &raptaboard_layout::LayoutContainer) -> Vec<(usize, Rect)> {
+    if group::is_group(l) {
+        let m = group::Mapping::of(card, l);
+        let cells = |w: &WidgetContainer| m.to_screen(&w.rect).intersect(card);
+        return l.children.iter().map(cells).enumerate().collect();
+    }
+    list_layout::rows_on_screen(card, l)
+        .into_iter()
+        .map(|row| (row.index, row.row.expand(2.0).intersect(card)))
+        .collect()
 }
 
 #[cfg(test)]

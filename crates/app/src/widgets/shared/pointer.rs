@@ -16,10 +16,26 @@ pub fn released_at(ui: &egui::Ui) -> Option<egui::Pos2> {
 /// A point on the screen in the points `ui` draws in: those of its layer,
 /// which a Group or a tab's scale draws larger or smaller.
 pub fn in_layer(ui: &egui::Ui, p: egui::Pos2) -> egui::Pos2 {
-    match ui.ctx().layer_transform_from_global(ui.layer_id()) {
+    on_layer(ui.ctx(), ui.layer_id(), p)
+}
+
+fn on_layer(ctx: &egui::Context, layer: egui::LayerId, p: egui::Pos2) -> egui::Pos2 {
+    match ctx.layer_transform_from_global(layer) {
         Some(from_screen) => from_screen * p,
         None => p,
     }
+}
+
+/// Where the pointer is on a plot, in the plot's values. For
+/// `PlotUi::pointer_coordinate`, which takes the pointer's place on the
+/// screen for its place on the plot's layer, so is wrong in a Group or on a
+/// scaled tab.
+pub fn on_plot(plot: &egui_plot::PlotUi<'_>) -> Option<egui_plot::PlotPoint> {
+    let response = plot.response();
+    let at = plot.ctx().input(|i| i.pointer.latest_pos())?;
+    let at = on_layer(plot.ctx(), response.layer_id, at);
+    // What's drawn is a frame behind a drag, as in egui_plot's own.
+    Some(plot.plot_from_screen(at - response.drag_delta()))
 }
 
 /// Ctrl and the wheel turned over a widget that zooms by itself (a paused
