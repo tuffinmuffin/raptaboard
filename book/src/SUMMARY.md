@@ -18,6 +18,7 @@
   - [Cameras](guide/widgets/cameras.md)
 - [Layouts](guide/layouts.md)
 - [Stream Deck](guide/stream-deck.md)
+- [The robot code library](guide/robot-library.md)
 - [Checklists](guide/checklists.md)
   - [Writing checklists, in robot code](guide/writing-checklists.md)
   - [Versions, for robot code](guide/checklist-versions.md)

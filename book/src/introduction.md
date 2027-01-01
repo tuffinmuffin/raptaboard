@@ -19,7 +19,7 @@ Content packs add sounds and plugins, downloaded only when you choose. An Elgato
 [Stream Deck](guide/stream-deck.md) plugged into the laptop shows values on its keys, and its keys
 send values to the robot. A tab can [pop out](guide/window.md#a-tab-in-its-own-window) into a window
 of its own, for a second screen. Robot code can bring [checklists](guide/checklists.md), for after a
-match or a repair, and tabs and menus of its own.
+match or a repair, and tabs and menus of its own; there's [a library for that](guide/robot-library.md) in Python, Java and C++.
 
 ![raptaboard locked as a driver sees it, with the robot sim in teleop: the Field with its cameras, paths and game pieces, a Group of swerve modules, a toggle, a timer and the battery, a Graph, an X/Y Graph of the robot's orbit, and the match state](images/tabs/overview.png)
 

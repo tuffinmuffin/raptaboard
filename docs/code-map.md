@@ -369,8 +369,8 @@ section, which has the short one. Read the part for what you're about to change,
   alike. A list's fingerprint (`List::fingerprint`) goes with its version there; `Run::changed` ends a run
   when the robot comes back with another version, fingerprint or commit. Changing how it's made makes every
   saved run look like another checklist (`a_fingerprint_changes_with_what_the_robot_sends_only`). A sensor's
-  pass or fail and anything about motors always stays the robot's. The robot's side is robot-2027's
-  `raptaboard_robot/`. Which versions of the format can run is `FormatFit`, for the desk, the screen and the checker alike. A step's `widgets` are drawn by `group::show_scaled`, only to look at: input goes only
+  pass or fail and anything about motors always stays the robot's. The robot's side is
+  `raptaboardlib` (Raptacon/raptaboard-lib). Which versions of the format can run is `FormatFit`, for the desk, the screen and the checker alike. A step's `widgets` are drawn by `group::show_scaled`, only to look at: input goes only
   to types whose `WidgetType::input_only_changes_view` is true, such as a graph's pause
   (`DashboardApp::step_widgets`, counted in `tab_topics`, `record_traces` and `plugins::frame_started` as the
   deck's are). In `judging`, a step with no `ask`, or one that's `passed`, shows Next instead of Yes and No
