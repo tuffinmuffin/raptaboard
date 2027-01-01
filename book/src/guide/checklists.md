@@ -209,10 +209,10 @@ A page doesn't have to be written as code. Arrange an ordinary tab, and give it 
    ```python
    # in robot.py's __init__, with "from pathlib import Path" at the top
    page = Page.from_file(Path(__file__).parent / "pages/flywheel.json", "flywheel")
-   page.publish()
+   self.rb.add(page)
    ```
 
-The page has the tab's name, widgets, Groups and scale. Code can still add widgets, hints and Stream Deck keys to it before publishing. The
+The page has the tab's name, widgets, Groups and scale. Code can still add widgets, hints and Stream Deck keys to it before you add it. The
 file is an ordinary layout file too, so **Open…** shows it. To change the page, change the tab and copy it again.
 
 Pictures you imported and widgets from plugins are only named in it, so another computer needs them installed too.

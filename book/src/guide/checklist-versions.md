@@ -59,7 +59,7 @@ It's text of up to 40 letters, so `"3"` and `"2027-01-09"` both work. raptaboard
 
 - **Uncommitted code** is shown in orange, such as `main @ 4a40603 (uncommitted code 3f2a1b)`. The last part changes with each edit.
 - **A new file** doesn't count in the simulator until you `git add` it.
-- **To send something else,** pass it: `Checkout(code="practice robot, build 12")`. `Checkout(code="")` sends nothing.
+- **To send something else,** pass it: `Raptaboard(code="practice robot, build 12")`. `Raptaboard(code="")` sends nothing.
 
 **Commit before you deploy for an event.** Then anyone can look up exactly what the robot checked.
 
