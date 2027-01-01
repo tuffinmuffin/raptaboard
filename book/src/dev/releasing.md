@@ -71,8 +71,9 @@ Each version tag sends it to the Store by itself, after the GitHub Release: the 
 the version's changelog as "What's new", and submits it. Microsoft then certifies it, which can take
 a few days, and emails you the result. A prerelease tag doesn't go to the Store.
 
-To send a tag again, or only leave a draft to look at, run **Microsoft Store** under Actions with the
-tag. The tag's build must be less than 14 days old.
+To send a tag again, run **Microsoft Store** under Actions with the tag and **draft** off. The tag's build
+must be less than 14 days old. With **draft** on, it only tests the sign-in and upload: Partner Center goes on
+showing the old package and listing until the job submits, so never submit that draft in Partner Center.
 
 - It replaces any draft in Partner Center, so don't edit one there and then run it.
 - It keeps the screenshots and the rest of the listing. When the screenshots changed (`media/store/`, made
@@ -106,8 +107,8 @@ Its GitHub environment, `microsoft-store`, allows only `main` and version tags.
    gh variable set STORE_SELLER_ID --body <Seller ID>
    ```
 
-5. Run **Microsoft Store** with the newest tag and **draft** on, and look at the draft in Partner Center before you
-   submit it.
+5. Run **Microsoft Store** with the newest tag and **draft** on, to test the sign-in and upload. Then run it with
+   **draft** off to send that version, or wait for the next tag.
 
 ### Uploading by hand
 
