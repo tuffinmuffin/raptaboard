@@ -1,7 +1,7 @@
 //! Checks JSON against a JSON Schema and says what's wrong in plain words,
-//! for `raptaboard-cli checkout check` ([`crate::checkout_check`]).
+//! for `raptaboard-cli check` ([`crate::robot_check`]).
 //!
-//! It knows only the parts of JSON Schema that `schemas/checkout/` uses, and
+//! It knows only the parts of JSON Schema that `schemas/robot/` uses, and
 //! a test there fails if a schema starts using another. One thing differs on
 //! purpose: an `if` about a key that's missing doesn't match, so leaving out
 //! a step's `kind` gives one message and not one for every kind.

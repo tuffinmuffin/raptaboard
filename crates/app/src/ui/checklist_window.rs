@@ -4,7 +4,7 @@
 //! It works as a popped-out tab does (`ui/pop_out.rs`): a raptaboard program
 //! of its own, with its own connection to the robot, that the main window
 //! starts and tells where the robot is. It shows the same screen as the main
-//! window would (`ui/checkout_view/`). The main window keeps the run and sends this
+//! window would (`ui/checklist_view/`). The main window keeps the run and sends this
 //! one a copy, so opening, closing or moving the window loses nothing.
 //!
 //! Checklists belong to the robot, not to a layout, so whether they have a
@@ -19,11 +19,11 @@ use eframe::egui;
 use nt4::Value;
 use raptaboard_layout::TabWindow;
 
-use super::checkout_view::{self, Home};
+use super::checklist_view::{self, Home};
 use super::pop_out::PopOut;
 use super::{DashboardApp, robot_state_view};
 use crate::settings;
-use crate::types::checkout::{self, Checkout};
+use crate::types::from_robot::{self, FromRobot};
 use crate::window_link::{FromWindow, ToWindow};
 
 /// The window's name: in its title, and on the taskbar or Dock.
@@ -44,8 +44,8 @@ pub(super) struct ChecklistWindow {
     link: Option<PopOut>,
     /// What it has: which lists ([`Desk::lists_changed`]), and the run.
     ///
-    /// [`Desk::lists_changed`]: crate::checkout_desk::Desk::lists_changed
-    has: Option<(u64, checkout::Now)>,
+    /// [`Desk::lists_changed`]: crate::checklist_desk::Desk::lists_changed
+    has: Option<(u64, from_robot::Now)>,
 }
 
 impl ChecklistWindow {
@@ -239,10 +239,10 @@ impl DashboardApp {
         let topics = self.nt.topics();
         let values: HashMap<&str, &Value> = topics
             .iter()
-            .filter(|t| Checkout::wants(&t.name))
+            .filter(|t| FromRobot::wants(&t.name))
             .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))
             .collect();
-        self.follow_checkout(ctx, &values, Instant::now());
+        self.follow_checklists(ctx, &values, Instant::now());
         self.follow_checklist_window(ctx);
     }
 }
@@ -269,14 +269,14 @@ impl DashboardApp {
             .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))
             .collect();
         let now = Instant::now();
-        self.follow_checkout(&ctx, &values, now);
+        self.follow_checklists(&ctx, &values, now);
         self.watch_robot(&topics, &values, now);
         self.estop_dialog(&ctx);
         let audio = self.sound.audio();
         crate::plugins::frame_started(&ctx, &self.layout, self.step_widgets(), &audio);
         self.record_traces(&topics);
         egui::CentralPanel::default()
-            .show(ui, |ui| self.checkout_screen(ui, &topics, &values, now));
+            .show(ui, |ui| self.checklist_screen(ui, &topics, &values, now));
         let next_value = self.sampler.finish_frame(now);
         if self.checklists.move_to.take().is_some() {
             self.tell_main(&FromWindow::Dock);
@@ -295,7 +295,7 @@ impl DashboardApp {
         self.remember_place(&ctx);
         let mut wanted = self.tab_topics(&topics);
         wanted.push((robot_state_view::STATE_PERIOD_S, self.robot_topics(&topics)));
-        wanted.push((checkout_view::PERIOD_S, self.checkout_topics(&topics)));
+        wanted.push((checklist_view::PERIOD_S, self.checklist_topics(&topics)));
         self.nt.watch_widget_values(wanted);
         self.draw_robot_border(&ctx, now);
         if let Some(due) = next_value {

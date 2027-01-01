@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "A checkout run",
+  "title": "A checklist run",
   "description": "What raptaboard publishes on /raptaboard/Checklists/Run, whole, each time something in it changes. raptaboard keeps the run; the robot looks at sensors and runs motors for the step that's open.",
   "type": "object",
   "required": [

@@ -2,8 +2,8 @@
 
 mod alert_history_panel;
 mod check_window;
-mod checkout_view;
-mod checkout_window;
+mod checklist_view;
+mod checklist_window;
 mod content_window;
 mod deck_out;
 mod deck_select;
@@ -179,10 +179,10 @@ pub struct DashboardApp {
     pictures: tab_picture::TabPictures,
     /// Tabs and notifications robot code asked for.
     robot_requests: robot_requests::RobotRequests,
-    /// The robot's checkout checklists, and their screen.
-    checklists: checkout_view::Checklists,
+    /// The robot's checklists, and their screen.
+    checklists: checklist_view::Checklists,
     /// The checklists' own window, from the main window.
-    checklist_window: checkout_window::ChecklistWindow,
+    checklist_window: checklist_window::ChecklistWindow,
     /// The robot's page that's open, beside the layout's tabs.
     pages: robot_page::RobotPages,
     /// The window that checks what robot code sends.
@@ -266,7 +266,7 @@ impl DashboardApp {
             pictures: Default::default(),
             robot_requests: Default::default(),
             checklists: Default::default(),
-            checklist_window: checkout_window::ChecklistWindow::new(
+            checklist_window: checklist_window::ChecklistWindow::new(
                 options.checklists_in_window,
                 options.checklist_window,
             ),
@@ -276,8 +276,8 @@ impl DashboardApp {
             notes: Default::default(),
         };
         app.checklists.desk.check_fingerprint = options.checklist_fingerprint;
-        if let Some(dir) = options.checkouts_dir {
-            app.checklists.runs = crate::checkout_runs::Runs::new(dir);
+        if let Some(dir) = options.checklists_dir {
+            app.checklists.runs = crate::checklist_runs::Runs::new(dir);
         }
         if let Some(dir) = options.content_dir {
             app.packs.store = Some(crate::content::Content::new(dir, app.sound.files()));
@@ -755,7 +755,7 @@ impl DashboardApp {
         scrolling::stop_at_ends(ui.ctx());
         // Before anything reads the keyboard: Space and Enter don't press
         // buttons on the checklist screen.
-        self.checkout_keys(ui.ctx());
+        self.checklist_keys(ui.ctx());
         // A tab's own window draws only its tab, and the checklists' only
         // them.
         if self.is_window() {
@@ -783,7 +783,7 @@ impl DashboardApp {
             .filter_map(|t| Some((&*t.name, &t.value.as_ref()?.value)))
             .collect();
         self.follow_robot_code(Instant::now());
-        self.follow_checkout(ui.ctx(), &values, Instant::now());
+        self.follow_checklists(ui.ctx(), &values, Instant::now());
         self.follow_pages();
         let clicked = egui::Panel::top("settings")
             .show(ui, |ui| {
@@ -892,7 +892,7 @@ impl DashboardApp {
         let pane = egui::CentralPanel::default().frame(frame);
         self.with_page(|app| {
             pane.show(ui, |ui| match app.tab_plugin() {
-                _ if app.checklists.open => app.checkout_screen(ui, &topics, &values, now),
+                _ if app.checklists.open => app.checklist_screen(ui, &topics, &values, now),
                 Some(ty) => app.plugin_tab(ui, ty, &values),
                 None => {
                     app.page_controls(ui);
@@ -930,11 +930,11 @@ impl DashboardApp {
         ));
         wanted.push((robot_state_view::STATE_PERIOD_S, self.robot_topics(&topics)));
         wanted.push((0.1, self.radio_wizard_topics()));
-        wanted.push((checkout_view::PERIOD_S, self.checkout_topics(&topics)));
+        wanted.push((checklist_view::PERIOD_S, self.checklist_topics(&topics)));
         self.nt.watch_widget_values(wanted);
         self.draw_robot_border(ui.ctx(), Instant::now());
         self.draw_notifications(ui.ctx(), Instant::now());
-        self.checkout_offer(ui.ctx());
+        self.checklist_offer(ui.ctx());
 
         // The client runs on its own thread, so egui doesn't know when values
         // change. Redraw when the next widget is due for a new value, and at

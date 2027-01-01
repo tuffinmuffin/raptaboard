@@ -19,7 +19,7 @@ From the top:
 | **⚙** | Settings, in tabs: **Connection** (where the robot is), **Window** (sound, the top bar, the robot's state on the window's border), **Robot code** (what it may do, and checklists), **Stream Deck** and **Content packs**. **About and licenses…** is under all of them. |
 | **Undo** / **Redo** | For changes to the layout, while it's unlocked. |
 | **Alerts** | Shows or hides the alert history: every alert the robot raised since connecting. With alerts active, it shows how many and the worst one's sign. |
-| **Checklists** | The robot's [checkout checklists](checklists.md). There only if the robot has some. During one it says how far it is, such as **Checklist 5/10**. |
+| **Checklists** | The robot's [checklists](checklists.md). There only if the robot has some. During one it says how far it is, such as **Checklist 5/10**. |
 | **Robot pages** | Ticked, shows the [tabs robot code made](checklists.md#pages-from-the-robot) after your own. There only if the robot has some. |
 
 The window's title has the layout file's name, with a **•** while it has unsaved changes. If an opened file

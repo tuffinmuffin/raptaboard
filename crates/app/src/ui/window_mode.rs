@@ -54,7 +54,7 @@ pub fn window_viewport(showing: &Showing) -> egui::ViewportBuilder {
         // On Linux (Wayland), its own app id: its own icon in the dock.
         .with_app_id(window_link::app_id(&showing.tab));
     if showing.checklists.is_some() {
-        viewport = viewport.with_min_inner_size(super::checkout_window::SMALLEST);
+        viewport = viewport.with_min_inner_size(super::checklist_window::SMALLEST);
     }
     if let Some(w) = showing.window() {
         let bar = if w.locked { 0.0 } else { BAR_GUESS };

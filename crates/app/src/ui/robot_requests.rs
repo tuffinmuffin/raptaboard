@@ -10,7 +10,7 @@ use eframe::egui;
 use super::DashboardApp;
 use crate::robot_requests::{Allowed, Notification, Request, Requests, requested_tab};
 use crate::tabs::TabAction;
-use crate::types::checkout::PAGES;
+use crate::types::from_robot::PAGES;
 use crate::widgets::shared::alert_sign;
 
 /// The most notifications shown at once; the oldest make room.

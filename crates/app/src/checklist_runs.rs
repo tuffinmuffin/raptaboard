@@ -1,8 +1,8 @@
 //! The checklist runs saved on this computer: a file for each, in
-//! `~/.raptaboard/checkouts/`, and a web page made from one to print or send.
+//! `~/.raptaboard/checklists/`, and a web page made from one to print or send.
 //!
 //! [`Runs::record`] writes the run's file as it goes
-//! ([`crate::checkout_desk`]), from its first result on. It's only for
+//! ([`crate::checklist_desk`]), from its first result on. It's only for
 //! reading: no run is carried on from one. So a run in a file with no end,
 //! that isn't the one going on, was cut off, and is shown as aborted.
 //!
@@ -12,7 +12,7 @@
 //!
 //! Only the main window writes. The checklists' own window, a program of its
 //! own, lists the same folder ([`Runs::read_only`]), and can make the web
-//! pages and delete runs there. No egui here; `ui/checkout_view/` shows the
+//! pages and delete runs there. No egui here; `ui/checklist_view/` shows the
 //! runs.
 //!
 //! Written by Claude.
@@ -25,14 +25,14 @@ use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
-pub use crate::types::checkout::About;
-use crate::types::checkout::{List, Outcome, State};
-use crate::types::checkout_report::{Line, Report, report};
-use crate::types::checkout_run::Run;
+use crate::types::checklist_report::{Line, Report, report};
+use crate::types::checklist_run::Run;
+pub use crate::types::from_robot::About;
+use crate::types::from_robot::{List, Outcome, State};
 use crate::whole_file::write;
 
 /// The folder in `~/.raptaboard` the runs are kept in.
-pub const DIR_NAME: &str = "checkouts";
+pub const DIR_NAME: &str = "checklists";
 /// The page of many runs, in that folder.
 const INDEX: &str = "index.html";
 /// See [`Before`].
@@ -45,6 +45,7 @@ const FORMAT: u32 = 1;
 const CUT_OFF: &str = "raptaboard was closed before it ended";
 /// The most runs listed; older ones are still in the folder.
 const MOST_LISTED: usize = 200;
+
 /// What the next run starts with: what was entered for the last one.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -468,7 +469,7 @@ fn index_page(runs: &[SavedRun]) -> String {
     page.push_str("</table>\n");
     page + &foot(concat!(
         "<script>\n",
-        include_str!("checkout_index.js"),
+        include_str!("checklist_index.js"),
         "</script>\n"
     ))
 }
@@ -615,7 +616,7 @@ mod tests {
     use chrono::TimeDelta;
 
     use super::*;
-    use crate::types::checkout_report::versions;
+    use crate::types::checklist_report::versions;
 
     /// A folder of the test's own, empty.
     fn folder(name: &str) -> PathBuf {

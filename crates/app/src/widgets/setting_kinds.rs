@@ -1,7 +1,7 @@
 //! What kind of value each widget setting takes: `period` a number,
 //! `show_legend` true or false. A setting of another kind does nothing, as
 //! its widget uses the default, so the check
-//! ([`crate::checkout_check`]) says so.
+//! ([`crate::robot_check`]) says so.
 //!
 //! In tests, the helpers in [`props`](super::shared::props) compare each
 //! setting they read with this table, so it can't disagree with the widgets.

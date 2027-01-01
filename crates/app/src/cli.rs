@@ -7,7 +7,7 @@
 //! raptaboard --help
 //! raptaboard packs list|install|update|remove|sources …   (see crate::packs_cli)
 //! raptaboard plugin dev <folder> [--topic <path>]       (see crate::sandbox)
-//! raptaboard checkout check <files> | --address sim     (see crate::checkout_check)
+//! raptaboard check <files> | --address sim     (see crate::robot_check)
 //! ```
 
 use std::path::PathBuf;
@@ -88,9 +88,10 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Check the checklists and pages robot code makes.
-    #[command(subcommand)]
-    Checkout(CheckoutCommand),
+    /// Find mistakes in checklists, pages and menus from robot code: in
+    /// JSON files, or on a running robot or sim (--address sim), where it
+    /// also finds topics nothing publishes. Exits with 1 if there are any.
+    Check(crate::robot_check::Check),
     /// A popped-out tab's window, started by the main window (which sends
     /// it what to show on its input): not for typing.
     #[command(hide = true)]
@@ -131,21 +132,11 @@ pub fn run_widgets(json: bool) -> i32 {
     0
 }
 
-/// `raptaboard checkout …`: for whoever writes checklists in robot code.
-#[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
-pub enum CheckoutCommand {
-    /// Find mistakes in checklists, pages and menus from robot code: in
-    /// JSON files, or on a running robot or sim (--address sim), where it
-    /// also finds topics nothing publishes. Exits with 1 if there are any.
-    Check(crate::checkout_check::Check),
-}
-
-/// Runs `checkout …`, printing what it finds. `settings` has the team and
+/// Runs `check`, printing what it finds. `settings` has the team and
 /// port to use if none are given. Returns the exit code
-/// ([`crate::checkout_check::run`]).
-pub fn run_checkout(command: &CheckoutCommand, settings: &Settings) -> i32 {
-    let CheckoutCommand::Check(check) = command;
-    let (said, code) = crate::checkout_check::run(check, settings.team, settings.port);
+/// ([`crate::robot_check::run`]).
+pub fn run_check(check: &crate::robot_check::Check, settings: &Settings) -> i32 {
+    let (said, code) = crate::robot_check::run(check, settings.team, settings.port);
     print!("{said}");
     code
 }
@@ -246,9 +237,9 @@ pub struct StartupOptions {
     /// for none at all (tests, or no home folder): no packs, and nothing
     /// downloaded.
     pub content_dir: Option<std::path::PathBuf>,
-    /// Where checklist runs are saved (`~/.raptaboard/checkouts`); `None`
+    /// Where checklist runs are saved (`~/.raptaboard/checklists`); `None`
     /// keeps none, as in tests.
-    pub checkouts_dir: Option<std::path::PathBuf>,
+    pub checklists_dir: Option<std::path::PathBuf>,
     /// Where the runs' logs are (`~/.raptaboard/logs`); `None` for none.
     pub logs_dir: Option<std::path::PathBuf>,
     /// The earlier runs that were cut short, to tell about.
@@ -320,7 +311,7 @@ impl From<Loaded> for StartupOptions {
             checklist_window: s.checklist_window,
             // main.rs sets it: the settings files don't say where.
             content_dir: None,
-            checkouts_dir: None,
+            checklists_dir: None,
             logs_dir: None,
             cut_short: Vec::new(),
             store: loaded.store,
@@ -414,17 +405,16 @@ mod tests {
     }
 
     #[test]
-    fn checkout_check_takes_files_or_an_address() {
+    fn check_takes_files_or_an_address() {
         let check = |rest: &[&str]| {
-            let all = [&["checkout", "check"], rest].concat();
+            let all = [&["check"], rest].concat();
             parse_command(args(&all)).map(|(_, command)| command)
         };
-        let Ok(Some(Command::Checkout(CheckoutCommand::Check(c)))) = check(&["a.json", "lists"])
-        else {
+        let Ok(Some(Command::Check(c))) = check(&["a.json", "lists"]) else {
             panic!("not read");
         };
         assert_eq!(c.files, [PathBuf::from("a.json"), "lists".into()]);
-        let Ok(Some(Command::Checkout(CheckoutCommand::Check(c)))) =
+        let Ok(Some(Command::Check(c))) =
             check(&["--address", "team", "--team", "3200", "--strict"])
         else {
             panic!("not read");

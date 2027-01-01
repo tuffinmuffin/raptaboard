@@ -56,7 +56,7 @@ After editing a layout file by hand, or when robot code has changed, pick **Chec
 The widgets it's about are tinted until you close the window: red for mistakes, orange for things to look at. **Show tab** opens the tab one is on. It works with no robot too, but
 then it can't check topics.
 
-From a terminal, `raptaboard-cli checkout check my-layout.json` checks a file, without its topics.
+From a terminal, `raptaboard-cli check my-layout.json` checks a file, without its topics.
 
 ## Tabs
 

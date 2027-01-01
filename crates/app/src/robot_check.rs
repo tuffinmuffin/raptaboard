@@ -1,9 +1,9 @@
-//! `raptaboard-cli checkout check`: finds mistakes in checklists, pages and
+//! `raptaboard-cli check`: finds mistakes in checklists, pages and
 //! bar items (`docs/checklists.md`), in files or on a running robot or sim.
 //!
 //! Three kinds of check:
 //!
-//! - each one's JSON against its schema in `schemas/checkout/`, which is
+//! - each one's JSON against its schema in `schemas/robot/`, which is
 //!   built in ([`crate::json_schema`]);
 //! - what a schema can't say: ids used twice, lists and pages that don't
 //!   exist, lists that contain themselves, widgets and settings raptaboard
@@ -31,8 +31,8 @@ use crate::deck::action::{DECK_ACTION, DECK_LONG_ACTION, KeyAction};
 use crate::deck::model::DeckModel;
 use crate::json_schema;
 use crate::nt::{ConnectionStatus, NtConnection};
-use crate::types::checkout::{
-    BAR, BAR_MOST, CONTROLS_TOPIC, Checkout, FORMAT, FORMAT_TOPIC, FormatFit, LISTS, OFFER_TOPIC,
+use crate::types::from_robot::{
+    BAR, BAR_MOST, CONTROLS_TOPIC, FORMAT, FORMAT_TOPIC, FormatFit, FromRobot, LISTS, OFFER_TOPIC,
     PAGES, STEP_TOPIC,
 };
 use crate::widgets::setting_kinds::kind_of;
@@ -87,7 +87,7 @@ impl Kind {
             ($name:literal) => {{
                 static SCHEMA: LazyLock<Json> = LazyLock::new(|| {
                     let text =
-                        include_str!(concat!("../../../schemas/checkout/", $name, ".schema.json"));
+                        include_str!(concat!("../../../schemas/robot/", $name, ".schema.json"));
                     serde_json::from_str(text).expect("a built-in schema")
                 });
                 Some(&*SCHEMA)
@@ -242,7 +242,7 @@ impl Report {
 /// are the server's, to find those nothing publishes; `None` for files.
 ///
 /// ```
-/// use raptaboard::checkout_check::{Item, Kind, check};
+/// use raptaboard::robot_check::{Item, Kind, check};
 /// let list = serde_json::json!({"id": "pit", "title": "Pit",
 ///     "steps": [{"id": "feeder", "kind": "list", "title": "Feeder", "list": "feeder"}]});
 /// let pit = Item { from: "pit.json".into(), kind: Kind::List, topic_id: None, json: list };
@@ -815,7 +815,7 @@ pub fn from_topics(topics: &[Topic]) -> (Vec<Item>, Vec<Finding>) {
     let mut items = Vec::new();
     let mut offer = None;
     let mut format = None;
-    for topic in topics.iter().filter(|t| Checkout::wants(&t.name)) {
+    for topic in topics.iter().filter(|t| FromRobot::wants(&t.name)) {
         let from = topic.name.to_string();
         let value = topic.value.as_ref().map(|v| &v.value);
         if from == FORMAT_TOPIC {
@@ -916,12 +916,12 @@ fn read_server(host: &str, port: u16, patience: Duration) -> Result<Vec<Topic>, 
         let topics = nt.topics();
         let wanted: Vec<String> = topics
             .iter()
-            .filter(|t| Checkout::wants(&t.name))
+            .filter(|t| FromRobot::wants(&t.name))
             .map(|t| t.name.to_string())
             .collect();
         let waiting = topics
             .iter()
-            .any(|t| Checkout::wants(&t.name) && t.value.is_none());
+            .any(|t| FromRobot::wants(&t.name) && t.value.is_none());
         nt.watch_values(wanted);
         if topics.len() != count {
             (count, since) = (topics.len(), Instant::now());
@@ -933,7 +933,7 @@ fn read_server(host: &str, port: u16, patience: Duration) -> Result<Vec<Topic>, 
     }
 }
 
-/// What `checkout check` is asked to do.
+/// What `check` is asked to do.
 #[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 pub struct Check {
     /// Files to check, or folders of them: checklists, pages and items for
@@ -959,7 +959,7 @@ pub struct Check {
     pub strict: bool,
 }
 
-/// Runs `checkout check`. `team` and `port` are those in the settings. Returns
+/// Runs `check`. `team` and `port` are those in the settings. Returns
 /// what to print, and the exit code: 0 with no mistakes, 1 with some, 2 if there was nothing
 /// to check, such as no robot.
 pub fn run(ask: &Check, team: Option<u32>, port: Option<u16>) -> (String, i32) {
@@ -1079,7 +1079,7 @@ mod tests {
     use serde_json::json;
     use std::net::{IpAddr, Ipv4Addr};
 
-    const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/checkout");
+    const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/robot");
 
     fn item(kind: Kind, json: Json) -> Item {
         let id = text(&json, "id").unwrap_or("x").to_owned();

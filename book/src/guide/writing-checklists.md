@@ -172,7 +172,7 @@ Mistakes in a checklist's steps are only in the window's list.
 ### From a terminal
 
 ```sh
-raptaboard-cli checkout check --address sim
+raptaboard-cli check --address sim
 ```
 
 ```text
@@ -192,7 +192,7 @@ Both ways say the same:
 For the terminal only:
 
 - **A real robot:** `--address team --team 3200`, or the robot's IP address.
-- **Files:** `raptaboard-cli checkout check pages/` checks a folder of pages saved with **Copy as page**, or of checklists as JSON. Give it all the files that name each other.
+- **Files:** `raptaboard-cli check pages/` checks a folder of pages saved with **Copy as page**, or of checklists as JSON. Give it all the files that name each other.
 - **In a build:** it exits with 1 if there are mistakes, and 2 if it couldn't check, such as with no simulator running. `--strict` also fails for things to look at.
 
 The check doesn't look at the settings of widgets that come from plugins, or whether a check has the right limits. Going through the list once in the simulator does.
@@ -230,7 +230,7 @@ Robot code in any language can publish the same topics. They hold JSON as text, 
   }
   ```
 
-raptaboard does the rest: which step is next, the answers and the report. `raptaboard-cli checkout check --address sim` tells you if something in it is wrong.
+raptaboard does the rest: which step is next, the answers and the report. `raptaboard-cli check --address sim` tells you if something in it is wrong.
 
 **For a step the robot checks** (`"kind": "watch"`), two more topics are a conversation. raptaboard sends the run on `/raptaboard/Checklists/Run`. These are the parts that matter:
 
@@ -258,4 +258,4 @@ Then say what you found:
 [Safety](https://github.com/tuffinmuffin/raptaboard/blob/main/docs/checklists.md#safety) before you write one.
 
 The whole format is in [docs/checklists.md](https://github.com/tuffinmuffin/raptaboard/blob/main/docs/checklists.md), and
-[schemas/checkout](https://github.com/tuffinmuffin/raptaboard/tree/main/schemas/checkout) lists every key, with examples.
+[schemas/robot](https://github.com/tuffinmuffin/raptaboard/tree/main/schemas/robot) lists every key, with examples.

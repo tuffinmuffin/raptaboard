@@ -18,8 +18,8 @@ use serde_json::{Map, json};
 
 use super::DashboardApp;
 use super::panels::{together, wrapped_row};
-use crate::types::checkout::{BarItem, BarKind};
 use crate::types::chooser::{self, Chooser};
+use crate::types::from_robot::{BarItem, BarKind};
 use crate::widgets::builtin::text_display;
 use crate::widgets::shared::colors;
 

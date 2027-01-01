@@ -1,5 +1,5 @@
 // Sorting and filtering for the page of many checklist runs
-// (checkout_runs.rs puts this in it). Each run is a table body. Without
+// (checklist_runs.rs puts this in it). Each run is a table body. Without
 // scripts the page still shows every run. Written by Claude.
 "use strict";
 (() => {

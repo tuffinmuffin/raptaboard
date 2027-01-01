@@ -8,7 +8,7 @@ mod autoscale;
 mod battery;
 mod camera;
 mod chassis;
-mod checkout;
+mod checklists;
 mod choosers;
 mod clips;
 mod commands;

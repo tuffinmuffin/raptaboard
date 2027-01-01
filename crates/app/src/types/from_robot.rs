@@ -1,10 +1,10 @@
-//! Checkout checklists: what robot code publishes under `/raptaboard/`
-//! ([`Checkout`]), and what the screen shows ([`Board`]). The format is in
-//! `docs/checklists.md`, with schemas in `schemas/checkout/`.
+//! Checklists: what robot code publishes under `/raptaboard/`
+//! ([`FromRobot`]), and what the screen shows ([`Board`]). The format is in
+//! `docs/checklists.md`, with schemas in `schemas/robot/`.
 //!
 //! The robot has the lists, and says how the step that's open is going.
-//! raptaboard keeps the run ([`super::checkout_run`], in
-//! [`crate::checkout_desk`]). No egui here; `ui/checkout_view/` draws it,
+//! raptaboard keeps the run ([`super::checklist_run`], in
+//! [`crate::checklist_desk`]). No egui here; `ui/checklist_view/` draws it,
 //! and asks for changes with requests ([`State::request`]).
 //!
 //! Written by Claude.
@@ -16,7 +16,7 @@ use raptaboard_layout::{GROUP_CELL, GROUP_MAX_CELLS, Tab, WidgetContainer};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value as Json, json};
 
-use super::checkout_run::StepNow;
+use super::checklist_run::StepNow;
 use crate::content::sha256_hex;
 
 /// The newest version of the format this raptaboard knows. It goes up only for a change that
@@ -76,7 +76,7 @@ impl FormatFit {
     /// How the robot's version, `theirs`, fits this raptaboard ([`OLDEST_FORMAT`] to [`FORMAT`]).
     ///
     /// ```
-    /// use raptaboard::types::checkout::{FORMAT, FormatFit, OLDEST_FORMAT};
+    /// use raptaboard::types::from_robot::{FORMAT, FormatFit, OLDEST_FORMAT};
     /// assert_eq!(FormatFit::of(FORMAT), FormatFit::Fits);
     /// assert_eq!(FormatFit::of(OLDEST_FORMAT - 1), FormatFit::RobotTooOld);
     /// assert_eq!(FormatFit::of(FORMAT + 1), FormatFit::RobotTooNew);
@@ -141,7 +141,7 @@ impl List {
     /// steps' widgets: they're how it looks, and saved runs don't have them.
     ///
     /// ```
-    /// use raptaboard::types::checkout::List;
+    /// use raptaboard::types::from_robot::List;
     /// let read = |text: &str| serde_json::from_str::<List>(text).unwrap().fingerprint();
     /// let one = read(r#"{"id": "pit", "title": "Pit", "version": "1"}"#);
     /// assert_eq!(one.len(), 6);
@@ -361,7 +361,7 @@ impl ControllerButton {
     /// its number.
     ///
     /// ```
-    /// use raptaboard::types::checkout::ControllerButton;
+    /// use raptaboard::types::from_robot::ControllerButton;
     /// let mut a = ControllerButton { port: Some(1), label: "A".into(), ..Default::default() };
     /// assert_eq!(a.says(), "A on controller 1");
     /// a.name = "driver".into();
@@ -661,7 +661,7 @@ pub struct Now {
 }
 
 /// Everything the checklist screen shows. The main window works it out
-/// ([`crate::checkout_desk`]), and sends it to the checklists' own window.
+/// ([`crate::checklist_desk`]), and sends it to the checklists' own window.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Board {
     /// The lists.
@@ -690,7 +690,7 @@ impl State {
     /// A request to do `action` to the step the run is at.
     ///
     /// ```
-    /// use raptaboard::types::checkout::State;
+    /// use raptaboard::types::from_robot::State;
     /// let state: State = serde_json::from_str(
     ///     r#"{"run": 3, "path": ["daily"], "step": "bolts", "try": 1, "phase": "waiting"}"#,
     /// ).unwrap();
@@ -786,7 +786,7 @@ pub fn rows<'a>(lists: &'a BTreeMap<String, List>, id: &str) -> Vec<Row<'a>> {
 
 /// What robot code publishes, read again only when it changes.
 #[derive(Debug, Default)]
-pub struct Checkout {
+pub struct FromRobot {
     /// The format's version, if robot code has checklists at all.
     pub format: Option<i64>,
     /// Every list, by id.
@@ -809,7 +809,7 @@ pub struct Checkout {
     changes: u64,
 }
 
-impl Checkout {
+impl FromRobot {
     /// Whether `topic` is one of the robot's, to ask for its values.
     pub fn wants(topic: &str) -> bool {
         topic == FORMAT_TOPIC
@@ -1033,11 +1033,11 @@ mod tests {
     // Tests written by Claude.
     use super::*;
 
-    fn read(topics: &[(&str, Value)]) -> Checkout {
-        let mut checkout = Checkout::default();
+    fn read(topics: &[(&str, Value)]) -> FromRobot {
+        let mut robot = FromRobot::default();
         let values = topics.iter().map(|(name, value)| (*name, value)).collect();
-        checkout.update(&values);
-        checkout
+        robot.update(&values);
+        robot
     }
 
     /// The screen, with the robot's lists and a run of them.
@@ -1091,7 +1091,7 @@ mod tests {
         let (old, new) = (FormatFit::RobotTooOld, FormatFit::RobotTooNew);
         let yes = FormatFit::Fits;
         assert_eq!(fits, [old, yes, yes, yes, new]);
-        assert_eq!(Checkout::default().format_fit(), None);
+        assert_eq!(FromRobot::default().format_fit(), None);
     }
 
     #[test]
@@ -1109,7 +1109,7 @@ mod tests {
             ("/raptaboard/Menus/bad", Value::String("{}".into())),
         ];
         let values = sent.iter().map(|(t, v)| (*t, v)).collect();
-        let mut robot = Checkout::default();
+        let mut robot = FromRobot::default();
         robot.update(&values);
         let ids = |row| -> Vec<String> {
             let (shown, _) = robot.bar_row(row);
@@ -1124,8 +1124,8 @@ mod tests {
 
     #[test]
     fn lists_inside_lists_follow_their_headings() {
-        let checkout = read(&lists());
-        let all = rows(&checkout.lists, "after");
+        let robot = read(&lists());
+        let all = rows(&robot.lists, "after");
         let shown: Vec<String> = all
             .iter()
             .map(|r| format!("{}/{}", r.path.join("/"), r.step.id))
@@ -1142,13 +1142,13 @@ mod tests {
             ]
         );
         assert_eq!(all.iter().filter(|r| r.is_heading()).count(), 2);
-        assert!(rows(&checkout.lists, "nope").is_empty());
+        assert!(rows(&robot.lists, "nope").is_empty());
     }
 
     #[test]
     fn a_list_that_contains_itself_ends() {
         let sub = |id: &str| json!({"id": id, "kind": "list", "title": id, "list": id});
-        let checkout = read(&[
+        let robot = read(&[
             (
                 "/raptaboard/Checklists/Lists/a",
                 text(json!({"title": "A", "steps": [sub("b"), sub("a")]})),
@@ -1158,10 +1158,10 @@ mod tests {
                 text(json!({"title": "B", "steps": [sub("a")]})),
             ),
         ]);
-        assert_eq!(rows(&checkout.lists, "a").len(), 3);
+        assert_eq!(rows(&robot.lists, "a").len(), 3);
         let board = Board {
             lists: Lists {
-                all: checkout.lists,
+                all: robot.lists,
                 ..Lists::default()
             },
             ..Board::default()
@@ -1297,20 +1297,20 @@ mod tests {
             "/raptaboard/Checklists/Lists/bad",
             Value::String("{oops".into()),
         ));
-        let mut checkout = read(&topics);
-        assert_eq!(checkout.unreadable, ["/raptaboard/Checklists/Lists/bad"]);
-        assert_eq!(checkout.lists.len(), 3);
+        let mut robot = read(&topics);
+        assert_eq!(robot.unreadable, ["/raptaboard/Checklists/Lists/bad"]);
+        assert_eq!(robot.lists.len(), 3);
         // Fixed, another gone, and a list with another title.
         topics.pop();
         topics.pop();
         topics[2].1 = text(json!({"title": "New arm", "steps": []}));
-        checkout.update(&topics.iter().map(|(n, v)| (*n, v)).collect());
-        assert!(checkout.unreadable.is_empty());
-        assert_eq!(checkout.lists.len(), 2);
-        assert_eq!(checkout.lists["arm"].title, "New arm");
+        robot.update(&topics.iter().map(|(n, v)| (*n, v)).collect());
+        assert!(robot.unreadable.is_empty());
+        assert_eq!(robot.lists.len(), 2);
+        assert_eq!(robot.lists["arm"].title, "New arm");
         // Another robot, without checklists.
-        checkout.update(&HashMap::new());
-        assert!(checkout.lists.is_empty() && checkout.format.is_none());
+        robot.update(&HashMap::new());
+        assert!(robot.lists.is_empty() && robot.format.is_none());
     }
 
     /// The plan's example files can be read, whatever else changes.
@@ -1346,10 +1346,7 @@ mod tests {
 
     #[test]
     fn the_schemas_examples_are_read() {
-        let folder = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../schemas/checkout/examples"
-        );
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/robot/examples");
         let (mut lists, mut steps, mut bar) = (0, 0, 0);
         for file in std::fs::read_dir(folder).unwrap() {
             let path = file.unwrap().path();

@@ -10,7 +10,7 @@ use super::popups::type_box;
 use super::{
     CORNER, Checklists, Entry, Popup, Surroundings, TEXT_LENGTH, big, colored, mark, notice,
 };
-use crate::types::checkout::{self, ControllerButton, Kind, Phase, Step};
+use crate::types::from_robot::{self, ControllerButton, Kind, Phase, Step};
 use crate::types::hid::Input;
 use crate::widgets::builtin::controller;
 use crate::widgets::shared::colors;
@@ -63,7 +63,7 @@ impl Checklists {
         ui.separator();
         if ui.available_width() >= COLUMN_FROM {
             let scroll = std::mem::take(&mut self.scroll);
-            egui::Panel::left("checkout_steps")
+            egui::Panel::left("checklist_steps")
                 .resizable(false)
                 .exact_size(COLUMN)
                 .show(ui, |ui| self.steps_column(ui, &top, scroll));
@@ -81,7 +81,7 @@ impl Checklists {
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
-                for row in checkout::rows(&self.board.lists.run, top) {
+                for row in from_robot::rows(&self.board.lists.run, top) {
                     let current = row.path == state.path && row.step.id == state.step;
                     let last = state.last(&row.path, &row.step.id).map(|r| r.result);
                     let line = ui
@@ -140,7 +140,7 @@ impl Checklists {
         }
         if !around.live.is_empty() {
             ui.add_space(8.0);
-            egui::Grid::new("checkout_live")
+            egui::Grid::new("checklist_live")
                 .num_columns(2)
                 .spacing([16.0, 6.0])
                 .show(ui, |ui| {

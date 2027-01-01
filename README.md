@@ -34,7 +34,7 @@ using raptaboard, developing it, and writing plugins. Its source is in [`book/`]
   color.
 - **Stream Deck keys**: lay out a deck's keys as a tab, with values, colors and icons on them, and
   keys that toggle, set, step, cycle or hold values on the robot (see below).
-- **Checklists from robot code**: a checkout after a match or a repair, one step at a time. The robot
+- **Checklists from robot code**: after a match or a repair, one step at a time. The robot
   checks its own sensors and asks about the rest, and every run's results are kept.
 - **Tabs and menus from robot code**: such as a page for zeroing the swerve modules, there when
   you're connected to that robot. [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib) is the library for these and

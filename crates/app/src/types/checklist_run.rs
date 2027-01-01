@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::{Map, Value as Json, json};
 
-use super::checkout::{Kind, List, Outcome, Phase, State, Step, StepResult, Verdict, rows};
+use super::from_robot::{Kind, List, Outcome, Phase, State, Step, StepResult, Verdict, rows};
 
 /// The most letters a name can have.
 const NAME_LENGTH: usize = 64;
@@ -269,7 +269,7 @@ impl Run {
         }
     }
 
-    /// The run as the robot gets it (`schemas/checkout/run.schema.json`).
+    /// The run as the robot gets it (`schemas/robot/run.schema.json`).
     /// `open` is whether the robot has something to do: also once its check is
     /// done, until the step is decided, for what its sensor reads.
     pub fn for_robot(&self) -> Json {
