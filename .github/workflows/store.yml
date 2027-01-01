@@ -3,7 +3,8 @@ name: Microsoft Store
 # Sends a release's MSIX to the Microsoft Store as an update, with the
 # version's changelog as its "What's new". The Release workflow runs it for
 # each version tag, after the GitHub Release. Run it by hand to try again, to
-# send an older tag, or to leave a draft in Partner Center to look at first.
+# send an older tag, or as a draft to test the sign-in and upload only (Partner
+# Center doesn't show a draft's changes until this job submits it).
 # The one-time setup is in book/src/dev/releasing.md.
 #
 # It signs in with this run's own GitHub identity (OIDC), so there's no
@@ -25,7 +26,7 @@ on:
         type: string
         required: true
       draft:
-        description: Only leave a draft in Partner Center, don't submit it
+        description: Only test the sign-in and upload, don't submit
         type: boolean
         default: true
 
@@ -114,7 +115,7 @@ jobs:
           store submission update "$PRODUCT" submission.json > /dev/null
 
           if [ "$DRAFT" = true ]; then
-            echo "raptaboard $TAG is a draft in [Partner Center](https://partner.microsoft.com/dashboard/products/$PRODUCT). Running this again replaces it." >> "$GITHUB_STEP_SUMMARY"
+            echo "The sign-in and upload of raptaboard $TAG work. Nothing was submitted. Partner Center has a draft that still shows the old version: don't submit it there. Run this again with draft off to send $TAG." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           store submission publish "$PRODUCT"
