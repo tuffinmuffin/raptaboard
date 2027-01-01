@@ -10,21 +10,22 @@ You don't need it to show values. raptaboard shows whatever robot code puts on N
 
 ## Install it
 
-The library's first release isn't out yet. **Python can be used today** by copying a folder. Java and C++ come after it, and the steps marked *from the first release* don't work until then.
+**Python is out as an early preview.** It works, but some names will change before 0.1.0. Java and C++ come after it, and the steps
+marked *from the first release* don't work until then.
 
 ### Python
 
-**Today:** copy the `python/raptaboardlib` folder from [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib) into your robot project, beside `robot.py`. Some names will still
-change before the first release, so keep your copy until you have time to update.
-
-**From the first release:** delete that folder, and add the library to `pyproject.toml`:
+Add the library to `pyproject.toml`. Keep the exact version, so a newer one can't change your code's names until you choose it:
 
 ```toml
 [tool.robotpy]
-requires = ["raptaboardlib"]
+requires = ["raptaboardlib[commands]==0.1.0a1"]
 ```
 
-Then run `python -m robotpy sync`, and deploy as usual.
+If you already have a `requires` list, add it to that. `[commands]` adds commands2, for steps and buttons that run motors.
+
+While you're online, run `python -m robotpy sync`. Then deploy as usual. If you copied the `raptaboardlib` folder into your project
+before, delete it, as it would be used instead.
 
 Check that it's there:
 
