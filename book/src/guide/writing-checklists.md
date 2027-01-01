@@ -23,14 +23,14 @@ You need raptaboard 0.8.1 or later and WPILib 2027.
 3. Put it on the dashboard, in `robot.py`:
 
    ```python
-   from raptaboardlib.checkout import Checkout
+   from raptaboardlib import Raptaboard
 
    # in __init__
-   self.checkout = Checkout()
-   self.checkout.add(after_match)
+   self.rb = Raptaboard()
+   self.rb.add(after_match)
 
    # in robot_periodic
-   self.checkout.periodic()
+   self.rb.update()
    ```
 
 4. Start the simulator, and connect raptaboard to it. The **Checklists** button appears in the top row.
@@ -100,12 +100,14 @@ A graph on a step shows at least as long as the step's `limit_s`, so all of it c
 A `run` step runs one of your commands while someone holds a controller button. It needs `commands2`.
 
 ```python
+from wpilib import Gamepad, RobotState
+
 from raptaboardlib import Checklist, controller_button, seen, within
 
 flywheel = Checklist("flywheel", "Flywheel", when="repair")
 flywheel.watch("enable", "Enable the robot in Utility mode", seen(RobotState.is_utility_enabled))
 flywheel.run("spin", "Spin to 2000 rpm", shooter.spin_at(2000),
-             button=controller_button(0, "face_down"),  # A on an Xbox controller
+             button=controller_button(0, Gamepad.Button.FACE_DOWN),  # A on an Xbox controller
              check=within(shooter.rpm, 2000, tolerance=50, for_s=1.0, unit="rpm"), limit_s=10,
              ask="Did the graph settle without swinging?")
 ```
@@ -126,11 +128,11 @@ While the step is up it owns the command's subsystems. Their normal buttons and 
 
 ## Suggest a list
 
-`self.checkout.offer(after_match)` shows a notice in raptaboard with **Open it** and **Not now**. Call it once, when the robot is disabled after a match. The list never opens by itself.
+`self.rb.offer(after_match)` shows a notice in raptaboard with **Open it** and **Not now**. Call it once, when the robot is disabled after a match. The list never opens by itself.
 
 ## Pages
 
-A page is a tab from robot code, for controls or more room than a step has. It's published once, from `robot.py`:
+A page is a tab from robot code, for controls or more room than a step has. Add it once, in `robot.py`:
 
 ```python
 from raptaboardlib import Page, graph, slider
@@ -138,11 +140,11 @@ from raptaboardlib import Page, graph, slider
 page = Page("flywheel", "Flywheel")
 page.row(graph("/Telemetry/Flywheel/rpm", title="Speed", size=(6, 3)),
          slider("/Tunables/Flywheel/setpoint", 0, 6000))
-page.publish()
+self.rb.add(page)
 ```
 
-- **To open it:** `page.show()`, or ElasticLib's `selectTab("Flywheel")` with the page's title.
-- **From a step:** give the step `page=page`, for an **Open page** button. The checklist publishes it. `Checklist(…, page=page)` does that for all of a list's steps.
+- **To open it:** `self.rb.select_tab(page)`.
+- **From a step:** give the step `page=page`, for an **Open page** button. Adding the checklist adds the page too. `Checklist(…, page=page)` does that for all of a list's steps.
 - **To arrange it by hand:** see [make a page from a tab](checklists.md#make-a-page-from-a-tab).
 
 ## Find mistakes
@@ -203,7 +205,7 @@ Reports show which robot code a list came from, and `Checklist(…, version="3")
 
 ## An example to try
 
-robot-2027's `examples/dashboard-test` has a sample list with every kind of step, with sensors you set in the simulator's window and a pretend flywheel to spin.
+The library's [showcase robot](https://github.com/Raptacon/raptaboard-lib/tree/main/examples/python/showcase) has a list with every kind of step, a beam sensor you set in the simulator's window and a pretend flywheel to spin.
 
 ## Without the library
 

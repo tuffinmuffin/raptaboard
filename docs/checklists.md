@@ -367,13 +367,13 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
 - **A step's page:** a step or its whole list can name a `page`. The step then has an **Open page: …** button, there while the robot
   has the page. It opens in the main window, and a checklist in its own window stays open beside it. *Built.*
 - **Robot code can open a page** as it opens one of the layout's tabs: `/Elastic/SelectedTab` with the page's title, id or topic
-  (`/raptaboard/Pages/<id>`, which `page.show()` sends, as no tab has that name). *Built.* The user's choice (2026-12-26), in place of
+  (`/raptaboard/Pages/<id>`, which `rb.select_tab(page)` sends, as no tab has that name). *Built.* The user's choice (2026-12-26), in place of
   a notice that asked first: picking a test already says its page is wanted. One of the layout's tabs with that name comes first.
   As for tabs, it waits while the operator is in the middle of something, and **Robot code can switch tabs** turns it off. The
   Stream Deck stays as it was. When the robot takes the page back, the window goes back to the page or tab it showed before.
 - A page opened by a step or by robot code has a tab with **Robot pages** off too, without the others. It stays until the robot
   takes it back or **Robot pages** is ticked and unticked.
-- **Pages come and go.** One the robot takes back (`page.withdraw()`) goes at once, on the screen and the deck. After robot
+- **Pages come and go.** One the robot takes back (`rb.remove(page)`) goes at once, on the screen and the deck. After robot
   code restarts, it has 10 s to publish them again. *Built.* In Utility mode a test or a subsystem publishes its page, with its
   readings and controls, when it starts, and takes it back when it ends (the user, 2026-12-24). Swerve calibration comes first,
   as a page, or as a checklist if that turns out better.
@@ -457,9 +457,9 @@ page.deck(choices(SETPOINT, {"Off": 0, "2000": 2000, "4000": 4000}),
           gauge(RPM, 0, 6000, size=(2, 2), optional=True))
 
 # Runs while A is held, the page is open and it's safe.
-page.control("Spin at the setpoint", shooter.follow_setpoint(), button=controller_button(0, "face_down"), limit_s=60)
-page.hint("Drive", "left_stick_move", controller="driver")   # bound as usual: this only says so
-page.publish()
+page.control("Spin at the setpoint", shooter.follow_setpoint(), button=controller_button(0, Gamepad.Button.FACE_DOWN), limit_s=60)
+page.hint("Drive", Gamepad.Axis.LEFT_Y, controller=0)   # bound as usual: this only says so
+rb.add(page)   # rb is the robot's one Raptaboard object
 ```
 
 - **Placing:** `row` fills left to right in grid cells, and the next row goes below. `at=(column, row)` places one by hand.
@@ -471,8 +471,8 @@ page.publish()
   off a deck that's too small; a needed one that doesn't fit is an error. `page.deck_for("xl", …)` lays out one model by hand.
 - **Hints:** `hint` says what a button or stick the robot already has does. It only shows it.
 - **Motors:** `control` ties a command to a controller button, and `idle` is a command that runs between presses, such as one that holds an arm up.
-- **Changing a page:** build it again and `publish()`. raptaboard updates it in place, within a second of the last change.
-- **Opening a page:** its tab, a checklist step, or robot code (`page.show()`). See "Pages".
+- **Changing a page:** change it and `rb.add(page)` again. To put a new one in its place, `rb.remove(page)` the old one first. raptaboard updates it in place, within a second of the last change.
+- **Opening a page:** its tab, a checklist step, or robot code (`rb.select_tab(page)`). See "Pages".
 
 **Without code:** arrange a tab in raptaboard, right-click it → **Copy as page**, save it in the robot project, and load it
 with `Page.from_file("pages/flywheel.json", "flywheel")`. Code can still add to it. *Built.* What's copied is a layout file with only that tab: its
@@ -532,7 +532,7 @@ one before it), and widgets are kept in bounds. `nothing_robot_code_sends_crashe
 flywheel = Checklist("flywheel", "Flywheel", page=flywheel_page)
 flywheel.watch("turn", "Turn the flywheel by hand", moved(shooter.position, at_least=0.5))
 flywheel.run("low", "Spin to 2000 rpm", shooter.spin_at(2000),
-             button=controller_button(0, "face_down"),  # A on an Xbox controller
+             button=controller_button(0, Gamepad.Button.FACE_DOWN),  # A on an Xbox controller
              check=within(shooter.rpm, 2000, tolerance=50, for_s=1), limit_s=5,
              ask="Did the graph settle at 2000 rpm without swinging?")  # both must say yes
 
