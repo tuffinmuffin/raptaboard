@@ -91,7 +91,7 @@ show as cards with their type and topic, and keep their settings.
 raptaboard can run. Install the newest raptaboard.
 
 **"The robot's code has a raptaboard library too old for this raptaboard".** Update the library in the robot's
-code and deploy it. Until then, the robot's own tabs and menus still work.
+code ([raptaboard-lib](https://github.com/Raptacon/raptaboard-lib)) and deploy it. Until then, the robot's own tabs and menus still work.
 
 ## Sound
 

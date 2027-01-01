@@ -27,7 +27,7 @@ Status: **the format, the page builder (robot-2027 #56), the checklist screen (#
 | Widgets on a step | a step can bring its own widgets, such as the beam break's status, drawn in an area of the step ("Widgets on a step") | the user, 2026-12-24 |
 | Trying lists without a robot | the sim drives the sensors, where it doesn't get in the way of testing ("Inputs from the sim") | the user, 2026-12-24 |
 | Release | 0.8.0; 0.7.0 goes out without it | the user, 2026-12-23 |
-| Python library | two parts, the page builder and the checklists, in a folder of their own in robot-2027 that imports nothing else from it, so it can go to PyPI once the format settles | proposed |
+| Robot library | [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib), for Python, Java and C++. The Python part (pages and checklists) moved there from robot-2027 | the user, 2026-12-31 |
 | Pages' format | raptaboard's own tab format, as in layout files. No second format to learn, and a page can be designed in raptaboard and copied into code | proposed |
 
 ## raptaboard keeps the run

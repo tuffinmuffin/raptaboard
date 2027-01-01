@@ -1,18 +1,18 @@
 # Writing checklists, in robot code
 
 This page is for whoever writes a team's [checklists](checklists.md). It starts with a first list in Python, then adds the robot's sensors and motors. Robot code in
-Java or C++ can bring checklists too: see [without the Python library](#without-the-python-library).
+Java or C++ can bring checklists too: see [without the Python library](#without-the-python-library). [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib) will have them for Java and C++ later.
 
 You need raptaboard 0.8.1 or later and WPILib 2027.
 
 ## A first list
 
-1. Copy the `raptaboard_robot` folder from [robot-2027](https://github.com/Raptacon/robot-2027) into your robot project, beside `robot.py`. It needs nothing else
-   from that project.
+1. Get the Python library, `raptaboardlib`, from [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib): copy its `python/raptaboardlib` folder into your robot project, beside
+   `robot.py`. It isn't on PyPI yet, and some names will still change before its first release, so keep your copy until you have time to update.
 2. Write a list, in a file of its own such as `checklists.py`:
 
    ```python
-   from raptaboard_robot import Checklist
+   from raptaboardlib import Checklist
 
    after_match = Checklist("after-match", "After match", when="match")
    after_match.enter("battery", "Battery's resting voltage", unit="V", low=0, high=15)
@@ -23,7 +23,7 @@ You need raptaboard 0.8.1 or later and WPILib 2027.
 3. Put it on the dashboard, in `robot.py`:
 
    ```python
-   from raptaboard_robot.checkout import Checkout
+   from raptaboardlib.checkout import Checkout
 
    # in __init__
    self.checkout = Checkout()
@@ -63,7 +63,7 @@ after_match.sublist(feeder)
 A `watch` step has a check that reads your sensor. Give it a function that returns the value now:
 
 ```python
-from raptaboard_robot import Checklist, beam_break, moved, pressed
+from raptaboardlib import Checklist, beam_break, moved, pressed
 
 feeder = Checklist("feeder", "Feeder", when="repair")
 feeder.watch("beam", "Block the feeder's beam", beam_break(lambda: not beam.get()),
@@ -87,7 +87,7 @@ feeder.watch("turn", "Turn the wheel by hand", moved(encoder.get_distance, at_le
 `beam_break` and `pressed` show a light, and `moved` and `within` a number. For anything else, give the step its own widgets. They replace the check's own:
 
 ```python
-from raptaboard_robot import graph
+from raptaboardlib import graph
 
 feeder.watch("turn-graph", "Turn the wheel by hand", moved(encoder.get_distance, at_least=1, unit="turns"),
              widgets=[graph("/Telemetry/Feeder/wheelTurns")])
@@ -100,7 +100,7 @@ A graph on a step shows at least as long as the step's `limit_s`, so all of it c
 A `run` step runs one of your commands while someone holds a controller button. It needs `commands2`.
 
 ```python
-from raptaboard_robot import Checklist, controller_button, seen, within
+from raptaboardlib import Checklist, controller_button, seen, within
 
 flywheel = Checklist("flywheel", "Flywheel", when="repair")
 flywheel.watch("enable", "Enable the robot in Utility mode", seen(RobotState.is_utility_enabled))
@@ -133,7 +133,7 @@ While the step is up it owns the command's subsystems. Their normal buttons and 
 A page is a tab from robot code, for controls or more room than a step has. It's published once, from `robot.py`:
 
 ```python
-from raptaboard_robot import Page, graph, slider
+from raptaboardlib import Page, graph, slider
 
 page = Page("flywheel", "Flywheel")
 page.row(graph("/Telemetry/Flywheel/rpm", title="Speed", size=(6, 3)),

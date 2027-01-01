@@ -41,7 +41,7 @@ when the robot restarts, or even while it's on. There are two ways round that:
 
 ## Set the version
 
-With the Python library, `raptaboard_robot` from [robot-2027](https://github.com/Raptacon/robot-2027):
+With the Python library, `raptaboardlib` from [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib):
 
 ```python
 after_match = Checklist("after-match", "After match", version="3")

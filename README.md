@@ -37,7 +37,8 @@ using raptaboard, developing it, and writing plugins. Its source is in [`book/`]
 - **Checklists from robot code**: a checkout after a match or a repair, one step at a time. The robot
   checks its own sensors and asks about the rest, and every run's results are kept.
 - **Tabs and menus from robot code**: such as a page for zeroing the swerve modules, there when
-  you're connected to that robot.
+  you're connected to that robot. [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib) is the robot code library for these
+  and for checklists: in Python so far, not released yet, with Java and C++ to come.
 - **Tab scale**: draw a tab smaller, to fit more, or larger, to read it from further away.
 - **Pop-out tabs**: put a tab in a window of its own, for a second screen or a coach's monitor.
 - **Colors that follow values**: border, background and picture tint rules on any widget, from
