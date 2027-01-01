@@ -93,7 +93,7 @@ About window's list), plus a `-debug` archive. Nothing is code-signed yet (decid
 `dist-store/` and its own `store-msix` artifact, never on the GitHub release; it holds the same `raptaboard.exe`
 as the other Windows packages, and not `raptaboard-cli.exe` (decided 2026-11-23: Partner Center refused 0.3.0's
 second, hidden application as a "headless app" needing a waiver; an execution alias on the main application
-worked in testing, but the Store package stays as simple as 0.2.1's; Store users get the CLI from GitHub). Each release's `.msix` is uploaded in Partner Center by hand for now.
+worked in testing, but the Store package stays as simple as 0.2.1's; Store users get the CLI from GitHub). Each version tag sends its `.msix` to the Store (`.github/workflows/store.yml`, with "What's new" from `scripts/store_notes.py`), once the setup in `book/src/dev/releasing.md` is done.
 `PRIVACY.md` is the privacy policy the Store listing links to (its GitHub URL on `main`, from the release after 0.2.1;
 0.2.1's listing had the text pasted in), built into the About window's Privacy page
 (`credits::PRIVACY`, drawn from its Markdown by `credits::policy_blocks`) (raptaboard collects nothing, connects only to the

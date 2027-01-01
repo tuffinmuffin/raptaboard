@@ -10,7 +10,8 @@ name: Release
 # tried; a newer push cancels the build before it. A pull request builds
 # them only when it changes packaging (the paths below), so other PRs stay
 # quick; CHANGELOG.md isn't one, as most PRs add a line to it. Nothing is
-# published except from a tag.
+# published except from a tag. A release (not a prerelease) goes to the
+# Microsoft Store too (store.yml).
 
 on:
   push:
@@ -87,7 +88,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
-      # The Store's MSIX, to upload in Partner Center: unsigned (the Store
+      # The Store's MSIX, which the store job sends: unsigned (the Store
       # signs it), so never on the GitHub release.
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
@@ -134,3 +135,16 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/* $PRERELEASE \
             --title "raptaboard ${GITHUB_REF_NAME#v}" \
             --notes-file notes.md
+
+  # After the GitHub Release, so a problem with the Store doesn't hold it up.
+  # Skipped until the Store's setup is done (book/src/dev/releasing.md).
+  store:
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') && vars.STORE_CLIENT_ID != ''
+    needs: release
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/store.yml
+    with:
+      tag: ${{ github.ref_name }}

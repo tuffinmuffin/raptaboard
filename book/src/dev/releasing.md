@@ -64,8 +64,52 @@ that change packaging files build them as well.
 ## The Microsoft Store
 
 The Windows build also makes an **MSIX** for the Microsoft Store, in its own `store-msix` artifact on
-the workflow run (never on the GitHub Release). The Store signs it. Uploading is done by hand in
-Partner Center:
+the workflow run (never on the GitHub Release). The Store signs it.
+
+Each version tag sends it to the Store by itself, after the GitHub Release: the **store** job
+(`.github/workflows/store.yml`) copies the last published submission, puts in the new package and
+the version's changelog as "What's new", and submits it. Microsoft then certifies it, which can take
+a few days, and emails you the result. A prerelease tag doesn't go to the Store.
+
+To send a tag again, or only leave a draft to look at, run **Microsoft Store** under Actions with the
+tag. The tag's build must be less than 14 days old.
+
+- It replaces any draft in Partner Center, so don't edit one there and then run it.
+- It keeps the screenshots and the rest of the listing. When the screenshots changed (`media/store/`, made
+  by `record_store_screenshots`), change them in Partner Center after the update is published.
+
+### Setting it up
+
+Once, by the owner of the Partner Center account. The job signs in as this repository, so there's no
+password or secret to keep. Until the variables in step 4 exist, the job is skipped.
+Its GitHub environment, `microsoft-store`, allows only `main` and version tags.
+
+1. In [Partner Center](https://partner.microsoft.com/dashboard), under **Account settings → Tenants**, link a Microsoft
+   Entra directory, or create one (free). You need to be its Global Administrator.
+2. Under **Account settings → User management → Microsoft Entra applications**, add a new application with the
+   role **Manager (Windows)**. Any name and reply address will do.
+3. In the [Entra admin center](https://entra.microsoft.com), open that application under **App registrations**, then
+   **Certificates & secrets → Federated credentials → Add credential → Other issuer**:
+
+   | Field | Value |
+   | --- | --- |
+   | Issuer | `https://token.actions.githubusercontent.com` |
+   | Subject identifier | `repo:tuffinmuffin@4080528/raptaboard@1458155978:environment:microsoft-store` |
+   | Audience | `api://AzureADTokenExchange` |
+
+4. Save the three IDs as variables of the repository. The seller ID is in Partner Center's **Account settings**; the other two
+   are on the application's page in Entra:
+
+   ```sh
+   gh variable set STORE_TENANT_ID --body <Directory (tenant) ID>
+   gh variable set STORE_CLIENT_ID --body <Application (client) ID>
+   gh variable set STORE_SELLER_ID --body <Seller ID>
+   ```
+
+5. Run **Microsoft Store** with the newest tag and **draft** on, and look at the draft in Partner Center before you
+   submit it.
+
+### Uploading by hand
 
 1. Download `store-msix` from the tag's Release workflow run.
 2. In Partner Center, start a new submission for raptaboard and upload the `.msix` under Packages.
@@ -74,8 +118,9 @@ Partner Center:
    runFullTrust to run; it connects to the robot on the local network, opens and saves files the
    user picks, and keeps settings in `~/.raptaboard`; no drivers, services or elevation; open source
    on GitHub.
-4. Update the listing's screenshots if they changed (`media/store/`, made by
-   `record_store_screenshots`), and submit.
+4. Submit.
+
+### What the Store accepts
 
 The Store package holds `raptaboard.exe` only. A second, hidden program in the package
 (`raptaboard-cli.exe`) was refused as a "headless app", so Store users get the command line from
