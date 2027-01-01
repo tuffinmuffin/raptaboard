@@ -1,0 +1,123 @@
+name: Microsoft Store
+
+# Sends a release's MSIX to the Microsoft Store as an update, with the
+# version's changelog as its "What's new". The Release workflow runs it for
+# each version tag, after the GitHub Release. Run it by hand to try again, to
+# send an older tag, or to leave a draft in Partner Center to look at first.
+# The one-time setup is in book/src/dev/releasing.md.
+#
+# It signs in with this run's own GitHub identity (OIDC), so there's no
+# secret to keep or renew. The IDs below aren't secret.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      draft:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, like v0.8.1 (its build must be less than 14 days old)
+        type: string
+        required: true
+      draft:
+        description: Only leave a draft in Partner Center, don't submit it
+        type: boolean
+        default: true
+
+# One at a time: the Store has one pending submission for an app.
+concurrency:
+  group: microsoft-store
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+env:
+  PRODUCT: 9N5CLXQLBQNF
+  TAG: ${{ inputs.tag }}
+  CLI_VERSION: v0.4.5
+  CLI_SHA256: "a47aac4fc8e48ea7a46d9ac6e99988a881000eb9750ecdc9632b90cd05389060"
+
+jobs:
+  submit:
+    # Not Linux: there the tool needs a desktop's password store.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    # Part of the identity that Microsoft Entra trusts.
+    environment: microsoft-store
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the tag's build
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' isn't a release's tag, like v0.8.1"; exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            run=$(gh run list --workflow release.yml --event push --branch "$TAG" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          else
+            run=$GITHUB_RUN_ID
+          fi
+          if [ -z "$run" ]; then echo "::error::No Release run for $TAG"; exit 1; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: store-msix
+          path: store
+          run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Get Microsoft's Store tool
+        run: |
+          curl -fsSL --retry 3 -o msstore.zip \
+            "https://github.com/microsoft/msstore-cli/releases/download/$CLI_VERSION/MSStoreCLI-win-x64.zip"
+          echo "$CLI_SHA256  msstore.zip" | sha256sum --check
+          7z x -y -omsstore msstore.zip > /dev/null
+      - name: Send it to the Store
+        env:
+          TENANT_ID: ${{ vars.STORE_TENANT_ID }}
+          CLIENT_ID: ${{ vars.STORE_CLIENT_ID }}
+          SELLER_ID: ${{ vars.STORE_SELLER_ID }}
+          DRAFT: ${{ inputs.draft }}
+          MSSTORE_CLIENT_ASSERTION_FILE: github-identity
+          PYTHONUTF8: "1"
+        run: |
+          msix="store/raptaboard-${TAG#v}-store.msix"
+          if [ ! -f "$msix" ]; then echo "::error::The build has no $msix"; ls -la store; exit 1; fi
+
+          # GitHub's token is good for a few minutes, so each command gets a new one.
+          store() {
+            curl -fsS --retry 3 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" \
+              | jq -er .value > "$MSSTORE_CLIENT_ASSERTION_FILE" || return 1
+            msstore/msstore.exe "$@"
+          }
+
+          store reconfigure --tenantId "$TENANT_ID" --clientId "$CLIENT_ID" --sellerId "$SELLER_ID" --clientAssertion
+          store settings --enableTelemetry false
+
+          # A draft first: a copy of the last published submission with only this package.
+          store publish "$msix" --appId "$PRODUCT" --noCommit --replacePackages --uploadTimeout 600
+          store submission get "$PRODUCT" > submission.json
+          python scripts/store_notes.py "$TAG" submission.json
+          store submission update "$PRODUCT" submission.json > /dev/null
+
+          if [ "$DRAFT" = true ]; then
+            echo "raptaboard $TAG is a draft in [Partner Center](https://partner.microsoft.com/dashboard/products/$PRODUCT). Running this again replaces it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          store submission publish "$PRODUCT"
+          # Until the Store has taken it in; certification goes on after this.
+          store submission poll "$PRODUCT"
+          echo "raptaboard $TAG was sent to the Microsoft Store. It's published when it passes certification." >> "$GITHUB_STEP_SUMMARY"

@@ -19,7 +19,7 @@ not dist/: the same raptaboard.exe as the other Windows packages (not
 raptaboard-cli, which the Store package leaves out), unsigned
 (the Store signs it), from packaging/windows/msix/
 (the manifest, and store.json with the identity from Partner Center), with
-makeappx from the Windows SDK. It's uploaded to Partner Center, never
+makeappx from the Windows SDK. It's sent to the Store (store.yml), never
 attached to a GitHub release (unsigned, it won't install).
 
 The crates' license texts come from licenses/THIRD_PARTY_LICENSES.txt (made by

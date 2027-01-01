@@ -43,6 +43,7 @@ jobs:
       - name: The build scripts' tests
         run: |
           python3 -m unittest discover -s scripts -p 'test_mac_runners.py'
+          python3 -m unittest discover -s scripts -p 'test_store_notes.py'
           python3 -m unittest discover -s scripts -p 'test_windows_dlls.py'
 
   # Which systems to test on. Macs are scarce (retry-mac.yml), so main leaves
