@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A checkout checklist",
-  "description": "What robot code publishes on /Checkout/Lists/<id>. See docs/checklists.md.",
+  "description": "What robot code publishes on /Raptaboard/Checklists/Lists/<id>. See docs/checklists.md.",
   "type": "object",
   "required": [
     "id",

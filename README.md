@@ -6,7 +6,7 @@ a richer set of widget settings, and **widget plugins**: small WebAssembly progr
 without rebuilding the dashboard and draw a NetworkTables table, such as an arm subsystem, or fill
 a whole tab.
 
-Status: **0.8.0** is the latest release, with checklists, tabs and menus from robot code, tabs drawn
+Status: **0.8.1** is the latest release, with checklists, tabs and menus from robot code, tabs drawn
 at any size, and problem reports (see [CHANGELOG.md](CHANGELOG.md)). It opens and saves
 Elastic layouts, connects to the robot over NetworkTables (by team number, the Driver Station,
 SystemCore or the sim), shows a live tree of every topic, and has most of Elastic's widgets and more
