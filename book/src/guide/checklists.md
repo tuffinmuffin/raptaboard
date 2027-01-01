@@ -204,7 +204,7 @@ A page doesn't have to be written as code. Arrange an ordinary tab, and give it 
 
 1. Unlock, right-click the tab and pick **Copy as page**.
 2. Paste it into a new file in the robot project, such as `pages/flywheel.json`.
-3. Load it in robot code, with the Python library from [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib):
+3. Load it in robot code, with [the robot code library](robot-library.md):
 
    ```python
    # in robot.py's __init__, with "from pathlib import Path" at the top
@@ -231,7 +231,7 @@ Some pages also say how it's going, in a line under the buttons, and light the b
 
 ![A flywheel's page while A is held: the two buttons with what they do, the one that runs in green, over a graph, a gauge and a slider](../images/window/robot-page-controls.png)
 
-The Python library from [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib) has such buttons ready-made, for running motors from a page. With those:
+[The robot code library](robot-library.md) has such buttons ready-made, for running motors from a page. With those:
 
 - **Hold** runs for as long as you hold the button. **Press … to start and stop** turns it on, and the next press off.
 - The robot has to be enabled in Utility mode, and the line says what to do first.

@@ -17,8 +17,9 @@ A small release for robot code: the topics that checklists, pages and menus come
   | `/Checkout/Bar/` | `/Raptaboard/Menus/` |
   | `/Checkout/Lists/`, `Run`, `Step`, `Offer`, `Readings/` | `/Raptaboard/Checklists/Lists/`, `Run`, `Step`, `Offer`, `Readings/` |
 
-- **The robot code library has a repo of its own,** [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib), and the book
-  points there. It's Python so far and not released yet; until it is, copy its `python/raptaboardlib` folder.
+- **The robot code library has a repo of its own,** [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib), for
+  Python, Java and C++. Python comes first. The book has
+  [how to install it](https://tuffinmuffin.github.io/raptaboard/guide/robot-library.html).
 - **From here on, new versions keep running older checklists:** when the format changes, raptaboard goes on reading the old
   one, at least until the season is over. If a robot's library is too old or too new, it says which side to update.
 

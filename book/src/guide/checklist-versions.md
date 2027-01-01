@@ -41,7 +41,7 @@ when the robot restarts, or even while it's on. There are two ways round that:
 
 ## Set the version
 
-With the Python library, `raptaboardlib` from [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib):
+With [the robot code library](robot-library.md):
 
 ```python
 after_match = Checklist("after-match", "After match", version="3")
@@ -55,7 +55,7 @@ It's text of up to 40 letters, so `"3"` and `"2027-01-09"` both work. raptaboard
 
 ## Say which robot code it is
 
-**The Python library does this by itself.** It asks git in the simulator, and on the robot it reads what `robotpy deploy` saved. The code has to be in a git repository.
+**The library does this by itself.** It asks git in the simulator, and on the robot it reads what `robotpy deploy` saved. The code has to be in a git repository.
 
 - **Uncommitted code** is shown in orange, such as `main @ 4a40603 (uncommitted code 3f2a1b)`. The last part changes with each edit.
 - **A new file** doesn't count in the simulator until you `git add` it.
@@ -82,7 +82,7 @@ after_match.watch(
 )
 ```
 
-## Without the Python library
+## Without the library
 
 Robot code in any language can send the same. Each list is JSON on `/Raptaboard/Checklists/Lists/<id>`, and two of its keys are for this:
 

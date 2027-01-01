@@ -1,14 +1,14 @@
 # Writing checklists, in robot code
 
-This page is for whoever writes a team's [checklists](checklists.md). It starts with a first list in Python, then adds the robot's sensors and motors. Robot code in
-Java or C++ can bring checklists too: see [without the Python library](#without-the-python-library). [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib) will have them for Java and C++ later.
+This page is for whoever writes a team's [checklists](checklists.md). It starts with a first list, then adds the robot's sensors and motors.
+It uses [the robot code library](robot-library.md). The examples are in Python, which comes first; Java and C++ get the same calls, in
+[their own style](https://raptacon.github.io/raptaboard-lib/api.html). Until then they can go [without the library](#without-the-library).
 
 You need raptaboard 0.8.1 or later and WPILib 2027.
 
 ## A first list
 
-1. Get the Python library, `raptaboardlib`, from [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib): copy its `python/raptaboardlib` folder into your robot project, beside
-   `robot.py`. It isn't on PyPI yet, and some names will still change before its first release, so keep your copy until you have time to update.
+1. [Install the library](robot-library.md#install-it).
 2. Write a list, in a file of its own such as `checklists.py`:
 
    ```python
@@ -147,7 +147,7 @@ page.publish()
 
 ## Find mistakes
 
-The Python library checks a list when the code runs: an id used twice, a page with overlapping widgets, a motor step with no time limit. So
+The library checks a list when the code runs: an id used twice, a page with overlapping widgets, a motor step with no time limit. So
 `python -m robotpy test` finds those.
 
 It can't know which topics exist, or what's on them. For that, use raptaboard's check, in the window or from a terminal.
@@ -205,7 +205,7 @@ Reports show which robot code a list came from, and `Checklist(…, version="3")
 
 robot-2027's `examples/dashboard-test` has a sample list with every kind of step, with sensors you set in the simulator's window and a pretend flywheel to spin.
 
-## Without the Python library
+## Without the library
 
 Robot code in any language can publish the same topics. They hold JSON as text, with the type `json`.
 
