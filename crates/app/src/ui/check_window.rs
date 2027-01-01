@@ -1,5 +1,5 @@
 //! The "Check layout and robot pages" window: what
-//! `raptaboard-cli checkout check` says ([`crate::checkout_check`]), about the
+//! `raptaboard-cli check` says ([`crate::robot_check`]), about the
 //! open layout and the robot connected now, and a tint over the widgets it's
 //! about.
 //!
@@ -14,9 +14,9 @@ use nt4::Topic;
 
 use super::style::{CELL_GAP, OUTLINE_WIDTH};
 use super::*;
-use crate::checkout_check::{self, Finding, OnPage};
+use crate::robot_check::{self, Finding, OnPage};
 use crate::tabs::TabAction;
-use crate::types::checkout::PAGES;
+use crate::types::from_robot::PAGES;
 use crate::widgets::shared::card;
 
 /// How often everything is checked again while the window is open.
@@ -146,19 +146,19 @@ impl DashboardApp {
                 mistake: false,
                 widgets: Vec::new(),
             }));
-            items.push(checkout_check::from_layout(from, &self.layout));
+            items.push(robot_check::from_layout(from, &self.layout));
         }
         if self.check.robot {
-            let (sent, wrong) = checkout_check::from_topics(&self.check.topics);
+            let (sent, wrong) = robot_check::from_topics(&self.check.topics);
             items.extend(sent);
             findings.extend(wrong);
         }
-        findings.extend(checkout_check::check(&items, topics));
+        findings.extend(robot_check::check(&items, topics));
         // By file or topic, the layout first, and mistakes before the rest.
         let place = |f: &Finding| (f.from.starts_with('/'), f.from.clone(), !f.mistake);
         findings.sort_by_key(place);
-        self.check.summary = checkout_check::summary(&items, &findings);
-        self.check.report = checkout_check::told(&items, &findings);
+        self.check.summary = robot_check::summary(&items, &findings);
+        self.check.report = robot_check::told(&items, &findings);
         self.check.findings = findings;
         self.check.checked = self.layout.clone();
         self.check.at = Some(Instant::now());

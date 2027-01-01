@@ -27,8 +27,8 @@ converts Elastic layouts into it (one way). raptaboard-only widget settings, wid
 welcome. Keep Elastic's names (`.type` strings, `/Elastic/` topics) where
 robot code depends on them.
 
-Planned for 0.8.0: checkout checklists from robot code, and tabs that robot code builds and sends. Read `docs/checklists.md` (the
-decisions, the NetworkTables format, safety and build order) and `schemas/checkout/` before working on them.
+Planned for 0.8.0: checklists from robot code, and tabs that robot code builds and sends. Read `docs/checklists.md` (the
+decisions, the NetworkTables format, safety and build order) and `schemas/robot/` before working on them.
 
 ## Commands
 
@@ -159,7 +159,7 @@ start, and update it in the same PR; add here only what every session needs.
 | `crates/app/src/types/` | The robot's data types: topics in, typed data and rules out. No egui, no setting keys |
 | `crates/app/src/deck/` | Stream Deck keys in the app, with `ui/deck_*.rs`. The USB side is `crates/deck` |
 | `crates/app/src/plugins/` | Plugins in the app. The runtime is `crates/plugin-host`, the test harness `crates/plugin-test` |
-| `crates/app/src/checkout_*.rs` | Checkout checklists (`docs/checklists.md`), with `types/checkout*.rs` and `ui/checkout_*.rs` |
+| `crates/app/src/checklist_*.rs`, `robot_check.rs` | Checklists (`docs/checklists.md`), with `types/checklist_*.rs`, `types/from_robot.rs` and `ui/checklist_*.rs` |
 | `crates/app/src/nt.rs`, `binding.rs`, `sampling.rs`, `traces.rs` | The connection, and where a widget's value comes from |
 | `crates/app/src/grid.rs`, `tabs.rs`, `edit.rs`, `layout_file.rs` | Rules for the grid, tabs, undo, and opening and saving |
 | `crates/layout` | The layout file's model. Unknown fields are kept in `extra` |

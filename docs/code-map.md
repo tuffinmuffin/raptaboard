@@ -344,28 +344,28 @@ section, which has the short one. Read the part for what you're about to change,
   settings" (keep that table in step).
 - Adding a widget is a new file in `builtin/` (listed in `builtin/mod.rs`) plus one line in `TYPES`.
 
-## Checkout checklists and pages from robot code
+## Checklists and pages from robot code
 
-- Checkout checklists (`docs/checklists.md` has the plan, the format and the build order): `types/checkout.rs`
-  (no egui) reads what robot code publishes on `/raptaboard/` (`Checkout::update`, parsed again only when a text
+- Checklists (`docs/checklists.md` has the plan, the format and the build order): `types/from_robot.rs`
+  (no egui) reads what robot code publishes on `/raptaboard/` (`FromRobot::update`, parsed again only when a text
   changes), lays lists inside lists out as `rows`, and has the `Board` the screen draws (the lists and the
-  run); `ui/checkout_window.rs` opens it in a window of its own (`raptaboard window` with
+  run); `ui/checklist_window.rs` opens it in a window of its own (`raptaboard window` with
   `Showing::checklists` set; `open_checklists`, `move_checklists`, and the window's own frame,
-  `show_checklist_window`), or in the grid's place if set so or no window can open; `ui/checkout_view/` is
+  `show_checklist_window`), or in the grid's place if set so or no window can open; `ui/checklist_view/` is
   the screen itself (`Checklists`: `mod.rs` its state, menu and start page, `step.rs` the run page, `past.rs`
   the results and saved runs, `popups.rs` the pop-ups and on-screen keys; `take_keys`
   keeps Space and Enter from pressing buttons and feeds the on-screen keys' boxes; `ready` is when a tap
   counts), its top-bar button and the notice for an offered list. raptaboard keeps the run, so it goes on
-  while the robot is off: `types/checkout_run.rs` (`Run`, no clock or egui) has the rules, and
-  `checkout_desk.rs` (`Desk`, only in the main window) keeps it and the robot's lists, does what's tapped
+  while the robot is off: `types/checklist_run.rs` (`Run`, no clock or egui) has the rules, and
+  `checklist_desk.rs` (`Desk`, only in the main window) keeps it and the robot's lists, does what's tapped
   (`act`), and gives the robot its copy (`for_robot`, sent on `/raptaboard/Checklists/Run` by `tell_robot`). The
   checklists' own window gets the `Board` over `window_link.rs` and sends its taps back;
-  `checklists_while_hidden` keeps this going with the main window minimized. `checkout_runs.rs` (no egui)
-  saves each run in `~/.raptaboard/checkouts/` as it goes (`Runs::record`; only the main window writes, tests
+  `checklists_while_hidden` keeps this going with the main window minimized. `checklist_runs.rs` (no egui)
+  saves each run in `~/.raptaboard/checklists/` as it goes (`Runs::record`; only the main window writes, tests
   have nowhere to save), and the lists and names for the next time, and makes its web page
   (`SavedRun::web_page`; everything goes through its `text`, which escapes it), and one sortable page of many
-  (`Runs::export`, with `checkout_index.js` inside; a run's event, match and notes are raptaboard's, `About`,
-  never the robot's); `types/checkout_report.rs` is a run in words, for the results, past runs and that page
+  (`Runs::export`, with `checklist_index.js` inside; a run's event, match and notes are raptaboard's, `About`,
+  never the robot's); `types/checklist_report.rs` is a run in words, for the results, past runs and that page
   alike. A list's fingerprint (`List::fingerprint`) goes with its version there; `Run::changed` ends a run
   when the robot comes back with another version, fingerprint or commit. Changing how it's made makes every
   saved run look like another checklist (`a_fingerprint_changes_with_what_the_robot_sends_only`). A sensor's
@@ -376,10 +376,10 @@ section, which has the short one. Read the part for what you're about to change,
   deck's are). In `judging`, a step with no `ask`, or one that's `passed`, shows Next instead of Yes and No
   (`acknowledge`). A `run` step's motors run while a person holds a *controller* button, which robot code
   reads from the Driver Station: this only shows which (`button_picture`, `controller::draw_button`) and must
-  never start one. `ui/tests/checkout.rs` has a scripted robot, which can go away and come back;
+  never start one. `ui/tests/checklists.rs` has a scripted robot, which can go away and come back;
   `record_checklist_pictures` (ignored) goes through robot-2027's
   `examples/dashboard-test/sample_checklists.py` with the real library and takes the book's pictures.
-- The checker, `raptaboard-cli checkout check` (`checkout_check.rs`, no egui): the schemas (built in with
+- The checker, `raptaboard-cli check` (`robot_check.rs`, no egui): the schemas (built in with
   `include_str!`, read by `json_schema.rs`, which knows only the keywords and patterns they use; a test fails
   when a schema uses another), then what they can't say, and with `--address` the server's topics. A new
   cross-check goes in `check`, with its `Place`, so that the window can tint the widget. `ui/check_window.rs`
@@ -387,7 +387,7 @@ section, which has the short one. Read the part for what you're about to change,
   widgets (`tint_findings`), only while it's open. `widgets/setting_kinds.rs` has the kind of value each
   setting takes: a new setting needs a line there (tests say so, and compare it with how `props` reads it).
   The book's `guide/writing-checklists.md` is the guide for other teams.
-- Pages from the robot (`docs/checklists.md` "Pages"): `types/checkout.rs` reads them (`Page`,
+- Pages from the robot (`docs/checklists.md` "Pages"): `types/from_robot.rs` reads them (`Page`,
   `/raptaboard/Pages/<id>`), and `ui/robot_page.rs` has the **Robot pages** checkbox (all of them or none,
   `robot_pages`), their tabs after the layout's, and **Keep a copy**; a tab's menu has **Copy as page**
   (`copy_as_page`), a layout file with that tab for the library's `Page.from_file`. Pages aren't in the
@@ -396,7 +396,7 @@ section, which has the short one. Read the part for what you're about to change,
   Anything new that needs the open tab's widgets goes inside it; the page's Stream Deck keys are a Deck tab
   after that one while they have the deck (`with_page_keys`, for the deck's drawing, topics and traces; not
   the grid); saving, undo, settings and pop-outs stay outside. A page opens from its tab, a checklist step's
-  **Open page** button (`Checkout::page_now`; from the checklists' window, `FromWindow::OpenPage`), or when
+  **Open page** button (`FromRobot::page_now`; from the checklists' window, `FromWindow::OpenPage`), or when
   robot code asks as it does for a tab (`/Elastic/SelectedTab` with its title, id or topic:
   `ui/robot_requests.rs`, `show_page_for_robot`). Those opened by the last two have a tab with **Robot pages**
   off too (`asked`). `ui/tests/robot_page.rs`. A page's `controls` are help: what controller buttons and
@@ -406,7 +406,7 @@ section, which has the short one. Read the part for what you're about to change,
   `say_open_page` publishes which page is shown (`/raptaboard/OpenPage`); robot-2027's `Page.control` stops its
   motors by it, so anything that hides the page has to make `page_shown` false.
 - The robot's menus, checkboxes and labels in the bars (`docs/checklists.md` "In the bars"): `BarItem` in
-  `types/checkout.rs` (`/raptaboard/Menus/<id>`; `bar_row` has the limits) and `ui/robot_bar.rs`, called from
+  `types/from_robot.rs` (`/raptaboard/Menus/<id>`; `bar_row` has the limits) and `ui/robot_bar.rs`, called from
   `panels::settings_bar`. Only kinds that are safe to click by accident: never a button. The robot's own row
   stays until it disconnects once used (`robot_row_used`), so tabs don't move. `ui/tests/robot_bar.rs`.
 

@@ -11,7 +11,7 @@
 //!
 //! ```text
 //! raptaboard-cli packs list|install|update|remove|sources …
-//! raptaboard-cli checkout check <files> | --address sim
+//! raptaboard-cli check <files> | --address sim
 //! raptaboard-cli --help
 //! ```
 
@@ -58,7 +58,7 @@ fn main() {
         ),
         Command::Deck => cli::run_deck("raptaboard-cli"),
         Command::Widgets { json } => cli::run_widgets(*json),
-        Command::Checkout(checkout) => cli::run_checkout(checkout, &loaded.settings),
+        Command::Check(check) => cli::run_check(check, &loaded.settings),
         // It opens a window, which this console program doesn't.
         Command::Plugin(_) => {
             eprintln!(

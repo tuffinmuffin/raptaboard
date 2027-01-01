@@ -5,7 +5,9 @@
 
 use super::deck_keys::{FAST, press, rgb};
 use super::*;
-use crate::types::checkout::{CONTROLS_TOPIC, FORMAT_TOPIC, LISTS, OPEN_PAGE_TOPIC, PAGES, Phase};
+use crate::types::from_robot::{
+    CONTROLS_TOPIC, FORMAT_TOPIC, LISTS, OPEN_PAGE_TOPIC, PAGES, Phase,
+};
 use crate::widgets::builtin::boolean_box::{DEFAULT_FALSE_COLOR, DEFAULT_TRUE_COLOR};
 use raptaboard_deck::fake::{Fake, FakeUsb, Shared};
 use raptaboard_deck::{Deck, Press};
@@ -566,12 +568,12 @@ fn a_plugin_on_a_page_keeps_running() {
     let mut harness = page_harness(&robot);
     open_arm(&mut harness);
     wait_until(&mut harness, |h| {
-        super::checkout::painted(h, "0.25").is_some()
+        super::checklists::painted(h, "0.25").is_some()
     });
     // It keeps running, rather than starting again each frame.
     for _ in 0..5 {
         settle(&mut harness);
-        assert!(super::checkout::painted(&harness, "0.25").is_some());
+        assert!(super::checklists::painted(&harness, "0.25").is_some());
     }
 }
 
@@ -1195,9 +1197,9 @@ fn checking_a_big_layout_is_quick() {
     let layout = ElasticLayout::from_json(layout).unwrap();
     let begun = Instant::now();
     for _ in 0..5 {
-        let item = crate::checkout_check::from_layout("sim".into(), &layout);
+        let item = crate::robot_check::from_layout("sim".into(), &layout);
         assert!(
-            !crate::checkout_check::check(&[item], None)
+            !crate::robot_check::check(&[item], None)
                 .iter()
                 .any(|f| f.mistake)
         );

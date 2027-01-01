@@ -1,6 +1,6 @@
-//! A checkout run in words: what didn't pass and why, then what did. The
+//! A checklist run in words: what didn't pass and why, then what did. The
 //! results screen, the runs saved on this computer and their web page
-//! ([`crate::checkout_runs`]) all show this. No egui here.
+//! ([`crate::checklist_runs`]) all show this. No egui here.
 //!
 //! Nothing is worked out about how the run went: the robot did that, and its
 //! results are only put in order.
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value as Json;
 
-use super::checkout::{List, Outcome, Row, State, StepResult, rows};
+use super::from_robot::{List, Outcome, Row, State, StepResult, rows};
 
 /// One step's line, or a list's that was skipped whole.
 #[derive(Debug, Clone, PartialEq)]

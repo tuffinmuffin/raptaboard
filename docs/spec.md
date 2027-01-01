@@ -378,14 +378,14 @@ Later: a camera struct of our own, with its `.schema`, for robot code that wants
 user's idea); rates that follow the robot's state or a poor connection. A camera's
 brightness and exposure stay with robot code.
 
-### Checkout checklists
+### Checklists
 
 Robot code brings them, and raptaboard keeps the run, so they go on while the robot is off (0.8.0); the format, the rules and what's left to build are in
 [`docs/checklists.md`](checklists.md). The **Checklists** button in the top row, there once
 a robot with some has been connected, opens them in a window of their own (the user, 2026-12-24), a program of its own as a
 popped-out tab's is (milestone 7). With `checklists_in_window = false`, or if the window can't open, the screen takes the grid's
 place: picking a tab closes it, and a tab robot code asks for waits until then. The setting and the window's size and place
-(`checklist_window`) are in the settings file, as checklists belong to the robot and not to a layout. Results are kept in `~/.raptaboard/checkouts/` (`docs/checklists.md` "Results"). A step can run motors while a person holds a button on a controller; raptaboard shows
+(`checklist_window`) are in the settings file, as checklists belong to the robot and not to a layout. Results are kept in `~/.raptaboard/checklists/` (`docs/checklists.md` "Results"). A step can run motors while a person holds a button on a controller; raptaboard shows
 which button and can't start them itself.
 
 Robot code can also publish **pages**, tabs it builds itself. The top row's **Robot pages** checkbox (`robot_pages` in the settings
@@ -783,7 +783,7 @@ chooses, never needed at an event: packs are installed beforehand and used from 
   them for now).
 - **`deck`** (2026-12-19, `docs/streamdeck.md` F6): `raptaboard deck` and `raptaboard-cli deck` list
   the Stream Decks plugged in (model, keys, serial number, firmware) and whether Elgato's app runs.
-- **`checkout check`** (2026-12-29, `docs/checklists.md` "Checking a list"): finds mistakes in checklists, pages and bar items, in files
+- **`check`** (2026-12-29, `docs/checklists.md` "Checking a list"): finds mistakes in checklists, pages and bar items, in files
   or with `--address` on a running robot or sim. The raptaboard menu has it in a window too, for the open layout as well. Exits with 1 for mistakes, 2 if there was nothing to check.
 - **Command line** (done 2026-11-23; `packs_cli.rs`): `raptaboard packs list | install <id>… |
   update [<id>…] | remove <id>… | sources` works without opening the window, on the same packs

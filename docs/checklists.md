@@ -1,6 +1,6 @@
 # Checklists and robot pages: spec
 
-Robot code brings checkout checklists ("after the match", "after a repair"), and raptaboard takes the
+Robot code brings checklists ("after the match", "after a repair"), and raptaboard takes the
 pit crew through them one step at a time, also while the robot is off. Robot code can also send its own test pages: tabs and Stream Deck tabs
 with the readings and controls for one job, such as zeroing the swerve modules. Planned for 0.8.0.
 Status: **the format, the page builder (robot-2027 #56), the checklist screen (#211), its own window, inputs from the sim, widgets on a step, motor steps, pages from the robot with their controls, Copy as page, results on the laptop, and raptaboard keeping the run are built. The checklist library (robot-2027 #57) stays open for more changes. Next: the checker and the guide for other teams.**
@@ -12,7 +12,7 @@ Status: **the format, the page builder (robot-2027 #56), the checklist screen (#
 | Who runs a checklist | raptaboard has the run, so it goes on while the robot is off; the robot brings the lists, checks the sensors and runs the motors of the step that's open ("raptaboard keeps the run"). Until then robot code had the run (2026-12-23) | the user, 2026-12-29 |
 | Dashboards | one connected to the robot at a time. It's assumed, not enforced, so nothing sorts out two of them | the user, 2026-12-23 |
 | Where it runs | on the Driver Station's computer. Also assumed, not enforced | the user, 2026-12-23 |
-| Who does a checkout | a team of two, with the Driver Station in view, unless a test is written for one person (`sticky`). That's the test's design, not the screen's | the user, 2026-12-23 |
+| Who does a checklist | a team of two, with the Driver Station in view, unless a test is written for one person (`sticky`). That's the test's design, not the screen's | the user, 2026-12-23 |
 | Moving motors | held by default: letting go stops it. A step or page can be a toggle instead (tracking test: turn the tracker on, then move the camera target) | the user, 2026-12-23 |
 | What is held | a button on a controller, read by the robot through the Driver Station as when driving, not a button in raptaboard. raptaboard shows which one | the user, 2026-12-27 |
 | Normal buttons during a motor step | the step owns its subsystems, so the robot's own commands for them are refused; nobody has to change their button code or swap controllers | the user, 2026-12-27 |
@@ -32,7 +32,7 @@ Status: **the format, the page builder (robot-2027 #56), the checklist screen (#
 
 ## raptaboard keeps the run
 
-*Built (agreed with the user, 2026-12-29).* A checkout has steps with the robot off, such as reading the
+*Built (agreed with the user, 2026-12-29).* A checklist has steps with the robot off, such as reading the
 battery's resting voltage, and may end by turning it off. At first the run was only in robot code's memory, so it was lost with the power, and
 nothing could be answered while the robot was off. The sim never loses power, which hid this.
 
@@ -77,14 +77,14 @@ nothing could be answered while the robot was off. The sim never loses power, wh
 - **An e-stop or a reboot** loses nothing. A subsystem whose motors have lost their positions may need its list from the start: **Back** goes there.
 - **Given up:** changing laptops during a run.
 
-**How it's tested:** raptaboard's tests turn a scripted robot off and on around and during a run (`ui/tests/checkout.rs`). By hand, `record_checklist_pictures` goes
+**How it's tested:** raptaboard's tests turn a scripted robot off and on around and during a run (`ui/tests/checklists.rs`). By hand, `record_checklist_pictures` goes
 through robot-2027's sample list with the real library, also with its program ended and started again at a sensor's step and at a motor's (2026-12-29).
 
 ## On NetworkTables
 
 Everything is under `/raptaboard/`, as it's more than checklists: pages and menus too. In raptaboard 0.8.0 it was under `/Checkout/`, which
 0.8.1 and later don't read (the user, 2026-12-31: nobody else used it yet). Values are JSON in string topics, described by
-[`schemas/checkout/`](../schemas/checkout/). Its `examples/` are for a made-up robot: their topics don't exist.
+[`schemas/robot/`](../schemas/robot/). Its `examples/` are for a made-up robot: their topics don't exist.
 
 | Topic | Who writes | What |
 | --- | --- | --- |
@@ -112,14 +112,14 @@ Changing readings aren't in the JSON: a step names ordinary topics (`live`), sho
 released. Neither is supported.
 
 Teams keep one version of the robot's library all season, and raptaboard updates by itself from the Store. So a new raptaboard has to keep running the
-checklists of older libraries. raptaboard runs those of any `Format` from `OLDEST_FORMAT` to `FORMAT` (`types/checkout.rs`; both 2 today), and otherwise says
+checklists of older libraries. raptaboard runs those of any `Format` from `OLDEST_FORMAT` to `FORMAT` (`types/from_robot.rs`; both 2 today), and otherwise says
 which side to update.
 
 - **Adding something doesn't change the number:** a key, a kind of step, a kind of bar item, a widget. An older raptaboard shows what it knows, and says when it
   can't do a step. An older library never sends it. A new key has to be safe to ignore: if a check or a motor's safety hangs on it, that's a new number.
 - **The number goes up** only when one side without the change would get it wrong, such as if a key's meaning changed.
 - **Then raptaboard goes on reading the old one,** at least until the season is over, and writes `Run` as the robot's `Format` has it. Its examples stay in
-  `schemas/checkout/` as tests.
+  `schemas/robot/` as tests.
 - **A library newer than raptaboard** can't be read ahead of time: the screen says to update raptaboard. Pages and the bars still show.
 
 ## Who owns what
@@ -127,7 +127,7 @@ which side to update.
 | Part | Where | What |
 | --- | --- | --- |
 | Lists, checks and motors | robot | steps, wording, limits, skip reasons, versions; a sensor's pass or fail; everything about motors |
-| Run and reports | raptaboard's main window (`checkout_desk.rs`, `types/checkout_run.rs`) | which step is next, whether an answer counts, tries, results, who did it, what it was for, the saved files |
+| Run and reports | raptaboard's main window (`checklist_desk.rs`, `types/checklist_run.rs`) | which step is next, whether an answer counts, tries, results, who did it, what it was for, the saved files |
 | View | raptaboard's checklist screen, in its own window or the main one | draws the run (`Board`) and asks for what the operator tapped |
 
 The view never works out a result or moves to the next step: it makes a request and waits for the run to change. So its window can be closed and
@@ -491,7 +491,7 @@ encoder is connected; the Calibrate button; and the offsets as text with **Copy*
 
 - **Robot:** `Run` has every result, and goes into the `.wpilog`, as every NetworkTables value does in robot-2027. A run finished with the robot off is
   sent when it's back.
-- **Laptop** (*built*, `checkout_runs.rs`): each run is a JSON file in `~/.raptaboard/checkouts/`, written as the run goes and dated by the
+- **Laptop** (*built*, `checklist_runs.rs`): each run is a JSON file in `~/.raptaboard/checklists/`, written as the run goes and dated by the
   laptop's clock. **Open as web page** makes one HTML file that needs no internet, to print or send (with the names in it). A list of
   runs (**Past runs**, and **Checklist runs…** in the raptaboard menu, also with no robot) shows what failed or was skipped, and why.
   - A file has the lists the run used (without widgets) and its results, from the first result on.
@@ -502,19 +502,19 @@ encoder is connected; the Calibrate button; and the offsets as text with **Copy*
   - **What a run is for** (*built*): an event, a match and notes, entered on the start page, all optional. They're raptaboard's own: the robot
     has no use for them, so it isn't told, and any robot code will do. The start page offers the event again. The match and notes start
     empty each run (the user, 2026-12-29).
-  - **Export** (*built*, `index_page` and `checkout_index.js`): one page, `index.html`, with the ticked runs or all of them, to sort, search and
+  - **Export** (*built*, `index_page` and `checklist_index.js`): one page, `index.html`, with the ticked runs or all of them, to sort, search and
     filter. The runs are inside it, because browsers don't let a page opened from a folder read the files beside it. So it's as of when
     it was exported.
   - **Delete** (*built*): the ticked runs or all of them, after asking, except the one going on. The pages made from runs go too.
 
 ## Checking a list
 
-*Built (2026-12-29):* `checkout_check.rs`, with `json_schema.rs` for the schemas. The guide for other teams is the book's `guide/writing-checklists.md`.
+*Built (2026-12-29):* `robot_check.rs`, with `json_schema.rs` for the schemas. The guide for other teams is the book's `guide/writing-checklists.md`.
 
 - **Structure** (the schema, plus what it can't say: ids used twice, lists that don't exist or contain
   themselves): the library checks when a list is made, so `robotpy test` catches it, and
-  `raptaboard-cli checkout check <files>` checks saved ones.
-- **Against a robot or the sim:** `raptaboard-cli checkout check --address sim` also reports topics in `live` and
+  `raptaboard-cli check <files>` checks saved ones.
+- **Against a robot or the sim:** `raptaboard-cli check --address sim` also reports topics in `live` and
   on pages that nothing publishes, and widgets that can't show their topic's type. Files and robots alike are checked for widgets that overlap or don't exist, and settings
   that don't exist or have the wrong kind of value (`widgets/setting_kinds.rs`), and layouts for a version raptaboard can't open.
 - **Mistakes, and things to look at:** a topic nothing publishes may only come later, such as in Utility mode, so it's reported without failing the check, unless `--strict`. A widget from a plugin isn't checked,

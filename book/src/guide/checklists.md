@@ -1,6 +1,6 @@
 # Checklists
 
-Robot code can bring checkout checklists: "after a match", "after a repair". raptaboard takes the pit
+Robot code can bring checklists: "after a match", "after a repair". raptaboard takes the pit
 crew through them one step at a time. The robot checks what it can with its own sensors, you answer
 the rest, and raptaboard keeps every result.
 
@@ -167,7 +167,7 @@ The dates are this computer's.
 - **Delete all…** removes the runs from this computer, after asking. A run that's still going stays.
 - Tick the boxes of some runs first, and the buttons export or delete only those.
 
-The exported page is `index.html` in `.raptaboard/checkouts` in your home folder. It's one file with the runs in it, so you can
+The exported page is `index.html` in `.raptaboard/checklists` in your home folder. It's one file with the runs in it, so you can
 send it or put it on a USB stick. It shows the runs as they were then: export again for newer ones. The next export replaces it, and
 deleting runs removes it, so copy it somewhere else to keep it.
 
@@ -276,4 +276,4 @@ and remove them as it goes, such as a menu of tests in Utility mode. To hide the
 ## Writing checklists
 
 Checklists and pages are part of the robot's code. [Writing checklists, in robot code](writing-checklists.md) starts with a first list in Python, and has
-what other languages need. `raptaboard-cli checkout check` finds mistakes in them.
+what other languages need. `raptaboard-cli check` finds mistakes in them.

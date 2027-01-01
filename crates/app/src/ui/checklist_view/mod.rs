@@ -1,9 +1,9 @@
-//! The checklist screen: shows a checkout checklist one step at a time
+//! The checklist screen: shows a checklist one step at a time
 //! ([`Board`]), and asks for what the operator taps (`docs/checklists.md`).
-//! It's in a window of its own (`ui/checkout_window.rs`) or in place of the
+//! It's in a window of its own (`ui/checklist_window.rs`) or in place of the
 //! grid.
 //!
-//! The main window keeps the run ([`crate::checkout_desk`]), so this works
+//! The main window keeps the run ([`crate::checklist_desk`]), so this works
 //! the same in both: a tap makes a request, and the screen moves on only when
 //! the board does. Everything works by tapping: the
 //! Driver Station uses Space and Enter even while this window is in front
@@ -31,13 +31,13 @@ use serde_json::{Map, Value as Json, json};
 pub(super) use self::step::button_picture_sized;
 use super::DashboardApp;
 use crate::binding::WidgetValues;
-use crate::checkout_desk::Desk;
-use crate::checkout_runs::{Runs, SavedRun};
-use crate::types::checkout::{
-    self, About as RunAbout, Board, Checkout, FORMAT_TOPIC, FormatFit, List, OFFER_TOPIC, Outcome,
+use crate::checklist_desk::Desk;
+use crate::checklist_runs::{Runs, SavedRun};
+use crate::types::checklist_report;
+use crate::types::from_robot::{
+    self, About as RunAbout, Board, FORMAT_TOPIC, FormatFit, FromRobot, List, OFFER_TOPIC, Outcome,
     Phase, RUN_TOPIC, STEP_TOPIC, When,
 };
-use crate::types::checkout_report;
 use crate::types::structs;
 use crate::widgets;
 use crate::widgets::group::{self, Mapping};
@@ -145,7 +145,7 @@ pub(super) struct Checklists {
     /// Whether the screen is shown in place of the grid.
     pub(super) open: bool,
     /// What robot code publishes.
-    pub(super) robot: Checkout,
+    pub(super) robot: FromRobot,
     /// What to show.
     pub(super) board: Board,
     /// The main window's: the run, and the robot's lists.
@@ -449,7 +449,7 @@ impl Checklists {
             ui.add_space(12.0);
             ui.label(RichText::new(heading).size(18.0).strong());
             for list in lists {
-                let steps = checkout::rows(&self.board.lists.all, &list.id);
+                let steps = from_robot::rows(&self.board.lists.all, &list.id);
                 let steps = steps.iter().filter(|r| !r.is_heading()).count();
                 ui.horizontal_wrapped(|ui| {
                     let title = RichText::new(list.name()).size(20.0);
@@ -513,7 +513,7 @@ impl Checklists {
         };
         ui.label(RichText::new(status).size(18.0).strong().color(color));
         let small = |text: &str| RichText::new(text).size(16.0);
-        egui::Grid::new("checkout_source")
+        egui::Grid::new("checklist_source")
             .num_columns(2)
             .spacing([16.0, 4.0])
             .show(ui, |ui| {
@@ -528,7 +528,7 @@ impl Checklists {
                         ui.label(small("not known"));
                     }
                     for code in code {
-                        let uncommitted = code.contains(checkout::UNCOMMITTED);
+                        let uncommitted = code.contains(from_robot::UNCOMMITTED);
                         let code = small(code);
                         ui.label(if uncommitted {
                             code.color(colors::ORANGE)
@@ -560,7 +560,7 @@ impl Checklists {
             ui.label(RichText::new(list.name()).size(28.0).strong());
             self.corner_buttons(ui);
         });
-        let steps = checkout::rows(&self.board.lists.all, &list.id);
+        let steps = from_robot::rows(&self.board.lists.all, &list.id);
         let steps = steps.iter().filter(|r| !r.is_heading()).count();
         ui.weak(format!("{steps} step{}", if steps == 1 { "" } else { "s" }));
         if !list.text.is_empty() {
@@ -568,7 +568,7 @@ impl Checklists {
         }
         ui.add_space(8.0);
         let code = Some(&*list.code).filter(|c| !c.is_empty());
-        let version = checkout_report::versions(&self.board.lists.all, &list.id);
+        let version = checklist_report::versions(&self.board.lists.all, &list.id);
         self.source(ui, around, code.as_slice(), &version);
         ui.add_space(16.0);
         ui.label(RichText::new("Who is doing it?").size(18.0));
@@ -778,12 +778,12 @@ fn notice(ui: &mut egui::Ui, color: Color32, text: &str) {
 
 impl DashboardApp {
     /// At the start of a frame, before anything reads the keyboard.
-    pub(super) fn checkout_keys(&mut self, ctx: &egui::Context) {
+    pub(super) fn checklist_keys(&mut self, ctx: &egui::Context) {
         self.checklists.take_keys(ctx);
     }
 
     /// Take in what robot code published, and draw soon enough to follow it.
-    pub(super) fn follow_checkout(
+    pub(super) fn follow_checklists(
         &mut self,
         ctx: &egui::Context,
         values: &HashMap<&str, &Value>,
@@ -843,7 +843,7 @@ impl DashboardApp {
 
     /// The top bar's button, there only if robot code has checklists. While a
     /// run is going on it says how far it is.
-    pub(super) fn checkout_button(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn checklist_button(&mut self, ui: &mut egui::Ui) {
         // A robot with only pages or menus has no checklists to open.
         let robot = &self.checklists.robot;
         if !self.has_checklists()
@@ -862,7 +862,7 @@ impl DashboardApp {
         let shown = screen.open || self.checklist_window.is_open();
         let button = ui
             .add(egui::Button::new(text).selected(shown))
-            .on_hover_text("The robot's checkout checklists. Right-click for where they open");
+            .on_hover_text("The robot's checklists. Right-click for where they open");
         let mut own = self.checklist_window.own;
         button.context_menu(|ui| {
             if ui.checkbox(&mut own, "In a window of their own").changed() {
@@ -883,8 +883,8 @@ impl DashboardApp {
 
     /// The robot's checklist topics, and the step's own while the screen is
     /// open.
-    pub(super) fn checkout_topics(&self, topics: &[Topic]) -> Vec<String> {
-        let ours = topics.iter().filter(|t| Checkout::wants(&t.name));
+    pub(super) fn checklist_topics(&self, topics: &[Topic]) -> Vec<String> {
+        let ours = topics.iter().filter(|t| FromRobot::wants(&t.name));
         let mut wanted: Vec<String> = ours.map(|t| t.name.to_string()).collect();
         // Asked for before the robot has them, so they come at once when it's
         // back, also while this window is hidden and asks for nothing new.
@@ -912,7 +912,7 @@ impl DashboardApp {
     }
 
     /// Draw the screen, and do what was tapped.
-    pub(super) fn checkout_screen(
+    pub(super) fn checklist_screen(
         &mut self,
         ui: &mut egui::Ui,
         topics: &[Topic],
@@ -948,7 +948,7 @@ impl DashboardApp {
         let state = &self.checklists.board.now.state;
         // A graph paused on one try is live again on the next.
         let try_ = (state.run, state.tries);
-        let key = egui::Id::unique(("checkout_widgets", &state.path, &state.step, try_));
+        let key = egui::Id::unique(("checklist_widgets", &state.path, &state.step, try_));
         let draw = |ui: &egui::Ui, area: Rect, scale: f32, step: &[WidgetContainer]| {
             let mapping = Mapping {
                 origin: area.min,
@@ -966,7 +966,7 @@ impl DashboardApp {
                     area.intersect(ui.clip_rect()),
                     &mapping,
                     these.map(|(i, w)| (i, Cow::Borrowed(w))),
-                    egui::Id::unique(("checkout_widget_layer", interactive)),
+                    egui::Id::unique(("checklist_widget_layer", interactive)),
                     ui.layer_id(),
                     key.with(interactive),
                     interactive,
@@ -1053,7 +1053,7 @@ impl DashboardApp {
 
     /// The notice for a list robot code suggests: only while the robot is
     /// disabled, and gone once it's answered. It never opens the list alone.
-    pub(super) fn checkout_offer(&mut self, ctx: &egui::Context) {
+    pub(super) fn checklist_offer(&mut self, ctx: &egui::Context) {
         if self.checklists.open || self.robot.enabled() || !self.nt_connected() {
             return;
         }
@@ -1065,7 +1065,7 @@ impl DashboardApp {
         if self.checklists.declined == Some((id.clone(), last)) {
             return;
         }
-        egui::Area::new(egui::Id::unique("checkout_offer"))
+        egui::Area::new(egui::Id::unique("checklist_offer"))
             .order(egui::Order::Foreground)
             .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -16.0])
             .show(ctx, |ui| {

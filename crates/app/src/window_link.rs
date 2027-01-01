@@ -25,7 +25,7 @@ use raptaboard_layout::{ElasticLayout, Tab, TabWindow};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::types::checkout;
+use crate::types::from_robot;
 
 /// The word on the command line that starts a tab's window
 /// (`raptaboard window`); not for typing, so not in `--help`.
@@ -61,9 +61,9 @@ pub enum ToWindow {
     /// The checklists' window: show the runs saved on this computer.
     OpenRuns,
     /// The checklists' window: the lists, again whenever they change.
-    ChecklistLists(Box<checkout::Lists>),
+    ChecklistLists(Box<from_robot::Lists>),
     /// The checklists' window: the run, again whenever it changes.
-    ChecklistNow(Box<checkout::Now>),
+    ChecklistNow(Box<from_robot::Now>),
 }
 
 /// What a tab's window shows.
@@ -131,7 +131,7 @@ pub enum FromWindow {
         page: String,
     },
     /// The checklists' window: do what was tapped there
-    /// ([`checkout::State::request`]). The main window keeps the run.
+    /// ([`from_robot::State::request`]). The main window keeps the run.
     Checklist {
         /// What to do.
         request: Map<String, Value>,
@@ -340,7 +340,7 @@ mod tests {
             FromWindow::Close,
             FromWindow::Dock,
             FromWindow::Checklist {
-                request: checkout::State::default().request("pass"),
+                request: from_robot::State::default().request("pass"),
             },
         ] {
             let text = serde_json::to_string(&message).unwrap();

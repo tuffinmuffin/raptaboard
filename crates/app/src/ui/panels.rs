@@ -381,7 +381,7 @@ impl DashboardApp {
             }
             ui.separator();
             self.alert_history_button(ui);
-            self.checkout_button(ui);
+            self.checklist_button(ui);
             self.pages_checkbox(ui);
             // The file's name and its mark for unsaved changes are in the
             // window's title only.

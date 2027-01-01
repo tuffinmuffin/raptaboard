@@ -7,7 +7,7 @@ use eframe::egui::{self, RichText};
 use serde_json::json;
 
 use super::{About, Checklists, Entry, Popup, Surroundings, TEXT_LENGTH, Typing, big, colored};
-use crate::types::checkout::Phase;
+use crate::types::from_robot::Phase;
 use crate::widgets::shared::colors;
 
 /// The most letters in a name, as in the format's schema.
@@ -54,7 +54,7 @@ impl Checklists {
             return;
         };
         let ready = self.ready(now);
-        let modal = egui::Modal::new(egui::Id::unique("checkout_popup")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("checklist_popup")).show(ctx, |ui| {
             ui.set_width(640.0_f32.min(ctx.content_rect().width() - 48.0));
             match popup {
                 Popup::Skip { list } => self.skip_popup(ui, list, ready),

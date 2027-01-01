@@ -86,8 +86,8 @@ fn start() -> eframe::Result {
     if let Some(cli::Command::Widgets { json }) = command {
         std::process::exit(cli::run_widgets(json));
     }
-    if let Some(cli::Command::Checkout(checkout)) = &command {
-        std::process::exit(cli::run_checkout(checkout, &loaded.settings));
+    if let Some(cli::Command::Check(check)) = &command {
+        std::process::exit(cli::run_check(check, &loaded.settings));
     }
     if let Some(cli::Command::Packs(packs)) = command {
         let sources = loaded.settings.content_sources.clone().unwrap_or_default();
@@ -116,7 +116,7 @@ fn start() -> eframe::Result {
             h.join(settings::DIR_NAME)
                 .join(raptaboard::content::DIR_NAME)
         });
-        options.checkouts_dir = checkouts_dir(home.as_deref());
+        options.checklists_dir = checklists_dir(home.as_deref());
         return run_window(options);
     }
     let sandbox = match command {
@@ -137,7 +137,7 @@ fn start() -> eframe::Result {
         h.join(settings::DIR_NAME)
             .join(raptaboard::content::DIR_NAME)
     });
-    options.checkouts_dir = checkouts_dir(home.as_deref());
+    options.checklists_dir = checklists_dir(home.as_deref());
     options.logs_dir = logs_dir;
     options.cut_short = cut_short;
     if sandbox.is_some() {
@@ -145,7 +145,7 @@ fn start() -> eframe::Result {
         // and no packs are offered or loaded.
         options.store.file = None;
         options.content_dir = None;
-        options.checkouts_dir = None;
+        options.checklists_dir = None;
         options.logs_dir = None;
         options.layout_path = None;
     }
@@ -199,9 +199,9 @@ fn note_graphics(cc: &eframe::CreationContext) {
 }
 
 /// Where checklist runs are saved.
-fn checkouts_dir(home: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
+fn checklists_dir(home: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
     let dir = home?.join(settings::DIR_NAME);
-    Some(dir.join(raptaboard::checkout_runs::DIR_NAME))
+    Some(dir.join(raptaboard::checklist_runs::DIR_NAME))
 }
 
 /// How popped-out tabs' windows start: this program run again, on macOS
@@ -314,7 +314,7 @@ fn prints(args: &[String]) -> bool {
             "packs"
                 | "deck"
                 | "widgets"
-                | "checkout"
+                | "check"
                 | "read-crash"
                 | "--help"
                 | "-h"

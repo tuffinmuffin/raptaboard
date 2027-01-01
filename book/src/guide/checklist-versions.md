@@ -104,7 +104,7 @@ Robot code in any language can send the same. Each list is JSON on `/raptaboard/
 - **The same code must send the same text** each time it starts. A time of day in it would end every run when the robot restarts.
 
 The rest of the format is in [docs/checklists.md](https://github.com/tuffinmuffin/raptaboard/blob/main/docs/checklists.md), and
-[list.schema.json](https://github.com/tuffinmuffin/raptaboard/blob/main/schemas/checkout/list.schema.json) lists every key.
+[list.schema.json](https://github.com/tuffinmuffin/raptaboard/blob/main/schemas/robot/list.schema.json) lists every key.
 
 ### In Java
 

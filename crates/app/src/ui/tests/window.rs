@@ -1199,7 +1199,7 @@ fn an_unlocked_groups_graph_takes_clicks_and_still_moves_and_resizes() {
 
     // Its pause button works, and so does the paused plot: dragging over it
     // looks back rather than moving the graph.
-    let pause = super::checkout::painted(&harness, "⏸")
+    let pause = super::checklists::painted(&harness, "⏸")
         .expect("a pause button")
         .center();
     click_at(
@@ -1209,7 +1209,10 @@ fn an_unlocked_groups_graph_takes_clicks_and_still_moves_and_resizes() {
         Modifiers::NONE,
     );
     settle(&mut harness);
-    assert!(super::checkout::painted(&harness, "▶").is_some(), "paused");
+    assert!(
+        super::checklists::painted(&harness, "▶").is_some(),
+        "paused"
+    );
     let middle = at(&harness, 0).center();
     drag_from(&mut harness, middle, middle + egui::vec2(2.0 * cell, 0.0));
     assert_eq!(
@@ -1224,7 +1227,7 @@ fn an_unlocked_groups_graph_takes_clicks_and_still_moves_and_resizes() {
     drag_from(&mut harness, title, title + egui::vec2(2.0 * cell, 0.0));
     assert_eq!(rect(&harness, 0), (256.0, 0.0, 256.0, 256.0), "moved");
     assert!(
-        super::checkout::painted(&harness, "▶").is_some(),
+        super::checklists::painted(&harness, "▶").is_some(),
         "still paused"
     );
     let corner = at(&harness, 0).max - egui::vec2(4.0, 4.0);
@@ -1254,7 +1257,7 @@ fn an_unlocked_groups_graph_takes_clicks_and_still_moves_and_resizes() {
         harness.state_mut().locked = locked;
         settle(&mut harness);
         assert!(
-            super::checkout::painted(&harness, "▶").is_some(),
+            super::checklists::painted(&harness, "▶").is_some(),
             "locked: {locked}"
         );
     }

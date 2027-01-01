@@ -2,6 +2,13 @@
 
 What changes in each raptaboard release. Newest first.
 
+## Unreleased
+
+- **Breaking: `raptaboard-cli check`** is the new name of `raptaboard-cli checkout check`, which finds mistakes in checklists
+  and pages from robot code.
+- **Breaking: saved checklist runs** go in `.raptaboard/checklists` in your home folder, not `.raptaboard/checkouts`. Runs
+  saved before aren't listed any more. To keep them, rename the folder while raptaboard is closed.
+
 ## 0.8.1
 
 A small release for robot code: the topics that checklists, pages and menus come on have new names.

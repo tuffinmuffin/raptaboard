@@ -1,4 +1,4 @@
-//! raptaboard's side of a checkout: it keeps the robot's lists, the run and
+//! raptaboard's side of the checklists: it keeps the robot's lists, the run and
 //! what goes in its report, so a checklist goes on while the robot is off
 //! (`docs/checklists.md`, "raptaboard keeps the run").
 //!
@@ -15,9 +15,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use chrono::{DateTime, Local};
 use serde_json::{Map, Value as Json};
 
-use crate::checkout_runs::{Before, KeptLists, Runs, Saving};
-use crate::types::checkout::{About, Answered, Board, Checkout, FormatFit, KeptFrom};
-use crate::types::checkout_run::Run;
+use crate::checklist_runs::{Before, KeptLists, Runs, Saving};
+use crate::types::checklist_run::Run;
+use crate::types::from_robot::{About, Answered, Board, FormatFit, FromRobot, KeptFrom};
 
 /// The most names kept to pick from.
 const MOST_NAMES: usize = 8;
@@ -47,7 +47,7 @@ pub struct Desk {
     checked: bool,
     /// Where the robot is, or was the last time.
     address: String,
-    /// [`Checkout::changes`] when its lists were last looked at.
+    /// [`FromRobot::changes`] when its lists were last looked at.
     looked: Option<u64>,
     /// Goes up when [`Board::lists`] changes.
     lists_changed: u64,
@@ -111,7 +111,7 @@ impl Desk {
         &mut self,
         board: &mut Board,
         runs: &mut Runs,
-        robot: &Checkout,
+        robot: &FromRobot,
         connected: bool,
         address: &str,
         now: DateTime<Local>,
@@ -127,7 +127,7 @@ impl Desk {
             self.looked = None;
             board.lists.kept = Some(KeptFrom {
                 address: self.address.clone(),
-                when: crate::checkout_runs::for_people(now),
+                when: crate::checklist_runs::for_people(now),
             });
             self.lists_changed += 1;
         }
@@ -151,7 +151,7 @@ impl Desk {
     /// the action `begin`: a `list` to start, `by` whom, and what the run is
     /// for (`about`).
     ///
-    /// [`State::request`]: crate::types::checkout::State::request
+    /// [`State::request`]: crate::types::from_robot::State::request
     pub fn act(
         &mut self,
         board: &mut Board,
@@ -261,7 +261,7 @@ impl Desk {
         &mut self,
         board: &mut Board,
         runs: &Runs,
-        robot: &Checkout,
+        robot: &FromRobot,
         now: DateTime<Local>,
     ) {
         // They come one by one as it connects: until the first, the old ones.
@@ -322,15 +322,15 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::types::checkout::{FORMAT, FORMAT_TOPIC, LISTS, OLDEST_FORMAT, Phase, STEP_TOPIC};
-    use crate::types::checkout_run::ROBOT_NEEDED;
+    use crate::types::checklist_run::ROBOT_NEEDED;
+    use crate::types::from_robot::{FORMAT, FORMAT_TOPIC, LISTS, OLDEST_FORMAT, Phase, STEP_TOPIC};
 
     /// The main window's side, with a robot that can be there or not.
     struct Pit {
         desk: Desk,
         board: Board,
         runs: Runs,
-        robot: Checkout,
+        robot: FromRobot,
     }
 
     impl Pit {
@@ -339,7 +339,7 @@ mod tests {
                 desk: Desk::default(),
                 board: Board::default(),
                 runs,
-                robot: Checkout::default(),
+                robot: FromRobot::default(),
             }
         }
 
@@ -442,7 +442,8 @@ mod tests {
         let mut limit = pit_list();
         limit["steps"][1]["min"] = json!(12.2);
         let print = |list: &Json| {
-            let list: crate::types::checkout::List = serde_json::from_value(list.clone()).unwrap();
+            let list: crate::types::from_robot::List =
+                serde_json::from_value(list.clone()).unwrap();
             list.fingerprint()
         };
         let edited = format!(

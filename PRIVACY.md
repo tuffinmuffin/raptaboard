@@ -33,7 +33,7 @@ your home folder, and the layouts you save, where you save them. None of it is s
 remove it, delete the `.raptaboard` folder.
 
 If your robot has checklists, a copy of them and the results of each run are kept there too, in
-`.raptaboard/checkouts`: what passed or didn't, the event, match and notes typed in, and the names
+`.raptaboard/checklists`: what passed or didn't, the event, match and notes typed in, and the names
 of the people who did it, if they gave one. The last names used and the event are kept to offer
 them the next time. **Open as web page** and **Export** make files with
 the same things in that folder, to print or send if you choose. The results, with the names and

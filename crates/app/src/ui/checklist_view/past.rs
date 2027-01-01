@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use eframe::egui::{self, RichText};
 
 use super::{Checklists, Past, big, colored, mark, notice, outcome_color};
-use crate::checkout_runs::SavedRun;
-use crate::types::checkout::{About as RunAbout, Outcome};
-use crate::types::checkout_report::{self, Report};
+use crate::checklist_runs::SavedRun;
+use crate::types::checklist_report::{self, Report};
+use crate::types::from_robot::{About as RunAbout, Outcome};
 use crate::widgets::shared::colors;
 
 /// The most lines under a past run about what didn't pass.
@@ -17,7 +17,7 @@ const MOST_REASONS: usize = 4;
 impl Checklists {
     /// How the run went, with what didn't pass first.
     pub(super) fn results_page(&mut self, ui: &mut egui::Ui) {
-        let report = checkout_report::report(&self.board.lists.run, &self.board.now.state);
+        let report = checklist_report::report(&self.board.lists.run, &self.board.now.state);
         self.report_heading(ui, &report);
         if !report.message.is_empty() {
             ui.label(RichText::new(&report.message).size(18.0));
@@ -189,7 +189,7 @@ impl Checklists {
                 if past.older > 0 {
                     ui.label(format!("{} older ones are in the folder.", past.older));
                 }
-                ui.weak("They're files in .raptaboard/checkouts, in your home folder.");
+                ui.weak("They're files in .raptaboard/checklists, in your home folder.");
             });
         if !back {
             self.past = Some(past);

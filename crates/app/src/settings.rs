@@ -131,7 +131,7 @@ pub struct Settings {
     /// A Stream Deck's screen brightness, 0 to 100 percent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deck_brightness: Option<u8>,
-    /// Whether the robot's checkout checklists open in a window of their
+    /// Whether the robot's checklists open in a window of their
     /// own, beside the dashboard, or in place of the tab.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checklists_in_window: Option<bool>,

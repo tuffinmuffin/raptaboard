@@ -21,10 +21,10 @@ use eframe::egui::{self, RichText};
 use raptaboard_layout::{ElasticLayout, SCALE_KEY, Tab, TabScale};
 
 use super::DashboardApp;
-use super::checkout_view::button_picture_sized;
+use super::checklist_view::button_picture_sized;
 use super::panels::{deck_tab_label, together};
 use crate::deck::model::{self, DeckModel};
-use crate::types::checkout::{OPEN_PAGE_TOPIC, PAGES, Page, PageControl, Phase};
+use crate::types::from_robot::{OPEN_PAGE_TOPIC, PAGES, Page, PageControl, Phase};
 use crate::widgets::shared::colors;
 
 /// The robot's pages in the tab bar.

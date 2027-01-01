@@ -5,7 +5,7 @@
 
 use super::robot_page::{click, shows, turn, wait_until};
 use super::*;
-use crate::types::checkout::BAR;
+use crate::types::from_robot::BAR;
 use egui_kittest::kittest::NodeT;
 
 /// A robot with a chooser as WPILib 2027 publishes one, a setting and a text.

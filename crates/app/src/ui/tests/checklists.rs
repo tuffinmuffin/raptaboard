@@ -6,8 +6,8 @@
 use super::pop_out::{PipeLaunch, pump, window_harness};
 use super::robot_page::wait_until;
 use super::*;
-use crate::checkout_runs::{Before, Runs};
-use crate::types::checkout::{
+use crate::checklist_runs::{Before, Runs};
+use crate::types::from_robot::{
     About, FORMAT, FORMAT_TOPIC, Kind, LISTS, OFFER_TOPIC, OLDEST_FORMAT, Outcome, PAGES,
     RUN_TOPIC, STEP_TOPIC, State,
 };
@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A robot with two checklists that says what the test tells it to.
-struct Checkouts {
+struct ScriptedRobot {
     robot: Robot,
     /// What it says about the open step, and the list it suggests.
     step: Publisher<String>,
@@ -34,8 +34,8 @@ struct Checkouts {
 const DISABLED: i64 = 0x20;
 const TELEOP: i64 = 0x21;
 
-impl Checkouts {
-    fn start() -> Checkouts {
+impl ScriptedRobot {
+    fn start() -> ScriptedRobot {
         let robot = Robot::start();
         let server = &robot._server;
         let text = |topic: &str, json: Json| {
@@ -79,7 +79,7 @@ impl Checkouts {
         step.set("{}".into());
         let offer = server.publish::<String>(OFFER_TOPIC);
         let runs = server.subscribe::<String>(RUN_TOPIC, Default::default());
-        Checkouts {
+        ScriptedRobot {
             step,
             offer,
             runs,
@@ -162,7 +162,7 @@ fn go(harness: &mut Harness, list: &str, step: &str) {
 }
 
 /// The app with an empty tab, once it has the robot's checklists.
-fn screen_harness(robot: &Checkouts) -> Harness {
+fn screen_harness(robot: &ScriptedRobot) -> Harness {
     let mut harness = harness_for(&robot.robot);
     let app = harness.state_mut();
     app.layout = ElasticLayout {
@@ -216,7 +216,7 @@ fn tap(harness: &mut Harness, label: &str) {
 
 #[test]
 fn a_run_from_the_menu_to_its_results() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     tap(&mut harness, "Checklists");
     for shown in [
@@ -297,7 +297,7 @@ fn a_run_from_the_menu_to_its_results() {
 
 #[test]
 fn skipping_asks_why_and_can_skip_a_whole_list() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     go(&mut harness, "after", "beam");
     tap(&mut harness, "Checklist 3/5");
@@ -341,7 +341,7 @@ fn skipping_asks_why_and_can_skip_a_whole_list() {
 
 #[test]
 fn what_doesnt_count_is_refused_and_a_pop_up_goes_with_its_step() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     go(&mut harness, "after", "look");
     tap(&mut harness, "Checklist 1/5");
@@ -362,7 +362,7 @@ fn what_doesnt_count_is_refused_and_a_pop_up_goes_with_its_step() {
 
 #[test]
 fn a_list_inside_says_what_it_is_before_its_first_step() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     go(&mut harness, "after", "feeder");
     tap(&mut harness, "Checklist 3/5");
@@ -385,7 +385,7 @@ fn a_list_inside_says_what_it_is_before_its_first_step() {
 
 #[test]
 fn a_step_that_passed_waits_for_next() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let turn = robot
         .robot
         ._server
@@ -445,7 +445,7 @@ fn a_step_that_passed_waits_for_next() {
 
 #[test]
 fn a_motor_step_says_which_button_to_hold() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let spin = robot
         .robot
         ._server
@@ -500,7 +500,7 @@ fn a_motor_step_says_which_button_to_hold() {
 
 #[test]
 fn a_second_tap_does_not_answer_the_next_step() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     begin(&mut harness, "feeder");
     go(&mut harness, "feeder", "belt");
@@ -524,7 +524,7 @@ fn a_second_tap_does_not_answer_the_next_step() {
 
 #[test]
 fn space_and_enter_press_nothing_and_typing_stops_when_enabled() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     go(&mut harness, "after", "look");
     tap(&mut harness, "Checklist 1/5");
@@ -555,7 +555,7 @@ fn space_and_enter_press_nothing_and_typing_stops_when_enabled() {
 
 #[test]
 fn a_run_starts_only_while_disabled_and_is_only_offered() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     robot.control.set(TELEOP);
     settle(&mut harness);
@@ -601,7 +601,7 @@ fn robot_off(harness: &mut Harness) {
 
 #[test]
 fn a_checklist_goes_on_while_the_robot_is_off() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     let there = robot.robot.port;
     // Seen once, then turned off: its lists are still there to start.
@@ -621,7 +621,7 @@ fn a_checklist_goes_on_while_the_robot_is_off() {
     tap(&mut harness, "Save 12 V");
     tap(&mut harness, "Start");
     // This one needs it.
-    let needed = crate::types::checkout_run::ROBOT_NEEDED;
+    let needed = crate::types::checklist_run::ROBOT_NEEDED;
     wait_for(&mut harness, needed);
     harness.state_mut().address.port = there;
     let run = robot.run(&mut harness, |run| run["open"] == true);
@@ -651,7 +651,7 @@ fn a_checklist_goes_on_while_the_robot_is_off() {
 
 #[test]
 fn a_format_that_doesnt_fit_says_what_to_update() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     tap(&mut harness, "Checklists");
     wait_for(&mut harness, "After match");
@@ -667,7 +667,7 @@ fn a_format_that_doesnt_fit_says_what_to_update() {
 
 #[test]
 fn a_robot_back_with_different_code_ends_the_run() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     let there = robot.robot.port;
     robot_off(&mut harness);
@@ -719,7 +719,7 @@ fn after_close(harness: &Harness) -> (bool, bool) {
 #[test]
 fn closing_during_a_run_asks_first() {
     const ASKS: &str = "Close during a checklist?";
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     // Nothing going on: it closes.
     assert_eq!(close_window(&mut harness), (false, false));
@@ -754,7 +754,7 @@ fn closing_during_a_run_asks_first() {
 
 #[test]
 fn the_fingerprint_check_is_turned_off_in_the_settings_window() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     let kept = |h: &Harness| h.state().current_settings(None).checklist_fingerprint;
     assert_eq!(kept(&harness), Some(true));
@@ -775,7 +775,7 @@ fn the_fingerprint_check_is_turned_off_in_the_settings_window() {
 
 #[test]
 fn the_menu_says_which_version_and_code_the_lists_are() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let arm = robot
         .robot
         ._server
@@ -808,7 +808,7 @@ fn the_menu_says_which_version_and_code_the_lists_are() {
 
 #[test]
 fn the_robots_lists_are_there_the_next_time_without_it() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let (dir, runs) = runs_with_names("kept-lists");
     let mut harness = screen_harness(&robot);
     harness.state_mut().checklists.runs = runs;
@@ -874,7 +874,7 @@ fn click_at(harness: &mut Harness, pos: egui::Pos2) {
 
 #[test]
 fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let flag = &robot.robot.flag;
     flag.set(false);
     let mut harness = screen_harness(&robot);
@@ -917,7 +917,7 @@ fn a_steps_widgets_are_drawn_live_and_only_to_look_at() {
 
 #[test]
 fn a_steps_graph_can_be_paused_to_review_it() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     tap(&mut harness, "Checklists");
     go(&mut harness, "after", "belt");
@@ -940,7 +940,7 @@ fn a_steps_graph_can_be_paused_to_review_it() {
 #[test]
 fn a_plugin_works_on_a_step_though_its_not_in_the_layout() {
     let plugin = super::plugins::load("topic-test");
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     let publish = &robot.robot._server;
     let list = publish.publish::<String>(&format!("{LISTS}arm"));
@@ -965,7 +965,7 @@ fn a_plugin_works_on_a_step_though_its_not_in_the_layout() {
 
 #[test]
 fn a_steps_widgets_show_in_the_checklists_own_window() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let (mut main, launch) = main_harness(&robot);
     tap(&mut main, "Checklists");
     let (mut window, _) = window_harness(&launch);
@@ -1038,7 +1038,7 @@ fn finish_a_run(harness: &mut Harness, about: &About) {
 
 #[test]
 fn runs_are_saved_and_can_be_looked_at_without_the_robot() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     let dir = runs_folder("past-runs");
     harness.state_mut().checklists.runs = Runs::new(dir.clone());
@@ -1095,7 +1095,7 @@ fn opened_by(harness: &mut Harness, label: &str) -> String {
 
 #[test]
 fn event_match_and_notes_go_with_the_run() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     let dir = runs_folder("about");
     let runs = Runs::new(dir.clone());
@@ -1156,7 +1156,7 @@ fn event_match_and_notes_go_with_the_run() {
 
 #[test]
 fn past_runs_are_exported_and_deleted_together() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     let dir = runs_folder("many-runs");
     harness.state_mut().checklists.runs = Runs::new(dir.clone());
@@ -1214,7 +1214,7 @@ fn tap_box(harness: &mut Harness, label: &str) {
 
 #[test]
 fn a_run_going_on_takes_the_place_of_old_ones() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     let dir = runs_folder("going-on");
     harness.state_mut().checklists.runs = Runs::new(dir);
@@ -1226,7 +1226,7 @@ fn a_run_going_on_takes_the_place_of_old_ones() {
 
 #[test]
 fn the_main_window_saves_runs_and_the_checklists_own_shows_them() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let (mut main, launch) = main_harness(&robot);
     let dir = runs_folder("own-window");
     main.state_mut().checklists.runs = Runs::new(dir.clone());
@@ -1250,7 +1250,7 @@ fn both_until(main: &mut Harness, window: &mut Harness, label: &str) {
 }
 
 /// [`screen_harness`], with the checklists opening in a window of their own.
-fn main_harness(robot: &Checkouts) -> (Harness, PipeLaunch) {
+fn main_harness(robot: &ScriptedRobot) -> (Harness, PipeLaunch) {
     let mut harness = screen_harness(robot);
     let launch = PipeLaunch::default();
     harness
@@ -1261,7 +1261,7 @@ fn main_harness(robot: &Checkouts) -> (Harness, PipeLaunch) {
 
 #[test]
 fn checklists_open_in_a_window_of_their_own_beside_the_dashboard() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let (mut main, launch) = main_harness(&robot);
     tap(&mut main, "Checklists");
     assert_eq!(launch.started(), vec!["Checklists".to_owned()]);
@@ -1320,7 +1320,7 @@ fn checklists_open_in_a_window_of_their_own_beside_the_dashboard() {
 
 #[test]
 fn the_checklists_move_between_their_window_and_the_main_one() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let (mut main, launch) = main_harness(&robot);
     go(&mut main, "after", "look");
     wait_for(&mut main, "Checklist 1/5");
@@ -1367,7 +1367,7 @@ fn the_checklists_move_between_their_window_and_the_main_one() {
 
 #[test]
 fn a_suggested_list_opens_in_the_window() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let (mut main, launch) = main_harness(&robot);
     robot.offer.set("after".into());
     wait_for(&mut main, "Checklist: After match?");
@@ -1382,7 +1382,7 @@ fn a_suggested_list_opens_in_the_window() {
 #[test]
 fn without_a_window_the_checklists_show_in_the_main_one() {
     // The harness starts no windows.
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let mut harness = screen_harness(&robot);
     tap(&mut harness, "Checklists");
     let app = harness.state();
@@ -1393,7 +1393,7 @@ fn without_a_window_the_checklists_show_in_the_main_one() {
 }
 
 /// The robot's page `id`, called `title`, with a number on it.
-fn publish_page(robot: &Checkouts, id: &str, title: &str) -> Publisher<String> {
+fn publish_page(robot: &ScriptedRobot, id: &str, title: &str) -> Publisher<String> {
     let number = json!({"title": "Speed", "type": "Text Display", "x": 0.0, "y": 0.0,
         "width": 256.0, "height": 128.0, "properties": {"topic": "/Test/number"}});
     let p = robot
@@ -1409,7 +1409,7 @@ fn publish_page(robot: &Checkouts, id: &str, title: &str) -> Publisher<String> {
 }
 
 /// A list "arm" whose page is "arm", with a step that has its own, "motor".
-fn publish_arm(robot: &Checkouts) -> Publisher<String> {
+fn publish_arm(robot: &ScriptedRobot) -> Publisher<String> {
     let p = robot
         .robot
         ._server
@@ -1425,7 +1425,7 @@ fn publish_arm(robot: &Checkouts) -> Publisher<String> {
 
 #[test]
 fn a_steps_page_opens_when_its_button_is_tapped() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let _arm = publish_arm(&robot);
     let _arm_page = publish_page(&robot, "arm", "Arm angles");
     let mut harness = screen_harness(&robot);
@@ -1457,7 +1457,7 @@ fn a_steps_page_opens_when_its_button_is_tapped() {
 
 #[test]
 fn a_steps_page_opens_in_the_main_window_from_the_checklists_own() {
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let _arm = publish_arm(&robot);
     let _page = publish_page(&robot, "arm", "Arm angles");
     let (mut main, launch) = main_harness(&robot);
@@ -1768,7 +1768,7 @@ fn nothing_robot_code_sends_crashes_the_window() {
         cases.push((r#""T""#.into(), w));
     }
 
-    let robot = Checkouts::start();
+    let robot = ScriptedRobot::start();
     let pages = robot.robot._server.publish::<String>(&format!("{PAGES}p"));
     let mut harness = screen_harness(&robot);
     let good = robot.after.1.to_string();

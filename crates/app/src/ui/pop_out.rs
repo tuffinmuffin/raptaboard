@@ -449,7 +449,7 @@ impl DashboardApp {
             }
             FromWindow::Save => self.run_file_action(FileAction::Save),
             FromWindow::Close => self.put_back(tab),
-            // Only the checklists' window asks this (`ui/checkout_window.rs`).
+            // Only the checklists' window asks this (`ui/checklist_window.rs`).
             FromWindow::Dock | FromWindow::OpenPage { .. } | FromWindow::Checklist { .. } => {}
         }
     }
