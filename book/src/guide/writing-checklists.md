@@ -3,7 +3,7 @@
 This page is for whoever writes a team's [checklists](checklists.md). It starts with a first list in Python, then adds the robot's sensors and motors. Robot code in
 Java or C++ can bring checklists too: see [without the Python library](#without-the-python-library).
 
-You need raptaboard 0.8.0 or later and WPILib 2027.
+You need raptaboard 0.8.1 or later and WPILib 2027.
 
 ## A first list
 
@@ -174,7 +174,7 @@ raptaboard-cli checkout check --address sim
 ```
 
 ```text
-/Checkout/Pages/flywheel
+/Raptaboard/Pages/flywheel
   mistake: Radial Gauge "Now": it can't show "/Telemetry/Flywheel/state", which is a string
   look at: nothing publishes "/Telemetry/Flywheel/rmp", for Graph "Speed"
 
@@ -211,8 +211,8 @@ Robot code in any language can publish the same topics. They hold JSON as text, 
 
 **A list the operator does alone** needs only two topics, published once when the robot starts:
 
-- `/Checkout/Format`: the integer `2`
-- `/Checkout/Lists/after-match`:
+- `/Raptaboard/Format`: the integer `2`
+- `/Raptaboard/Checklists/Lists/after-match`:
 
   ```json
   {
@@ -230,13 +230,13 @@ Robot code in any language can publish the same topics. They hold JSON as text, 
 
 raptaboard does the rest: which step is next, the answers and the report. `raptaboard-cli checkout check --address sim` tells you if something in it is wrong.
 
-**For a step the robot checks** (`"kind": "watch"`), two more topics are a conversation. raptaboard sends the run on `/Checkout/Run`. These are the parts that matter:
+**For a step the robot checks** (`"kind": "watch"`), two more topics are a conversation. raptaboard sends the run on `/Raptaboard/Checklists/Run`. These are the parts that matter:
 
 ```json
 {"id": "19b6a3f2c10-12", "path": ["feeder"], "step": "beam", "turn": 6, "open": true, "answered": false}
 ```
 
-While `open` is true, look at the sensor for that step of the last list in `path`. Say how it's going on `/Checkout/Step`, with the run's `id` and `turn`:
+While `open` is true, look at the sensor for that step of the last list in `path`. Say how it's going on `/Raptaboard/Checklists/Step`, with the run's `id` and `turn`:
 
 ```json
 {"run": "19b6a3f2c10-12", "turn": 6, "phase": "waiting", "message": "Block the beam"}
@@ -250,7 +250,7 @@ Then say what you found:
 
 - **A new `turn` means start over,** even for the same step: someone tapped **Try again**, or the robot was away.
 - **`answered`** turns true when the operator says yes to the step's `ask`.
-- **When `open` is false, or `/Checkout/Run` is gone,** stop looking, and send `{}`.
+- **When `open` is false, or `/Raptaboard/Checklists/Run` is gone,** stop looking, and send `{}`.
 
 **Motor steps** (`"kind": "run"`) need more care, as keeping them safe is all up to robot code: it reads the button and has to stop the motor. Read
 [Safety](https://github.com/tuffinmuffin/raptaboard/blob/main/docs/checklists.md#safety) before you write one.

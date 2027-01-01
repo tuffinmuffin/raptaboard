@@ -347,7 +347,7 @@ section, which has the short one. Read the part for what you're about to change,
 ## Checkout checklists and pages from robot code
 
 - Checkout checklists (`docs/checklists.md` has the plan, the format and the build order): `types/checkout.rs`
-  (no egui) reads what robot code publishes on `/Checkout/` (`Checkout::update`, parsed again only when a text
+  (no egui) reads what robot code publishes on `/Raptaboard/` (`Checkout::update`, parsed again only when a text
   changes), lays lists inside lists out as `rows`, and has the `Board` the screen draws (the lists and the
   run); `ui/checkout_window.rs` opens it in a window of its own (`raptaboard window` with
   `Showing::checklists` set; `open_checklists`, `move_checklists`, and the window's own frame,
@@ -358,7 +358,7 @@ section, which has the short one. Read the part for what you're about to change,
   counts), its top-bar button and the notice for an offered list. raptaboard keeps the run, so it goes on
   while the robot is off: `types/checkout_run.rs` (`Run`, no clock or egui) has the rules, and
   `checkout_desk.rs` (`Desk`, only in the main window) keeps it and the robot's lists, does what's tapped
-  (`act`), and gives the robot its copy (`for_robot`, sent on `/Checkout/Run` by `tell_robot`). The
+  (`act`), and gives the robot its copy (`for_robot`, sent on `/Raptaboard/Checklists/Run` by `tell_robot`). The
   checklists' own window gets the `Board` over `window_link.rs` and sends its taps back;
   `checklists_while_hidden` keeps this going with the main window minimized. `checkout_runs.rs` (no egui)
   saves each run in `~/.raptaboard/checkouts/` as it goes (`Runs::record`; only the main window writes, tests
@@ -388,7 +388,7 @@ section, which has the short one. Read the part for what you're about to change,
   setting takes: a new setting needs a line there (tests say so, and compare it with how `props` reads it).
   The book's `guide/writing-checklists.md` is the guide for other teams.
 - Pages from the robot (`docs/checklists.md` "Pages"): `types/checkout.rs` reads them (`Page`,
-  `/Checkout/Pages/<id>`), and `ui/robot_page.rs` has the **Robot pages** checkbox (all of them or none,
+  `/Raptaboard/Pages/<id>`), and `ui/robot_page.rs` has the **Robot pages** checkbox (all of them or none,
   `robot_pages`), their tabs after the layout's, and **Keep a copy**; a tab's menu has **Copy as page**
   (`copy_as_page`), a layout file with that tab for the library's `Page.from_file`. Pages aren't in the
   layout: `with_page` adds the shown one as the last tab, open and locked, only around what draws it or counts
@@ -402,11 +402,11 @@ section, which has the short one. Read the part for what you're about to change,
   off too (`asked`). `ui/tests/robot_page.rs`. A page's `controls` are help: what controller buttons and
   sticks do, in robot code's words (`page_controls` draws them). raptaboard sets no rules for them, so keep
   any policy or wording about when a button works out of it. What the robot says about those that aren't a
-  `hint` (`/Checkout/PageControls`) goes under them, always as high; its `pressed` lights the hints in use.
-  `say_open_page` publishes which page is shown (`/Checkout/OpenPage`); robot-2027's `Page.control` stops its
+  `hint` (`/Raptaboard/PageControls`) goes under them, always as high; its `pressed` lights the hints in use.
+  `say_open_page` publishes which page is shown (`/Raptaboard/OpenPage`); robot-2027's `Page.control` stops its
   motors by it, so anything that hides the page has to make `page_shown` false.
 - The robot's menus, checkboxes and labels in the bars (`docs/checklists.md` "In the bars"): `BarItem` in
-  `types/checkout.rs` (`/Checkout/Bar/<id>`; `bar_row` has the limits) and `ui/robot_bar.rs`, called from
+  `types/checkout.rs` (`/Raptaboard/Menus/<id>`; `bar_row` has the limits) and `ui/robot_bar.rs`, called from
   `panels::settings_bar`. Only kinds that are safe to click by accident: never a button. The robot's own row
   stays until it disconnects once used (`robot_row_used`), so tabs don't move. `ui/tests/robot_bar.rs`.
 

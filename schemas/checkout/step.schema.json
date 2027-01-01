@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "The open step",
-  "description": "What robot code publishes on /Checkout/Step about the watch or run step that's open in /Checkout/Run. An empty object while there's none.",
+  "description": "What robot code publishes on /Raptaboard/Checklists/Step about the watch or run step that's open in /Raptaboard/Checklists/Run. An empty object while there's none.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

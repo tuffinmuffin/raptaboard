@@ -82,22 +82,23 @@ through robot-2027's sample list with the real library, also with its program en
 
 ## On NetworkTables
 
-Everything is under `/Checkout/`. Values are JSON in string topics, described by
+Everything is under `/Raptaboard/`, as it's more than checklists: pages and menus too. In raptaboard 0.8.0 it was under `/Checkout/`, which
+0.8.1 and later don't read (the user, 2026-12-31: nobody else used it yet). Values are JSON in string topics, described by
 [`schemas/checkout/`](../schemas/checkout/). Its `examples/` are for a made-up robot: their topics don't exist.
 
 | Topic | Who writes | What |
 | --- | --- | --- |
 | `Format` (int) | robot | this format's version, 2 ("The format's version") |
-| `Lists/<id>` | robot | one checklist: its title and steps |
+| `Checklists/Lists/<id>` | robot | one checklist: its title and steps |
 | `Pages/<id>` | robot | one page: a tab, and Deck tabs for the decks it supports |
-| `Bar/<id>` | robot | one menu, checkbox or label in the bars at the top of the window |
-| `Run` | raptaboard | the whole run: its `id`, the step that's open, its `turn`, whether the operator said yes, and every result so far |
-| `Step` | robot | how the open step is going, `{}` with none: the run's `id` and `turn` it's about, its phase and message, and in the end pass or fail with what was measured |
-| `Offer` | robot | the id of a list it suggests starting, a plain string, empty for none |
-| `Readings/<list>/<step>` (boolean or double) | robot | what the check of the step it's at reads now, for the widget the check brings |
+| `Menus/<id>` | robot | one menu, checkbox or label in the bars at the top of the window |
+| `Checklists/Run` | raptaboard | the whole run: its `id`, the step that's open, its `turn`, whether the operator said yes, and every result so far |
+| `Checklists/Step` | robot | how the open step is going, `{}` with none: the run's `id` and `turn` it's about, its phase and message, and in the end pass or fail with what was measured |
+| `Checklists/Offer` | robot | the id of a list it suggests starting, a plain string, empty for none |
+| `Checklists/Readings/<list>/<step>` (boolean or double) | robot | what the check of the step it's at reads now, for the widget the check brings |
 | `OpenPage` | dashboard | the id of the page it shows, a plain string, empty for none. Sent only to a robot with a page that has controls |
 | `PageControls` | robot | how that page's controls are doing, if robot code has anything to say ("Pages") |
-| `Hold` | dashboard | "still held", sent over and over (below). *Not used yet* |
+| `Checklists/Hold` | dashboard | "still held", sent over and over (below). *Not used yet* |
 
 The topics' NetworkTables type is `json`, `Run`'s too, so robot code has to subscribe to it as `json` (and as `string` too, for a
 dashboard that sends plain strings).
@@ -107,7 +108,8 @@ Changing readings aren't in the JSON: a step names ordinary topics (`live`), sho
 
 ### The format's version
 
-**2 is the first one:** checklists came out with raptaboard 0.8.0, which uses it. 1 was only used while they were being built, was never released, and isn't supported.
+**2 under `/Raptaboard/` is the first one,** from raptaboard 0.8.1. 0.8.0 had the same format under `/Checkout/`. 1 was only used while checklists were being built, and was never
+released. Neither is supported.
 
 Teams keep one version of the robot's library all season, and raptaboard updates by itself from the Store. So a new raptaboard has to keep running the
 checklists of older libraries. raptaboard runs those of any `Format` from `OLDEST_FORMAT` to `FORMAT` (`types/checkout.rs`; both 2 today), and otherwise says
@@ -365,7 +367,7 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
 - **A step's page:** a step or its whole list can name a `page`. The step then has an **Open page: …** button, there while the robot
   has the page. It opens in the main window, and a checklist in its own window stays open beside it. *Built.*
 - **Robot code can open a page** as it opens one of the layout's tabs: `/Elastic/SelectedTab` with the page's title, id or topic
-  (`/Checkout/Pages/<id>`, which `page.show()` sends, as no tab has that name). *Built.* The user's choice (2026-12-26), in place of
+  (`/Raptaboard/Pages/<id>`, which `page.show()` sends, as no tab has that name). *Built.* The user's choice (2026-12-26), in place of
   a notice that asked first: picking a test already says its page is wanted. One of the layout's tabs with that name comes first.
   As for tabs, it waits while the operator is in the middle of something, and **Robot code can switch tabs** turns it off. The
   Stream Deck stays as it was. When the robot takes the page back, the window goes back to the page or tab it showed before.
@@ -381,13 +383,13 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   "Hold B on the mechanisms controller: Run the intake". The controller has a number (`port`), a `name`, or both.
   - **raptaboard sets no rules here.** It doesn't read the controller, and doesn't decide what a button does or when it works.
   - **A `hint`** is about a button the robot has anyway, bound in the team's usual way. That's all there is to it: `page.hint(…)`.
-  - **Those that aren't hints** can have a status from the robot too, on `/Checkout/PageControls` (`{"page", "phase", "message", "running", "pressed"}`): what to do
+  - **Those that aren't hints** can have a status from the robot too, on `/Raptaboard/PageControls` (`{"page", "phase", "message", "running", "pressed"}`): what to do
     first, what's running, why it stopped. raptaboard shows it under the buttons, always as high, so nothing on the page moves under a finger.
   - **Lit while used** (*built*): `pressed` on the same topic lists the hints whose button is down, or stick or trigger moved, counted from 0 among all the
     page's controls, and raptaboard lights their pictures. The robot reads the controller, so a hint with only a name needs its number too
     (`page.hint(…, controller="driver", port=0)`) to light.
   - A toggle reads "Press X on controller 0 to start and stop: …", so it isn't taken for a button to press once.
-  - raptaboard says which page is open on `/Checkout/OpenPage` (a string: the id, or empty for a layout's tab, or the checklists in the main window).
+  - raptaboard says which page is open on `/Raptaboard/OpenPage` (a string: the id, or empty for a layout's tab, or the checklists in the main window).
     Robot code can use it or not.
 - **Buttons that run motors** (*built*) are one ready-made way to use that, in the Python library: `page.control(…)`, for a test with no buttons of its own.
   Its rules are the library's, not raptaboard's:
