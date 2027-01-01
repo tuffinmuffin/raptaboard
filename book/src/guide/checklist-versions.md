@@ -84,7 +84,7 @@ after_match.watch(
 
 ## Without the library
 
-Robot code in any language can send the same. Each list is JSON on `/Raptaboard/Checklists/Lists/<id>`, and two of its keys are for this:
+Robot code in any language can send the same. Each list is JSON on `/raptaboard/Checklists/Lists/<id>`, and two of its keys are for this:
 
 ```json
 {

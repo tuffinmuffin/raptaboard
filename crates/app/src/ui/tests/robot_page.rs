@@ -1085,7 +1085,7 @@ fn the_check_window_lists_mistakes_and_tints_them_until_it_is_closed() {
     wait_until(&mut harness, |h| count(h, MISTAKE) == 2);
     assert_eq!((count(&harness, GONE), count(&harness, KEY)), (2, 1));
     // One that can't be read is listed too.
-    assert!(shows(&harness, "/Raptaboard/Pages/bad"));
+    assert!(shows(&harness, "/raptaboard/Pages/bad"));
     let app = harness.state();
     let said = |keys| app.check.of_tab("arm", keys);
     assert_eq!(said(false), Some((true, format!("{MISTAKE}\n{GONE}"))));

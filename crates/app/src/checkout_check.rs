@@ -40,7 +40,7 @@ use crate::widgets::{self, builtin::field::target::TARGET_TOPIC, catalog, group,
 
 /// Where the library puts a step's own light or number: there only while
 /// the step is open, so never missed.
-const READINGS: &str = "/Raptaboard/Checklists/Readings/";
+const READINGS: &str = "/raptaboard/Checklists/Readings/";
 /// The most time a server gets to answer, and then to send everything.
 const PATIENCE: Duration = Duration::from_secs(10);
 /// With no new topics for this long, they're all there.
@@ -49,15 +49,15 @@ const QUIET: Duration = Duration::from_secs(1);
 /// What one piece of JSON is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
-    /// A checklist (`/Raptaboard/Checklists/Lists/<id>`).
+    /// A checklist (`/raptaboard/Checklists/Lists/<id>`).
     List,
-    /// A page (`/Raptaboard/Pages/<id>`).
+    /// A page (`/raptaboard/Pages/<id>`).
     Page,
-    /// A menu, checkbox or label (`/Raptaboard/Menus/<id>`).
+    /// A menu, checkbox or label (`/raptaboard/Menus/<id>`).
     Bar,
-    /// The open step (`/Raptaboard/Checklists/Step`).
+    /// The open step (`/raptaboard/Checklists/Step`).
     Step,
-    /// The open page's controls (`/Raptaboard/PageControls`).
+    /// The open page's controls (`/raptaboard/PageControls`).
     Controls,
     /// A raptaboard layout file, such as one from **Copy as page**.
     Layout,
@@ -1379,7 +1379,7 @@ mod tests {
             ]),
         );
         let step = json!([{"id": "s", "kind": "confirm", "title": "S", "live": ["/S", "/Gone/live"],
-            "widgets": [widget("Boolean Box", "L", 0, json!({"topic": "/Raptaboard/Checklists/Readings/l/s"})),
+            "widgets": [widget("Boolean Box", "L", 0, json!({"topic": "/raptaboard/Checklists/Readings/l/s"})),
                 widget("Boolean Box", "M", 128, json!({"topic": "/Gone/live"}))]}]);
         let bar = json!({"id": "auto", "title": "Auto", "kind": "choices", "topic": "/Gone/auto"});
         let all = [page, with_steps("l", step), item(Kind::Bar, bar)];
@@ -1413,14 +1413,14 @@ mod tests {
         let list =
             r#"{"id": "b", "title": "A", "steps": [{"id": "s", "kind": "confirm", "title": "S"}]}"#;
         let topics = [
-            topic("/Raptaboard/Format", "int", Some(Value::Int(1))),
-            topic("/Raptaboard/Checklists/Offer", "string", text("gone")),
-            topic("/Raptaboard/Checklists/Lists/a", "json", text(list)),
-            topic("/Raptaboard/Checklists/Lists/bad", "string", text("{")),
-            topic("/Raptaboard/Pages/p", "double", Some(Value::Double(1.0))),
-            topic("/Raptaboard/Menus/late", "string", None),
-            topic("/Raptaboard/Checklists/Step", "json", text("{}")),
-            topic("/Raptaboard/PageControls", "json", text("{}")),
+            topic("/raptaboard/Format", "int", Some(Value::Int(1))),
+            topic("/raptaboard/Checklists/Offer", "string", text("gone")),
+            topic("/raptaboard/Checklists/Lists/a", "json", text(list)),
+            topic("/raptaboard/Checklists/Lists/bad", "string", text("{")),
+            topic("/raptaboard/Pages/p", "double", Some(Value::Double(1.0))),
+            topic("/raptaboard/Menus/late", "string", None),
+            topic("/raptaboard/Checklists/Step", "json", text("{}")),
+            topic("/raptaboard/PageControls", "json", text("{}")),
         ];
         let (items, findings) = from_topics(&topics);
         let says: Vec<String> = findings
@@ -1428,16 +1428,16 @@ mod tests {
             .map(|f| format!("{} {}", f.from, f.says))
             .collect();
         assert!(
-            says[0].starts_with("/Raptaboard/Checklists/Lists/bad isn't JSON"),
+            says[0].starts_with("/raptaboard/Checklists/Lists/bad isn't JSON"),
             "{says:?}"
         );
         assert_eq!(
             says[1..],
             [
-                "/Raptaboard/Pages/p has to be a string or json topic, and is a double",
-                "/Raptaboard/Menus/late nothing was sent on it",
-                "/Raptaboard/Format is 1, too old for this raptaboard: update the robot's raptaboard library",
-                r#"/Raptaboard/Checklists/Offer there's no list "gone""#,
+                "/raptaboard/Pages/p has to be a string or json topic, and is a double",
+                "/raptaboard/Menus/late nothing was sent on it",
+                "/raptaboard/Format is 1, too old for this raptaboard: update the robot's raptaboard library",
+                r#"/raptaboard/Checklists/Offer there's no list "gone""#,
             ]
         );
         assert_eq!(
@@ -1452,11 +1452,11 @@ mod tests {
             r#"{"id": "a", "title": "A", "steps": [{"id": "s", "kind": "confirm", "title": "S"}]}"#;
         let says = |format: Option<Value>| -> Vec<String> {
             let mut topics = vec![topic(
-                "/Raptaboard/Checklists/Lists/a",
+                "/raptaboard/Checklists/Lists/a",
                 "json",
                 Some(Value::String(list.into())),
             )];
-            topics.extend(format.map(|f| topic("/Raptaboard/Format", "int", Some(f))));
+            topics.extend(format.map(|f| topic("/raptaboard/Format", "int", Some(f))));
             let (_, findings) = from_topics(&topics);
             findings.into_iter().map(|f| f.says).collect()
         };
@@ -1551,15 +1551,15 @@ mod tests {
         assert!(said.contains("publishes no checklists"), "{said}");
         assert_eq!(code, 2);
 
-        let format = server.publish::<i64>("/Raptaboard/Format");
+        let format = server.publish::<i64>("/raptaboard/Format");
         format.set(FORMAT);
-        let list = server.publish::<String>("/Raptaboard/Checklists/Lists/pit");
+        let list = server.publish::<String>("/raptaboard/Checklists/Lists/pit");
         let steps = json!([{"id": "s", "kind": "confirm", "title": "S", "live": ["/Gone"]}]);
         list.set(with_steps("pit", steps).json.to_string());
         let (said, code) = run(&ask, None, None);
         assert_eq!(
             said,
-            "/Raptaboard/Checklists/Lists/pit\n  look at: nothing publishes \"/Gone\", for step 1 \"s\"\n\n\
+            "/raptaboard/Checklists/Lists/pit\n  look at: nothing publishes \"/Gone\", for step 1 \"s\"\n\n\
              Checked 1 checklist: no mistakes, 1 thing to look at.\n\
              A topic may come later, such as in Utility mode or once a command has run.\n"
         );

@@ -1,4 +1,4 @@
-//! Checkout checklists: what robot code publishes under `/Raptaboard/`
+//! Checkout checklists: what robot code publishes under `/raptaboard/`
 //! ([`Checkout`]), and what the screen shows ([`Board`]). The format is in
 //! `docs/checklists.md`, with schemas in `schemas/checkout/`.
 //!
@@ -23,30 +23,30 @@ use crate::content::sha256_hex;
 /// would break a robot or a raptaboard without it: see `docs/checklists.md` "The format's version".
 pub const FORMAT: i64 = 2;
 /// The oldest version of the format this raptaboard still runs checklists with. 2 is the first
-/// one under `/Raptaboard/`, in raptaboard 0.8.1.
+/// one under `/raptaboard/`, in raptaboard 0.8.1.
 pub const OLDEST_FORMAT: i64 = 2;
 /// The robot's topic for the format's version (int).
-pub const FORMAT_TOPIC: &str = "/Raptaboard/Format";
+pub const FORMAT_TOPIC: &str = "/raptaboard/Format";
 /// The robot's topic for how the open step is going ([`StepNow`], as JSON).
-pub const STEP_TOPIC: &str = "/Raptaboard/Checklists/Step";
+pub const STEP_TOPIC: &str = "/raptaboard/Checklists/Step";
 /// The robot's topic for the id of a list it suggests, empty for none.
-pub const OFFER_TOPIC: &str = "/Raptaboard/Checklists/Offer";
+pub const OFFER_TOPIC: &str = "/raptaboard/Checklists/Offer";
 /// raptaboard's topic for the run it keeps, as JSON: the robot reads which
 /// step is open, and has every result so far.
-pub const RUN_TOPIC: &str = "/Raptaboard/Checklists/Run";
+pub const RUN_TOPIC: &str = "/raptaboard/Checklists/Run";
 /// Before each checklist's id, the robot's topics for the lists ([`List`]).
-pub const LISTS: &str = "/Raptaboard/Checklists/Lists/";
+pub const LISTS: &str = "/raptaboard/Checklists/Lists/";
 /// Before each page's id, the robot's topics for its pages ([`Page`]).
-pub const PAGES: &str = "/Raptaboard/Pages/";
+pub const PAGES: &str = "/raptaboard/Pages/";
 /// The dashboard's topic for the id of the page it shows, empty for none.
 /// Robot code can use it to have buttons work only while their page is shown.
-pub const OPEN_PAGE_TOPIC: &str = "/Raptaboard/OpenPage";
+pub const OPEN_PAGE_TOPIC: &str = "/raptaboard/OpenPage";
 /// The robot's topic for what the shown page's controls do
 /// ([`ControlsState`], as JSON).
-pub const CONTROLS_TOPIC: &str = "/Raptaboard/PageControls";
+pub const CONTROLS_TOPIC: &str = "/raptaboard/PageControls";
 /// Before each item's id, the robot's topics for what it puts in the bars
 /// ([`BarItem`]).
-pub const BAR: &str = "/Raptaboard/Menus/";
+pub const BAR: &str = "/raptaboard/Menus/";
 /// The most items shown in the robot's own row, and in each of the others.
 pub const BAR_MOST: [usize; 2] = [6, 2];
 
@@ -1066,19 +1066,19 @@ mod tests {
         vec![
             (FORMAT_TOPIC, Value::Int(FORMAT)),
             (
-                "/Raptaboard/Checklists/Lists/after",
+                "/raptaboard/Checklists/Lists/after",
                 text(
                     json!({"id": "after", "title": "After", "when": "match", "skip_reasons": ["No time"],
                     "steps": [step("look"), sub("arm"), step("end")]}),
                 ),
             ),
             (
-                "/Raptaboard/Checklists/Lists/arm",
+                "/raptaboard/Checklists/Lists/arm",
                 text(json!({"id": "arm", "title": "Arm", "when": "repair",
                     "steps": [step("turn"), sub("hand")]})),
             ),
             (
-                "/Raptaboard/Checklists/Lists/hand",
+                "/raptaboard/Checklists/Lists/hand",
                 text(json!({"id": "hand", "title": "Hand", "steps": [
                     {"id": "grip", "kind": "watch", "title": "Grip", "skip_reasons": ["No hand"]}]})),
             ),
@@ -1102,11 +1102,11 @@ mod tests {
             Value::String(json.to_string())
         };
         let sent = [
-            ("/Raptaboard/Menus/b", item("info", 3, 2)),
-            ("/Raptaboard/Menus/a", item("checkbox", 9, 1)),
-            ("/Raptaboard/Menus/button", item("button", 3, 0)),
-            ("/Raptaboard/Menus/c", item("choices", 1, 0)),
-            ("/Raptaboard/Menus/bad", Value::String("{}".into())),
+            ("/raptaboard/Menus/b", item("info", 3, 2)),
+            ("/raptaboard/Menus/a", item("checkbox", 9, 1)),
+            ("/raptaboard/Menus/button", item("button", 3, 0)),
+            ("/raptaboard/Menus/c", item("choices", 1, 0)),
+            ("/raptaboard/Menus/bad", Value::String("{}".into())),
         ];
         let values = sent.iter().map(|(t, v)| (*t, v)).collect();
         let mut robot = Checkout::default();
@@ -1117,7 +1117,7 @@ mod tests {
         };
         assert_eq!(ids(3), ["a", "b"], "a row there isn't is the robot's own");
         assert_eq!(ids(1), ["c"]);
-        assert_eq!(robot.unreadable, ["/Raptaboard/Menus/bad"]);
+        assert_eq!(robot.unreadable, ["/raptaboard/Menus/bad"]);
         robot.update(&HashMap::new());
         assert!(robot.bar.is_empty(), "taken back");
     }
@@ -1150,11 +1150,11 @@ mod tests {
         let sub = |id: &str| json!({"id": id, "kind": "list", "title": id, "list": id});
         let checkout = read(&[
             (
-                "/Raptaboard/Checklists/Lists/a",
+                "/raptaboard/Checklists/Lists/a",
                 text(json!({"title": "A", "steps": [sub("b"), sub("a")]})),
             ),
             (
-                "/Raptaboard/Checklists/Lists/b",
+                "/raptaboard/Checklists/Lists/b",
                 text(json!({"title": "B", "steps": [sub("a")]})),
             ),
         ]);
@@ -1294,11 +1294,11 @@ mod tests {
     fn changes_are_read_and_mistakes_are_named() {
         let mut topics = lists();
         topics.push((
-            "/Raptaboard/Checklists/Lists/bad",
+            "/raptaboard/Checklists/Lists/bad",
             Value::String("{oops".into()),
         ));
         let mut checkout = read(&topics);
-        assert_eq!(checkout.unreadable, ["/Raptaboard/Checklists/Lists/bad"]);
+        assert_eq!(checkout.unreadable, ["/raptaboard/Checklists/Lists/bad"]);
         assert_eq!(checkout.lists.len(), 3);
         // Fixed, another gone, and a list with another title.
         topics.pop();

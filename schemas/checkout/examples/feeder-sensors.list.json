@@ -27,7 +27,7 @@
           "height": 128,
           "type": "Boolean Box",
           "properties": {
-            "topic": "/Raptaboard/Checklists/Readings/feeder-sensors/beam",
+            "topic": "/raptaboard/Checklists/Readings/feeder-sensors/beam",
             "show_text": true,
             "true_text": "broken",
             "false_text": "clear"

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Something of the robot's in the bars",
-  "description": "What robot code publishes on /Raptaboard/Menus/<id>. See docs/checklists.md, \"In the bars\".",
+  "description": "What robot code publishes on /raptaboard/Menus/<id>. See docs/checklists.md, \"In the bars\".",
   "type": "object",
   "required": [
     "id",

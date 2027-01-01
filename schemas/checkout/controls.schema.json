@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "What the open page's controls do",
-  "description": "What robot code publishes on /Raptaboard/PageControls about the open page's controls, for the dashboard to show. phase, message and running are about those that aren't hints. An empty object, or no topic, when there is nothing to say. The dashboard says which page is open on /Raptaboard/OpenPage, a plain string: the page's id, or empty. Robot code may use that to have buttons work only then.",
+  "description": "What robot code publishes on /raptaboard/PageControls about the open page's controls, for the dashboard to show. phase, message and running are about those that aren't hints. An empty object, or no topic, when there is nothing to say. The dashboard says which page is open on /raptaboard/OpenPage, a plain string: the page's id, or empty. Robot code may use that to have buttons work only then.",
   "type": "object",
   "additionalProperties": false,
   "dependentRequired": {

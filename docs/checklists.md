@@ -82,7 +82,7 @@ through robot-2027's sample list with the real library, also with its program en
 
 ## On NetworkTables
 
-Everything is under `/Raptaboard/`, as it's more than checklists: pages and menus too. In raptaboard 0.8.0 it was under `/Checkout/`, which
+Everything is under `/raptaboard/`, as it's more than checklists: pages and menus too. In raptaboard 0.8.0 it was under `/Checkout/`, which
 0.8.1 and later don't read (the user, 2026-12-31: nobody else used it yet). Values are JSON in string topics, described by
 [`schemas/checkout/`](../schemas/checkout/). Its `examples/` are for a made-up robot: their topics don't exist.
 
@@ -108,7 +108,7 @@ Changing readings aren't in the JSON: a step names ordinary topics (`live`), sho
 
 ### The format's version
 
-**2 under `/Raptaboard/` is the first one,** from raptaboard 0.8.1. 0.8.0 had the same format under `/Checkout/`. 1 was only used while checklists were being built, and was never
+**2 under `/raptaboard/` is the first one,** from raptaboard 0.8.1. 0.8.0 had the same format under `/Checkout/`. 1 was only used while checklists were being built, and was never
 released. Neither is supported.
 
 Teams keep one version of the robot's library all season, and raptaboard updates by itself from the Store. So a new raptaboard has to keep running the
@@ -367,7 +367,7 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
 - **A step's page:** a step or its whole list can name a `page`. The step then has an **Open page: …** button, there while the robot
   has the page. It opens in the main window, and a checklist in its own window stays open beside it. *Built.*
 - **Robot code can open a page** as it opens one of the layout's tabs: `/Elastic/SelectedTab` with the page's title, id or topic
-  (`/Raptaboard/Pages/<id>`, which `page.show()` sends, as no tab has that name). *Built.* The user's choice (2026-12-26), in place of
+  (`/raptaboard/Pages/<id>`, which `page.show()` sends, as no tab has that name). *Built.* The user's choice (2026-12-26), in place of
   a notice that asked first: picking a test already says its page is wanted. One of the layout's tabs with that name comes first.
   As for tabs, it waits while the operator is in the middle of something, and **Robot code can switch tabs** turns it off. The
   Stream Deck stays as it was. When the robot takes the page back, the window goes back to the page or tab it showed before.
@@ -383,13 +383,13 @@ file (`docs/spec.md` "Layout JSON"; a Deck tab has its `"deck"` object, `docs/st
   "Hold B on the mechanisms controller: Run the intake". The controller has a number (`port`), a `name`, or both.
   - **raptaboard sets no rules here.** It doesn't read the controller, and doesn't decide what a button does or when it works.
   - **A `hint`** is about a button the robot has anyway, bound in the team's usual way. That's all there is to it: `page.hint(…)`.
-  - **Those that aren't hints** can have a status from the robot too, on `/Raptaboard/PageControls` (`{"page", "phase", "message", "running", "pressed"}`): what to do
+  - **Those that aren't hints** can have a status from the robot too, on `/raptaboard/PageControls` (`{"page", "phase", "message", "running", "pressed"}`): what to do
     first, what's running, why it stopped. raptaboard shows it under the buttons, always as high, so nothing on the page moves under a finger.
   - **Lit while used** (*built*): `pressed` on the same topic lists the hints whose button is down, or stick or trigger moved, counted from 0 among all the
     page's controls, and raptaboard lights their pictures. The robot reads the controller, so a hint with only a name needs its number too
     (`page.hint(…, controller="driver", port=0)`) to light.
   - A toggle reads "Press X on controller 0 to start and stop: …", so it isn't taken for a button to press once.
-  - raptaboard says which page is open on `/Raptaboard/OpenPage` (a string: the id, or empty for a layout's tab, or the checklists in the main window).
+  - raptaboard says which page is open on `/raptaboard/OpenPage` (a string: the id, or empty for a layout's tab, or the checklists in the main window).
     Robot code can use it or not.
 - **Buttons that run motors** (*built*) are one ready-made way to use that, in the Python library: `page.control(…)`, for a test with no buttons of its own.
   Its rules are the library's, not raptaboard's:
