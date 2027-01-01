@@ -6,16 +6,16 @@ What changes in each raptaboard release. Newest first.
 
 A small release for robot code: the topics that checklists, pages and menus come on have new names.
 
-- **Breaking, for robot code with checklists, pages or menus:** their topics are under `/Raptaboard/` now, not
+- **Breaking, for robot code with checklists, pages or menus:** their topics are under `/raptaboard/` now, not
   `/Checkout/`. Robot code made for 0.8.0 doesn't show them in 0.8.1, and the other way around, so update the robot's library
   and raptaboard together. Your layouts, saved runs and everything else stay as they were.
 
   | 0.8.0 | 0.8.1 |
   | --- | --- |
-  | `/Checkout/Format` | `/Raptaboard/Format` |
-  | `/Checkout/Pages/`, `OpenPage`, `PageControls` | `/Raptaboard/Pages/`, `OpenPage`, `PageControls` |
-  | `/Checkout/Bar/` | `/Raptaboard/Menus/` |
-  | `/Checkout/Lists/`, `Run`, `Step`, `Offer`, `Readings/` | `/Raptaboard/Checklists/Lists/`, `Run`, `Step`, `Offer`, `Readings/` |
+  | `/Checkout/Format` | `/raptaboard/Format` |
+  | `/Checkout/Pages/`, `OpenPage`, `PageControls` | `/raptaboard/Pages/`, `OpenPage`, `PageControls` |
+  | `/Checkout/Bar/` | `/raptaboard/Menus/` |
+  | `/Checkout/Lists/`, `Run`, `Step`, `Offer`, `Readings/` | `/raptaboard/Checklists/Lists/`, `Run`, `Step`, `Offer`, `Readings/` |
 
 - **The robot code library has a repo of its own,** [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib), for
   Python, Java and C++. Python comes first. The book has
