@@ -10,38 +10,11 @@ You don't need it to show values. raptaboard shows whatever robot code puts on N
 
 ## Install it
 
-**It's an early preview,** in all three languages. It works, but some names may still change before 0.1.0, so use the newest one. It needs raptaboard 0.8.1 or
-newer: see [which versions work together](https://raptacon.github.io/raptaboard-lib/versions.html).
+The library's own pages have the steps, with its newest version: **[install it in Python, Java or C++](https://raptacon.github.io/raptaboard-lib/index.html#install-it)**.
 
-### Python
+It's an early preview, so some names may still change.
 
-Add the library to `pyproject.toml`, with the newest version [on PyPI](https://pypi.org/project/raptaboardlib/#history). Keep the exact one, so a newer one can't change your code's names until you choose it:
-
-```toml
-[tool.robotpy]
-requires = ["raptaboardlib[commands]==0.1.0a5"]
-```
-
-If you already have a `requires` list, add it to that. `[commands]` adds commands2, for steps and buttons that run motors.
-
-While you're online, run `python -m robotpy sync`. Then deploy as usual. If you copied the `raptaboardlib` folder into your project
-before, delete it, as it would be used instead.
-
-Check that it's there:
-
-```sh
-python -c "import raptaboardlib"
-```
-
-### Java and C++
-
-In WPILib's VS Code, open **Manage Vendor Libraries**, pick **Install new libraries (online)**, and paste:
-
-```text
-https://raptacon.github.io/raptaboard-lib/RaptaboardLib.json
-```
-
-Then build once while you're online, so Gradle can download it. **Check for updates (online)** in the same menu gets a newer one.
+If you copied the `raptaboardlib` folder into your project before there was a package, delete it, as it would be used instead.
 
 If you'd rather not use a library, robot code can send checklists [with plain NetworkTables](writing-checklists.md#without-the-library).
 
