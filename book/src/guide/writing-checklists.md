@@ -1,8 +1,8 @@
 # Writing checklists, in robot code
 
 This page is for whoever writes a team's [checklists](checklists.md). It starts with a first list, then adds the robot's sensors and motors.
-It uses [the robot code library](robot-library.md). The examples are in Python, which comes first; Java and C++ get the same calls, in
-[their own style](https://raptacon.github.io/raptaboard-lib/api.html). Until then they can go [without the library](#without-the-library).
+It uses [the robot code library](robot-library.md). The examples are in Python. Java and C++ have the same calls, in
+[their own style](https://raptacon.github.io/raptaboard-lib/api.html).
 
 You need raptaboard 0.8.1 or later and WPILib 2027.
 
@@ -78,6 +78,9 @@ feeder.watch("turn", "Turn the wheel by hand", moved(encoder.get_distance, at_le
 | `moved(position, at_least=…)` | the position changed that much, either way |
 | `within(value, target, tolerance=…)` | the value stayed close to the target for half a second, or `for_s` |
 | `seen(condition)` | the condition was true once |
+
+There are more, for limit switches, an arm's range and CAN wiring: see the library's
+[test toolbox](https://raptacon.github.io/raptaboard-lib/toolbox.html).
 
 - **`ask` adds a question.** The step then passes only if the robot and the operator agree. That catches a sensor that works but is plugged into the wrong port.
 - **One person alone** can't hold a hand in the beam and tap the screen. `beam_break(…, sticky=True)` asks after the hand is out.
