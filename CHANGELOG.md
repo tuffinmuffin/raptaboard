@@ -2,7 +2,9 @@
 
 What changes in each raptaboard release. Newest first.
 
-## Unreleased
+## 0.8.2
+
+A small release: checklists are called checklists everywhere, where some names still said checkout. Robot code stays as it is.
 
 - **Breaking: `raptaboard-cli check`** is the new name of `raptaboard-cli checkout check`, which finds mistakes in checklists
   and pages from robot code.
