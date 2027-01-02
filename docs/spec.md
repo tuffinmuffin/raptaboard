@@ -1574,7 +1574,7 @@ raptaboard is meant to rest in, apart from feature requests.
      finds their names with the same build's debug file beside it (the book's "Releasing"). A crash outside Rust's code, such as in a graphics
      driver, leaves only the log. Core dumps weren't needed for any problem so far, so they aren't made.
    - **At the next start**, a line in the bar, never a pop-up, and not while the robot is enabled (`ui/report_window.rs`).
-   - **Save a problem report…** makes a zip (`problem_report.rs`) where the user says. Nothing is ever sent. Checklist runs, with people's names,
+   - **Save a problem report…** makes a zip (`problem_report.rs`) where the user says, which also names the robot's raptaboard library and its version. Nothing is ever sent. Checklist runs, with people's names,
      aren't in it.
 7. Pop-out tabs (asked for by the user 2026-12-18, after the Stream Deck work, `docs/streamdeck.md`):
    a tab torn off into a window of its own, to put on a second screen (a pit display, a coach's

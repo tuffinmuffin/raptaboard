@@ -135,7 +135,7 @@ hide it.
 4. Attach it to an issue on [GitHub](https://github.com/tuffinmuffin/raptaboard/issues), or send it to
    whoever helps you.
 
-raptaboard never sends it by itself. In it are raptaboard's version, your system, the logs of the last few runs,
+raptaboard never sends it by itself. In it are raptaboard's version, your system, the version of the robot's raptaboard library, the logs of the last few runs,
 the open layout and the settings (untick either to leave it out). The logs say where raptaboard connected, which
 tabs were open, the messages it showed and why a plugin stopped. Checklist results and people's names from them aren't
 in it. Issues on GitHub are public, so look inside the file first.

@@ -89,6 +89,7 @@ Everything is under `/raptaboard/`, as it's more than checklists: pages and menu
 | Topic | Who writes | What |
 | --- | --- | --- |
 | `Format` (int) | robot | this format's version, 2 ("The format's version") |
+| `Library` | robot | the library that publishes all this and its version, such as `raptaboardlib 0.1.0 (Java)`: a plain string, for problem reports. Optional |
 | `Checklists/Lists/<id>` | robot | one checklist: its title and steps |
 | `Pages/<id>` | robot | one page: a tab, and Deck tabs for the decks it supports |
 | `Menus/<id>` | robot | one menu, checkbox or label in the bars at the top of the window |

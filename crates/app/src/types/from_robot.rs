@@ -27,6 +27,9 @@ pub const FORMAT: i64 = 2;
 pub const OLDEST_FORMAT: i64 = 2;
 /// The robot's topic for the format's version (int).
 pub const FORMAT_TOPIC: &str = "/raptaboard/Format";
+/// The robot's topic for the library that publishes all this, such as `raptaboardlib 0.1.0 (Java)`.
+/// Plain text for people to read: what fits goes by [`FORMAT_TOPIC`].
+pub const LIBRARY_TOPIC: &str = "/raptaboard/Library";
 /// The robot's topic for how the open step is going ([`StepNow`], as JSON).
 pub const STEP_TOPIC: &str = "/raptaboard/Checklists/Step";
 /// The robot's topic for the id of a list it suggests, empty for none.
@@ -789,6 +792,8 @@ pub fn rows<'a>(lists: &'a BTreeMap<String, List>, id: &str) -> Vec<Row<'a>> {
 pub struct FromRobot {
     /// The format's version, if robot code has checklists at all.
     pub format: Option<i64>,
+    /// Which library publishes it and its version, empty for one that doesn't say.
+    pub library: String,
     /// Every list, by id.
     pub lists: BTreeMap<String, List>,
     /// Every page, by id.
@@ -813,6 +818,7 @@ impl FromRobot {
     /// Whether `topic` is one of the robot's, to ask for its values.
     pub fn wants(topic: &str) -> bool {
         topic == FORMAT_TOPIC
+            || topic == LIBRARY_TOPIC
             || topic == STEP_TOPIC
             || topic == OFFER_TOPIC
             || topic == CONTROLS_TOPIC
@@ -824,6 +830,29 @@ impl FromRobot {
     /// How the robot's version of the format fits this raptaboard. `None` before it says one.
     pub fn format_fit(&self) -> Option<FormatFit> {
         self.format.map(FormatFit::of)
+    }
+
+    /// The robot's library in a line, for a problem report. `None` for a robot that publishes nothing for raptaboard.
+    ///
+    /// ```
+    /// use raptaboard::types::from_robot::FromRobot;
+    /// let mut robot = FromRobot::default();
+    /// assert_eq!(robot.about_library(), None);
+    /// robot.format = Some(2);
+    /// assert_eq!(robot.about_library().unwrap(), "doesn't say which (format 2)");
+    /// robot.library = "raptaboardlib 0.1.0 (Java)".into();
+    /// assert_eq!(robot.about_library().unwrap(), "raptaboardlib 0.1.0 (Java) (format 2)");
+    /// ```
+    pub fn about_library(&self) -> Option<String> {
+        // Any robot code can write it, so it's kept to a short line.
+        let words: Vec<&str> = self.library.split_whitespace().collect();
+        let name: String = words.join(" ").chars().take(100).collect();
+        match (name.is_empty(), self.format) {
+            (true, None) => None,
+            (true, Some(format)) => Some(format!("doesn't say which (format {format})")),
+            (false, None) => Some(name),
+            (false, Some(format)) => Some(format!("{name} (format {format})")),
+        }
     }
 
     /// The JSON on `topic`, one of those this reads, as robot code sent it.
@@ -868,6 +897,9 @@ impl FromRobot {
         if !ours.contains_key(STEP_TOPIC) {
             self.step = StepNow::default();
         }
+        if !ours.contains_key(LIBRARY_TOPIC) {
+            self.library.clear();
+        }
         if !ours.contains_key(OFFER_TOPIC) {
             self.offer.clear();
         }
@@ -899,6 +931,9 @@ impl FromRobot {
             } else if *topic == OFFER_TOPIC {
                 // An id, not JSON.
                 (*text).clone_into(&mut self.offer);
+                Ok(())
+            } else if *topic == LIBRARY_TOPIC {
+                (*text).clone_into(&mut self.library);
                 Ok(())
             } else {
                 serde_json::from_str(text).map(|step| self.step = step)

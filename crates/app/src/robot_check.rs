@@ -32,8 +32,8 @@ use crate::deck::model::DeckModel;
 use crate::json_schema;
 use crate::nt::{ConnectionStatus, NtConnection};
 use crate::types::from_robot::{
-    BAR, BAR_MOST, CONTROLS_TOPIC, FORMAT, FORMAT_TOPIC, FormatFit, FromRobot, LISTS, OFFER_TOPIC,
-    PAGES, STEP_TOPIC,
+    BAR, BAR_MOST, CONTROLS_TOPIC, FORMAT, FORMAT_TOPIC, FormatFit, FromRobot, LIBRARY_TOPIC,
+    LISTS, OFFER_TOPIC, PAGES, STEP_TOPIC,
 };
 use crate::widgets::setting_kinds::kind_of;
 use crate::widgets::{self, builtin::field::target::TARGET_TOPIC, catalog, group, list_layout};
@@ -830,6 +830,9 @@ pub fn from_topics(topics: &[Topic]) -> (Vec<Item>, Vec<Finding>) {
             report.mistake(&from, &Place::default(), says);
             continue;
         };
+        if from == LIBRARY_TOPIC {
+            continue; // Any text will do.
+        }
         if from == OFFER_TOPIC {
             offer = Some(text).filter(|id| !id.is_empty());
             continue;
@@ -1457,6 +1460,9 @@ mod tests {
                 Some(Value::String(list.into())),
             )];
             topics.extend(format.map(|f| topic("/raptaboard/Format", "int", Some(f))));
+            // Not JSON, and nothing to find in it.
+            let library = Value::String("raptaboardlib 0.1.0 (Java)".into());
+            topics.push(topic("/raptaboard/Library", "string", Some(library)));
             let (_, findings) = from_topics(&topics);
             findings.into_iter().map(|f| f.says).collect()
         };

@@ -133,6 +133,9 @@ impl DashboardApp {
                 );
             }
         }
+        if let Some(library) = self.checklists.robot.about_library() {
+            let _ = writeln!(about, "The robot's library: {library}");
+        }
         let mut report = Report::default();
         report.add("report.txt", &about);
         report.add("what-happened.txt", &self.report.story);
@@ -181,7 +184,9 @@ impl DashboardApp {
         .labelled_by(name);
         ui.add_space(6.0);
         ui.label("In the file:");
-        ui.label("• raptaboard's version, your system and the content packs installed");
+        ui.label(
+            "• The versions of raptaboard, your system, the content packs and the robot's library",
+        );
         ui.horizontal_wrapped(|ui| {
             ui.label("• The logs of the last few times raptaboard ran");
             if let Some(logs) = &self.report.logs

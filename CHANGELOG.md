@@ -8,6 +8,8 @@ What changes in each raptaboard release. Newest first.
   and pages from robot code.
 - **Breaking: saved checklist runs** go in `.raptaboard/checklists` in your home folder, not `.raptaboard/checkouts`. Runs
   saved before aren't listed any more. To keep them, rename the folder while raptaboard is closed.
+- **Problem reports name the robot's library** and its version, if robot code uses
+  [raptaboard-lib](https://github.com/Raptacon/raptaboard-lib) from 0.1.0a6.
 
 ## 0.8.1
 

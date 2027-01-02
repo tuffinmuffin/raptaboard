@@ -131,6 +131,26 @@ fn a_report_has_the_logs_and_what_is_ticked() {
 }
 
 #[test]
+fn a_report_says_which_library_the_robot_has() {
+    use crate::types::from_robot::{FORMAT_TOPIC, LIBRARY_TOPIC};
+    let robot = Robot::start();
+    let mut harness = harness_for(&robot);
+    let about = |harness: &Harness| harness.state().problem_report().files[0].1.clone();
+    assert!(!about(&harness).contains("The robot's library"));
+    let format = robot._server.publish::<i64>(FORMAT_TOPIC);
+    format.set(2);
+    let library = robot._server.publish::<String>(LIBRARY_TOPIC);
+    library.set("raptaboardlib 0.1.0 (C++)".to_owned());
+    let says = "The robot's library: raptaboardlib 0.1.0 (C++) (format 2)\n";
+    let end = Instant::now() + Duration::from_secs(5);
+    while !about(&harness).contains(says) {
+        assert!(Instant::now() < end, "{}", about(&harness));
+        std::thread::sleep(Duration::from_millis(10));
+        harness.step();
+    }
+}
+
+#[test]
 fn the_menu_opens_it_without_a_crash() {
     let mut harness = started_after(None, vec![]);
     click(&mut harness, crate::ui::panels::APP_MENU);
