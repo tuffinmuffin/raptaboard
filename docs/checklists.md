@@ -112,18 +112,13 @@ Changing readings aren't in the JSON: a step names ordinary topics (`live`), sho
 **2 under `/raptaboard/` is the first one,** from raptaboard 0.8.1. 0.8.0 had the same format under `/Checkout/`. 1 was only used while checklists were being built, and was never
 released. Neither is supported.
 
-**Only the newest releases count** (the user, 2027-01-01), as with WPILib: once there's a new version of raptaboard or of the robot's library, the ones before are dropped.
-A raptaboard release is one of two kinds:
-
-- **It works with the library that's out,** which then needs no update. This is the usual one.
-- **Lock step:** the format changed, so a new library comes out with it, and robot code updates to match.
+Still a preview: use the newest raptaboard and library together.
 
 raptaboard runs the checklists of any `Format` from `OLDEST_FORMAT` to `FORMAT` (`types/from_robot.rs`; both 2 today), and otherwise says which side to update.
 
 - **Adding something doesn't change the number:** a key, a kind of step, a kind of bar item, a widget. An older raptaboard shows what it knows, and says when it
   can't do a step. An older library never sends it. A new key has to be safe to ignore: if a check or a motor's safety hangs on it, that's a new number.
 - **The number goes up** only when one side without the change would get it wrong, such as if a key's meaning changed.
-- **Then it's a lock step release,** and `OLDEST_FORMAT` goes up too. Reading the old one as well is only for when that's easy.
 - **A library newer than raptaboard** can't be read ahead of time: the screen says to update raptaboard. Pages and the bars still show.
 
 ## Who owns what
